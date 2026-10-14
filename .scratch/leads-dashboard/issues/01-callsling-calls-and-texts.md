@@ -83,3 +83,38 @@ Support email, drafted for Stefan to send to support@callsling.com:
 > 4. Is there API documentation we can be sent?
 >
 > Thanks, Stefan
+
+### 2026-10-15: read in the CallSling portal (Claude in Chrome, Stefan signed in, read-only)
+
+- **Official API spec found:** Swagger at https://callsling.com/api/documents, raw spec
+  `https://callsling.com/api/api-doc.json` (saved as
+  [research/01-callsling-api-doc.json](../research/01-callsling-api-doc.json)). Auth header:
+  `AuthorizationToken: Token api_key=<key>` (what `fetch-calls` uses; `auto-sync-calls`' Bearer
+  is wrong). All endpoints are POST.
+  - `/api/all-calls` (filter by tracking number, status, dates; paged): call_id,
+    caller_phone_number, call_duration, call_date, call_status, caller city/state/country,
+    recording_url, tracking_phone_number, tracking_number_id.
+  - `/api/all-text` (same filters): sender_phone_number, text_body, tracking_phone_number,
+    tracking_number_id, campaign_id, company_id, sender city/state/country. **No date field in
+    the schema**; to confirm against a real response.
+  - `/api/send-sms` (tracking number, to, message, media): we could text a Client's phone
+    from a Facade number (ticket 10). `/api/make-call` exists too.
+  - `/api/tracking-numbers`, `/api/all-companies`, `/api/all-campaigns`, `/api/statistics`.
+  - The spec says nothing about an IP allowlist; the live 403 says there is one.
+- **Dashboard notices** advertise "Webhook Integration: send call/text data triggers to your
+  CRM", "Developer API v2.0" and "Call Transcriptions: convert call recordings into searchable
+  text automatically". So CallSling may transcribe for us; to confirm (cost, availability).
+- **Settings pages are closed to this login:** `/webhook-settings` and `/api-key` redirect to the
+  dashboard, and My Account shows only the profile. The account owner (likely
+  michael@royalbully.com, the RoyalBully Agency company's login) or support must open them. The
+  API key page was deliberately not opened.
+- **Texts arrive:** the Text Messages inbox lists inbound texts per tracking number (date,
+  sender, tracking number, message). The Facade number 972-865-8222 (RoyalBully Agency)
+  receives texts; mostly vendor spam and verification codes.
+- **Companies with tracking numbers** (count): Anderson Plumbing 3, Art Electric & HVAC 1 + Art
+  HVAC 1, Drainiacz 1, Flying Cow Roofing (campaign "WB Roofing") 2, Johns Roofing 1, Mobile
+  Monkeys Garage 0, North Dallas Roofing 2, Nu Sunn 1, RoyalBully Agency 2, SVI Insurance
+  Group 0, Trake Construction 1. No Trinity, Home Base, Adventure Rhyme, The Wedge, Omerta.
+- **Still to do, with the owner login or support:** webhook events and payload, the IP
+  allowlist, Developer API v2.0 and its auth, whether built-in transcription is on our plan.
+  The support email above still applies, minus question 4.
