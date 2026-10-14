@@ -14,8 +14,10 @@
 An internal app for Royal Bully Agency: every client's leads in one place, as a backup for the
 clients, and each client's config (facade email and number, the client's own email and phone, how
 leads are routed). Client sites stay separate apps; the direction is that they become front ends
-only. Planned host: Lovable, synced with GitHub. **Nothing is built yet**: the architecture is
-being charted with `/wayfinder` (2026-10-14).
+only. Host: Lovable project `d10e05ce` ("Royal Bully Leads"), two-way synced with GitHub
+`RoyalBullyAgency-RBA/royal-bully-leads` on `main` (2026-10-15); pushes to `main` reach Lovable.
+**Nothing is built yet**: the app is Lovable's empty TanStack Start scaffold, and the
+architecture is mapped in `.scratch/leads-dashboard/map.md` (`/wayfinder`).
 
 ## Start here
 
