@@ -53,3 +53,33 @@ the same day.
   docs, which events the webhook sends (calls? texts?), and the IP allowlist.
 - **For Stefan (feeds 06 and "Calls and chats in detail"):** "stored first" for a call can only
   mean "stored when CallSling tells us", after the call has rung through.
+
+## Comments
+
+### 2026-10-15: follow-up for Stefan (he has the CallSling login)
+
+Checklist, signed in at callsling.com:
+1. Account → API Integration: is there API documentation (a link, a PDF, a page)? Note the base
+   URL and the auth header it shows. Is there an IP allowlist setting, and what's in it?
+2. Same page, webhooks: where is the webhook URL set, and which events can it send (call
+   started, call completed, recording ready, text received)? Is there a sample payload?
+3. One tracking number's settings: is SMS on? Where does it forward to?
+4. Don't paste any key into a ticket or chat; say where it is.
+
+Support email, drafted for Stefan to send to support@callsling.com:
+
+> Subject: API access blocked by IP allowlist; webhook events
+>
+> Hi, we're Royal Bully Agency (account owner: Stefan). Our calls to the API
+> (`https://callsling.com/api/all-calls`, `all-campaigns`, `tracking-numbers`) all return
+> 403 "Your server IP is not authorized to access this resource." It worked in April 2026.
+> Our integration runs on cloud functions without a fixed outgoing IP address.
+>
+> 1. How do we get API access from a host without a fixed IP: can the allowlist be turned off
+>    for a key, or do you publish another auth method?
+> 2. Which events can your webhook send (call completed, recording ready, text received), and
+>    is there a payload example?
+> 3. Can we read inbound texts on our tracking numbers through the API or webhook?
+> 4. Is there API documentation we can be sent?
+>
+> Thanks, Stefan

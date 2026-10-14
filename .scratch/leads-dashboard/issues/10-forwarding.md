@@ -16,6 +16,6 @@ happens when a send fails.
 Also (from 03): when the Client replies to a forwarded email, does the reply go straight to the
 sender, or back through the Facade so it's captured too?
 
-Stefan, 2026-10-15: capture the reply too ("capture both"). A Client's reply goes back through
-the Facade, is stored, then reaches the person. Store everything now; what to do with it can
-come later.
+Stefan, 2026-10-15: capture the reply too ("capture both"). Reply-To lists both the person and
+the Facade, so the reply reaches the person directly and a copy comes to us; nothing we run can
+delay it. Store everything now; what to do with it can come later.

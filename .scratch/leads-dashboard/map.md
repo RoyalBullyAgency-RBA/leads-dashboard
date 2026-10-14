@@ -45,7 +45,8 @@ keeps so commission reconciliation fits later. Building is separate and starts a
     record of every Lead.
   - **Any Client fits,** with or without a Client site: a site is one Channel among others.
   - **Shape first; anything derived is deferred.**
-  - **Store everything we can capture** (Client replies to forwarded email, full call
+  - **Store everything we can capture** (Client replies to forwarded email, by a Reply-To of
+    both the person and the Facade; full call
     recordings and transcripts); what to do with it can come later (2026-10-15).
   - **Any source can arrive by API or by file import,** deduplicated (2026-10-15).
   - **Stefan accepts decisions.** Michael's input arrives through meetings; Stefan raises it.
@@ -90,6 +91,9 @@ keeps so commission reconciliation fits later. Building is separate and starts a
 ## Out of scope
 
 - Client-facing reports and the cost-benefit view: derived, pinned as a later effort.
+- Recreating the reports dashboard (call-to-job matching, reports.royalbully.com): a separate
+  later effort (Stefan, 2026-10-15). This map makes sure each Lead keeps what it needs.
+- San Antonio Plumbing: status unknown; no work until someone raises it (Stefan, 2026-10-15).
 - A client login: goes with client reports.
 - The DNS "AI configure" button: an action on config data, deferred until the shape is set.
   The config still records who controls each domain's DNS (07).
