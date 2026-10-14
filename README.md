@@ -1,14 +1,16 @@
-# Welcome to your Lovable project
+# Royal Bully Leads
+
+Name this project "Royal Bully Leads Dashboard". Keep it an empty starter: leave the default scaffold as it is, with a single placeholder home page that says "Royal Bully Leads Dashboard: coming soon". Do not add any features, pages, authentication, database tables, backend functions or integrations yet; the architecture is still being designed elsewhere and code will arrive through GitHub.
 
 This project was built with [Lovable](https://lovable.dev).
 
 ## Build with Lovable
 
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
+Continue developing this project in the [Lovable editor](https://lovable.dev/projects/d10e05ce-5eff-497f-84fb-1f769383d290).
 
 - **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
+- **Stay in sync**: every change made in Lovable is committed straight to this repository.
+- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
 
 ## Development
 
@@ -20,10 +22,3 @@ cd <repository-name>
 npm i
 npm run dev
 ```
-
-## Built with
-
-- TanStack Start
-- TypeScript
-- React
-- Tailwind CSS
