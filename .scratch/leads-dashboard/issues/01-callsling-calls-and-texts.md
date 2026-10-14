@@ -104,10 +104,16 @@ Support email, drafted for Stefan to send to support@callsling.com:
 - **Dashboard notices** advertise "Webhook Integration: send call/text data triggers to your
   CRM", "Developer API v2.0" and "Call Transcriptions: convert call recordings into searchable
   text automatically". So CallSling may transcribe for us; to confirm (cost, availability).
-- **Settings pages are closed to this login:** `/webhook-settings` and `/api-key` redirect to the
-  dashboard, and My Account shows only the profile. The account owner (likely
-  michael@royalbully.com, the RoyalBully Agency company's login) or support must open them. The
-  API key page was deliberately not opened.
+- **Settings pages are closed to Stefan's login (confirmed on a second visit, 2026-10-15):** a
+  request for `/webhook-settings` or `/api-key` is redirected by the server to `/home`, while
+  `/calls` and `/text-leads` load (checked with read-only requests from the signed-in page). The
+  login sees every company, number, call and text, so it's an agency-level login without
+  access to these two settings, whether by role, plan or a feature not switched on. The account
+  owner (likely michael@royalbully.com, the RoyalBully Agency company's login) or support must
+  open them. The API key page's content was never read.
+- **Call transcription is CallSling's own feature,** switched on per tracking number ("Enable
+  this feature within your Tracking Number Settings", dashboard notice); not checked whether
+  it's on for any number.
 - **Texts arrive:** the Text Messages inbox lists inbound texts per tracking number (date,
   sender, tracking number, message). The Facade number 972-865-8222 (RoyalBully Agency)
   receives texts; mostly vendor spam and verification codes.
