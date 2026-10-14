@@ -1,0 +1,6 @@
+.env
+.env.*
+# Optional generated compatibility; canonical source is .agents/skills
+/CLAUDE.md
+/.claude/
+node_modules/

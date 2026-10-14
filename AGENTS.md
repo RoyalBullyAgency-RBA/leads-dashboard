@@ -1,0 +1,55 @@
+# Royal Bully leads dashboard
+
+An internal app for Royal Bully Agency: every client's leads in one place, as a backup for the
+clients, and each client's config (facade email and number, the client's own email and phone, how
+leads are routed). Client sites stay separate apps; the direction is that they become front ends
+only. Planned host: Lovable, synced with GitHub. **Nothing is built yet**: the architecture is
+being charted with `/wayfinder` (2026-10-14).
+
+## Start here
+
+- The effort's origin and Stefan's direction:
+  `../royal-bully-ops/.scratch/leads-dashboard/issues/01-leads-dashboard.md`.
+- Where each system lives and how to reach it (Interserver DNS, WHM/cPanel, Resend, Lovable,
+  ClickUp): `../royal-bully-ops/docs/agents/sources.md`.
+- What the client sites do today (contact points, lead tables, who gets the email):
+  `../royal-bully-ops/.scratch/lovable-email/spec.md` and `audit.md`. Link to these, don't copy.
+- Terms (Facade email, Facade number, Business address, Client):
+  `../royal-bully-ops/GLOSSARY.md` until this repo has its own.
+
+## Agent skills
+
+### Portable workflows
+
+The canonical skills live in `.agents/skills/<name>/SKILL.md`. Before using a skill,
+read `docs/agents/skill-runtime.md`, then its full `SKILL.md` and required references.
+Resolve sibling skills here even if the app has not included them in its picker.
+Read only the skills needed for the task.
+
+Treat `/ask-matt`, `$ask-matt`, and "use ask-matt" as the same workflow request when
+that text reaches the agent. Apply this mapping to every skill name. `ask-matt`
+recommends a route; it does not automatically begin implementation.
+The catalog and switching instructions are in `docs/agents/workflows.md`.
+Maintain shared instructions here, never in generated app compatibility files.
+
+**`.claude/` and `CLAUDE.md` are generated, and both are gitignored.** Run
+`node scripts/export-claude-skills.mjs` after cloning or after changing a skill.
+
+### Issue tracker
+
+Local markdown under `.scratch/<feature>/`, committed to git. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five canonical roles: `needs-triage`, `needs-info`, `ready-for-agent`,
+`ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root, created as terms and
+decisions get settled. See `docs/agents/domain.md`.
+
+## Secrets
+
+The pre-commit hook in `scripts/hooks/` refuses staged lines that look like keys. Enable it per
+clone with `git config core.hooksPath scripts/hooks`.

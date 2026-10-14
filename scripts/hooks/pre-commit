@@ -1,0 +1,21 @@
+#!/bin/sh
+# Refuses a commit whose added lines look like a secret. Enabled per clone with:
+#   git config core.hooksPath scripts/hooks
+# Patterns: Resend keys, sk- keys, Twilio account SIDs and auth-token pairs, JWTs, GHL private
+# integration tokens, api_key= assignments, and n8n webhook paths (a UUID after /webhook/).
+# Copied from vapi-n8n-ghl. Redact and re-stage to pass.
+
+pattern='(^|[^A-Za-z0-9_-])(re_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,})|AC[0-9a-f]{32}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|pit-[0-9a-f]{8}-[0-9a-f-]{20,}|api_key=[A-Za-z0-9]{12,}'
+pattern="$pattern|/webhook(-test)?/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+
+hits=$(git diff --cached -U0 --no-color --diff-filter=ACM -- . ':(exclude)scripts/hooks/pre-commit' \
+  | grep -E '^\+[^+]' | grep -E -n "$pattern")
+
+if [ -n "$hits" ]; then
+  echo "pre-commit: staged lines look like a secret. Redact them, or point to where it lives:" >&2
+  git diff --cached --name-only --diff-filter=ACM | while read -r f; do
+    git diff --cached -U0 --no-color -- "$f" | grep -E '^\+[^+]' | grep -E -q "$pattern" && echo "  $f" >&2
+  done
+  exit 1
+fi
+exit 0
