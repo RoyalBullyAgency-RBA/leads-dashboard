@@ -13,3 +13,25 @@ Client, Michael, the team on that Client), email or text per recipient, on/off, 
 destination with its tags, the jobs CRM link, the Client's domains with who controls their DNS
 and the records they should have. A Client site is one Channel among others, never required
 (Stefan, 2026-10-15).
+
+## Comments
+
+### 2026-10-15: from the ops grill of the Client Contacts page (noted for this ticket, not yet applied)
+
+Source: `../royal-bully-ops/.scratch/lovable-email/issues/36-facade-emails-forward-and-capture.md`,
+grill rounds 1–5, and `../royal-bully-ops/docs/adr/0001-client-sites-only-know-the-facade.md`.
+
+- **Terms changed in the ops glossary (Stefan):** Facade email / Own email / Facade phone /
+  Own phone. "Business address", "Facade number" and "Client's phone" are retired, but this
+  ticket, ticket 03 and this repo's `GLOSSARY.md` still use them.
+- **What counts as a Facade email (Stefan, round 4):** an address the site shows, whose mail runs
+  through our server, and which isn't an obvious error (placeholder, typo, someone else's
+  domain). Otherwise the Client has no facade yet. Only these can be captured (ticket 03).
+- **"Forwarding" vs "verified" (Stefan, round 3):** a route check on our server (sends nothing)
+  makes a facade "forwarding". It is "verified" once our server's log shows a real email accepted
+  by the Own email's provider. Never a test email to a facade. This is a candidate status field
+  for the config.
+- **Facade phone is a lean, not a decision:** "any CallSling line is a Facade phone". Also parked:
+  the numbers Clients hand out elsewhere.
+- **No mailbox behind facades (round 2):** keeping a record of email leads is the capture
+  script's job (ticket 03), not a mailbox's.
