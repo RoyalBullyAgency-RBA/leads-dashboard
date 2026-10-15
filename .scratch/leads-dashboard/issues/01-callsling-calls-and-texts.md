@@ -134,3 +134,17 @@ Support email, drafted for Stefan to send to support@callsling.com:
   give it access, or tell us which events the webhook sends." Drop question 4 (the API spec is
   public at https://callsling.com/api/documents).
 - Not sent yet as of this note.
+
+### 2026-10-16: new order before support (Stefan)
+
+Support is now the last resort. Order:
+1. Stefan tries the CallSling iOS app (App Store id 1567538164, built for iPad) with his own
+   login: does it show webhook or API settings? Low odds: the web server redirects those pages
+   for his login, so it looks like a permission rather than a device limit.
+2. If not, Stefan asks Michael: preferably to give Stefan's login access to Webhook Settings and
+   API Settings, otherwise to sign in himself or share his login with Stefan. No 2FA on
+   callsling.com/login (checked 2026-10-16). Stefan types any password; none goes in a ticket or chat.
+3. Claude checks, read-only, in Chrome: the webhook events and payload, the API key page, any IP
+   allowlist setting, then re-runs an API call to see whether the 403 is gone. It changes no settings
+   without Stefan's yes.
+4. Only if that is still blocked, send the support email (2026-10-16 note above).
