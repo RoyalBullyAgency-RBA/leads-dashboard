@@ -148,3 +148,4 @@ Support is now the last resort. Order:
    allowlist setting, then re-runs an API call to see whether the 403 is gone. It changes no settings
    without Stefan's yes.
 4. Only if that is still blocked, send the support email (2026-10-16 note above).
+- Step 1 done, 2026-10-16: Stefan found no webhook or API settings on his phone. Next: Michael.
