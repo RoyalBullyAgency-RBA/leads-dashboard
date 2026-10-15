@@ -124,3 +124,13 @@ Support email, drafted for Stefan to send to support@callsling.com:
 - **Still to do, with the owner login or support:** webhook events and payload, the IP
   allowlist, Developer API v2.0 and its auth, whether built-in transcription is on our plan.
   The support email above still applies, minus question 4.
+
+### 2026-10-16: sending the support email (Stefan's decisions)
+
+- Send the drafted support email above **from general@royalbully.net** through its webmail in
+  Chrome (Stefan signs in; not Resend). Ask support to copy michael@royalbully.com, the
+  RoyalBully Agency company's CallSling login and likely owner, in case access changes need
+  the owner's approval. Add: "Stefan's login can't open Webhook Settings or API Settings; please
+  give it access, or tell us which events the webhook sends." Drop question 4 (the API spec is
+  public at https://callsling.com/api/documents).
+- Not sent yet as of this note.
