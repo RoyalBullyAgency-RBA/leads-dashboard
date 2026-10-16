@@ -174,3 +174,27 @@ generation). The key never left the page.
   arrive by webhook once the app has an endpoint and Stefan agrees to set the URL. The API
   (backfill, file-free import of old calls) waits on support; per the 2026-10-16 order that's
   step 4, the support email, minus the question about settings access.
+
+### 2026-10-17: audit of "do we 100% need CallSling support?" (Sol + Claude subagent, two rounds)
+
+Brief and replies: [briefs/callsling-api-route/](../briefs/callsling-api-route/). Both auditors
+answered blind, then read each other's reply; they converged. **Support is not 100% needed.**
+This corrects the note above, which put the API behind support as the only way to backfill.
+- **New calls and texts:** the webhook (no allowlist; payload unproven until one test call and
+  one test text reach an endpoint). Zapier is a fallback: a private "Callsling (1.0.0)" app,
+  trigger "Company Activity" with All Calls, Email Leads and Text Leads; it signs in with the
+  CallSling email and password.
+- **Historical calls:** Call Reports (`/call-reports`) shows 910 calls, All Campaigns, Apr 1 to
+  Oct 16, with CSV and PDF export (columns Company, Source, Date & Time, Caller, Tracking Number,
+  Location, Status, Duration, Tag, Recording, Notes; Recording shows URLs on screen, CSV not
+  downloaded). Plus the reports app's stored calls (calls only; many recording links expired).
+- **Historical texts:** `/text-leads` shows date, sender, tracking number and message; no export
+  found. Copying from the portal is the no-support fallback; a bulk export may need support.
+- **The API:** still an IP gate in front of the key. Not proven support-only: Michael's (owner)
+  view of `/api-key` is unchecked, and the hidden `authorize_setting` field is unexplained.
+- `/api/calls` and `/api/sms` (not in the spec) answer keyless requests with
+  `{"error":"HTTP Token: Access denied"}`, not the IP message; undocumented, not a route.
+- If support is contacted, ask: where IP authorization is managed and what works with rotating
+  cloud egress (and what `authorize_setting` is); webhook fields, company scope, timing, IDs,
+  retries; a historical text export with timestamps and IDs; recording retention and which
+  setting turns on call transcription, and its price.
