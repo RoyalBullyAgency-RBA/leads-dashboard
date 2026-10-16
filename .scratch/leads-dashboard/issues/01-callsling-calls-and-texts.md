@@ -149,3 +149,28 @@ Support is now the last resort. Order:
    without Stefan's yes.
 4. Only if that is still blocked, send the support email (2026-10-16 note above).
 - Step 1 done, 2026-10-16: Stefan found no webhook or API settings on his phone. Next: Michael.
+
+### 2026-10-17: read-only check with the access Stefan now has (Claude in Chrome)
+
+Stefan signed in; Claude only read pages and ran read-only API calls (no clicks, saves or key
+generation). The key never left the page.
+- **Webhook Settings opens.** One Webhook URL field, empty, so nothing is sent today. Event
+  boxes are all ticked: calls (incoming, outbound), texts (incoming, outbound), email (incoming,
+  outgoing). The page sits under a company selector (WB Roofing shown); whether the URL is per
+  company or account-wide is unverified. The payload is still undocumented: the Webhook
+  Documentation page is the same public signature guide (HMAC-SHA256 in `X-Signature`).
+- **API Key page opens.** A key exists (21 characters); buttons Show, Copy, Generate New Key. **No
+  IP allowlist setting** on it or the webhook page. Its user guide says `Authorization: <key>`
+  and `/api/authenticate`; the Swagger spec says `AuthorizationToken: Token api_key=<key>`.
+- **The API is still blocked.** `/api/all-calls`, `all-text`, `tracking-numbers` and
+  `all-companies` all answer 403 "Forbidden: Your server IP is not authorized to access this
+  resource", with either header, with or without the signed-in session, and with no key at all.
+  So the gate is before the key is checked, and nothing in the portal changes it: only support can.
+- **Generate Signature Key** page not opened (the link may create a key).
+- **Per tracking number (13 numbers on the Numbers page):** recording on for all 13; texts on for
+  10; call transcription (`is_transcribe_enabled`) off for all 13. One number has a separate
+  `transcribe` box on (20165055), probably voicemail transcription; unverified.
+- **What this means for the design:** the webhook needs no allowlist, so calls and texts can
+  arrive by webhook once the app has an endpoint and Stefan agrees to set the URL. The API
+  (backfill, file-free import of old calls) waits on support; per the 2026-10-16 order that's
+  step 4, the support email, minus the question about settings access.
