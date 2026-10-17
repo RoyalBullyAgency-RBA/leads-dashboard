@@ -1,4 +1,5 @@
 # 05: How do outside senders reach a Lovable Cloud app?
+> **Moved to GitHub as [#5](https://github.com/RoyalBullyAgency-RBA/royal-bully-leads/issues/5) on 2026-10-17.** This file is frozen; edit the issue.
 
 Type: research
 Status: resolved

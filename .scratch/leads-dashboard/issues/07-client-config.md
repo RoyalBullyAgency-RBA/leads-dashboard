@@ -1,4 +1,5 @@
 # 07: What does a Client's config hold?
+> **Moved to GitHub as [#7](https://github.com/RoyalBullyAgency-RBA/royal-bully-leads/issues/7) on 2026-10-17.** This file is frozen; edit the issue.
 
 Type: grilling
 Status: open

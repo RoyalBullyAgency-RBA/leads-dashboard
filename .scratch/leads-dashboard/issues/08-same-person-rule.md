@@ -1,4 +1,5 @@
 # 08: When are two Messages certainly the same person?
+> **Moved to GitHub as [#8](https://github.com/RoyalBullyAgency-RBA/royal-bully-leads/issues/8) on 2026-10-17.** This file is frozen; edit the issue.
 
 Type: grilling
 Status: open

@@ -1,4 +1,5 @@
 # 03: How does a Facade email reach the app before it's forwarded?
+> **Moved to GitHub as [#3](https://github.com/RoyalBullyAgency-RBA/royal-bully-leads/issues/3) on 2026-10-17.** This file is frozen; edit the issue.
 
 Type: research
 Status: resolved

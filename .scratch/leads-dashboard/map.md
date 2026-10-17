@@ -1,4 +1,5 @@
 # Map: Royal Bully leads system
+> **Moved to GitHub as [#12](https://github.com/RoyalBullyAgency-RBA/royal-bully-leads/issues/12) on 2026-10-17.** This file is frozen; edit the issue.
 
 Label: wayfinder:map
 Status: charted 2026-10-15. Open tickets are the files in `issues/`; the frontier is every one

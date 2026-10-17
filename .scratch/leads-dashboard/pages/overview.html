@@ -274,8 +274,10 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
             <li>Calls from blocked numbers are kept and marked as blocked.</li>
             <li>Attribution: where the enquiry was made and what brought the visitor there.</li>
             <li>Any source can arrive by its API or as an imported file, without duplicates.</li>
+            <li>CallSling comes first. The first version only shows data; spam filtering is second.</li>
+            <li>Forms: only basic single-step forms for now.</li>
           </ul>
-          <p><span class="k">Still open</span> The form minimum, what happens to suspected junk, newsletter sign-ups, reading whole chats, and unfinished forms (no follow-up, for compliance; to confirm).</p>
+          <p><span class="k">Parked until after CallSling</span> The form minimum, suspected junk, newsletter sign-ups, reading whole chats, and unfinished forms.</p>
         </div>
       </details>
       <details class="row">
@@ -312,9 +314,9 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
     <div class="plan">
       <div class="plan-head">
         <h2 id="h-first">First step: get CallSling in</h2>
-        <span class="tag held">proposed · needs your yes</span>
+        <span class="tag close">next · you chose it</span>
       </div>
-      <p class="lede">You asked to start with CallSling, one step at a time. That means building this one piece before the rest of the map is done. Calls and texts need nothing more from the open questions in 06.</p>
+      <p class="lede">You chose to start with CallSling, one step at a time. The first version only shows the calls and texts, all of them, grouped by CallSling campaign name. Steps that change a live setting, place a real call or cost money still wait for your go-ahead when we reach them.</p>
       <div class="steps">
         <div class="step"><div><h3>Set up the dashboard's database</h3><p>Turn on Lovable Cloud for the project and add a place for Clients and Messages.</p></div><span class="who me">me</span></div>
         <div class="step"><div><h3>Tie each CallSling company to a client</h3><p>Every company, Royal Bully included. Flying Cow's campaign is named "WB Roofing".</p></div><span class="who me">me</span></div>
@@ -326,7 +328,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
       </div>
       <div class="cols">
         <div><span class="k" style="font:600 11.5px/1 var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">Already settled for this step</span>
-          <ul><li>Store everything CallSling gives, recordings included.</li><li>Take every company; Royal Bully is a client too.</li><li>Blocked callers are kept and marked.</li></ul></div>
+          <ul><li>Store everything CallSling gives, recordings included.</li><li>Take every company; Royal Bully is a client too.</li><li>Blocked callers are kept and marked.</li><li>Show everything; filter later.</li><li>Group by campaign name as CallSling shows it. Flying Cow's campaign is "WB Roofing", so each group also shows its company.</li></ul></div>
         <div><span class="k" style="font:600 11.5px/1 var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">Not in this step</span>
           <ul><li>Forms, facade email and chats.</li><li>Forwarding to clients.</li><li>The rep's screen beyond a simple list.</li></ul></div>
       </div>
@@ -336,14 +338,11 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
   <section aria-labelledby="h-asks">
     <div class="sec-head"><h2 id="h-asks">Waiting on you</h2></div>
     <div class="asks">
-      <div class="ask"><i class="m s"></i><p><b>Start building with CallSling?</b> The plan above, before the rest of the map.</p></div>
-      <div class="ask"><i class="m s"></i><p><b>Unfinished forms:</b> nobody follows up, for compliance, and a record that arrives keeps its status. Is that what you meant?</p></div>
-      <div class="ask"><i class="m s"></i><p><b>Tickets on GitHub:</b> move them to GitHub Issues and keep the research files in the repo (Sol's view and mine), or gitignore those files as you first said?</p></div>
-      <div class="ask"><i class="m s"></i><p><b>Contacting people ourselves:</b> reminders or confirmations. For you and Michael, no rush.</p></div>
+      <div class="ask"><i class="m s"></i><p><b>Research files:</b> the tickets are now GitHub issues. You first asked for <span class="mono">.scratch</span> to be gitignored; Sol and I suggested keeping its research committed. Until you choose, it stays as it is.</p></div>
     </div>
   </section>
 
   <footer>
-    <p>Source: the leads-dashboard repo's map and tickets 01–11 (<span class="mono">.scratch/leads-dashboard/</span>), and royal-bully-ops for the email and phone work. Companion page: <a href="https://claude.ai/artifact/XfBHcA2MepXbJu3RLcwqKJ">Client Contacts</a>.</p>
+    <p>Source: the <a href="https://github.com/RoyalBullyAgency-RBA/royal-bully-leads/issues/12">leads map on GitHub</a> (#12) and its tickets #1–#11, and royal-bully-ops for the email and phone work. Companion page: <a href="https://claude.ai/artifact/XfBHcA2MepXbJu3RLcwqKJ">Client Contacts</a>.</p>
   </footer>
 </div>

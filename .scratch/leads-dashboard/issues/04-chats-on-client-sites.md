@@ -1,4 +1,5 @@
 # 04: Which chats exist on Client sites, and when does a chat become a Message?
+> **Moved to GitHub as [#4](https://github.com/RoyalBullyAgency-RBA/royal-bully-leads/issues/4) on 2026-10-17.** This file is frozen; edit the issue.
 
 Type: research
 Status: resolved

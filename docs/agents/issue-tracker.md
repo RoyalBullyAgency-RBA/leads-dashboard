@@ -1,41 +1,89 @@
-# Issue tracker: Local Markdown
+# Issue tracker: GitHub
 
-Issues and specs for this repo live as markdown files in `.scratch/`.
+Tickets live as GitHub issues in `RoyalBullyAgency-RBA/royal-bully-leads` (private). Use the
+`gh` CLI for every operation; it infers the repo inside this clone. Moved from local markdown
+on 2026-10-17 (Stefan): the old ticket files under `.scratch/*/issues/` and
+`.scratch/leads-dashboard/map.md` are frozen, each pointing to its issue. Numbers carried over:
+ticket `NN` is issue `#NN`, the leads map is #12, the InterServer API ticket #13.
 
 ## Conventions
 
-- One feature per directory: `.scratch/<feature-slug>/`
-- The spec is `.scratch/<feature-slug>/spec.md`
-- Implementation issues are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` — never a single combined tickets file
-- Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
-- Comments and conversation history append to the bottom of the file under a `## Comments` heading
+- **Create**: `gh issue create --title "..." --body-file <file> --label ...`. Use a file or
+  heredoc for multi-line bodies.
+- **Read**: `gh issue view <n> --comments`. A ticket's decisions are often in its comments, so
+  always read them.
+- **List and search**: `gh issue list --state all --limit 200 --json number,title,state,labels`.
+  `gh issue list` alone shows only 30 open issues; backtracking needs `--state all`, and
+  `gh search issues --repo RoyalBullyAgency-RBA/royal-bully-leads "<words>"` covers comments.
+- **Comment**: `gh issue comment <n> --body-file <file>`.
+- **Labels**: `gh issue edit <n> --add-label ... --remove-label ...`.
+- **Close**: `gh issue close <n> --reason completed` (or `"not planned"`, saying why).
 
-## Reading the roadmap
+## Recording decisions
 
-For "what's next", read the header lines, not whole tickets:
-`grep -H -E '^(# |Status:|Blocked by:)' .scratch/*/issues/*.md`, plus the spec's Coverage
-table. Open in full only the ticket you recommend.
+Stefan uses the tracker to backtrack what he decided, when and why. Every decision goes in a
+dated comment on its issue: who decided, what, why, the evidence (a link), and what it
+supersedes. Quote Stefan's own words where they settle it. Claude's own implementation calls
+are marked as Claude's. Keep the issue body's answer current and link to the latest decision.
+
+## Research, briefs and evidence
+
+Research findings, source snapshots, briefs and Sol's replies stay as files under
+`.scratch/<effort>/research/` and `briefs/`; an issue links to them by GitHub URL, preferably a
+commit permalink for evidence that shouldn't change. Whether `.scratch/` stays committed is
+waiting on Stefan (2026-10-17); until he decides, it stays as it is.
+
+## Codex (Sol)
+
+Codex runs read-only and cannot read GitHub. Before a Sol brief that needs tickets, export them
+to a file in the brief's folder, e.g.
+`gh issue view <n> --comments --json number,title,state,labels,body,comments > ticket-<n>.json`,
+and say in the brief that it is a snapshot with its date. Sol returns findings; Claude writes
+the comments.
+
+## Triage
+
+The five roles map to labels (see `triage-labels.md`). Open or closed is the lifecycle;
+triage labels sit beside it.
+
+## Pull requests as a triage surface
+
+**PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature
+requests; `/triage` reads this flag.)_ GitHub shares one number space across issues and PRs, so
+a bare `#42` may be either.
 
 ## When a skill says "publish to the issue tracker"
 
-Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed).
+Create a GitHub issue.
 
 ## When a skill says "fetch the relevant ticket"
 
-Read the file at the referenced path. The user will normally pass the path or the issue number directly.
+Run `gh issue view <n> --comments`.
 
 ## Wayfinding operations
 
-Used by `/wayfinder`. The **map** is a file with one **child** file per ticket.
+Used by `/wayfinder`. The **map** is one issue with the tickets as its sub-issues.
 
-- **Map**: `.scratch/<effort>/map.md` — the Notes / Decisions-so-far / Fog body.
-- **Child ticket**: `.scratch/<effort>/issues/NN-<slug>.md`, numbered from `01`, with the question in the body. A `Type:` line records the ticket type (`research`/`prototype`/`grilling`/`task`); a `Status:` line records `claimed`/`resolved`.
-- **Blocking**: a `Blocked by: NN, NN` line near the top. A ticket is unblocked when every file it lists is `resolved`.
-- **Frontier**: scan `.scratch/<effort>/issues/` for files that are open, unblocked, and unclaimed; first by number wins.
-- **Claim**: set `Status: claimed` and save before any work.
-- **Resolve**: append the answer under an `## Answer` heading, set `Status: resolved`, then append a context pointer (gist + link) to the map's Decisions-so-far in `map.md`.
+- **Map**: an issue labelled `wayfinder:map` (the leads map is #12), holding the Notes /
+  Decisions-so-far / Fog body.
+- **Child ticket**: a sub-issue of the map: `gh issue create --parent <map> ...`, or
+  `gh issue edit <map> --add-sub-issue <child>`. Label `wayfinder:<type>`
+  (`research`/`prototype`/`grilling`/`task`).
+- **Blocking**: GitHub's native issue dependencies.
+  `gh api --method POST repos/RoyalBullyAgency-RBA/royal-bully-leads/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`,
+  where the database id is `gh api repos/RoyalBullyAgency-RBA/royal-bully-leads/issues/<n> --jq .id`.
+  A ticket is unblocked when every blocker is closed.
+- **Frontier**: the map's open sub-issues with no open blocker and no assignee, lowest number
+  first:
+  `gh api repos/RoyalBullyAgency-RBA/royal-bully-leads/issues/12/sub_issues --jq '.[] | select(.state=="open" and (.assignees|length)==0) | "\(.number) \(.issue_dependencies_summary.blocked_by) \(.title)"'`
+  (second column 0 = unblocked). For "what's next", read this, not whole tickets; open in full
+  only the one you recommend.
+- **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write. Claude and Codex
+  share Stefan's GitHub account, so also comment which agent and session claimed it.
+- **Resolve**: comment the answer, update the body's `## Answer`, `gh issue close <n>`, then add
+  a pointer (gist + `#n`) to the map's Decisions-so-far.
 
 ## Secrets
 
-`.scratch/` is committed. Never paste passwords, API keys, tokens, login codes or personal details
-into ticket files. Point to where they live instead.
+Issues are on GitHub. Never paste passwords, API keys, tokens, login codes or personal details
+into an issue or comment. Point to where they live instead.

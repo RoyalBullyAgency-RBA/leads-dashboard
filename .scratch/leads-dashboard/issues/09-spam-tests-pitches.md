@@ -1,4 +1,5 @@
 # 09: Who decides a Message isn't a Lead?
+> **Moved to GitHub as [#9](https://github.com/RoyalBullyAgency-RBA/royal-bully-leads/issues/9) on 2026-10-17.** This file is frozen; edit the issue.
 
 Type: grilling
 Status: open

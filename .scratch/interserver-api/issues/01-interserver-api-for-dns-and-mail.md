@@ -1,4 +1,5 @@
 # 01: Use Interserver's API for client DNS and mail setup
+> **Moved to GitHub as [#13](https://github.com/RoyalBullyAgency-RBA/royal-bully-leads/issues/13) on 2026-10-17.** This file is frozen; edit the issue.
 
 Status: needs-triage
 Type: research

@@ -1,4 +1,5 @@
 # 10: How are Messages forwarded?
+> **Moved to GitHub as [#10](https://github.com/RoyalBullyAgency-RBA/royal-bully-leads/issues/10) on 2026-10-17.** This file is frozen; edit the issue.
 
 Type: grilling
 Status: open

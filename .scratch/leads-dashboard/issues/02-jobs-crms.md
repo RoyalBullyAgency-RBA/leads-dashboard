@@ -1,4 +1,5 @@
 # 02: Which jobs CRMs do the Clients use, and what can we read from them?
+> **Moved to GitHub as [#2](https://github.com/RoyalBullyAgency-RBA/royal-bully-leads/issues/2) on 2026-10-17.** This file is frozen; edit the issue.
 
 Type: research
 Status: resolved

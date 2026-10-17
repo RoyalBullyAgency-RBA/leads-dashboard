@@ -17,7 +17,7 @@ leads are routed). Client sites stay separate apps; the direction is that they b
 only. Host: Lovable project `d10e05ce` ("Royal Bully Leads"), two-way synced with GitHub
 `RoyalBullyAgency-RBA/royal-bully-leads` on `main` (2026-10-15); pushes to `main` reach Lovable.
 **Nothing is built yet**: the app is Lovable's empty TanStack Start scaffold, and the
-architecture is mapped in `.scratch/leads-dashboard/map.md` (`/wayfinder`).
+architecture is mapped in GitHub issue #12 (`/wayfinder`), with the tickets as its sub-issues.
 
 ## Start here
 
@@ -58,7 +58,8 @@ Maintain shared instructions here, never in generated app compatibility files.
 
 ### Issue tracker
 
-Local markdown under `.scratch/<feature>/`, committed to git. See `docs/agents/issue-tracker.md`.
+GitHub Issues in `RoyalBullyAgency-RBA/royal-bully-leads`, through `gh` (since 2026-10-17; the old
+`.scratch/` ticket files are frozen). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

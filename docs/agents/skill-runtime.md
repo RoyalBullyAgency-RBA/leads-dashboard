@@ -50,5 +50,5 @@ decision order, checks, artifacts, and phase boundaries across coding agents.
 
 Continue using `GLOSSARY.md`, `docs/adr/`, and `docs/agents/` as specified
 by the workflows. Where issues live is set by `setup-matt-pocock-skills` and recorded
-in `issue-tracker.md`. Here `.scratch/` is committed, so it travels with the repo. Transfer
+in `issue-tracker.md`. Here tickets are GitHub issues; `.scratch/` holds research and briefs. Transfer
 relevant notes deliberately with handoff; never put credentials in handoff documents.

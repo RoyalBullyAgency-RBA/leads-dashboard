@@ -1,4 +1,5 @@
 # 06: What does every Channel hand the app?
+> **Moved to GitHub as [#6](https://github.com/RoyalBullyAgency-RBA/royal-bully-leads/issues/6) on 2026-10-17.** This file is frozen; edit the issue.
 
 Type: grilling
 Status: open

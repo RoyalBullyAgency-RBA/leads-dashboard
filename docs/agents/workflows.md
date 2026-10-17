@@ -120,8 +120,8 @@ menus, permissions, Git hook enforcement, background agents, and context control
 are not identical. `skill-runtime.md` specifies honest fallbacks. Model behavior
 can vary even with the same instructions; no exact behavioral equivalence is claimed.
 
-Keep editing `AGENTS.md`, `.agents/skills/`, and `docs/agents/`. Issues live as
-committed markdown under `.scratch/` — see `issue-tracker.md`.
+Keep editing `AGENTS.md`, `.agents/skills/`, and `docs/agents/`. Issues live in
+GitHub Issues — see `issue-tracker.md`.
 
 Codex's documented discovery path and invocation syntax:
 [Build skills](https://learn.chatgpt.com/docs/build-skills).
