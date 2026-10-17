@@ -23,13 +23,31 @@ sub-issues.
 
 Everything about the dashboard lives in this repo; start here, not in royal-bully-ops.
 
-- **Where things stand and what's next:** issue #12, then the issue that owns the step
-  (`docs/agents/issue-tracker.md`, "Frontier"). What is built: the branches and `src/`.
+- **Where things stand and what's next:** `.scratch/leads-dashboard/status.md` (see "How work
+  flows" below), then the issue it points to. The wider map is #12. What is built: the
+  branches and `src/`.
 - **Terms:** `GLOSSARY.md`.
 - **Facts owned by royal-bully-ops** (a Client's facade and own contacts, mail hosting, how forms
   send today, system sign-ins): `docs/agents/ops-dependencies.md` says where each lives. Read
   the one the task needs; link it, never copy it. The ops trackers are not this effort's
   roadmap.
+
+## How work flows (trial: #14, 2026-10-17 to 2026-10-19)
+
+Stefan decides by trying things, not by reading tickets or specs (agreed 2026-10-17, after
+Sol's review in `.scratch/leads-dashboard/briefs/workflow-fit/`).
+
+- **No `/to-tickets` for #14.** Claude builds it in the four checkpoints listed on #14: sign-in,
+  past calls visible, webhook capture, live calls visible. Each one is tested, reviewed by Codex
+  and committed. Its result and the next step are recorded on #14.
+- **Keep going across checkpoints** while the context holds. Write a handoff only before a
+  reset that's needed.
+- **Behaviour the spec inferred** is shown to Stefan in the app for him to react to, not asked
+  in writing.
+- **Where things stand** is one checked-in record, `.scratch/leads-dashboard/status.md`.
+  Stefan's status page is drawn from it, and agents start from it through this file. GitHub
+  issues stay the decision log.
+- At the end, Stefan decides whether this replaces the main flow.
 
 ## Response-output guidance
 
