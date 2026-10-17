@@ -4,7 +4,7 @@ _The one current-state record for the leads dashboard: agents start here, and St
 status page is drawn from it. Update it at every checkpoint. Decisions and their history
 live on the GitHub issues linked below; this file only points to them._
 
-**As of:** 2026-10-17, session `7ca3e29b` (CallSling connection built; order changed).
+**As of:** 2026-10-18, session `8f617ac9` (CallSling support email sent; no deliveries yet).
 **Goal:** the first CallSling slice, spec #14, by Monday 2026-10-19 (Stefan, #12).
 **Process:** the trial in `AGENTS.md`, "How work flows".
 
@@ -37,7 +37,9 @@ the view, grouped by client and campaign).
   can replace the signature key (stopping real deliveries or letting forged ones in) and read
   callers' details (Sol's review, P1 findings 1 and 2).
 - **Past calls through the API:** CallSling's IP allowlist still refuses our servers (403,
-  re-checked 2026-10-17). Ask CallSling support to allow our servers, or pay for a fixed-IP relay.
+  re-checked 2026-10-17). Support email sent from general@royalbully.net to
+  support@callsling.com (Stefan, 2026-10-18); waiting on their reply. If they will only allow
+  fixed addresses, a fixed-IP relay is Stefan's call (monthly cost).
 
 ## Pointers
 
