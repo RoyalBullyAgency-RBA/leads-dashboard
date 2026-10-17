@@ -35,3 +35,13 @@ grill rounds 1–5, and `../royal-bully-ops/docs/adr/0001-client-sites-only-know
   the numbers Clients hand out elsewhere.
 - **No mailbox behind facades (round 2):** keeping a record of email leads is the capture
   script's job (ticket 03), not a mailbox's.
+
+### 2026-10-17: from the 16 Oct SyncUp (`../royal-bully-ops/.scratch/meetings/2026-10-16-michael-readable.md`, 17:19)
+
+- Stefan: the per-site phone checklist (is the site's number right, does CallSling forward to
+  the right number) is deferred to this effort's config "if possible". The audit itself is ops
+  ticket 46.
+- Stefan: the config includes DNS so the internal tool can make changes when needed, through
+  our own InterServer API key (see `../interserver-api/`).
+- Michael's rule (Stefan agreed): only the Facade phone is shown anywhere, never the owner's,
+  and no number is on two websites.
