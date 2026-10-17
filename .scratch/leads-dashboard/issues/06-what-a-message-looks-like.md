@@ -83,3 +83,15 @@ Sol's review: [reply-sol.md](../briefs/06-round1-review/reply-sol.md).
 - **Order (Stefan): "the first priority is just getting CallSling imported", one step at a
   time.** Q4–Q7 wait. This reopens the map's "building starts after the map" for one slice;
   Stefan to confirm with the overview page.
+
+### 2026-10-17: Stefan's priorities (after the overview page)
+
+- **CallSling first**, then the rest one step at a time. **"The priority right now is
+  read-only"; second is spam filtering.**
+- **Display everything for CallSling** for now ("we do filtering later"), **grouped by the
+  CallSling campaign name.**
+- **Forms: only basic single-step forms for now**, not multi-step ones.
+- "Ridge" is the AI chat assistant's name on Trake Construction's site (`ChatWidget.tsx`,
+  ticket 04), not a typo; say "Trake Construction's chat".
+- Stefan thinks the questions are being asked wrongly; Sol asked for a back-and-forth on it
+  ([briefs/06-round1-review/round2.md](../briefs/06-round1-review/round2.md)).
