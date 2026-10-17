@@ -45,3 +45,13 @@ grill rounds 1–5, and `../royal-bully-ops/docs/adr/0001-client-sites-only-know
   our own InterServer API key (see `../interserver-api/`).
 - Michael's rule (Stefan agreed): only the Facade phone is shown anywhere, never the owner's,
   and no number is on two websites.
+
+### 2026-10-17: CallSling is organised by company (Stefan, looking at the portal)
+
+Stefan: in CallSling each campaign represents a company Royal Bully handles, and each campaign
+has its phone number(s). Matches ticket 01: texts carry `company_id` and `campaign_id`, Call
+Reports has a Company column, and the 2026-10-15 portal read lists companies with their
+numbers (Flying Cow's campaign is named "WB Roofing"; Art has two numbers). So the config ties
+a CallSling company to a Client, and every call or text names its company. Not every CallSling
+company is a current Client: RoyalBully Agency's own two lines, Anderson Plumbing, SVI
+Insurance Group and Mobile Monkeys Garage are there too (ticket 06, round 2 Q1).
