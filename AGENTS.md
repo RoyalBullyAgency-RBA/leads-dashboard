@@ -94,3 +94,7 @@ decisions get settled. See `docs/agents/domain.md`.
 
 The pre-commit hook in `scripts/hooks/` refuses staged lines that look like keys. Enable it per
 clone with `git config core.hooksPath scripts/hooks`.
+
+## Cloud integration
+
+- Use the Cloud-generated clients and schema types in `src/integrations/supabase/`; keep UI and schema work separate so connection maintenance does not introduce application behaviour.
