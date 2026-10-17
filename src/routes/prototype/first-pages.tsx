@@ -1,18 +1,14 @@
 // PROTOTYPE, throwaway: the first pages (entry, sign in, create account, and the first
 // CallSling view) on /prototype/first-pages, switchable via ?variant=.
-// Round 2 (2026-10-17): Stefan picked A and asked for it neutral, without the yellow and with
-// less Royal Bully branding; A is greyscale, A2 adds one quiet blue accent. Round 1's B and C
-// are in this branch's history (f35890e).
+// Round 3 (Stefan, 2026-10-17): round 1's A layout, neutral colours, plain "Leads Dashboard"
+// mark. Round 1's B and C are in f35890e; round 2's light entry panel and blue tone in 7a6f5d8.
 // Sample data and fake sign-in; nothing is stored. Lives on branch prototype/first-pages only.
 // &screen=app opens a variant already signed in.
 import { createFileRoute } from "@tanstack/react-router";
 import { PrototypeSwitcher } from "@/components/prototype-switcher";
-import { VariantA, type Tone } from "./-first-pages/variant-a";
+import { VariantA } from "./-first-pages/variant-a";
 
-const VARIANTS: { key: string; name: string; tone: Tone }[] = [
-  { key: "A", name: "Neutral", tone: "neutral" },
-  { key: "A2", name: "Neutral, blue accent", tone: "blue" },
-];
+const VARIANTS = [{ key: "A", name: "Neutral" }];
 
 export const Route = createFileRoute("/prototype/first-pages")({
   validateSearch: (s: Record<string, unknown>): { variant: string; screen?: "app" } => ({
@@ -41,7 +37,7 @@ function FirstPagesPrototype() {
   return (
     <>
       {/* key resets the fake sign-in when switching */}
-      <VariantA key={v.key} tone={v.tone} signedIn={screen === "app"} />
+      <VariantA key={v.key} signedIn={screen === "app"} />
       <PrototypeSwitcher variants={VARIANTS} current={v.key} />
     </>
   );
