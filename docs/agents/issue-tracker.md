@@ -84,8 +84,9 @@ Used by `/wayfinder`. The **map** is one issue with the tickets as its sub-issue
 - **Frontier**: the map's open sub-issues with no open blocker and no assignee, lowest number
   first:
   `gh api repos/RoyalBullyAgency-RBA/royal-bully-leads/issues/12/sub_issues --jq '.[] | select(.state=="open" and (.assignees|length)==0) | "\(.number) \(.issue_dependencies_summary.blocked_by) \(.title)"'`
-  (second column 0 = unblocked). For "what's next", read this, not whole tickets; open in full
-  only the one you recommend.
+  (second column 0 = unblocked). For "what's next", read `.scratch/leads-dashboard/status.md`
+  first (`AGENTS.md`, "How work flows"), then this, not whole tickets; open in full only the
+  one you recommend.
 - **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write. Claude and Codex
   share Stefan's GitHub account, so also comment which agent and session claimed it.
 - **Resolve**: comment the answer, update the body's `## Answer`, `gh issue close <n>`, then add
