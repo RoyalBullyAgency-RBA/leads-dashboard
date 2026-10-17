@@ -1,1 +1,3 @@
 project_id = "qvlbxkbnzshkpoogcdil"
+[functions.callsling-webhook]
+verify_jwt = false

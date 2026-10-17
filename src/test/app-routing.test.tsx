@@ -43,6 +43,14 @@ describe("App routing", () => {
     expect(router.state.location.pathname).toBe("/");
   });
 
+  it("sends a signed-out visit to the CallSling page to the entry page", async () => {
+    const router = routerAt("/callsling");
+
+    await router.load();
+
+    expect(router.state.location.pathname).toBe("/");
+  });
+
   it("lets a signed-in visit to the dashboard through", async () => {
     auth.session = { user: { email: "stefan@example.com", user_metadata: {} } };
     const router = routerAt("/dashboard");
