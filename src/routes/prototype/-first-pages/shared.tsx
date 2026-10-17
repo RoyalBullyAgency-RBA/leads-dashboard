@@ -1,5 +1,5 @@
-// PROTOTYPE: small pieces the three variants share. Layout is deliberately not shared.
-import { Ban, Crown, Pause, Play, ShieldAlert } from "lucide-react";
+// PROTOTYPE: small pieces the variants share. Layout is deliberately not shared.
+import { Ban, Inbox, Pause, Play, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { fmtDuration, flagLabel, type Flag, type SampleMessage } from "./sample-data";
@@ -24,7 +24,7 @@ export function useFakeAuth(start: Screen, signedIn = false) {
     signIn(email: string, name?: string) {
       const local = email.split("@")[0] || "you";
       setUser({
-        email: email || "you@royalbully.net",
+        email: email || "you@example.com",
         name: name || local.charAt(0).toUpperCase() + local.slice(1),
       });
       setScreen("app");
@@ -36,24 +36,15 @@ export function useFakeAuth(start: Screen, signedIn = false) {
   };
 }
 
-export function BrandMark({
-  className,
-  tone = "dark",
-}: {
-  className?: string;
-  tone?: "dark" | "light";
-}) {
+export function BrandMark({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "inline-flex size-9 items-center justify-center rounded-xl",
-        tone === "dark"
-          ? "bg-amber-400 text-slate-950"
-          : "bg-white/10 text-amber-300 ring-1 ring-white/15",
+        "inline-flex size-8 items-center justify-center rounded-lg bg-[var(--accent-solid)] text-white",
         className,
       )}
     >
-      <Crown className="size-[55%]" strokeWidth={2.25} />
+      <Inbox className="size-[55%]" strokeWidth={2} />
     </span>
   );
 }
@@ -62,7 +53,7 @@ export function SampleNote({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "rounded-full bg-fuchsia-100 px-2 py-0.5 text-[11px] font-medium text-fuchsia-800",
+        "rounded-md px-1.5 py-0.5 text-[11px] font-medium text-zinc-500 ring-1 ring-zinc-200",
         className,
       )}
     >
@@ -71,21 +62,17 @@ export function SampleNote({ className }: { className?: string }) {
   );
 }
 
-export function FlagChip({ flag, dark }: { flag: Flag; dark?: boolean }) {
+export function FlagChip({ flag }: { flag: Flag }) {
   const label = flagLabel(flag);
   if (!label) return null;
   const Icon = flag === "blocked" ? Ban : ShieldAlert;
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
+        "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1",
         flag === "blocked"
-          ? dark
-            ? "bg-rose-500/15 text-rose-300"
-            : "bg-rose-50 text-rose-700"
-          : dark
-            ? "bg-amber-500/15 text-amber-300"
-            : "bg-amber-50 text-amber-800",
+          ? "bg-red-50 text-red-700 ring-red-100"
+          : "bg-zinc-100 text-zinc-600 ring-zinc-200",
       )}
     >
       <Icon className="size-3" />
@@ -95,55 +82,39 @@ export function FlagChip({ flag, dark }: { flag: Flag; dark?: boolean }) {
 }
 
 // A fake player: the real one would play CallSling's recording.
-export function RecordingMock({ m, dark }: { m: SampleMessage; dark?: boolean }) {
+export function RecordingMock({ m }: { m: SampleMessage }) {
   const [playing, setPlaying] = useState(false);
   if (!m.hasRecording) return null;
   const bars = Array.from({ length: 48 }, (_, i) => 20 + ((i * 53 + m.id.length * 17) % 70));
   return (
-    <div
-      className={cn(
-        "flex items-center gap-3 rounded-xl p-3",
-        dark ? "bg-white/5" : "bg-slate-50 ring-1 ring-slate-200",
-      )}
-    >
+    <div className="flex items-center gap-3 rounded-lg bg-zinc-50 p-3 ring-1 ring-zinc-200">
       <button
         onClick={() => setPlaying((p) => !p)}
-        className={cn(
-          "flex size-9 shrink-0 items-center justify-center rounded-full",
-          dark ? "bg-amber-400 text-slate-950" : "bg-slate-900 text-white",
-        )}
+        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent-solid)] text-white"
         aria-label={playing ? "Pause" : "Play"}
       >
-        {playing ? <Pause className="size-4" /> : <Play className="ml-0.5 size-4" />}
+        {playing ? <Pause className="size-3.5" /> : <Play className="ml-0.5 size-3.5" />}
       </button>
-      <div className="flex h-8 flex-1 items-center gap-[2px]">
+      <div className="flex h-7 flex-1 items-center gap-[2px]">
         {bars.map((h, i) => (
           <span
             key={i}
             style={{ height: `${h}%` }}
             className={cn(
               "w-full rounded-full",
-              playing && i < 14
-                ? dark
-                  ? "bg-amber-300"
-                  : "bg-slate-900"
-                : dark
-                  ? "bg-white/20"
-                  : "bg-slate-300",
+              playing && i < 14 ? "bg-[var(--accent-solid)]" : "bg-zinc-300",
             )}
           />
         ))}
       </div>
-      <span className={cn("text-xs tabular-nums", dark ? "text-white/60" : "text-slate-500")}>
-        {fmtDuration(m.durationSec)}
-      </span>
+      <span className="text-xs tabular-nums text-zinc-500">{fmtDuration(m.durationSec)}</span>
     </div>
   );
 }
 
-export function TranscriptPending({ dark }: { dark?: boolean }) {
+export function TranscriptPending() {
   return (
-    <p className={cn("text-sm italic", dark ? "text-white/50" : "text-slate-500")}>
+    <p className="text-sm text-zinc-500">
       Transcript will appear here once transcription is switched on.
     </p>
   );
