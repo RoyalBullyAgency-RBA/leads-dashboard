@@ -5,26 +5,6 @@ Status: charted 2026-10-15. Open tickets are the files in `issues/`; the frontie
 that's open, unblocked and unclaimed:
 `grep -H -E '^(# |Status:|Blocked by:)' .scratch/leads-dashboard/issues/*.md`
 
-## In plain words
-
-A refresher for anyone coming back to this. Update "Where we are" when a ticket closes.
-
-**What this is:** the plan (nothing built yet) for an internal Royal Bully app that keeps every
-Client's leads in one place, however they came in, and passes each one on to the Client.
-
-**Words used here:**
-- **Client:** a business Royal Bully markets for, such as Flying Cow Roofing.
-- **Channel:** a way a lead reaches a Client: a website form, an email to the Client's Facade
-  address, a website chat, or a call or text to the Facade number (a CallSling number).
-- **Message:** one thing someone sent through one Channel: one form, one email, one call.
-- **Lead:** the person behind those Messages. One person, one Lead per Client.
-
-**Where we are (2026-10-17):** the fact-finding is done: how calls, texts, emails, chats and
-forms can reach the app, and which job systems the Clients use (tickets 1–5). Next: decide what
-the app keeps from every Message (6). After that: each Client's settings (7), spotting the same
-person twice (8), setting aside spam and tests (9), passing leads on to Clients (10), and
-moving each website over (11).
-
 ## Destination
 
 An architecture spec for Royal Bully's leads system: what parts exist, how every Channel's
