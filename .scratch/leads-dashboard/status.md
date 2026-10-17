@@ -4,9 +4,12 @@ _The one current-state record for the leads dashboard: agents start here, and St
 status page is drawn from it. Update it at every checkpoint. Decisions and their history
 live on the GitHub issues linked below; this file only points to them._
 
-**As of:** 2026-10-17, session `656691f7` (checkpoint 1 done).
+**As of:** 2026-10-17, session `7ca3e29b` (CallSling connection built; order changed).
 **Goal:** the first CallSling slice, spec #14, by Monday 2026-10-19 (Stefan, #12).
 **Process:** the trial in `AGENTS.md`, "How work flows".
+
+**Order changed (Stefan, 2026-10-17, #14):** CallSling's webhook and API key first, no CSV.
+Checkpoint 2 (CSV import) is dropped from this slice.
 
 ## Checkpoints for #14
 
@@ -14,29 +17,27 @@ States: not started, building, implemented (tests pass, reviewed), verified live
 
 | # | Checkpoint | State | Done when | Waits on |
 |---|---|---|---|---|
-| 1 | Real entry page and sign-in | implemented; sign-in checked against the live Cloud from a local run | Round 3 layout of A rebuilt on `main`; real account and session on Lovable Cloud; signed-out visits go to the entry page; empty dashboard says how data gets in | nothing |
-| 2 | Past calls visible | not started | Call Reports CSV → stored Messages → clients and campaigns in the sidebar, table, details; re-import adds nothing | Stefan plugs in the CallSling data first (2026-10-17): a real Call Reports CSV; its exact columns are unconfirmed |
-| 3 | Webhook capture | not started | Signed delivery stored as received; unsigned one refused | Stefan plugs it in (2026-10-17): signing key, URL in CallSling, test call and text |
-| 4 | Live calls and texts visible | not started | Real test deliveries mapped into the view; same call from CSV and webhook shows once | checkpoint 3's real samples |
+| 1 | Real entry page and sign-in | implemented; checked against the live Cloud from a local run | Entry page, real accounts, signed-out visits go to the entry page | Stefan trying it on Lovable |
+| 2 | ~~Past calls from CSV~~ | dropped (Stefan, 2026-10-17) | | |
+| 3 | CallSling connection and webhook capture | implemented (e9d9b3c); functions live; unsigned delivery refused live | `/callsling` page: webhook address, signature and API keys, API test, deliveries list. A signed delivery stored as received | Stefan: webhook URL in CallSling (all events), then a test call and text. Both keys saved 2026-10-17 15:25 UTC |
+| 4 | Live calls and texts visible | not started | Real deliveries mapped into the dashboard view | checkpoint 3's first real deliveries |
 
 ## Next action
 
-**Stefan: open the app on Lovable** and try sign-up, sign-in and sign-out; react to anything
-that looks or behaves wrong. Then plug in the CallSling data (below).
+**Stefan:** in CallSling's webhook settings, paste the address from `/callsling`, select all
+events and save; then make a test call and send a test text to a CallSling number. Each should
+appear under Deliveries within 10 seconds.
 
-**Claude: checkpoint 2** once the CSV is in hand: read its real columns, then build the import
-against them. The sidebar groups by client (CallSling company) with campaigns under each
-(Stefan, 2026-10-17: "the view is like per client").
-
-Checkpoint 1 record: screenshots and the walkthrough script in `checkpoint-1/`; Sol's review in
-`briefs/checkpoint-1-review/` (two findings, both fixed). Inferred and shown in the app for
-Stefan to react to: sign-out ends this browser's session only, not other devices'.
+**Claude:** once deliveries arrive, read their real shape and build checkpoint 4 (Messages in
+the view, grouped by client and campaign).
 
 ## Waiting on Stefan
 
-- A real Call Reports CSV from CallSling (checkpoint 2). It holds callers' numbers, so it is
-  never committed.
-- For checkpoint 3: the CallSling webhook setup, which Stefan does.
+- **Who may change the CallSling keys and read deliveries.** Under open sign-up, any new account
+  can replace the signature key (stopping real deliveries or letting forged ones in) and read
+  callers' details (Sol's review, P1 findings 1 and 2).
+- **Past calls through the API:** CallSling's IP allowlist still refuses our servers (403,
+  re-checked 2026-10-17). Ask CallSling support to allow our servers, or pay for a fixed-IP relay.
 
 ## Pointers
 
