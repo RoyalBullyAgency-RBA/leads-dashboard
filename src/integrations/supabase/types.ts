@@ -14,13 +14,96 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      callsling_connection: {
+        Row: {
+          api_check_message: string | null
+          api_check_status: number | null
+          api_checked_at: string | null
+          api_key: string | null
+          api_key_set_at: string | null
+          id: boolean
+          last_refused_at: string | null
+          last_refused_reason: string | null
+          signature_key: string | null
+          signature_key_set_at: string | null
+        }
+        Insert: {
+          api_check_message?: string | null
+          api_check_status?: number | null
+          api_checked_at?: string | null
+          api_key?: string | null
+          api_key_set_at?: string | null
+          id?: boolean
+          last_refused_at?: string | null
+          last_refused_reason?: string | null
+          signature_key?: string | null
+          signature_key_set_at?: string | null
+        }
+        Update: {
+          api_check_message?: string | null
+          api_check_status?: number | null
+          api_checked_at?: string | null
+          api_key?: string | null
+          api_key_set_at?: string | null
+          id?: boolean
+          last_refused_at?: string | null
+          last_refused_reason?: string | null
+          signature_key?: string | null
+          signature_key_set_at?: string | null
+        }
+        Relationships: []
+      }
+      callsling_deliveries: {
+        Row: {
+          body: string
+          body_base64: string | null
+          content_type: string | null
+          headers: Json
+          id: string
+          payload: Json | null
+          received_at: string
+        }
+        Insert: {
+          body: string
+          body_base64?: string | null
+          content_type?: string | null
+          headers: Json
+          id?: string
+          payload?: Json | null
+          received_at?: string
+        }
+        Update: {
+          body?: string
+          body_base64?: string | null
+          content_type?: string | null
+          headers?: Json
+          id?: string
+          payload?: Json | null
+          received_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      callsling_connection_status: {
+        Args: never
+        Returns: {
+          api_check_message: string
+          api_check_status: number
+          api_checked_at: string
+          api_key_set_at: string
+          last_refused_at: string
+          last_refused_reason: string
+          signature_key_set_at: string
+        }[]
+      }
+      set_callsling_key: {
+        Args: { kind: string; value: string }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never
