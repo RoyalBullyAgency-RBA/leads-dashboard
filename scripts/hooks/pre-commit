@@ -18,4 +18,7 @@ if [ -n "$hits" ]; then
   done
   exit 1
 fi
+
+# Pointers into royal-bully-ops must still resolve (docs/agents/ops-dependencies.md).
+node scripts/check-ops-pointers.mjs || exit 1
 exit 0

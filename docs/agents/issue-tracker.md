@@ -26,6 +26,14 @@ dated comment on its issue: who decided, what, why, the evidence (a link), and w
 supersedes. Quote Stefan's own words where they settle it. Claude's own implementation calls
 are marked as Claude's. Keep the issue body's answer current and link to the latest decision.
 
+Record a decision when Stefan makes it, in that session, before another session can need it.
+On 2026-10-17 a sign-up answer given in one session wasn't written down, and the next session
+asked it again.
+
+Decisions taken in royal-bully-ops sessions that affect the dashboard are recorded here as a
+dated line with a link to the ops record; the ops record's own facts stay there
+(`docs/agents/ops-dependencies.md`).
+
 ## Research, briefs and evidence
 
 Research findings, source snapshots, briefs and Sol's replies stay as files under

@@ -1,8 +1,10 @@
 # Royal Bully leads
 
 Every Client's leads in one place, kept by Royal Bully Agency, and each Client's settings for
-where those leads go. Terms not defined here (Client, Client site, Facade email, Own email, Facade phone,
-Own phone, Contact point) are as in `../royal-bully-ops/GLOSSARY.md`.
+where those leads go. Definitions here govern dashboard work. Terms not defined here (Client,
+Client site, Facade email, Own email, Facade phone, Own phone, Contact point) are as in
+`../royal-bully-ops/GLOSSARY.md`; read them there rather than copying them in. Its Lead is one
+submission; here a Lead is a person (below).
 
 ## Language
 

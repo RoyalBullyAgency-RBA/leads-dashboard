@@ -16,19 +16,20 @@ clients, and each client's config (facade email and number, the client's own ema
 leads are routed). Client sites stay separate apps; the direction is that they become front ends
 only. Host: Lovable project `d10e05ce` ("Royal Bully Leads"), two-way synced with GitHub
 `RoyalBullyAgency-RBA/royal-bully-leads` on `main` (2026-10-15); pushes to `main` reach Lovable.
-**Nothing is built yet**: the app is Lovable's empty TanStack Start scaffold, and the
-architecture is mapped in GitHub issue #12 (`/wayfinder`), with the tickets as its sub-issues.
+The architecture is mapped in GitHub issue #12 (`/wayfinder`), with the tickets as its
+sub-issues.
 
 ## Start here
 
-- The effort's origin and Stefan's direction:
-  `../royal-bully-ops/.scratch/leads-dashboard/issues/01-leads-dashboard.md`.
-- Where each system lives and how to reach it (Interserver DNS, WHM/cPanel, Resend, Lovable,
-  ClickUp): `../royal-bully-ops/docs/agents/sources.md`.
-- What the client sites do today (contact points, lead tables, who gets the email):
-  `../royal-bully-ops/.scratch/lovable-email/spec.md` and `audit.md`. Link to these, don't copy.
-- Terms (Facade email, Facade number, Business address, Client):
-  `../royal-bully-ops/GLOSSARY.md` until this repo has its own.
+Everything about the dashboard lives in this repo; start here, not in royal-bully-ops.
+
+- **Where things stand and what's next:** issue #12, then the issue that owns the step
+  (`docs/agents/issue-tracker.md`, "Frontier"). What is built: the branches and `src/`.
+- **Terms:** `GLOSSARY.md`.
+- **Facts owned by royal-bully-ops** (a Client's facade and own contacts, mail hosting, how forms
+  send today, system sign-ins): `docs/agents/ops-dependencies.md` says where each lives. Read
+  the one the task needs; link it, never copy it. The ops trackers are not this effort's
+  roadmap.
 
 ## Response-output guidance
 
