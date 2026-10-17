@@ -30,8 +30,8 @@ are marked as Claude's. Keep the issue body's answer current and link to the lat
 
 Research findings, source snapshots, briefs and Sol's replies stay as files under
 `.scratch/<effort>/research/` and `briefs/`; an issue links to them by GitHub URL, preferably a
-commit permalink for evidence that shouldn't change. Whether `.scratch/` stays committed is
-waiting on Stefan (2026-10-17); until he decides, it stays as it is.
+commit permalink for evidence that shouldn't change. `.scratch/` stays committed (Stefan,
+2026-10-17: "keep it for now").
 
 ## Codex (Sol)
 
