@@ -1,17 +1,67 @@
 import { QueryClient } from "@tanstack/react-query";
-import { createRouter, rootRouteId } from "@tanstack/react-router";
-import { describe, expect, it } from "vitest";
+import { createMemoryHistory, createRouter, rootRouteId } from "@tanstack/react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { routeTree } from "@/routeTree.gen";
 
-// Match routes without running loaders or rendering: loaders may need a server or
-// network the test run lacks, and jsdom never loads the stylesheets React waits on.
-describe("App routing", () => {
-  it("matches a page for / instead of falling back to not found", () => {
-    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+const auth = vi.hoisted(() => ({ session: null as object | null }));
 
-    const matches = router.matchRoutes("/");
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: {
+    auth: {
+      getSession: async () => ({ data: { session: auth.session } }),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
+    },
+  },
+}));
+
+function routerAt(path: string) {
+  return createRouter({
+    routeTree,
+    context: { queryClient: new QueryClient() },
+    history: createMemoryHistory({ initialEntries: [path] }),
+  });
+}
+
+// Match and load routes without rendering: jsdom never loads the stylesheets React waits on.
+describe("App routing", () => {
+  beforeEach(() => {
+    auth.session = null;
+  });
+
+  it("matches a page for / instead of falling back to not found", () => {
+    const matches = routerAt("/").matchRoutes("/");
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
+  });
+
+  it("sends a signed-out visit to the dashboard to the entry page", async () => {
+    const router = routerAt("/dashboard");
+
+    await router.load();
+
+    expect(router.state.location.pathname).toBe("/");
+  });
+
+  it("lets a signed-in visit to the dashboard through", async () => {
+    auth.session = { user: { email: "stefan@example.com", user_metadata: {} } };
+    const router = routerAt("/dashboard");
+
+    await router.load();
+
+    expect(router.state.location.pathname).toBe("/dashboard");
+    const page = router.state.matches.at(-1);
+    expect(page?.routeId).toBe("/_authed/dashboard");
+    expect(page?.status).toBe("success");
+    expect(page?.context).toMatchObject({ session: auth.session });
+  });
+
+  it("takes a signed-in visit to the entry page straight to the dashboard", async () => {
+    auth.session = { user: { email: "stefan@example.com", user_metadata: {} } };
+    const router = routerAt("/");
+
+    await router.load();
+
+    expect(router.state.location.pathname).toBe("/dashboard");
   });
 });

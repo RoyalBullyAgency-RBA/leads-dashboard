@@ -4,7 +4,7 @@ _The one current-state record for the leads dashboard: agents start here, and St
 status page is drawn from it. Update it at every checkpoint. Decisions and their history
 live on the GitHub issues linked below; this file only points to them._
 
-**As of:** 2026-10-17, end of session `c319c458`.
+**As of:** 2026-10-17, session `656691f7` (checkpoint 1 done).
 **Goal:** the first CallSling slice, spec #14, by Monday 2026-10-19 (Stefan, #12).
 **Process:** the trial in `AGENTS.md`, "How work flows".
 
@@ -14,21 +14,29 @@ States: not started, building, implemented (tests pass, reviewed), verified live
 
 | # | Checkpoint | State | Done when | Waits on |
 |---|---|---|---|---|
-| 1 | Real entry page and sign-in | not started | Round 3 layout of A rebuilt on `main`; real account and session on Lovable Cloud; signed-out visits go to the entry page; empty dashboard says how data gets in | nothing |
-| 2 | Past calls visible | not started | Call Reports CSV → stored Messages → clients and campaigns in the sidebar, table, details; re-import adds nothing | checkpoint 1; Stefan downloads a real CSV (its exact columns are unconfirmed) |
-| 3 | Webhook capture | not started | Signed delivery stored as received; unsigned one refused | checkpoint 1; going live needs Stefan's yes to each: signing key, URL in CallSling, test call and text |
+| 1 | Real entry page and sign-in | implemented; sign-in checked against the live Cloud from a local run | Round 3 layout of A rebuilt on `main`; real account and session on Lovable Cloud; signed-out visits go to the entry page; empty dashboard says how data gets in | nothing |
+| 2 | Past calls visible | not started | Call Reports CSV → stored Messages → clients and campaigns in the sidebar, table, details; re-import adds nothing | Stefan plugs in the CallSling data first (2026-10-17): a real Call Reports CSV; its exact columns are unconfirmed |
+| 3 | Webhook capture | not started | Signed delivery stored as received; unsigned one refused | Stefan plugs it in (2026-10-17): signing key, URL in CallSling, test call and text |
 | 4 | Live calls and texts visible | not started | Real test deliveries mapped into the view; same call from CSV and webhook shows once | checkpoint 3's real samples |
 
 ## Next action
 
-**Claude: start checkpoint 1.** Build from `prototype/first-pages` at `3058578` (layout,
-colours, type; not its code). Lovable Cloud is enabled (2026-10-17). The sidebar groups by
-client (CallSling company) with campaigns under each (Stefan, 2026-10-17: "the view is like
-per client").
+**Stefan: open the app on Lovable** and try sign-up, sign-in and sign-out; react to anything
+that looks or behaves wrong. Then plug in the CallSling data (below).
+
+**Claude: checkpoint 2** once the CSV is in hand: read its real columns, then build the import
+against them. The sidebar groups by client (CallSling company) with campaigns under each
+(Stefan, 2026-10-17: "the view is like per client").
+
+Checkpoint 1 record: screenshots and the walkthrough script in `checkpoint-1/`; Sol's review in
+`briefs/checkpoint-1-review/` (two findings, both fixed). Inferred and shown in the app for
+Stefan to react to: sign-out ends this browser's session only, not other devices'.
 
 ## Waiting on Stefan
 
-Nothing right now.
+- A real Call Reports CSV from CallSling (checkpoint 2). It holds callers' numbers, so it is
+  never committed.
+- For checkpoint 3: the CallSling webhook setup, which Stefan does.
 
 ## Pointers
 
