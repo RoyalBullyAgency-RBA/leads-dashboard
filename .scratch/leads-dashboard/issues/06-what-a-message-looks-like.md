@@ -46,3 +46,25 @@ Stefan, 2026-10-15:
 - **One Facade phone, one Client:** Michael's rule from the 16 Oct SyncUp (Stefan agreed): the
   owner's phone is shown nowhere, only the Facade phone, and no number is on two websites
   (ops ticket 46). So a Facade phone identifies its Client.
+
+### 2026-10-17: grilling round 1 (Stefan's answers; Sol's review)
+
+Questions and Stefan's verbatim answers: [briefs/06-round1-review/brief.md](../briefs/06-round1-review/brief.md);
+Sol's review: [reply-sol.md](../briefs/06-round1-review/reply-sol.md).
+
+- **"Message" was misread** as the notification email sent out (ops ticket 18's Resend change).
+  Here it is only what comes in from a person; outgoing notification is ticket 10.
+- **Q5, attribution: Stefan wants it** ("I'd like attribution"; hidden fields are one way, his
+  words: "don't over-index on this"). Keep where the enquiry was made and what brought the
+  visitor there, whenever known. Field names and transport are Claude's; which ad gets credit
+  is reconciliation, later.
+- **Open, re-asked in round 2:** Q1 (unidentified Client), Q2 (no contact details), Q3
+  (unfinished forms), Q4 (sign-ups), Q6 (suspected junk kept for review: "seems like an easy
+  choice", no option named), plus two Sol found missing: the form minimum and whether a rep can
+  read a whole chat.
+- **New scope raised by Stefan (Q3):** reminders to visitors who didn't finish a form, and
+  "I'd like to interact with the lead as well". Not covered by the map; it would revisit the
+  2026-10-10 decision scrapping visitor emails (ops ticket 18). Stefan's, with Michael.
+- **Corrections from Sol:** chats can require contact details (Ridge does); a phone at Home
+  Base's step 1 is unverified; mail to unknown addresses at a known Facade domain is already
+  the catch-all decision.
