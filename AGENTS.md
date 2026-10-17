@@ -30,6 +30,14 @@ architecture is mapped in `.scratch/leads-dashboard/map.md` (`/wayfinder`).
 - Terms (Facade email, Facade number, Business address, Client):
   `../royal-bully-ops/GLOSSARY.md` until this repo has its own.
 
+## Response-output guidance
+
+**Claude replies** (Stefan, 2026-10-17): for response presentation, read
+**Scale replies to the ask**, **Questions serve a decision**, and **One running list
+of the user's asks** in the [global Claude instructions](C:/Users/Anon/.claude/CLAUDE.md),
+under How I work. The [rollout record](C:/Users/Anon/Code/Work/royal-bully-ops/.scratch/claude-response-output/issues/02-roll-out-to-active-projects.md)
+records adoption and verification across the active project folders.
+
 ## Agent skills
 
 ### Portable workflows
