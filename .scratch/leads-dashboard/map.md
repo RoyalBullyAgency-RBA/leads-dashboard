@@ -5,6 +5,9 @@ Status: charted 2026-10-15. Open tickets are the files in `issues/`; the frontie
 that's open, unblocked and unclaimed:
 `grep -H -E '^(# |Status:|Blocked by:)' .scratch/leads-dashboard/issues/*.md`
 
+Overview page for Stefan: [Leads Dashboard Roadmap](https://claude.ai/artifact/2mvYfxr3fqRrmp82Fr7DtS)
+(private; source `pages/overview.html`; companion to ops' Client Contacts).
+
 ## Destination
 
 An architecture spec for Royal Bully's leads system: what parts exist, how every Channel's

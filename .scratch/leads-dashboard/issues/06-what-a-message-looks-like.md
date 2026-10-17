@@ -68,3 +68,18 @@ Sol's review: [reply-sol.md](../briefs/06-round1-review/reply-sol.md).
 - **Corrections from Sol:** chats can require contact details (Ridge does); a phone at Home
   Base's step 1 is unverified; mail to unknown addresses at a known Facade domain is already
   the catch-all decision.
+
+### 2026-10-17: grilling round 2 (Stefan's answers so far)
+
+- **Q1, CallSling companies that aren't Clients: take everything.** RoyalBully Agency is set up
+  in the config like a Client ("treat Royal Bully as a client, even though it isn't"), the same
+  config as every other. Anderson Plumbing, SVI Insurance Group and Mobile Monkeys Garage are
+  taken too.
+- **Q2, blocked callers: kept, marked as blocked.** Who sees them is not settled ("I don't know
+  how to answer that question").
+- **Q3, unfinished forms: no follow-up, "for compliance"; "just flag the status."** Read as:
+  nobody is expected to contact a person who didn't press send; if such a record arrives it
+  carries its status. Not yet confirmed.
+- **Order (Stefan): "the first priority is just getting CallSling imported", one step at a
+  time.** Q4–Q7 wait. This reopens the map's "building starts after the map" for one slice;
+  Stefan to confirm with the overview page.
