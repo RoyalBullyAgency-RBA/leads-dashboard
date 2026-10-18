@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/")({
   ssr: false,
   beforeLoad: async () => {
-    if (await currentSession()) throw redirect({ to: "/dashboard" });
+    if (await currentSession()) throw redirect({ to: "/clients" });
   },
   head: () => ({ meta: [{ title: "Sign in · Leads Dashboard" }] }),
   component: EntryPage,
@@ -51,11 +51,11 @@ function EntryPage() {
             Every client's calls, texts and forms, in one place.
           </h1>
           <p className="mt-5 text-base text-white/60 xl:text-lg">
-            A record of everything that reaches our clients, grouped the way CallSling groups it.
+            A record of everything that reaches our clients, Client by Client.
           </p>
           <ul className="mt-10 space-y-3 text-sm text-white/80">
             {[
-              "Every call and text, by campaign",
+              "Every call and text, by Client",
               "Nothing hidden, junk included",
               "Recordings next to every call",
             ].map((t) => (
@@ -125,7 +125,7 @@ function AuthForm({ mode }: { mode: Mode }) {
     if (result.error) return setError(authErrorMessage(result.error));
     if (!result.data.session)
       return setError("Your account was created but couldn't be signed in. Try signing in.");
-    await navigate({ to: "/dashboard" });
+    await navigate({ to: "/clients" });
   }
 
   return (

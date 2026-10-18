@@ -35,8 +35,8 @@ describe("App routing", () => {
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
 
-  it("sends a signed-out visit to the dashboard to the entry page", async () => {
-    const router = routerAt("/dashboard");
+  it("sends a signed-out visit to the Clients list to the entry page", async () => {
+    const router = routerAt("/clients");
 
     await router.load();
 
@@ -51,25 +51,34 @@ describe("App routing", () => {
     expect(router.state.location.pathname).toBe("/");
   });
 
-  it("lets a signed-in visit to the dashboard through", async () => {
+  it("lets a signed-in visit to the Clients list through", async () => {
     auth.session = { user: { email: "stefan@example.com", user_metadata: {} } };
-    const router = routerAt("/dashboard");
+    const router = routerAt("/clients");
 
     await router.load();
 
-    expect(router.state.location.pathname).toBe("/dashboard");
+    expect(router.state.location.pathname).toBe("/clients");
     const page = router.state.matches.at(-1);
-    expect(page?.routeId).toBe("/_authed/dashboard");
+    expect(page?.routeId).toBe("/_authed/clients/");
     expect(page?.status).toBe("success");
     expect(page?.context).toMatchObject({ session: auth.session });
   });
 
-  it("takes a signed-in visit to the entry page straight to the dashboard", async () => {
+  it("takes a signed-in visit to the entry page straight to the Clients list", async () => {
     auth.session = { user: { email: "stefan@example.com", user_metadata: {} } };
     const router = routerAt("/");
 
     await router.load();
 
-    expect(router.state.location.pathname).toBe("/dashboard");
+    expect(router.state.location.pathname).toBe("/clients");
+  });
+
+  it("takes the old messages address to the Clients list", async () => {
+    auth.session = { user: { email: "stefan@example.com", user_metadata: {} } };
+    const router = routerAt("/dashboard");
+
+    await router.load();
+
+    expect(router.state.location.pathname).toBe("/clients");
   });
 });

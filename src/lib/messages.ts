@@ -13,6 +13,8 @@ export type Message = {
   direction: string | null;
   callerNumber: string | null;
   trackingNumber: string | null;
+  // CallSling's ID for the tracking number, which a Source label is given to (#27).
+  trackingNumberId: string | null;
   // CallSling's Unix `timestamp`. Its `call_date` has no timezone, so it is only shown as sent.
   at: Date;
   status: string | null;
@@ -108,6 +110,7 @@ function readDelivery(delivery: StoredDelivery): Message | UnreadDelivery {
     direction: text(call["direction"]),
     callerNumber: text(call["caller_phone_number"]),
     trackingNumber: text(call["tracking_phone_number"]),
+    trackingNumberId: idOf(call["tracking_number_id"]),
     at,
     status: text(call["call_status"]),
     durationSec: seconds(call["call_duration"]),
@@ -118,37 +121,6 @@ function readDelivery(delivery: StoredDelivery): Message | UnreadDelivery {
     fields: flatten(payload),
     earlier: [],
   };
-}
-
-export type CompanyGroup = {
-  id: string;
-  name: string;
-  count: number;
-  campaigns: { id: string; name: string; count: number }[];
-};
-
-// The sidebar: each CallSling company with its campaigns under it ("the view is like per
-// client", Stefan, 2026-10-17), alphabetical.
-export function byCompany(messages: Message[]): CompanyGroup[] {
-  const companies = new Map<string, CompanyGroup>();
-  for (const { company, campaign } of messages) {
-    let group = companies.get(company.id);
-    if (!group) {
-      group = { id: company.id, name: company.name, count: 0, campaigns: [] };
-      companies.set(company.id, group);
-    }
-    group.count++;
-    let entry = group.campaigns.find((c) => c.id === campaign.id);
-    if (!entry) {
-      entry = { id: campaign.id, name: campaign.name, count: 0 };
-      group.campaigns.push(entry);
-    }
-    entry.count++;
-  }
-  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
-  const groups = [...companies.values()].sort(byName);
-  for (const group of groups) group.campaigns.sort(byName);
-  return groups;
 }
 
 // Central, matching the Clients' Texas hours (#14, story 21).

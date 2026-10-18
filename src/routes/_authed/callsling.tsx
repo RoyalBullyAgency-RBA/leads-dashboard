@@ -60,7 +60,7 @@ function CallSlingPage() {
   return (
     <AppShell
       session={session}
-      page="callsling"
+      view={{ kind: "agency", page: "callsling" }}
       title="CallSling health"
       subtitle="Whether calls and texts are getting from CallSling into the dashboard. Checked every 10 seconds."
     >

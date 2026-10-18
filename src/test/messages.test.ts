@@ -1,45 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { StoredDelivery } from "@/lib/callsling";
-import { byCompany, formatCentral, toMessages } from "@/lib/messages";
-
-// The shape of the real `user.call` delivery of 2026-10-17, with made-up numbers and ids.
-function callPayload(overrides: Record<string, unknown> = {}, timestamp = 1792254678) {
-  return {
-    event: "user.call",
-    timestamp,
-    call: {
-      call_id: 111,
-      call_duration: null,
-      caller_phone_number: "+15550000001",
-      call_date: "2026-10-17 12:31:09",
-      call_status: "completed",
-      caller_city: null,
-      caller_country: null,
-      caller_state: null,
-      direction: "Outbound",
-      tracking_phone_number: "+15550000002",
-      recording_url: "https://callsling.com/recording-111",
-      tracking_number_id: 222,
-      company: { company_name: "RoyalBully Agency", company_id: 1 },
-      campaign: { campaign_name: "RoyalBully Agency", campaign_id: 10 },
-      ...overrides,
-    },
-  };
-}
-
-function delivery(
-  id: string,
-  payload: unknown,
-  receivedAt = "2026-10-17T16:31:19Z",
-): StoredDelivery {
-  return {
-    id,
-    received_at: receivedAt,
-    content_type: "application/json",
-    body: JSON.stringify(payload),
-    payload,
-  };
-}
+import { formatCentral, toMessages } from "@/lib/messages";
+import { callPayload, delivery } from "./fixtures/deliveries";
 
 describe("toMessages", () => {
   it("reads a call delivery into a Message", () => {
@@ -53,6 +14,7 @@ describe("toMessages", () => {
       direction: "Outbound",
       callerNumber: "+15550000001",
       trackingNumber: "+15550000002",
+      trackingNumberId: "222",
       status: "completed",
       durationSec: null,
       recordingUrl: "https://callsling.com/recording-111",
@@ -150,38 +112,6 @@ describe("toMessages", () => {
     const message = toMessages([delivery("d1", callPayload({ call_duration: "75" }))]).messages[0]!;
 
     expect(message.durationSec).toBe(75);
-  });
-});
-
-describe("byCompany", () => {
-  it("groups Messages by company, then campaign, with counts", () => {
-    const { messages } = toMessages([
-      delivery("a", callPayload({ call_id: 1 })),
-      delivery("b", callPayload({ call_id: 2 })),
-      delivery(
-        "c",
-        callPayload({
-          call_id: 3,
-          company: { company_name: "Flying Cow Roofing", company_id: 2 },
-          campaign: { campaign_name: "WB Roofing", campaign_id: 20 },
-        }),
-      ),
-    ]);
-
-    expect(byCompany(messages)).toEqual([
-      {
-        id: "2",
-        name: "Flying Cow Roofing",
-        count: 1,
-        campaigns: [{ id: "20", name: "WB Roofing", count: 1 }],
-      },
-      {
-        id: "1",
-        name: "RoyalBully Agency",
-        count: 2,
-        campaigns: [{ id: "10", name: "RoyalBully Agency", count: 2 }],
-      },
-    ]);
   });
 });
 

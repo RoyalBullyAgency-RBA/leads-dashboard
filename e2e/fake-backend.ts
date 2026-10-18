@@ -1,6 +1,7 @@
-// A signed-in browser with canned CallSling deliveries. Every request to the Supabase project is
-// answered here, so a test needs no account and nothing reaches the live backend.
-import type { Page } from "@playwright/test";
+// A signed-in browser with canned data. Every request to the Supabase project is answered here, so
+// a test needs no account and nothing reaches the live backend. Tables are held in memory: reads
+// see the rows, and inserts and updates change them and are recorded in `writes` for the test.
+import type { Page, Route } from "@playwright/test";
 
 const PROJECT_REF = "qvlbxkbnzshkpoogcdil";
 
@@ -12,6 +13,41 @@ export type FakeDelivery = {
   payload: unknown;
 };
 
+export type FakeClient = {
+  id: string;
+  name: string;
+  facade_email: string | null;
+  flag: string | null;
+  created_at: string;
+};
+
+export type FakeCompany = {
+  campaign_id: string;
+  campaign_name: string;
+  company_name: string;
+  company_id: string | null;
+  client_id: string | null;
+};
+
+type Row = Record<string, unknown>;
+
+// Every table the app reads, by its name in the database. A new table is a new entry here.
+export type FakeTables = {
+  callsling_deliveries: FakeDelivery[];
+  clients: FakeClient[];
+  callsling_companies: FakeCompany[];
+};
+
+export type FakeWrite = {
+  table: string;
+  method: "POST" | "PATCH";
+  // The PostgREST filters the write was limited to, e.g. { id: "eq.…" }.
+  filters: Record<string, string>;
+  body: unknown;
+};
+
+export type FakeBackend = { tables: FakeTables; writes: FakeWrite[] };
+
 export function fakeDelivery(id: string, payload: unknown, receivedAt: string): FakeDelivery {
   return {
     id,
@@ -22,7 +58,93 @@ export function fakeDelivery(id: string, payload: unknown, receivedAt: string): 
   };
 }
 
-export async function signedInWith(page: Page, deliveries: FakeDelivery[]): Promise<void> {
+// Fixed ids, so a test can open a Client's address directly.
+export const CLIENT_IDS = {
+  anderson: "c0000000-0000-4000-8000-000000000001",
+  art: "c0000000-0000-4000-8000-000000000002",
+  drainiacz: "c0000000-0000-4000-8000-000000000003",
+  flyingCow: "c0000000-0000-4000-8000-000000000004",
+  johns: "c0000000-0000-4000-8000-000000000005",
+  mobileMonkeys: "c0000000-0000-4000-8000-000000000006",
+  northDallas: "c0000000-0000-4000-8000-000000000007",
+  nuSunn: "c0000000-0000-4000-8000-000000000008",
+  royalBully: "c0000000-0000-4000-8000-000000000009",
+  svi: "c0000000-0000-4000-8000-000000000010",
+  trake: "c0000000-0000-4000-8000-000000000011",
+} as const;
+
+const ART_FLAG = "Two CallSling companies with this name ring different phones. One Client or two?";
+
+// The same Clients and links as the seed in supabase/migrations/*_clients.sql.
+export function seededClients(): FakeClient[] {
+  const client = (id: string, name: string, flag: string | null = null): FakeClient => ({
+    id,
+    name,
+    facade_email: null,
+    flag,
+    created_at: "2026-10-18T12:00:00Z",
+  });
+  const ids = CLIENT_IDS;
+  return [
+    client(ids.anderson, "Anderson Plumbing"),
+    client(ids.art, "Art Electric & HVAC", ART_FLAG),
+    client(ids.drainiacz, "Drainiacz"),
+    client(ids.flyingCow, "Flying Cow Roofing"),
+    client(ids.johns, "Johns Roofing"),
+    client(ids.mobileMonkeys, "Mobile Monkeys Garage"),
+    client(ids.northDallas, "North Dallas Roofing"),
+    client(ids.nuSunn, "Nu Sunn"),
+    client(ids.royalBully, "RoyalBully Agency"),
+    client(ids.svi, "SVI Insurance Group"),
+    client(ids.trake, "Trake Construction"),
+  ];
+}
+
+export function seededCompanies(): FakeCompany[] {
+  const company = (
+    campaignId: string,
+    campaignName: string,
+    companyName: string,
+    clientId: string,
+    companyId: string | null = null,
+  ): FakeCompany => ({
+    campaign_id: campaignId,
+    campaign_name: campaignName,
+    company_name: companyName,
+    company_id: companyId,
+    client_id: clientId,
+  });
+  const ids = CLIENT_IDS;
+  return [
+    company("13080964", "Anderson Plumbing", "Anderson Plumbing", ids.anderson),
+    company("13082737", "Art Electric & HVAC", "Art Electric & HVAC", ids.art),
+    company("13082801", "Art HVAC", "Art Electric & HVAC", ids.art),
+    company("13082853", "Drainiacz", "Drainiacz", ids.drainiacz),
+    company("13082851", "Johns Roofing", "Johns Roofing", ids.johns),
+    company("13082399", "Mobile Monkeys Garage", "Mobile Monkeys Garage", ids.mobileMonkeys),
+    company("13081252", "North Dallas Roofing Camp", "North Dallas Roofing", ids.northDallas),
+    company("13082339", "Nu Sunn", "Nu Sunn", ids.nuSunn),
+    company("13074392", "RoyalBully Agency", "RoyalBully Agency", ids.royalBully, "36147"),
+    company("13082681", "Trake Construction", "Trake Construction", ids.trake),
+    company("13082531", "WB Roofing", "Flying Cow Roofing", ids.flyingCow),
+  ];
+}
+
+// Deliveries, plus any table a test wants to differ from the seed.
+export async function signedInWith(
+  page: Page,
+  deliveries: FakeDelivery[],
+  tables: Partial<Omit<FakeTables, "callsling_deliveries">> = {},
+): Promise<FakeBackend> {
+  const backend: FakeBackend = {
+    tables: {
+      clients: seededClients(),
+      callsling_companies: seededCompanies(),
+      ...tables,
+      callsling_deliveries: deliveries,
+    },
+    writes: [],
+  };
   const user = {
     id: "00000000-0000-4000-8000-000000000001",
     aud: "authenticated",
@@ -32,15 +154,10 @@ export async function signedInWith(page: Page, deliveries: FakeDelivery[]): Prom
     app_metadata: {},
   };
   await page.route(`https://${PROJECT_REF}.supabase.co/**`, (route) => {
-    const url = route.request().url();
-    if (url.includes("/rest/v1/callsling_deliveries")) {
-      // Paged like PostgREST: the app reads 1000 at a time until a page comes back short.
-      const params = new URL(url).searchParams;
-      const offset = Number(params.get("offset") ?? 0);
-      const limit = Number(params.get("limit") ?? deliveries.length);
-      return route.fulfill({ json: deliveries.slice(offset, offset + limit) });
-    }
-    if (url.includes("/auth/v1/user")) return route.fulfill({ json: user });
+    const url = new URL(route.request().url());
+    const table = /^\/rest\/v1\/([a-z_]+)$/.exec(url.pathname)?.[1];
+    if (table && table in backend.tables) return answerTable(route, backend, table, url);
+    if (url.pathname === "/auth/v1/user") return route.fulfill({ json: user });
     return route.fulfill({ json: {} });
   });
   // Anything else leaving the browser is refused, except the dev server and the app's web font.
@@ -62,4 +179,55 @@ export async function signedInWith(page: Page, deliveries: FakeDelivery[]): Prom
     `sb-${PROJECT_REF}-auth-token`,
     JSON.stringify(session),
   ] as const);
+  return backend;
+}
+
+// Enough of PostgREST for what the app sends: `col=eq.value` filters, offset and limit paging,
+// inserts and updates. Ordering is left to the app, which sorts what it shows.
+function answerTable(route: Route, backend: FakeBackend, table: string, url: URL) {
+  const rows = backend.tables[table as keyof FakeTables] as Row[];
+  const filters: Record<string, string> = {};
+  for (const [key, value] of url.searchParams) {
+    if (!["select", "order", "offset", "limit", "columns", "on_conflict"].includes(key))
+      filters[key] = value;
+  }
+  const matches = (row: Row) =>
+    Object.entries(filters).every(([column, filter]) =>
+      filter.startsWith("eq.") ? String(row[column]) === filter.slice(3) : true,
+    );
+  const request = route.request();
+  const method = request.method();
+  const one = (request.headers()["accept"] ?? "").includes("vnd.pgrst.object");
+  const answer = (found: Row[]) =>
+    route.fulfill({ status: method === "POST" ? 201 : 200, json: one ? found[0] : found });
+
+  if (method === "GET" || method === "HEAD") {
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    const limit = Number(url.searchParams.get("limit") ?? rows.length);
+    return answer(rows.filter(matches).slice(offset, offset + limit));
+  }
+  const body: unknown = request.postDataJSON();
+  if (method === "POST") {
+    backend.writes.push({ table, method, filters, body });
+    const added = (Array.isArray(body) ? body : [body]).map((row: Row) => ({
+      ...(table === "clients"
+        ? {
+            id: crypto.randomUUID(),
+            facade_email: null,
+            flag: null,
+            created_at: new Date().toISOString(),
+          }
+        : {}),
+      ...row,
+    }));
+    rows.push(...added);
+    return answer(added);
+  }
+  if (method === "PATCH") {
+    backend.writes.push({ table, method, filters, body });
+    const changed = rows.filter(matches);
+    for (const row of changed) Object.assign(row, body);
+    return answer(changed);
+  }
+  return route.fulfill({ status: 405, json: { message: `${method} isn't faked` } });
 }
