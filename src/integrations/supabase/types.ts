@@ -20,39 +20,27 @@ export type Database = {
           api_check_status: number | null
           api_checked_at: string | null
           api_checked_key_fingerprint: string | null
-          api_key: string | null
-          api_key_set_at: string | null
           id: boolean
           last_refused_at: string | null
           last_refused_reason: string | null
-          signature_key: string | null
-          signature_key_set_at: string | null
         }
         Insert: {
           api_check_message?: string | null
           api_check_status?: number | null
           api_checked_at?: string | null
           api_checked_key_fingerprint?: string | null
-          api_key?: string | null
-          api_key_set_at?: string | null
           id?: boolean
           last_refused_at?: string | null
           last_refused_reason?: string | null
-          signature_key?: string | null
-          signature_key_set_at?: string | null
         }
         Update: {
           api_check_message?: string | null
           api_check_status?: number | null
           api_checked_at?: string | null
           api_checked_key_fingerprint?: string | null
-          api_key?: string | null
-          api_key_set_at?: string | null
           id?: boolean
           last_refused_at?: string | null
           last_refused_reason?: string | null
-          signature_key?: string | null
-          signature_key_set_at?: string | null
         }
         Relationships: []
       }
@@ -97,15 +85,10 @@ export type Database = {
           api_check_message: string
           api_check_status: number
           api_checked_at: string
-          api_key_set_at: string
+          api_checked_key_fingerprint: string
           last_refused_at: string
           last_refused_reason: string
-          signature_key_set_at: string
         }[]
-      }
-      set_callsling_key: {
-        Args: { kind: string; value: string }
-        Returns: undefined
       }
     }
     Enums: {
