@@ -38,9 +38,6 @@ Unknown: whether CallSling sends only completed calls, or nothing inbound; a que
 
 ## Waiting on Stefan
 
-- **Who may change the CallSling keys and read deliveries.** Under open sign-up, any new account
-  can replace the signature key (stopping real deliveries or letting forged ones in) and read
-  callers' details (Sol's review, P1 findings 1 and 2).
 - **Past calls through the API (settled 2026-10-18: only CallSling can unblock it).** Every
   endpoint, `/api/authenticate` included, answers 403 "Your server IP is not authorized" from our
   Supabase servers and from Stefan's own connection (112.206.72.14), so it is a deny-by-default
@@ -53,6 +50,18 @@ Unknown: whether CallSling sends only completed calls, or nothing inbound; a que
   allow fixed addresses, a fixed-IP relay is Stefan's call (monthly cost).
 - **No import from Justin's app** (Stefan, 2026-10-18): everything is read from CallSling. His
   database holds 645 cached calls (2025-04-22 to 2026-04-08) and 561 transcripts, left as is.
+
+## Parked (decided for now; revisit)
+
+- **Reading deliveries:** any signed-in account may read them for now (Stefan, 2026-10-18, #16);
+  in future it may be clients, each seeing their own. Changing the CallSling keys moves to
+  Lovable Cloud secrets (Stefan, 2026-10-18; change built, not yet pushed).
+
+## Testing calls and texts
+
+Test from Valholla's Twilio number +14692381206 (tenant "Admin's Organization") to RoyalBully
+Agency's CallSling number +19728469992; Stefan confirmed that number is fine to ring and text
+(2026-10-18). Earlier Valholla tests used the same pair.
 
 ## Pointers
 
