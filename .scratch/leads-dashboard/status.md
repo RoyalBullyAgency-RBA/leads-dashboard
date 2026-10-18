@@ -1,5 +1,8 @@
 # Where things stand
 
+> **Frozen 2026-10-18.** The repo went back to Matt Pocock's default flow (#17): current state lives
+> in the GitHub issues: the map #12, the spec #14 and its tickets. Kept as history.
+
 _The one current-state record for the leads dashboard: agents start here, and Stefan's
 status page is drawn from it. Update it at every checkpoint. Decisions and their history
 live on the GitHub issues linked below; this file only points to them._
