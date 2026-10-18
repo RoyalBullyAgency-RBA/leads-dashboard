@@ -14,45 +14,68 @@ export type Database = {
   }
   public: {
     Tables: {
+      callsling_companies: {
+        Row: {
+          campaign_id: string
+          campaign_name: string
+          client_id: string | null
+          company_id: string | null
+          company_name: string
+          created_at: string
+        }
+        Insert: {
+          campaign_id: string
+          campaign_name: string
+          client_id?: string | null
+          company_id?: string | null
+          company_name: string
+          created_at?: string
+        }
+        Update: {
+          campaign_id?: string
+          campaign_name?: string
+          client_id?: string | null
+          company_id?: string | null
+          company_name?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "callsling_companies_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       callsling_connection: {
         Row: {
           api_check_message: string | null
           api_check_status: number | null
           api_checked_at: string | null
           api_checked_key_fingerprint: string | null
-          api_key: string | null
-          api_key_set_at: string | null
           id: boolean
           last_refused_at: string | null
           last_refused_reason: string | null
-          signature_key: string | null
-          signature_key_set_at: string | null
         }
         Insert: {
           api_check_message?: string | null
           api_check_status?: number | null
           api_checked_at?: string | null
           api_checked_key_fingerprint?: string | null
-          api_key?: string | null
-          api_key_set_at?: string | null
           id?: boolean
           last_refused_at?: string | null
           last_refused_reason?: string | null
-          signature_key?: string | null
-          signature_key_set_at?: string | null
         }
         Update: {
           api_check_message?: string | null
           api_check_status?: number | null
           api_checked_at?: string | null
           api_checked_key_fingerprint?: string | null
-          api_key?: string | null
-          api_key_set_at?: string | null
           id?: boolean
           last_refused_at?: string | null
           last_refused_reason?: string | null
-          signature_key?: string | null
-          signature_key_set_at?: string | null
         }
         Relationships: []
       }
@@ -86,6 +109,51 @@ export type Database = {
         }
         Relationships: []
       }
+      callsling_numbers: {
+        Row: {
+          created_at: string
+          phone_number: string
+          source: string | null
+          tracking_number_id: string
+        }
+        Insert: {
+          created_at?: string
+          phone_number: string
+          source?: string | null
+          tracking_number_id: string
+        }
+        Update: {
+          created_at?: string
+          phone_number?: string
+          source?: string | null
+          tracking_number_id?: string
+        }
+        Relationships: []
+      }
+      clients: {
+        Row: {
+          created_at: string
+          facade_email: string | null
+          flag: string | null
+          id: string
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          facade_email?: string | null
+          flag?: string | null
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          facade_email?: string | null
+          flag?: string | null
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -97,15 +165,10 @@ export type Database = {
           api_check_message: string
           api_check_status: number
           api_checked_at: string
-          api_key_set_at: string
+          api_checked_key_fingerprint: string
           last_refused_at: string
           last_refused_reason: string
-          signature_key_set_at: string
         }[]
-      }
-      set_callsling_key: {
-        Args: { kind: string; value: string }
-        Returns: undefined
       }
     }
     Enums: {
