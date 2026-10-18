@@ -4,8 +4,8 @@ _The one current-state record for the leads dashboard: agents start here, and St
 status page is drawn from it. Update it at every checkpoint. Decisions and their history
 live on the GitHub issues linked below; this file only points to them._
 
-**As of:** 2026-10-17 17:03 UTC by the Cloud database clock (this machine says 10-18), session
-`8f617ac9` (one real outbound-call delivery; inbound call and text sent nothing).
+**As of:** 2026-10-18 03:30 UTC, session `8f617ac9` (inbound call and text logged by CallSling
+but never sent to us; API block settled as CallSling-side only). Stefan's local time is UTC+8.
 **Goal:** the first CallSling slice, spec #14, by Monday 2026-10-19 (Stefan, #12).
 **Process:** the trial in `AGENTS.md`, "How work flows".
 
@@ -25,12 +25,14 @@ States: not started, building, implemented (tests pass, reviewed), verified live
 
 ## Next action
 
-**Inbound calls and texts send no webhook yet.** At 16:59 UTC Claude texted and called
-RoyalBully Agency's tracking number +19728469992 from Valholla's Twilio number +14692381206
-(text delivered; call completed, 9 s). Four minutes later: no delivery and no refusal. The one
-delivery so far is `event: user.call`, `direction: Outbound`, `call_duration: null`, and its
-`call_date` is Eastern time (12:31 = 16:31 UTC). Next: see in CallSling's webhook settings which
-events are selected, and whether the test call shows under Calls (needs `@browser`).
+**Inbound calls and texts are logged by CallSling but not sent to us.** At 2026-10-17 16:58 UTC
+Claude texted and called RoyalBully Agency's tracking number +19728469992 from Valholla's Twilio
+number +14692381206. CallSling's Calls page shows the call (status busy) and Text Messages shows
+the text; ten hours later there is still no delivery and no refusal. Webhook Settings (checked
+2026-10-18) has our URL and every event ticked, incoming calls and texts included, and the same
+under any campaign. The one delivery so far is `event: user.call`, `direction: Outbound`,
+`call_status: completed`, `call_duration: null`, `call_date` in Eastern time (12:31 = 16:31 UTC).
+Unknown: whether CallSling sends only completed calls, or nothing inbound; a question for support.
 
 **Claude:** build checkpoint 4 from the `user.call` shape; texts wait on their first delivery.
 
@@ -39,14 +41,16 @@ events are selected, and whether the test call shows under Calls (needs `@browse
 - **Who may change the CallSling keys and read deliveries.** Under open sign-up, any new account
   can replace the signature key (stopping real deliveries or letting forged ones in) and read
   callers' details (Sol's review, P1 findings 1 and 2).
-- **Past calls through the API:** CallSling's IP allowlist still refuses our servers (403,
-  re-checked 2026-10-17). Support email sent from general@royalbully.net to
-  support@callsling.com (Stefan, 2026-10-18); waiting on their reply. If they will only allow
-  fixed addresses, a fixed-IP relay is Stefan's call (monthly cost).
-- **Past calls from Justin's app:** Lovable project `1bda8190` (`call-sync-dash`, Cloud
-  `eqdjsgzirdaahtcvihnv`) cached 645 unique CallSling calls on 5 tracking numbers,
-  2025-04-22 to 2026-04-08, plus 572 uploaded calls and 561 transcripts. Importing them would
-  cover past calls up to April without the API; whether to is Stefan's call.
+- **Past calls through the API (settled 2026-10-18: only CallSling can unblock it).** Every
+  endpoint, `/api/authenticate` included, answers 403 "Your server IP is not authorized" from our
+  Supabase servers and from Stefan's own connection (112.206.72.14), so it is a deny-by-default
+  allowlist. No page in the portal (API Key, API docs, Account, Password, FAQ) lets us edit it.
+  It once worked: Justin's `call-sync-dash` (Lovable `1bda8190`) synced through the same API
+  from Supabase until 2026-06-24, and logged the 403 by 2026-09-05, so CallSling turned it on in
+  between. Support email sent (Stefan, 2026-10-18); waiting on their reply. If they will only
+  allow fixed addresses, a fixed-IP relay is Stefan's call (monthly cost).
+- **No import from Justin's app** (Stefan, 2026-10-18): everything is read from CallSling. His
+  database holds 645 cached calls (2025-04-22 to 2026-04-08) and 561 transcripts, left as is.
 
 ## Pointers
 
