@@ -4,16 +4,24 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { allDeliveries } from "@/lib/callsling";
-import { listCallSlingCompanies, listClients } from "@/lib/clients";
+import {
+  listCallSlingCompanies,
+  listCallSlingNumbers,
+  listClients,
+  type CallSlingNumber,
+} from "@/lib/clients";
 import { routeMessages, type Routing } from "@/lib/routing";
 
 export const queryKeys = {
   clients: ["clients"],
   callslingCompanies: ["callsling_companies"],
+  callslingNumbers: ["callsling_numbers"],
   deliveries: ["callsling_deliveries"],
 } as const;
 
 const REFRESH_MS = 10_000;
+
+const NO_NUMBERS: CallSlingNumber[] = [];
 
 // A failed read isn't retried at once: the next refresh is the retry, and the page says it
 // couldn't load or refresh in the meantime.
@@ -29,6 +37,14 @@ export function useCallSlingCompanies() {
   });
 }
 
+export function useCallSlingNumbers() {
+  return useQuery({
+    queryKey: queryKeys.callslingNumbers,
+    queryFn: listCallSlingNumbers,
+    retry: false,
+  });
+}
+
 export function useDeliveries() {
   return useQuery({
     queryKey: queryKeys.deliveries,
@@ -39,18 +55,22 @@ export function useDeliveries() {
 }
 
 // Every Message routed to its Client. `routing` is null until the deliveries and the links have
-// both loaded once; `error` is the latest failure, shown over whatever was loaded before.
+// both loaded once; `error` is the latest failure, shown over whatever was loaded before. Source
+// labels don't hold routing up: if they can't be read, every number stands for itself and the
+// error is shown.
 export function useRouting(): { routing: Routing | null; error: string | null } {
   const deliveries = useDeliveries();
   const companies = useCallSlingCompanies();
+  const numbers = useCallSlingNumbers();
+  const labels = numbers.data ?? (numbers.error ? NO_NUMBERS : undefined);
   const routing = useMemo(
     () =>
-      deliveries.data && companies.data
-        ? routeMessages({ deliveries: deliveries.data, companies: companies.data })
+      deliveries.data && companies.data && labels
+        ? routeMessages({ deliveries: deliveries.data, companies: companies.data, numbers: labels })
         : null,
-    [deliveries.data, companies.data],
+    [deliveries.data, companies.data, labels],
   );
-  const error = deliveries.error ?? companies.error;
+  const error = deliveries.error ?? companies.error ?? numbers.error;
   return { routing, error: error ? errorMessage(error) : null };
 }
 

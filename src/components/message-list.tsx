@@ -2,7 +2,7 @@
 // and every earlier delivery of the same call. Layout from the accepted prototype (round 3 of A).
 // A delivery the app couldn't read is listed and marked, never dropped.
 import { ExternalLink, FileQuestion, PhoneIncoming, PhoneOutgoing, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   formatCentral,
   formatDuration,
@@ -37,30 +37,46 @@ function rowsFor(messages: Message[], unread: UnreadDelivery[]): Row[] {
 
 const NO_UNREAD: UnreadDelivery[] = [];
 
-// Give it a `key` per view, so a choice made in one view doesn't carry into the next.
+// Give it a `key` per view, so a choice made in one view doesn't carry into the next. With
+// `sourceOf`, each Message's Source takes the tracking number's column (#32): a number with no
+// Source label shows as itself, and the details still give the number. `aside` sits where the
+// details go, below the list on a small screen, and gives way while a Message is open, so the
+// list keeps its width. `campaigns` false drops the Campaign column where the page names the one
+// campaign already.
 export function MessageList({
   messages,
   unread = NO_UNREAD,
+  sourceOf,
+  aside,
+  campaigns = true,
 }: {
   messages: Message[];
   unread?: UnreadDelivery[];
+  sourceOf?: (message: Message) => string;
+  aside?: ReactNode;
+  campaigns?: boolean;
 }) {
   const rows = useMemo(() => rowsFor(messages, unread), [messages, unread]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = rows.find((row) => row.id === selectedId) ?? null;
   return (
-    <div className="flex items-start gap-6">
-      <div className="min-w-0 flex-1">
+    <div className={cn("flex items-start gap-6", aside && "flex-col lg:flex-row")}>
+      <div className="w-full min-w-0 flex-1">
         <MessageTable
           rows={rows}
           // With the details open, the columns the details repeat make way for it.
-          showCampaign={!selected}
-          showTracking={!selected}
+          showCampaign={campaigns && !selected}
+          showTracking={!selected && !sourceOf}
+          sourceOf={sourceOf}
           selectedId={selected?.id ?? null}
           onSelect={setSelectedId}
         />
       </div>
-      {selected && <Details row={selected} onClose={() => setSelectedId(null)} />}
+      {selected ? (
+        <Details row={selected} onClose={() => setSelectedId(null)} />
+      ) : (
+        aside && <div className="w-full lg:w-72 lg:shrink-0">{aside}</div>
+      )}
     </div>
   );
 }
@@ -69,12 +85,14 @@ function MessageTable({
   rows,
   showCampaign,
   showTracking,
+  sourceOf,
   selectedId,
   onSelect,
 }: {
   rows: Row[];
   showCampaign: boolean;
   showTracking: boolean;
+  sourceOf: ((message: Message) => string) | undefined;
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
@@ -85,6 +103,7 @@ function MessageTable({
           <tr>
             <th className="px-4 py-3 font-medium">What</th>
             <th className="px-4 py-3 font-medium">Caller</th>
+            {sourceOf && <th className="px-4 py-3 font-medium">Source</th>}
             {showTracking && <th className="px-4 py-3 font-medium">Tracking number</th>}
             {showCampaign && <th className="px-4 py-3 font-medium">Campaign</th>}
             <th className="px-4 py-3 font-medium">Status</th>
@@ -107,11 +126,12 @@ function MessageTable({
                   message={row.message}
                   showCampaign={showCampaign}
                   showTracking={showTracking}
+                  source={sourceOf?.(row.message)}
                 />
               ) : (
                 <UnreadCells
                   delivery={row.delivery}
-                  span={3 + Number(showCampaign) + Number(showTracking)}
+                  span={3 + Number(showCampaign) + Number(showTracking) + Number(Boolean(sourceOf))}
                 />
               )}
               <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-zinc-500">
@@ -130,10 +150,12 @@ function MessageCells({
   message,
   showCampaign,
   showTracking,
+  source,
 }: {
   message: Message;
   showCampaign: boolean;
   showTracking: boolean;
+  source: string | undefined;
 }) {
   return (
     <>
@@ -146,6 +168,7 @@ function MessageCells({
       <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums">
         {message.callerNumber ?? "Unknown"}
       </td>
+      {source !== undefined && <td className="whitespace-nowrap px-4 py-3">{source}</td>}
       {showTracking && (
         <td className="whitespace-nowrap px-4 py-3 tabular-nums text-zinc-600">
           {message.trackingNumber ?? ""}

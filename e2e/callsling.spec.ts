@@ -166,9 +166,7 @@ test("the health checks still show and refresh, and a new company appears as it 
   await expect(page.getByText("Last delivery received 17 Oct, ")).toBeVisible();
   await expect(page.getByText("Signature key", { exact: true })).toBeVisible();
   await expect(page.getByText("API key", { exact: true })).toBeVisible();
-  const deliveryRows = page
-    .locator("section", { hasText: "Everything CallSling has sent" })
-    .locator("li");
+  const deliveryRows = page.getByRole("region", { name: "Deliveries" }).locator("li");
   await expect(deliveryRows).toHaveCount(1);
   await expect(companyRows(page)).toHaveCount(11);
 

@@ -1,27 +1,47 @@
 // A Client's view (#28), for analysis: only that Client's Messages, newest first, with the details
 // alongside as before (#23). Which Messages are its comes from the CallSling links (#27,
-// "Routing"); Messages no link claims wait in Unassigned instead.
+// "Routing"); Messages no link claims wait in Unassigned instead. They can be filtered by Source,
+// kept in the address, and a Channels panel shows what feeds the Client (#32; layout from #26's
+// prototype).
 import { Link, createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ClientFlag } from "@/components/client-flag";
 import { LoadError, MessageList } from "@/components/message-list";
 import { errorMessage, useCallSlingCompanies, useClients, useRouting } from "@/hooks/use-routing";
+import type { CallSlingCompany } from "@/lib/clients";
+import type { Routing, Source } from "@/lib/routing";
+import { cn } from "@/lib/utils";
+
+type ClientSearch = { source?: string };
 
 export const Route = createFileRoute("/_authed/clients/$clientId/")({
   head: () => ({ meta: [{ title: "Leads Dashboard" }] }),
+  // A Source is its label, or the phone number of a number with none, so it reads in the address.
+  validateSearch: (search: Record<string, unknown>): ClientSearch => {
+    const source = search["source"];
+    if (typeof source === "string" && source) return { source };
+    // The router reads a label that looks like a number as one.
+    if (typeof source === "number") return { source: String(source) };
+    return {};
+  },
   component: ClientView,
 });
 
 function ClientView() {
   const { session } = Route.useRouteContext();
   const { clientId } = Route.useParams();
+  const search = Route.useSearch();
   const clients = useClients();
   const companies = useCallSlingCompanies();
   const { routing, error } = useRouting();
   const client = clients.data?.find((c) => c.id === clientId);
   const linked = (companies.data ?? []).filter((c) => c.client_id === clientId);
-  const messages = routing?.messagesFor(clientId) ?? [];
+  const sources = routing?.sourcesFor(clientId) ?? [];
+  // A Source the Client doesn't have (relabelled since the link was made, say) shows everything.
+  const source = sources.some((s) => s.name === search.source) ? search.source : undefined;
+  const all = routing?.messagesFor(clientId) ?? [];
+  const messages = routing?.messagesFor(clientId, source) ?? [];
 
   let body: ReactNode;
   if (clients.error) body = <LoadError message={errorMessage(clients.error)} />;
@@ -33,15 +53,32 @@ function ClientView() {
     body = (
       <div className="space-y-4">
         {error && <LoadError message={error} stale />}
-        {messages.length === 0 ? (
-          <NoMessages connected={linked.length > 0} />
+        {all.length === 0 ? (
+          <div className="flex flex-col items-start gap-6 lg:flex-row">
+            <div className="w-full min-w-0 flex-1">
+              <NoMessages connected={linked.length > 0} />
+            </div>
+            <div className="w-full lg:w-72 lg:shrink-0">
+              <Channels linked={linked} routing={routing} />
+            </div>
+          </div>
         ) : (
-          <MessageList key={clientId} messages={messages} />
+          <>
+            <SourceChips total={all.length} sources={sources} active={source} />
+            {/* The Channels panel sits where a Message's details go, and gives way to them. */}
+            <MessageList
+              key={clientId}
+              messages={messages}
+              sourceOf={routing.sourceOf}
+              campaigns={linked.length > 1}
+              aside={<Channels linked={linked} routing={routing} />}
+            />
+          </>
         )}
       </div>
     );
 
-  const calls = `${messages.length} ${messages.length === 1 ? "call" : "calls"}`;
+  const calls = `${all.length} ${all.length === 1 ? "call" : "calls"}`;
   const campaigns = linked.map((c) => c.campaign_name).join(" + ");
   return (
     <AppShell
@@ -59,6 +96,106 @@ function ClientView() {
     >
       {body}
     </AppShell>
+  );
+}
+
+// All first, then each Source, the most calls first (#27, stories 25 to 27). Each chip puts its
+// Source in the address, so a view can be linked to and the back button undoes a choice. They're
+// toggle buttons rather than links: the router marks a link "current" by its own rules, which
+// don't know that a Source the Client lacks means All.
+function SourceChips({
+  total,
+  sources,
+  active,
+}: {
+  total: number;
+  sources: Source[];
+  active: string | undefined;
+}) {
+  const navigate = Route.useNavigate();
+  const chip = (name: string | undefined, label: string, count: number, labelled = true) => (
+    <button
+      key={name ?? ""}
+      type="button"
+      aria-pressed={active === name}
+      title={labelled ? undefined : "This number has no Source label yet"}
+      onClick={() => void navigate({ search: name === undefined ? {} : { source: name } })}
+      className={cn(
+        "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition",
+        active === name
+          ? "border-zinc-900 bg-zinc-900 text-white"
+          : "border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-50",
+        !labelled && "tabular-nums",
+      )}
+    >
+      <span>{label}</span>
+      <span className="tabular-nums opacity-70">{count}</span>
+    </button>
+  );
+  return (
+    <div role="group" aria-label="Sources" className="flex flex-wrap items-center gap-2">
+      <span className="mr-1 text-sm text-zinc-500">Source</span>
+      {chip(undefined, "All", total)}
+      {sources.map((source) => chip(source.name, source.name, source.count, source.labelled))}
+    </div>
+  );
+}
+
+// What feeds the Client, read-only (#27, story 29): each linked CallSling company with its
+// campaign and the numbers seen in its calls, with their Sources. Links change on the CallSling
+// page only.
+function Channels({ linked, routing }: { linked: CallSlingCompany[]; routing: Routing }) {
+  return (
+    <section
+      aria-labelledby="client-channels"
+      className="rounded-xl border border-zinc-200 bg-white p-5"
+    >
+      <h2 id="client-channels" className="font-semibold tracking-tight">
+        Channels
+      </h2>
+      <p className="mt-0.5 text-sm text-zinc-500">What feeds this Client.</p>
+      {linked.length === 0 ? (
+        <p className="mt-4 rounded-lg bg-zinc-50 px-3 py-4 text-sm text-zinc-600">
+          No Channels connected.
+        </p>
+      ) : (
+        <div className="mt-4 rounded-lg border border-zinc-200 p-3">
+          <p className="text-sm font-semibold">CallSling</p>
+          {linked.map((company) => {
+            const numbers = routing.numbers.filter((n) => n.campaignId === company.campaign_id);
+            return (
+              <div key={company.campaign_id} className="mt-3 border-t border-zinc-100 pt-3">
+                <p className="text-sm font-medium">{company.company_name}</p>
+                <p className="text-xs text-zinc-500">Campaign {company.campaign_name}</p>
+                {numbers.length === 0 ? (
+                  <p className="mt-2 text-xs text-zinc-400">No numbers seen yet.</p>
+                ) : (
+                  <ul className="mt-2 space-y-1 text-sm">
+                    {numbers.map((number) => (
+                      <li
+                        key={number.trackingNumberId}
+                        className="flex flex-wrap justify-between gap-x-3"
+                      >
+                        <span className="tabular-nums">{number.phoneNumber}</span>
+                        <span className={number.source ? "text-zinc-700" : "text-zinc-400"}>
+                          {number.source ?? "No Source yet"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <Link
+        to="/callsling"
+        className="mt-3 inline-flex min-h-9 items-center text-sm font-medium text-zinc-700 underline underline-offset-2 hover:text-zinc-900"
+      >
+        {linked.length === 0 ? "Connect one on the CallSling page" : "Change on the CallSling page"}
+      </Link>
+    </section>
   );
 }
 

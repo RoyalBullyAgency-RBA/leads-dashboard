@@ -26,6 +26,15 @@ export type CallSlingCompany = {
   client_id: string | null;
 };
 
+// A tracking number's Source label (#32), keyed by CallSling's tracking number ID. A row exists
+// once a label has been saved for it; until then the number is known only from its deliveries.
+export type CallSlingNumber = {
+  tracking_number_id: string;
+  phone_number: string;
+  // null is "no Source yet": the number stands for itself.
+  source: string | null;
+};
+
 // Alphabetical, as the switcher and the Clients list show them.
 export async function listClients(): Promise<Client[]> {
   const { data, error } = await db()
@@ -121,5 +130,38 @@ export async function linkCallSlingCompany(campaignId: string, clientId: string 
 // companies"), named as CallSling named it.
 export async function addCallSlingCompany(company: CallSlingCompany) {
   const { error } = await db().from("callsling_companies").insert(company);
+  if (error) throw error;
+}
+
+export async function listCallSlingNumbers(): Promise<CallSlingNumber[]> {
+  const { data, error } = await db()
+    .from("callsling_numbers")
+    .select("tracking_number_id, phone_number, source");
+  if (error) throw error;
+  return (data as CallSlingNumber[] | null) ?? [];
+}
+
+// Saves a number's Source label on the CallSling page (#32); empty clears it. A number known only
+// from its deliveries gets its row here, so one write covers both, even if someone else saved
+// the first label meanwhile.
+export async function setSourceLabel({
+  trackingNumberId,
+  phoneNumber,
+  source,
+}: {
+  trackingNumberId: string;
+  phoneNumber: string;
+  source: string;
+}) {
+  const { error } = await db()
+    .from("callsling_numbers")
+    .upsert(
+      {
+        tracking_number_id: trackingNumberId,
+        phone_number: phoneNumber,
+        source: tidyName(source) || null,
+      },
+      { onConflict: "tracking_number_id" },
+    );
   if (error) throw error;
 }

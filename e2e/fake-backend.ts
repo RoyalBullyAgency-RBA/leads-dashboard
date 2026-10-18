@@ -29,6 +29,12 @@ export type FakeCompany = {
   client_id: string | null;
 };
 
+export type FakeNumber = {
+  tracking_number_id: string;
+  phone_number: string;
+  source: string | null;
+};
+
 type Row = Record<string, unknown>;
 
 // Every table the app reads, by its name in the database. A new table is a new entry here.
@@ -36,6 +42,8 @@ export type FakeTables = {
   callsling_deliveries: FakeDelivery[];
   clients: FakeClient[];
   callsling_companies: FakeCompany[];
+  // Empty unless a test gives it rows: a number gets its row when its first label is saved.
+  callsling_numbers: FakeNumber[];
 };
 
 export type FakeWrite = {
@@ -140,6 +148,7 @@ export async function signedInWith(
     tables: {
       clients: seededClients(),
       callsling_companies: seededCompanies(),
+      callsling_numbers: [],
       ...tables,
       callsling_deliveries: deliveries,
     },
@@ -183,7 +192,8 @@ export async function signedInWith(
 }
 
 // Enough of PostgREST for what the app sends: `col=eq.value` filters, offset and limit paging,
-// inserts and updates. Ordering is left to the app, which sorts what it shows.
+// inserts, upserts (`on_conflict` with merge-duplicates) and updates. Ordering is left to the
+// app, which sorts what it shows.
 function answerTable(route: Route, backend: FakeBackend, table: string, url: URL) {
   const rows = backend.tables[table as keyof FakeTables] as Row[];
   const filters: Record<string, string> = {};
@@ -211,6 +221,18 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
   if (clash) return route.fulfill({ status: 409, json: clash });
   if (method === "POST") {
     backend.writes.push({ table, method, filters, body });
+    // An upsert changes the row its conflict column matches, and adds the rest.
+    const conflict = url.searchParams.get("on_conflict");
+    const merge = (request.headers()["prefer"] ?? "").includes("resolution=merge-duplicates");
+    if (conflict && merge) {
+      const upserted = (Array.isArray(body) ? body : [body]).map((row: Row) => {
+        const existing = rows.find((r) => r[conflict] === row[conflict]);
+        if (existing) return Object.assign(existing, row);
+        rows.push({ ...row });
+        return row;
+      });
+      return answer(upserted);
+    }
     const added = (Array.isArray(body) ? body : [body]).map((row: Row) => ({
       ...(table === "clients"
         ? {

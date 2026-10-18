@@ -2,13 +2,15 @@
 // health check, not something I set variables in"): whether CallSling is delivering, whether each
 // key is set in Lovable Cloud's secrets (masked), whether CallSling accepts the API key, and every
 // delivery as it arrives. The keys themselves are set in Lovable, never here. What is set here is
-// which Client each CallSling company's calls go to (#30).
+// which Client each CallSling company's calls go to (#30), and each tracking number's Source
+// label (#32).
 import { createFileRoute } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { Check, CircleCheck, CircleDashed, CircleX, Copy, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { CallSlingCompanies } from "@/components/callsling-companies";
+import { CallSlingNumbers } from "@/components/callsling-numbers";
 import {
   SECRET_NAMES,
   checkApiKey,
@@ -64,7 +66,7 @@ function CallSlingPage() {
       session={session}
       view={{ kind: "agency", page: "callsling" }}
       title="CallSling"
-      subtitle="Which Client each CallSling company's calls go to, and whether calls and texts are getting from CallSling into the dashboard. Checked every 10 seconds."
+      subtitle="Which Client each CallSling company's calls go to, each number's Source, and whether calls and texts are getting from CallSling into the dashboard. Checked every 10 seconds."
     >
       <div className="mx-auto max-w-3xl space-y-6">
         <section className="divide-y divide-zinc-100 rounded-xl border border-zinc-200 bg-white">
@@ -101,8 +103,30 @@ function CallSlingPage() {
           </div>
         </section>
 
-        <section className="rounded-xl border border-zinc-200 bg-white p-6">
-          <h2 className="font-semibold tracking-tight">Deliveries</h2>
+        <section
+          aria-labelledby="callsling-numbers"
+          className="rounded-xl border border-zinc-200 bg-white p-6"
+        >
+          <h2 id="callsling-numbers" className="font-semibold tracking-tight">
+            Numbers
+          </h2>
+          <p className="mt-1 text-sm text-zinc-500">
+            Each tracking number's Source, as CallSling labels it. A Client's calls are filtered by
+            these. CallSling doesn't let the dashboard read its labels yet, so they're typed in
+            here; a number without one shows as itself.
+          </p>
+          <div className="mt-4">
+            <CallSlingNumbers />
+          </div>
+        </section>
+
+        <section
+          aria-labelledby="callsling-deliveries"
+          className="rounded-xl border border-zinc-200 bg-white p-6"
+        >
+          <h2 id="callsling-deliveries" className="font-semibold tracking-tight">
+            Deliveries
+          </h2>
           <p className="mt-1 text-sm text-zinc-500">
             Everything CallSling has sent, newest first, exactly as received.
           </p>
