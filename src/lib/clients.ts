@@ -78,8 +78,28 @@ export async function addClient(name: string): Promise<Client> {
 }
 
 export async function renameClient({ id, name }: { id: string; name: string }): Promise<void> {
-  const { error } = await db().from("clients").update({ name: tidyName(name) }).eq("id", id);
+  const { error } = await db()
+    .from("clients")
+    .update({ name: tidyName(name) })
+    .eq("id", id);
   if (error) throw writeError(error, name);
+}
+
+// Why a Facade email can't be saved, or null if it can. Empty is allowed: it clears the field.
+// Only the shape is checked; whether the address receives mail is for the Facade email Channel
+// (out of scope in #27).
+export function facadeEmailProblem(email: string): string | null {
+  const wanted = email.trim();
+  if (!wanted || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(wanted)) return null;
+  return "That isn't an email address. It looks like name@example.com.";
+}
+
+export async function setFacadeEmail({ id, email }: { id: string; email: string }): Promise<void> {
+  const { error } = await db()
+    .from("clients")
+    .update({ facade_email: email.trim() || null })
+    .eq("id", id);
+  if (error) throw new Error(error.message);
 }
 
 // The database's unique name is the last word, for a Client added elsewhere since the list loaded.

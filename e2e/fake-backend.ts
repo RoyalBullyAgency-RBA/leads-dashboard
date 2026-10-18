@@ -239,7 +239,7 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
 // `updating` is the rows a PATCH changes, which may keep their own name.
 function uniqueClash(table: string, rows: Row[], body: unknown, updating: (row: Row) => boolean) {
   if (table !== "clients") return null;
-  const names = (Array.isArray(body) ? body : [body])
+  const names: unknown[] = (Array.isArray(body) ? body : [body])
     .map((row: Row) => row["name"])
     .filter((name) => name !== undefined);
   const taken = rows.some((row) => names.includes(row["name"]) && !updating(row));

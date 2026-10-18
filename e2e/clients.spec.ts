@@ -69,7 +69,9 @@ test("renaming a Client on the list updates the list, the switcher and its view"
   const backend = await signedInWith(page, []);
   await page.goto("/clients");
   const row = page.locator("tbody tr").filter({ hasText: "Johns Roofing" });
-  const editing = page.locator("tbody tr").filter({ has: page.getByLabel("Name of Johns Roofing") });
+  const editing = page
+    .locator("tbody tr")
+    .filter({ has: page.getByLabel("Name of Johns Roofing") });
 
   await row.getByRole("button", { name: "Rename Johns Roofing" }).click();
   const name = editing.getByLabel("Name of Johns Roofing");
@@ -100,4 +102,104 @@ test("renaming a Client on the list updates the list, the switcher and its view"
   await expect(page).toHaveURL(new RegExp(`/clients/${CLIENT_IDS.johns}$`));
   await expect(page.locator("h1")).toHaveText("John's Roofing");
   await expect(switcher(page)).toContainText("John's Roofing");
+});
+
+test("a Client's config page shows its CallSling company and saves its Facade email", async ({
+  page,
+}) => {
+  const backend = await signedInWith(page, []);
+  await page.goto("/clients");
+  await page.getByRole("link", { name: "Config of Flying Cow Roofing" }).click();
+
+  await expect(page).toHaveURL(new RegExp(`/clients/${CLIENT_IDS.flyingCow}/config$`));
+  await expect(page.locator("h1")).toHaveText("Flying Cow Roofing");
+  await expect(switcher(page)).toContainText("Agency");
+  await expect(page.getByLabel("Name of Flying Cow Roofing")).toHaveValue("Flying Cow Roofing");
+  const callsling = page.getByRole("region", { name: "CallSling" });
+  await expect(callsling).toContainText("Flying Cow Roofing");
+  await expect(callsling).toContainText("Campaign: WB Roofing");
+  await expect(callsling.getByRole("link", { name: /CallSling page/ })).toHaveAttribute(
+    "href",
+    "/callsling",
+  );
+
+  const facade = page.getByRole("textbox", { name: "Facade email" });
+  await expect(facade).toHaveValue("");
+  await facade.fill("not an address");
+  await page.getByRole("button", { name: "Save Facade email" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "That isn't an email address. It looks like name@example.com.",
+  );
+  await facade.fill(" leads@flyingcow.example ");
+  await page.getByRole("button", { name: "Save Facade email" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  expect(backend.writes).toEqual([
+    {
+      table: "clients",
+      method: "PATCH",
+      filters: { id: `eq.${CLIENT_IDS.flyingCow}` },
+      body: { facade_email: "leads@flyingcow.example" },
+    },
+  ]);
+  await shot(page, "5-config-page");
+
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Facade email" })).toHaveValue(
+    "leads@flyingcow.example",
+  );
+
+  // Emptying the field clears it.
+  await page.getByRole("textbox", { name: "Facade email" }).fill("");
+  await page.getByRole("button", { name: "Save Facade email" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  expect(backend.writes[1]?.body).toEqual({ facade_email: null });
+});
+
+test("renaming a Client on its config page", async ({ page }) => {
+  const backend = await signedInWith(page, []);
+  await page.goto(`/clients/${CLIENT_IDS.northDallas}/config`);
+
+  await page.getByLabel("Name of North Dallas Roofing").fill("North Dallas Roofing Co");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator("h1")).toHaveText("North Dallas Roofing Co");
+  await expect(page.getByLabel("Name of North Dallas Roofing Co")).toHaveValue(
+    "North Dallas Roofing Co",
+  );
+  expect(backend.writes).toEqual([
+    {
+      table: "clients",
+      method: "PATCH",
+      filters: { id: `eq.${CLIENT_IDS.northDallas}` },
+      body: { name: "North Dallas Roofing Co" },
+    },
+  ]);
+});
+
+test("a Client with no CallSling company says so on its config page", async ({ page }) => {
+  await signedInWith(page, []);
+  await page.goto(`/clients/${CLIENT_IDS.svi}/config`);
+
+  await expect(page.locator("h1")).toHaveText("SVI Insurance Group");
+  await expect(page.getByRole("region", { name: "CallSling" })).toContainText("No CallSling");
+  await shot(page, "6-config-no-callsling");
+});
+
+test("Art Electric & HVAC's config page shows both its CallSling companies and its flag", async ({
+  page,
+}) => {
+  await signedInWith(page, []);
+  await page.goto(`/clients/${CLIENT_IDS.art}/config`);
+
+  await expect(page.locator("header")).toContainText("Needs your answer:");
+  const callsling = page.getByRole("region", { name: "CallSling" });
+  await expect(callsling).toContainText("Campaign: Art Electric & HVAC");
+  await expect(callsling).toContainText("Campaign: Art HVAC");
+});
+
+test("on a phone, the config page still works", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signedInWith(page, []);
+  await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
+  await expect(page.getByRole("textbox", { name: "Facade email" })).toBeVisible();
+  await shot(page, "7-phone-config");
 });
