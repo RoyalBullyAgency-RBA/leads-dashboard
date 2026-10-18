@@ -147,14 +147,14 @@ describe("CallSling webhook", () => {
     expect(stored).toEqual([]);
   });
 
-  it("refuses everything while no signature key is saved", async () => {
+  it("refuses everything while no signature key is set", async () => {
     const { stored, refusals, send } = setup(null);
 
     const response = await send(post('{"a":1}'));
 
     expect(response.status).toBe(503);
     expect(stored).toEqual([]);
-    expect(refusals).toEqual(["No signature key saved in the dashboard yet"]);
+    expect(refusals).toEqual(["No signature key set in Lovable yet"]);
   });
 
   it("answers a GET without storing anything", async () => {

@@ -1,48 +1,54 @@
-// CallSling connection (#14, Stefan 2026-10-17: "the dashboard where you ask me the API key and
-// the webhook URL"). The webhook address to paste into CallSling, the two keys (saved, never shown
-// back), an API key test that shows CallSling's own answer, and every delivery as it arrives.
+// CallSling health (#14). A read-only status page (Stefan, 2026-10-18: "a health check, not
+// something I set variables in"): whether CallSling is delivering, whether each key is set in
+// Lovable Cloud's secrets (masked), whether CallSling accepts the API key, and every delivery as
+// it arrives. The keys themselves are set in Lovable, never here.
 import { createFileRoute } from "@tanstack/react-router";
 import { format } from "date-fns";
-import { Check, Copy } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Check, CircleCheck, CircleDashed, CircleX, Copy, TriangleAlert } from "lucide-react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import {
+  SECRET_NAMES,
   checkApiKey,
   connectionStatus,
+  keyHints,
   recentDeliveries,
-  saveKey,
   webhookAddress,
   type ConnectionStatus,
-  type KeyKind,
+  type KeyHints,
   type StoredDelivery,
 } from "@/lib/callsling";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/callsling")({
-  head: () => ({ meta: [{ title: "CallSling connection · Leads Dashboard" }] }),
+  head: () => ({ meta: [{ title: "CallSling health · Leads Dashboard" }] }),
   component: CallSlingPage,
 });
 
 const REFRESH_MS = 10_000;
 
+type Health = "ok" | "bad" | "warn" | "checking";
+
+type HealthCheck = { health: Health; summary: ReactNode };
+
 function CallSlingPage() {
   const { session } = Route.useRouteContext();
-  const [status, setStatus] = useState<ConnectionStatus | null>(null);
+  // undefined until the first answer; null when there is no status row yet.
+  const [status, setStatus] = useState<ConnectionStatus | null | undefined>(undefined);
+  const [hints, setHints] = useState<KeyHints | null>(null);
   const [deliveries, setDeliveries] = useState<StoredDelivery[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<LoadErrors>({});
 
+  // Each part updates as soon as its own answer arrives, so a slow or failing one doesn't hold
+  // the others on "Checking…".
   const refresh = useCallback(async () => {
-    try {
-      const [nextStatus, nextDeliveries] = await Promise.all([
-        connectionStatus(),
-        recentDeliveries(),
-      ]);
-      setStatus(nextStatus);
-      setDeliveries(nextDeliveries);
-      setLoadError(null);
-    } catch (error) {
-      setLoadError(messageOf(error));
-    }
+    const errorFor = (part: keyof LoadErrors) => (message: string | undefined) =>
+      setErrors((previous) => ({ ...previous, [part]: message }));
+    await Promise.all([
+      load(connectionStatus(), setStatus, errorFor("status")),
+      load(keyHints(), setHints, errorFor("keys")),
+      load(recentDeliveries(), setDeliveries, errorFor("deliveries")),
+    ]);
   }, []);
 
   useEffect(() => {
@@ -55,200 +61,164 @@ function CallSlingPage() {
     <AppShell
       session={session}
       page="callsling"
-      title="CallSling connection"
-      subtitle="How calls and texts get from CallSling into the dashboard"
+      title="CallSling health"
+      subtitle="Whether calls and texts are getting from CallSling into the dashboard. Checked every 10 seconds."
     >
       <div className="mx-auto max-w-2xl space-y-6">
-        {loadError && <Notice tone="bad">Couldn't load the connection: {loadError}</Notice>}
-
-        <Section
-          step={1}
-          title="Webhook address"
-          done={deliveries !== null && deliveries.length > 0}
-          intro="Paste this into CallSling's webhook settings, so CallSling sends each new call and text here."
-        >
-          <CopyField value={webhookAddress()} />
-        </Section>
-
-        <Section
-          step={2}
-          title="Signature key"
-          done={Boolean(status?.signature_key_set_at)}
-          intro="In CallSling: Account → API Integration → Generate Signature Key. Paste it here. The dashboard uses it to accept only deliveries CallSling signed."
-        >
-          <KeyForm
-            kind="signature"
+        <section className="divide-y divide-zinc-100 rounded-xl border border-zinc-200 bg-white">
+          <CheckRow label="Webhook" check={webhookCheck(deliveries, errors.deliveries)}>
+            <AddressField value={webhookAddress()} />
+          </CheckRow>
+          <CheckRow label="Refused deliveries" check={refusedCheck(status, errors.status)} />
+          <CheckRow
             label="Signature key"
-            savedAt={status?.signature_key_set_at ?? null}
-            onSaved={refresh}
+            check={keyCheck(hints?.signatureKeyHint, SECRET_NAMES.signature, hints, errors.keys)}
           />
-        </Section>
-
-        <Section
-          step={3}
-          title="API key"
-          done={status?.api_check_message?.startsWith("CallSling accepted") ?? false}
-          intro="For fetching past calls. Paste the API key from CallSling, then test it."
-        >
-          <KeyForm
-            kind="api"
+          <CheckRow
             label="API key"
-            savedAt={status?.api_key_set_at ?? null}
-            onSaved={refresh}
+            check={keyCheck(hints?.apiKeyHint, SECRET_NAMES.api, hints, errors.keys)}
           />
-          {status?.api_key_set_at && <ApiCheck status={status} onChecked={refresh} />}
-        </Section>
-
-        <Section
-          step={4}
-          title="Deliveries"
-          done={deliveries !== null && deliveries.length > 0}
-          intro="Everything CallSling has sent, newest first, exactly as received. Checked every 10 seconds."
-        >
-          {status?.last_refused_at && (
-            <Notice tone="warn">
-              Last refused delivery {when(status.last_refused_at)}: {status.last_refused_reason}
-            </Notice>
+          {hints?.apiKeyHint && (
+            <ApiCheckRow
+              status={status}
+              statusError={errors.status}
+              hints={hints}
+              onChecked={refresh}
+            />
           )}
-          <DeliveryList deliveries={deliveries} />
-        </Section>
+        </section>
+
+        <section className="rounded-xl border border-zinc-200 bg-white p-6">
+          <h2 className="font-semibold tracking-tight">Deliveries</h2>
+          <p className="mt-1 text-sm text-zinc-500">
+            Everything CallSling has sent, newest first, exactly as received.
+          </p>
+          <div className="mt-4">
+            <DeliveryList deliveries={deliveries} error={errors.deliveries} />
+          </div>
+        </section>
       </div>
     </AppShell>
   );
 }
 
-function Section({
-  step,
-  title,
-  intro,
-  done,
+function CheckRow({
+  label,
+  check,
+  action,
   children,
 }: {
-  step: number;
-  title: string;
-  intro: string;
-  done: boolean;
-  children: ReactNode;
+  label: string;
+  check: HealthCheck;
+  action?: ReactNode;
+  children?: ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-zinc-200 bg-white p-6">
-      <div className="flex items-center gap-3">
-        <span
-          className={cn(
-            "flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-            done ? "bg-emerald-600 text-white" : "bg-zinc-100 text-zinc-600",
-          )}
-        >
-          {done ? <Check className="size-3.5" /> : step}
-        </span>
-        <h2 className="font-semibold tracking-tight">{title}</h2>
+    <div className="flex gap-3 px-5 py-4">
+      <HealthIcon health={check.health} />
+      <div className="min-w-0 flex-1 space-y-2">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">{label}</p>
+            <div
+              className={cn(
+                "mt-0.5 text-sm",
+                check.health === "bad" ? "text-red-700" : "text-zinc-500",
+              )}
+            >
+              {check.summary}
+            </div>
+          </div>
+          {action}
+        </div>
+        {children}
       </div>
-      <p className="mt-2 text-sm text-zinc-500">{intro}</p>
-      <div className="mt-4 space-y-3">{children}</div>
-    </section>
-  );
-}
-
-function CopyField({ value }: { value: string }) {
-  const [copied, setCopied] = useState(false);
-
-  async function copy() {
-    await navigator.clipboard.writeText(value);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
-
-  return (
-    <div className="flex gap-2">
-      <input
-        readOnly
-        value={value}
-        onFocus={(event) => event.currentTarget.select()}
-        className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 font-mono text-xs text-zinc-700"
-        aria-label="Webhook address"
-      />
-      <button
-        type="button"
-        onClick={() => void copy()}
-        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-2 text-sm font-medium hover:bg-zinc-50"
-      >
-        {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-        {copied ? "Copied" : "Copy"}
-      </button>
     </div>
   );
 }
 
-function KeyForm({
-  kind,
-  label,
-  savedAt,
-  onSaved,
-}: {
-  kind: KeyKind;
-  label: string;
-  savedAt: string | null;
-  onSaved: () => Promise<void>;
-}) {
-  const [value, setValue] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!value.trim()) return;
-    setSaving(true);
-    setError(null);
-    try {
-      await saveKey(kind, value);
-      setValue("");
-      await onSaved();
-    } catch (cause) {
-      setError(messageOf(cause));
-    } finally {
-      setSaving(false);
-    }
+function HealthIcon({ health }: { health: Health }) {
+  const shared = "mt-0.5 size-5 shrink-0";
+  if (health === "ok") {
+    return <CircleCheck className={cn(shared, "text-emerald-600")} aria-label="OK" />;
   }
-
+  if (health === "bad") {
+    return <CircleX className={cn(shared, "text-red-600")} aria-label="Failing" />;
+  }
+  if (health === "warn") {
+    return <TriangleAlert className={cn(shared, "text-amber-500")} aria-label="Needs attention" />;
+  }
   return (
-    <form onSubmit={(event) => void submit(event)} className="space-y-2">
-      <p className="text-sm">
-        {savedAt ? (
-          <span className="text-emerald-700">
-            Saved {when(savedAt)}. It isn't shown again; paste a new one to replace it.
-          </span>
-        ) : (
-          <span className="text-zinc-500">Not saved yet.</span>
-        )}
-      </p>
-      <div className="flex gap-2">
-        <input
-          type="password"
-          autoComplete="off"
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-          placeholder={savedAt ? `New ${label.toLowerCase()}` : label}
-          aria-label={label}
-          className="min-w-0 flex-1 rounded-lg border border-zinc-200 px-3 py-2 text-sm focus:border-zinc-400 focus:outline-none"
-        />
-        <button
-          type="submit"
-          disabled={saving || !value.trim()}
-          className="shrink-0 rounded-lg bg-zinc-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-40"
-        >
-          {saving ? "Saving…" : "Save"}
-        </button>
-      </div>
-      {error && <Notice tone="bad">{error}</Notice>}
-    </form>
+    <CircleDashed className={cn(shared, "animate-spin text-zinc-300")} aria-label="Checking" />
   );
 }
 
-function ApiCheck({
+// We can't read CallSling's settings, so a delivery is the proof the address is pasted there.
+function webhookCheck(deliveries: StoredDelivery[] | null, error: string | undefined): HealthCheck {
+  if (error) return { health: "bad", summary: `Couldn't read the deliveries. ${error}` };
+  if (deliveries === null) return { health: "checking", summary: "Checking…" };
+  const last = deliveries[0]?.received_at;
+  return last
+    ? { health: "ok", summary: `Last delivery received ${when(last)}.` }
+    : {
+        health: "warn",
+        summary: "Nothing received yet. This address needs to be in CallSling's webhook settings.",
+      };
+}
+
+function refusedCheck(
+  status: ConnectionStatus | null | undefined,
+  error: string | undefined,
+): HealthCheck {
+  if (error) return { health: "bad", summary: `Couldn't read the connection status. ${error}` };
+  if (status === undefined) return { health: "checking", summary: "Checking…" };
+  if (status?.last_refused_at) {
+    const reason = status.last_refused_reason ?? "no reason recorded";
+    return { health: "warn", summary: `Last refused ${when(status.last_refused_at)}: ${reason}` };
+  }
+  return { health: "ok", summary: "None refused." };
+}
+
+function keyCheck(
+  hint: string | null | undefined,
+  secret: string,
+  hints: KeyHints | null,
+  error: string | undefined,
+): HealthCheck {
+  if (error) return { health: "bad", summary: `Couldn't check this key. ${error}` };
+  if (hints === null) return { health: "checking", summary: "Checking…" };
+  if (hint) {
+    return {
+      health: "ok",
+      summary: (
+        <>
+          Set in Lovable:{" "}
+          <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs text-zinc-700">
+            {hint}
+          </code>
+        </>
+      ),
+    };
+  }
+  return {
+    health: "bad",
+    summary: (
+      <>
+        Not set. Lovable Cloud has no secret named <code className="font-mono">{secret}</code>.
+      </>
+    ),
+  };
+}
+
+function ApiCheckRow({
   status,
+  statusError,
+  hints,
   onChecked,
 }: {
-  status: ConnectionStatus;
+  status: ConnectionStatus | null | undefined;
+  statusError: string | undefined;
+  hints: KeyHints;
   onChecked: () => Promise<void>;
 }) {
   const [checking, setChecking] = useState(false);
@@ -267,38 +237,95 @@ function ApiCheck({
     }
   }
 
-  const ipBlocked = status.api_check_message?.includes("IP is not authorized") ?? false;
-  const accepted = status.api_check_message?.startsWith("CallSling accepted") ?? false;
+  return (
+    <CheckRow
+      label="CallSling API"
+      check={
+        error
+          ? { health: "bad", summary: error }
+          : statusError
+            ? { health: "bad", summary: `Couldn't read the last test result. ${statusError}` }
+            : apiCheck(status, hints)
+      }
+      action={
+        <button
+          type="button"
+          onClick={() => void run()}
+          disabled={checking}
+          className="shrink-0 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-40"
+        >
+          {checking ? "Testing…" : "Test now"}
+        </button>
+      }
+    />
+  );
+}
+
+// A test result only counts for the key it tested, matched by fingerprint.
+function apiCheck(status: ConnectionStatus | null | undefined, hints: KeyHints): HealthCheck {
+  if (status === undefined) return { health: "checking", summary: "Checking…" };
+  const message = status?.api_check_message;
+  const testedThisKey =
+    Boolean(hints.apiKeyFingerprint) &&
+    status?.api_checked_key_fingerprint === hints.apiKeyFingerprint;
+  if (!status?.api_checked_at || !message || !testedThisKey) {
+    return { health: "warn", summary: "Not tested with this key yet." };
+  }
+  if (message.startsWith("CallSling accepted")) {
+    return { health: "ok", summary: `${message} (${when(status.api_checked_at)})` };
+  }
+  const ipBlocked = message.includes("IP is not authorized");
+  return {
+    health: "bad",
+    summary: (
+      <>
+        CallSling refused it {when(status.api_checked_at)}: {message}
+        {ipBlocked && (
+          <span className="mt-1 block text-zinc-500">
+            CallSling only answers server addresses it has approved, and ours isn't one yet. Past
+            calls can't be fetched until then; new calls still arrive through the webhook.
+          </span>
+        )}
+      </>
+    ),
+  };
+}
+
+function AddressField({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    await navigator.clipboard.writeText(value);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
 
   return (
-    <div className="space-y-2 border-t border-zinc-100 pt-3">
+    <div className="flex items-center gap-2">
+      <code className="min-w-0 flex-1 truncate rounded-md bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-600">
+        {value}
+      </code>
       <button
         type="button"
-        onClick={() => void run()}
-        disabled={checking}
-        className="rounded-lg border border-zinc-200 px-3.5 py-2 text-sm font-medium hover:bg-zinc-50 disabled:opacity-40"
+        onClick={() => void copy()}
+        aria-label="Copy webhook address"
+        className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-100"
       >
-        {checking ? "Testing…" : "Test the API key"}
+        {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+        {copied ? "Copied" : "Copy"}
       </button>
-      {status.api_checked_at && status.api_check_message && (
-        <Notice tone={accepted ? "good" : "bad"}>
-          <span className="font-medium">CallSling's answer {when(status.api_checked_at)}:</span>{" "}
-          {status.api_check_message}
-          {ipBlocked && (
-            <span className="mt-1 block">
-              CallSling only answers server addresses it has approved, and ours isn't one yet. Past
-              calls can't be fetched until that changes. New calls still come in through the
-              webhook.
-            </span>
-          )}
-        </Notice>
-      )}
-      {error && <Notice tone="bad">{error}</Notice>}
     </div>
   );
 }
 
-function DeliveryList({ deliveries }: { deliveries: StoredDelivery[] | null }) {
+function DeliveryList({
+  deliveries,
+  error,
+}: {
+  deliveries: StoredDelivery[] | null;
+  error: string | undefined;
+}) {
+  if (error) return <Notice tone="bad">Couldn't load the deliveries: {error}</Notice>;
   if (deliveries === null) return <p className="text-sm text-zinc-400">Loading…</p>;
   if (deliveries.length === 0) {
     return (
@@ -358,6 +385,25 @@ function pretty(delivery: StoredDelivery): string {
 
 function when(iso: string): string {
   return format(new Date(iso), "d MMM, HH:mm:ss");
+}
+
+type LoadErrors = {
+  status?: string | undefined;
+  keys?: string | undefined;
+  deliveries?: string | undefined;
+};
+
+async function load<T>(
+  request: Promise<T>,
+  onValue: (value: T) => void,
+  onError: (message: string | undefined) => void,
+): Promise<void> {
+  try {
+    onValue(await request);
+    onError(undefined);
+  } catch (error) {
+    onError(messageOf(error));
+  }
 }
 
 function messageOf(error: unknown): string {

@@ -43,7 +43,7 @@ export function AppShell({
         </div>
         <div className="space-y-0.5 px-3">
           <SideLink to="/dashboard" active={page === "messages"} label="All messages" />
-          <SideLink to="/callsling" active={page === "callsling"} label="CallSling connection" />
+          <SideLink to="/callsling" active={page === "callsling"} label="CallSling health" />
         </div>
         <div className="flex-1">{sidebar}</div>
         <div className="flex items-center gap-3 border-t border-zinc-200 p-4">

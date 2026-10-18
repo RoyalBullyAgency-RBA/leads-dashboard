@@ -1,17 +1,20 @@
-// The browser's side of the CallSling connection. Keys go in through set_callsling_key and are
-// never read back; status and deliveries come out. See supabase/migrations/*_callsling_connection.sql.
-import type { SupabaseClient } from "@supabase/supabase-js";
+// The browser's side of the CallSling connection. The two keys are Lovable Cloud secrets; the
+// browser only sees their masked hints and the API key's fingerprint. Status and deliveries come out of the database. See
+// supabase/migrations/*_callsling_*.sql and supabase/functions/_shared/callsling-keys.ts.
+import {
+  FunctionsFetchError,
+  FunctionsHttpError,
+  FunctionsRelayError,
+  type SupabaseClient,
+} from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
 // The generated Database types don't know these tables yet; Lovable regenerates them on sync.
 const db = () => supabase as unknown as SupabaseClient;
 
-export type KeyKind = "signature" | "api";
-
 export type ConnectionStatus = {
-  signature_key_set_at: string | null;
-  api_key_set_at: string | null;
   api_checked_at: string | null;
+  api_checked_key_fingerprint: string | null;
   api_check_status: number | null;
   api_check_message: string | null;
   last_refused_at: string | null;
@@ -26,6 +29,18 @@ export type StoredDelivery = {
   payload: unknown;
 };
 
+export type KeyHints = {
+  signatureKeyHint: string | null;
+  apiKeyHint: string | null;
+  apiKeyFingerprint: string | null;
+};
+
+// The Lovable Cloud secret each key lives in, for the page's instructions.
+export const SECRET_NAMES = {
+  signature: "CALLSLING_SIGNATURE_KEY",
+  api: "CALLSLING_API_KEY",
+} as const;
+
 export function webhookAddress(): string {
   const base = String(import.meta.env["VITE_SUPABASE_URL"] ?? "").replace(/\/+$/, "");
   return `${base}/functions/v1/callsling-webhook`;
@@ -37,9 +52,13 @@ export async function connectionStatus(): Promise<ConnectionStatus | null> {
   return ((data as ConnectionStatus[] | null) ?? [])[0] ?? null;
 }
 
-export async function saveKey(kind: KeyKind, value: string): Promise<void> {
-  const { error } = await db().rpc("set_callsling_key", { kind, value });
-  if (error) throw error;
+export async function keyHints(): Promise<KeyHints> {
+  const { data, error } = await db().functions.invoke<KeyHints>("callsling-keys", {
+    method: "GET",
+  });
+  if (error) throw await functionError("callsling-keys", error);
+  if (!data) throw new Error("The callsling-keys function answered with nothing");
+  return data;
 }
 
 export async function checkApiKey(): Promise<{ status: number; message: string }> {
@@ -47,14 +66,34 @@ export async function checkApiKey(): Promise<{ status: number; message: string }
     "callsling-api-check",
     { method: "POST" },
   );
-  if (error) {
-    // A non-2xx answer carries the function's own reason in its body.
-    const body: unknown = await (error as { context?: Response }).context?.json().catch(() => null);
-    const reason = (body as { error?: unknown } | null)?.error;
-    throw typeof reason === "string" ? new Error(reason) : error;
-  }
-  if (!data) throw new Error("No answer from the API check");
+  if (error) throw await functionError("callsling-api-check", error);
+  if (!data) throw new Error("The callsling-api-check function answered with nothing");
   return data;
+}
+
+// Says which function failed and how. A non-2xx answer carries the function's own reason in its
+// body. A function that isn't deployed fails the browser's CORS preflight with a 404, which reaches
+// us only as a failed request with no body.
+async function functionError(name: string, error: unknown): Promise<Error> {
+  if (error instanceof FunctionsHttpError) {
+    const response = error.context as Response;
+    const body: unknown = await response.json().catch(() => null);
+    const reason = (body as { error?: unknown } | null)?.error;
+    if (typeof reason === "string") return new Error(reason);
+    if (response.status === 404) {
+      return new Error(`The ${name} function isn't deployed on Lovable Cloud yet.`);
+    }
+    return new Error(`The ${name} function failed (HTTP ${response.status}).`);
+  }
+  if (error instanceof FunctionsFetchError) {
+    return new Error(
+      `Couldn't reach the ${name} function on Lovable Cloud. Usually it isn't deployed yet; otherwise the connection dropped.`,
+    );
+  }
+  if (error instanceof FunctionsRelayError) {
+    return new Error(`Lovable Cloud couldn't start the ${name} function.`);
+  }
+  return error instanceof Error ? error : new Error(String(error));
 }
 
 export async function recentDeliveries(limit = 50): Promise<StoredDelivery[]> {

@@ -1,6 +1,7 @@
 // Public webhook address for CallSling. Its credential is CallSling's signature, not a user
 // sign-in, so JWT checking is off for it in supabase/config.toml.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { SIGNATURE_KEY_SECRET, readSecret } from "../_shared/callsling-keys.ts";
 import { handleCallSlingWebhook } from "../_shared/callsling-webhook.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -9,11 +10,7 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 
 Deno.serve((request) =>
   handleCallSlingWebhook(request, {
-    signatureKey: async () => {
-      const { data, error } = await db.from("callsling_connection").select("signature_key").single();
-      if (error) throw error;
-      return data.signature_key;
-    },
+    signatureKey: async () => readSecret((name) => Deno.env.get(name), SIGNATURE_KEY_SECRET),
     store: async (delivery) => {
       const { error } = await db.from("callsling_deliveries").insert({
         content_type: delivery.contentType,

@@ -1,7 +1,8 @@
 // CallSling webhook intake. CallSling signs each delivery with HMAC-SHA256 over the raw body,
 // hex in the X-Signature header, keyed with the signature key from Account → API Integration
-// (https://callsling.com/webhook-document). A signed delivery is kept exactly as received; any
-// other request stores nothing. Plain Web APIs only, so the edge function and the tests share it.
+// (https://callsling.com/webhook-document), set as a Lovable Cloud secret. A signed delivery is
+// kept exactly as received; any other request stores nothing. Plain Web APIs only, so the edge
+// function and the tests share it.
 
 export type Delivery = {
   contentType: string | null;
@@ -28,12 +29,12 @@ export async function handleCallSlingWebhook(request: Request, deps: WebhookDeps
   if (raw.byteLength > MAX_BODY_BYTES) return refuse(deps, 413, "Body too large");
 
   const key = await deps.signatureKey();
-  if (!key) return refuse(deps, 503, "No signature key saved in the dashboard yet");
+  if (!key) return refuse(deps, 503, "No signature key set in Lovable yet");
 
   const received = request.headers.get("x-signature")?.trim().toLowerCase() ?? "";
   if (!received) return refuse(deps, 401, "No X-Signature header");
   if (!timingSafeEqual(received, await hmacHex(key, raw))) {
-    return refuse(deps, 401, "Signature does not match the saved key");
+    return refuse(deps, 401, "Signature does not match the key set in Lovable");
   }
 
   const { body, bodyBase64 } = decodeBody(raw);
