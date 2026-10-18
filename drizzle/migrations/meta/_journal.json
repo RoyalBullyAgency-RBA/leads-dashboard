@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1792335341993,
+      "tag": "0000_clients",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1792335360476,
+      "tag": "0001_callsling_company_ids",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792335378219,
+      "tag": "0002_callsling_numbers",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1792335393036,
+      "tag": "0003_callsling_company_id_never_waits",
+      "breakpoints": true
+    }
+  ]
+}
