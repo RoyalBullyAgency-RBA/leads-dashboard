@@ -44,3 +44,46 @@ export async function listCallSlingCompanies(): Promise<CallSlingCompany[]> {
     a.company_name.localeCompare(b.company_name),
   );
 }
+
+// Why a name can't be saved, or null if it can. Names are unique in the database; the app also
+// refuses one that differs only in case or spacing, which reads as the same Client (#29, Claude's
+// call). `except` is the Client being renamed, so keeping its own name isn't a clash.
+export function clientNameProblem(
+  name: string,
+  clients: Pick<Client, "id" | "name">[],
+  except?: string,
+): string | null {
+  const wanted = tidyName(name);
+  if (!wanted) return "Type the Client's name.";
+  const clash = clients.find((c) => c.id !== except && sameName(c.name, wanted));
+  return clash ? `There's already a Client named ${clash.name}.` : null;
+}
+
+export function tidyName(name: string): string {
+  return name.trim().replace(/\s+/g, " ");
+}
+
+function sameName(a: string, b: string): boolean {
+  return tidyName(a).toLowerCase() === tidyName(b).toLowerCase();
+}
+
+export async function addClient(name: string): Promise<Client> {
+  const { data, error } = await db()
+    .from("clients")
+    .insert({ name: tidyName(name) })
+    .select("id, name, facade_email, flag, created_at")
+    .single();
+  if (error) throw writeError(error, name);
+  return data as Client;
+}
+
+export async function renameClient({ id, name }: { id: string; name: string }): Promise<void> {
+  const { error } = await db().from("clients").update({ name: tidyName(name) }).eq("id", id);
+  if (error) throw writeError(error, name);
+}
+
+// The database's unique name is the last word, for a Client added elsewhere since the list loaded.
+function writeError(error: { code?: string; message: string }, name: string): Error {
+  if (error.code === "23505") return new Error(`There's already a Client named ${tidyName(name)}.`);
+  return new Error(error.message);
+}
