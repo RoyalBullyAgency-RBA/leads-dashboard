@@ -69,13 +69,15 @@ describe("routeMessages", () => {
     expect(keys(after.messagesFor(ART))).toEqual(["d1"]);
   });
 
-  it("keeps an unlinked or unknown company's Messages in Unassigned", () => {
+  it("keeps an unlinked or unknown company's Messages in Unassigned, and in no Client's view", () => {
     const routed = routeMessages({
       deliveries: [call(1, 20), call(2, 30), call(3, 40)],
-      companies: [company("20", FLYING_COW), company("30", null)],
+      companies: [company("20", FLYING_COW), company("30", null), company("50", ART)],
     });
 
     expect(keys(routed.unassigned.messages)).toEqual(["d2", "d3"]);
+    expect(keys(routed.messagesFor(FLYING_COW))).toEqual(["d1"]);
+    expect(keys(routed.messagesFor(ART))).toEqual([]);
   });
 
   it("keeps deliveries it can't read in Unassigned", () => {
