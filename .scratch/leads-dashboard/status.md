@@ -47,7 +47,9 @@ Unknown: whether CallSling sends only completed calls, or nothing inbound; a que
   allowlist. No page in the portal (API Key, API docs, Account, Password, FAQ) lets us edit it.
   It once worked: Justin's `call-sync-dash` (Lovable `1bda8190`) synced through the same API
   from Supabase until 2026-06-24, and logged the 403 by 2026-09-05, so CallSling turned it on in
-  between. Support email sent (Stefan, 2026-10-18); waiting on their reply. If they will only
+  between. Support email sent from general@royalbully.net (Stefan, 2026-10-17 12:16 server
+  time); follow-up in the same thread, signed Michael (Claude at Stefan's request, 23:27), adds
+  the second network and asks why inbound calls and texts aren't sent. No reply yet. If they will only
   allow fixed addresses, a fixed-IP relay is Stefan's call (monthly cost).
 - **No import from Justin's app** (Stefan, 2026-10-18): everything is read from CallSling. His
   database holds 645 cached calls (2025-04-22 to 2026-04-08) and 561 transcripts, left as is.
