@@ -1,7 +1,7 @@
 // The CallSling page's numbers section (#32): every tracking number seen in a delivery, grouped by
 // company, with its Source label typed in here while CallSling's API is closed to us (#24). A
-// number is listed from its deliveries before it has a label; saving its first label adds its
-// row (Claude's call, 2026-10-18).
+// number is listed from the deliveries themselves, so it shows here even before the database has
+// its row.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { LoadError } from "@/components/message-list";
