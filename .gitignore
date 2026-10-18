@@ -31,9 +31,7 @@ dist-ssr
 *.sln
 *.sw?
 
-# Repo-local (secrets, generated agent files)
+# Repo-local (secrets, local agent settings)
 .env
 .env.*
-# Optional generated compatibility; canonical source is .agents/skills
-/CLAUDE.md
 /.claude/
