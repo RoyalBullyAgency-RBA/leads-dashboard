@@ -44,3 +44,19 @@ export async function listCallSlingCompanies(): Promise<CallSlingCompany[]> {
     a.company_name.localeCompare(b.company_name),
   );
 }
+
+// Links a company to a Client, or to none with null ("Not assigned"), on the CallSling page (#30).
+export async function linkCallSlingCompany(campaignId: string, clientId: string | null) {
+  const { error } = await db()
+    .from("callsling_companies")
+    .update({ client_id: clientId })
+    .eq("campaign_id", campaignId);
+  if (error) throw error;
+}
+
+// A company known only from a delivery gets its row when it is first linked (#27, "Unknown
+// companies"), named as CallSling named it.
+export async function addCallSlingCompany(company: CallSlingCompany) {
+  const { error } = await db().from("callsling_companies").insert(company);
+  if (error) throw error;
+}

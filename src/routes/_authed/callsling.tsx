@@ -1,12 +1,14 @@
-// CallSling health (#14). A read-only status page (Stefan, 2026-10-18: "a health check, not
-// something I set variables in"): whether CallSling is delivering, whether each key is set in
-// Lovable Cloud's secrets (masked), whether CallSling accepts the API key, and every delivery as
-// it arrives. The keys themselves are set in Lovable, never here.
+// The agency view's CallSling page. Its health checks (#14) are read-only (Stefan, 2026-10-18: "a
+// health check, not something I set variables in"): whether CallSling is delivering, whether each
+// key is set in Lovable Cloud's secrets (masked), whether CallSling accepts the API key, and every
+// delivery as it arrives. The keys themselves are set in Lovable, never here. What is set here is
+// which Client each CallSling company's calls go to (#30).
 import { createFileRoute } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { Check, CircleCheck, CircleDashed, CircleX, Copy, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
+import { CallSlingCompanies } from "@/components/callsling-companies";
 import {
   SECRET_NAMES,
   checkApiKey,
@@ -21,7 +23,7 @@ import {
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/callsling")({
-  head: () => ({ meta: [{ title: "CallSling health · Leads Dashboard" }] }),
+  head: () => ({ meta: [{ title: "CallSling · Leads Dashboard" }] }),
   component: CallSlingPage,
 });
 
@@ -61,10 +63,10 @@ function CallSlingPage() {
     <AppShell
       session={session}
       view={{ kind: "agency", page: "callsling" }}
-      title="CallSling health"
-      subtitle="Whether calls and texts are getting from CallSling into the dashboard. Checked every 10 seconds."
+      title="CallSling"
+      subtitle="Which Client each CallSling company's calls go to, and whether calls and texts are getting from CallSling into the dashboard. Checked every 10 seconds."
     >
-      <div className="mx-auto max-w-2xl space-y-6">
+      <div className="mx-auto max-w-3xl space-y-6">
         <section className="divide-y divide-zinc-100 rounded-xl border border-zinc-200 bg-white">
           <CheckRow label="Webhook" check={webhookCheck(deliveries, errors.deliveries)}>
             <AddressField value={webhookAddress()} />
@@ -86,6 +88,17 @@ function CallSlingPage() {
               onChecked={refresh}
             />
           )}
+        </section>
+
+        <section className="rounded-xl border border-zinc-200 bg-white p-6">
+          <h2 className="font-semibold tracking-tight">Companies</h2>
+          <p className="mt-1 text-sm text-zinc-500">
+            Each CallSling company's calls go to the Client picked here. A company that isn't
+            assigned to one keeps its calls in Unassigned until it is.
+          </p>
+          <div className="mt-4">
+            <CallSlingCompanies />
+          </div>
         </section>
 
         <section className="rounded-xl border border-zinc-200 bg-white p-6">

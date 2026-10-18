@@ -117,4 +117,26 @@ describe("routeMessages", () => {
       },
     ]);
   });
+
+  it("doesn't report a company the table has, linked or not", () => {
+    const routed = routeMessages({
+      deliveries: [call(1, 20), call(2, 30)],
+      companies: [company("20", FLYING_COW), company("30", null)],
+    });
+
+    expect(routed.unknownCompanies).toEqual([]);
+  });
+
+  it("stops reporting an unknown company once it is linked, and sends its Messages to the Client", () => {
+    // Linking a company known only from a delivery adds its row (#30).
+    const deliveries = [call(1, 40)];
+
+    const before = routeMessages({ deliveries, companies: [] });
+    const after = routeMessages({ deliveries, companies: [company("40", ART)] });
+
+    expect(before.unknownCompanies.map((c) => c.campaignId)).toEqual(["40"]);
+    expect(after.unknownCompanies).toEqual([]);
+    expect(keys(after.messagesFor(ART))).toEqual(["d1"]);
+    expect(after.unassigned.messages).toEqual([]);
+  });
 });
