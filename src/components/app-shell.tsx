@@ -8,7 +8,7 @@ import { LogOut } from "lucide-react";
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { ClientSwitcher } from "@/components/client-switcher";
-import { useClients } from "@/hooks/use-routing";
+import { useClients, useRouting } from "@/hooks/use-routing";
 import { supabase } from "@/integrations/supabase/client";
 import { displayName } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -16,13 +16,17 @@ import { cn } from "@/lib/utils";
 // Which side of the switcher a page is on.
 export type ShellView = { kind: "agency"; page: AgencyPage } | { kind: "client"; clientId: string };
 
-type AgencyPage = "clients" | "callsling";
+type AgencyPage = "clients" | "callsling" | "unassigned";
 
-// The agency view's pages, in the sidebar's order. A new page is a new entry here; Unassigned
-// (#31) joins them.
-const AGENCY_PAGES: { page: AgencyPage; to: "/clients" | "/callsling"; label: string }[] = [
+// The agency view's pages, in the sidebar's order. A new page is a new entry here.
+const AGENCY_PAGES: {
+  page: AgencyPage;
+  to: "/clients" | "/callsling" | "/unassigned";
+  label: string;
+}[] = [
   { page: "clients", to: "/clients", label: "Clients" },
   { page: "callsling", to: "/callsling", label: "CallSling" },
+  { page: "unassigned", to: "/unassigned", label: "Unassigned" },
 ];
 
 // The count beside a page's link; `alert` highlights it when something needs doing.
@@ -30,7 +34,16 @@ type NavCount = { count: number; alert?: boolean };
 
 function useAgencyCounts(): Partial<Record<AgencyPage, NavCount>> {
   const { data: clients } = useClients();
-  return clients ? { clients: { count: clients.length } } : {};
+  const { routing } = useRouting();
+  const counts: Partial<Record<AgencyPage, NavCount>> = {};
+  if (clients) counts.clients = { count: clients.length };
+  // Unassigned's count is highlighted while anything waits there, so it gets noticed (#27,
+  // story 21).
+  if (routing) {
+    const waiting = routing.unassigned.messages.length + routing.unassigned.unread.length;
+    counts.unassigned = { count: waiting, alert: waiting > 0 };
+  }
+  return counts;
 }
 
 export function AppShell({
@@ -147,10 +160,11 @@ function SideLabel({
         <span
           className={cn(
             "rounded-full px-2 py-0.5 text-xs tabular-nums",
-            active
-              ? "bg-white/15"
-              : count.alert
-                ? "bg-amber-100 font-semibold text-amber-900"
+            // A highlight stays on the open page too, so it isn't mistaken for dealt with.
+            count.alert
+              ? "bg-amber-100 font-semibold text-amber-900"
+              : active
+                ? "bg-white/15"
                 : "bg-zinc-100 text-zinc-500",
           )}
         >
