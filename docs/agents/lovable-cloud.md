@@ -1,0 +1,38 @@
+# Shipping to Lovable Cloud
+
+How a change on `main` reaches the live app, and when a merge counts as done.
+
+## Code and database changes ship separately
+
+- **Code** syncs on its own: a push to `main` reaches Lovable's project `d10e05ce`, which rebuilds.
+- **Database changes** (`supabase/migrations/*.sql`) don't apply themselves. On 2026-10-18 the four
+  migrations merged in #33 were still missing from the live database an hour later, with no
+  approval prompt shown. Lovable applied them only when asked in its chat. The prompt that worked
+  named each file in order, and asked for the files to be applied unchanged and for no code to be
+  edited (commit `233c00c`).
+- **Lovable records applied migrations under `drizzle/migrations/`.** When it applies one, it copies
+  the file there (on 2026-10-18 the copies were byte-identical to ours), adds a snapshot and journal
+  entry, regenerates `src/integrations/supabase/types.ts`, and pushes all of it to `main`. That
+  folder is Lovable's record of what ran; write new migrations in `supabase/migrations/` as before.
+- Asking Lovable spends Stefan's credits and needs his signed-in browser, so it is his step, or an
+  agent's with his go-ahead and `@browser`. Ask for it in the same message that reports the merge,
+  and pull `main` afterwards, since Lovable's push changes `bun.lock` and `package.json`.
+
+## A merge is done when the live check passes
+
+After any merge that adds a migration, run `npm run check:live-schema`. It reads every table the
+migrations create through the public API (read-only) and names any table that isn't live yet.
+Report the merge as done only once it passes. Until then, report it as merged but not live.
+
+## Migrations
+
+- `npm run check:migrations` applies every migration to a throwaway Postgres and checks three
+  rules:
+  - every public table has row-level security;
+  - the anon role is granted nothing;
+  - a CallSling delivery is always stored, whatever its payload.
+
+  CI runs it on every push.
+- A migration that has reached `main` is never edited, because Lovable may have applied it. Change
+  it with a new migration. A migration that exists only on an unmerged branch may still be edited in
+  place.

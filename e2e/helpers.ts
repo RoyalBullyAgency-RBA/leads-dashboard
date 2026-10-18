@@ -2,14 +2,19 @@
 // switcher.
 import type { Locator, Page } from "@playwright/test";
 
-// Screenshots for ticket N go to .scratch/leads-dashboard/screens/N/. The page scrolls inside the
-// shell, not the window, so a full-page screenshot would stop at the fold: the shot is taken with
+// Screenshots for ticket N go to test-results/screens/N/, or to the committed
+// .scratch/leads-dashboard/screens/N/ only with SCREENS=1, so an ordinary run leaves the tree clean
+// (retro, 2026-10-18: every run rewrote other tickets' images). The page scrolls inside the shell,
+// not the window, so a full-page screenshot would stop at the fold: the shot is taken with
 // `scrollTo` scrolled into view instead.
+const SCREENS_DIR =
+  process.env["SCREENS"] === "1" ? ".scratch/leads-dashboard/screens" : "test-results/screens";
+
 export function screenshots(ticket: number) {
   return async (page: Page, name: string, scrollTo?: Locator) => {
     await scrollTo?.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300); // let colour transitions finish
-    await page.screenshot({ path: `.scratch/leads-dashboard/screens/${ticket}/${name}.png` });
+    await page.screenshot({ path: `${SCREENS_DIR}/${ticket}/${name}.png` });
   };
 }
 

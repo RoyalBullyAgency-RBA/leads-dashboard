@@ -1,0 +1,39 @@
+# Every push to main (ours and Lovable's) and every pull request runs the repo's own checks: the
+# typecheck, lint, unit tests, the migrations on a throwaway Postgres, and the browser tests against
+# the fake backend. Added after the #27 retro (2026-10-18), when nothing ran them automatically.
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # The browser tests answer every Supabase request themselves (e2e/fake-backend.ts), matching
+      # on this project URL; the key is never sent anywhere, so a placeholder does.
+      VITE_SUPABASE_URL: https://qvlbxkbnzshkpoogcdil.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: placeholder-for-tests
+      VITE_SUPABASE_PROJECT_ID: qvlbxkbnzshkpoogcdil
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run check:migrations
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7

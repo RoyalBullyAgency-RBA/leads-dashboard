@@ -11,6 +11,8 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."`
+- **Close from a PR**: give every issue its own keyword, `Closes #28, closes #29`. GitHub closes
+  only the first issue of `Closes #28, #29` (#33, 2026-10-18).
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
