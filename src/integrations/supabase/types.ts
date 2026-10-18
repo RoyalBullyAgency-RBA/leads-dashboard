@@ -14,6 +14,41 @@ export type Database = {
   }
   public: {
     Tables: {
+      callsling_companies: {
+        Row: {
+          campaign_id: string
+          campaign_name: string
+          client_id: string | null
+          company_id: string | null
+          company_name: string
+          created_at: string
+        }
+        Insert: {
+          campaign_id: string
+          campaign_name: string
+          client_id?: string | null
+          company_id?: string | null
+          company_name: string
+          created_at?: string
+        }
+        Update: {
+          campaign_id?: string
+          campaign_name?: string
+          client_id?: string | null
+          company_id?: string | null
+          company_name?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "callsling_companies_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       callsling_connection: {
         Row: {
           api_check_message: string | null
@@ -71,6 +106,30 @@ export type Database = {
           id?: string
           payload?: Json | null
           received_at?: string
+        }
+        Relationships: []
+      }
+      clients: {
+        Row: {
+          created_at: string
+          facade_email: string | null
+          flag: string | null
+          id: string
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          facade_email?: string | null
+          flag?: string | null
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          facade_email?: string | null
+          flag?: string | null
+          id?: string
+          name?: string
         }
         Relationships: []
       }
