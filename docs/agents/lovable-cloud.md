@@ -6,10 +6,17 @@ How a change on `main` reaches the live app, and when a merge counts as done.
 
 - **Code** syncs on its own: a push to `main` reaches Lovable's project `d10e05ce`, which rebuilds.
 - **Database changes** (`supabase/migrations/*.sql`) don't apply themselves. On 2026-10-18 the four
-  migrations merged in #33 were still missing from the live database half an hour later. The new
-  pages failed until Stefan applied them in Lovable: it may show them as pending for approval, or
-  its chat can be asked to "apply the pending migrations in supabase/migrations". Only Stefan can do
-  this step. Ask him for it in the same message that reports the merge.
+  migrations merged in #33 were still missing from the live database an hour later, with no
+  approval prompt shown. Lovable applied them only when asked in its chat. The prompt that worked
+  named each file in order, and asked for the files to be applied unchanged and for no code to be
+  edited (commit `233c00c`).
+- **Lovable records applied migrations under `drizzle/migrations/`.** When it applies one, it copies
+  the file there (on 2026-10-18 the copies were byte-identical to ours), adds a snapshot and journal
+  entry, regenerates `src/integrations/supabase/types.ts`, and pushes all of it to `main`. That
+  folder is Lovable's record of what ran; write new migrations in `supabase/migrations/` as before.
+- Asking Lovable spends Stefan's credits and needs his signed-in browser, so it is his step, or an
+  agent's with his go-ahead and `@browser`. Ask for it in the same message that reports the merge,
+  and pull `main` afterwards, since Lovable's push changes `bun.lock` and `package.json`.
 
 ## A merge is done when the live check passes
 
