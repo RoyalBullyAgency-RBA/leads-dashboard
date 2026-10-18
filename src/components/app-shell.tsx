@@ -1,32 +1,62 @@
-// The signed-in frame: sidebar with the pages and the account, header, scrolling content.
-// Layout is the accepted prototype (round 3 of variant A).
+// The signed-in frame: sidebar with the pages and the account, header with the Client switcher,
+// scrolling content. Layout is the accepted prototype (round 3 of variant A), with the switcher
+// and the agency view from #26's prototype: the agency view is for setup, a Client's view for
+// analysis.
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { Session } from "@supabase/supabase-js";
 import { LogOut } from "lucide-react";
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/brand-mark";
+import { ClientSwitcher } from "@/components/client-switcher";
+import { useClients, useRouting } from "@/hooks/use-routing";
 import { supabase } from "@/integrations/supabase/client";
 import { displayName } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
-type Page = "messages" | "callsling";
+// Which side of the switcher a page is on.
+export type ShellView = { kind: "agency"; page: AgencyPage } | { kind: "client"; clientId: string };
+
+type AgencyPage = "clients" | "callsling" | "unassigned";
+
+// The agency view's pages, in the sidebar's order. A new page is a new entry here.
+const AGENCY_PAGES: {
+  page: AgencyPage;
+  to: "/clients" | "/callsling" | "/unassigned";
+  label: string;
+}[] = [
+  { page: "clients", to: "/clients", label: "Clients" },
+  { page: "callsling", to: "/callsling", label: "CallSling" },
+  { page: "unassigned", to: "/unassigned", label: "Unassigned" },
+];
+
+// The count beside a page's link; `alert` highlights it when something needs doing.
+type NavCount = { count: number; alert?: boolean };
+
+function useAgencyCounts(): Partial<Record<AgencyPage, NavCount>> {
+  const { data: clients } = useClients();
+  const { routing } = useRouting();
+  const counts: Partial<Record<AgencyPage, NavCount>> = {};
+  if (clients) counts.clients = { count: clients.length };
+  // Unassigned's count is highlighted while anything waits there, so it gets noticed (#27,
+  // story 21).
+  if (routing) {
+    const waiting = routing.unassigned.messages.length + routing.unassigned.unread.length;
+    counts.unassigned = { count: waiting, alert: waiting > 0 };
+  }
+  return counts;
+}
 
 export function AppShell({
   session,
-  page,
+  view,
   title,
   subtitle,
-  sidebar,
-  pageNarrowed = false,
   children,
 }: {
   session: Session;
-  page: Page;
-  // True when the page shows a part of itself (one client), so its link isn't highlighted.
-  pageNarrowed?: boolean;
-  title: string;
-  subtitle: string;
-  sidebar?: ReactNode;
+  view: ShellView;
+  title: ReactNode;
+  subtitle: ReactNode;
   children: ReactNode;
 }) {
   const navigate = useNavigate();
@@ -44,15 +74,9 @@ export function AppShell({
           <BrandMark />
           <span className="font-semibold tracking-tight">Leads Dashboard</span>
         </div>
-        <div className="space-y-0.5 px-3">
-          <SideLink
-            to="/dashboard"
-            active={page === "messages" && !pageNarrowed}
-            label="All messages"
-          />
-          <SideLink to="/callsling" active={page === "callsling"} label="CallSling health" />
+        <div className="min-h-0 flex-1 overflow-y-auto px-3">
+          <ViewLinks view={view} />
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">{sidebar}</div>
         <div className="flex items-center gap-3 border-t border-zinc-200 p-4">
           <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-semibold text-white">
             {name.slice(0, 1)}
@@ -66,22 +90,21 @@ export function AppShell({
       </nav>
 
       <section className="flex min-w-0 flex-1 flex-col">
-        <header className="border-b border-zinc-200 bg-white px-4 py-5 md:px-8">
-          <div className="flex items-center gap-4">
-            <BrandMark className="md:hidden" />
-            <div className="mr-auto min-w-0">
-              <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-              <p className="text-sm text-zinc-500">{subtitle}</p>
+        <header className="border-b border-zinc-200 bg-white px-4 py-4 md:px-8">
+          <div className="flex items-center gap-3">
+            <BrandMark className="shrink-0 md:hidden" />
+            <div className="min-w-0 flex-1">
+              <ClientSwitcher clientId={view.kind === "client" ? view.clientId : null} />
             </div>
             <SignOutButton onClick={signOut} className="md:hidden" />
           </div>
-          <div className="mt-4 flex gap-1 md:hidden">
-            <SideLink
-              to="/dashboard"
-              active={page === "messages" && !pageNarrowed}
-              label="All messages"
-            />
-            <SideLink to="/callsling" active={page === "callsling"} label="CallSling" />
+          <div className="mt-4 min-w-0">
+            <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+            <div className="text-sm text-zinc-500">{subtitle}</div>
+          </div>
+          {/* The sidebar is hidden on small screens, so its links sit under the title there. */}
+          <div className="mt-4 flex gap-1 overflow-x-auto md:hidden">
+            <ViewLinks view={view} />
           </div>
         </header>
 
@@ -91,25 +114,64 @@ export function AppShell({
   );
 }
 
-function SideLink({
-  to,
-  active,
+function ViewLinks({ view }: { view: ShellView }) {
+  const counts = useAgencyCounts();
+  if (view.kind === "client")
+    return (
+      <Link
+        to="/clients/$clientId"
+        params={{ clientId: view.clientId }}
+        className={sideLinkClass(true)}
+      >
+        <SideLabel label="Messages" active />
+      </Link>
+    );
+  return (
+    <>
+      {AGENCY_PAGES.map(({ page, to, label }) => (
+        <Link key={page} to={to} className={sideLinkClass(view.page === page)}>
+          <SideLabel label={label} active={view.page === page} count={counts[page]} />
+        </Link>
+      ))}
+    </>
+  );
+}
+
+function sideLinkClass(active: boolean): string {
+  return cn(
+    "flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium md:mb-0.5",
+    active ? "bg-zinc-900 text-white" : "text-zinc-700 hover:bg-zinc-100",
+  );
+}
+
+function SideLabel({
   label,
+  active,
+  count,
 }: {
-  to: "/dashboard" | "/callsling";
-  active: boolean;
   label: string;
+  active: boolean;
+  count?: NavCount | undefined;
 }) {
   return (
-    <Link
-      to={to}
-      className={cn(
-        "flex items-center rounded-lg px-2.5 py-2 text-sm font-medium",
-        active ? "bg-zinc-900 text-white" : "text-zinc-700 hover:bg-zinc-100",
+    <>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {count && (
+        <span
+          className={cn(
+            "rounded-full px-2 py-0.5 text-xs tabular-nums",
+            // A highlight stays on the open page too, so it isn't mistaken for dealt with.
+            count.alert
+              ? "bg-amber-100 font-semibold text-amber-900"
+              : active
+                ? "bg-white/15"
+                : "bg-zinc-100 text-zinc-500",
+          )}
+        >
+          {count.count}
+        </span>
       )}
-    >
-      {label}
-    </Link>
+    </>
   );
 }
 

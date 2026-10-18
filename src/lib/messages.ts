@@ -13,6 +13,8 @@ export type Message = {
   direction: string | null;
   callerNumber: string | null;
   trackingNumber: string | null;
+  // CallSling's ID for the tracking number, which a Source label is given to (#27).
+  trackingNumberId: string | null;
   // CallSling's Unix `timestamp`. Its `call_date` has no timezone, so it is only shown as sent.
   at: Date;
   status: string | null;
@@ -72,9 +74,41 @@ export function toMessages(deliveries: StoredDelivery[]): {
 
 // Postgres keeps microseconds that a Date drops, so equal milliseconds fall back to the text,
 // which sorts the same way for one timezone.
-function newerFirst(a: string, b: string): number {
+export function newerFirst(a: string, b: string): number {
   const byTime = (Date.parse(b) || 0) - (Date.parse(a) || 0);
   return byTime !== 0 ? byTime : b.localeCompare(a);
+}
+
+// What a call delivery names, read as far as it goes. A delivery that can't be read as a Message
+// may still name its company, campaign and tracking number, and the CallSling page finds them
+// there too (review of #27, 2026-10-18). null for a delivery that isn't a call.
+export type CallFields = {
+  // null when the delivery has no call ID.
+  callKey: string | null;
+  at: Date;
+  company: { id: string; name: string } | null;
+  campaign: { id: string; name: string } | null;
+  trackingNumberId: string | null;
+  trackingNumber: string | null;
+};
+
+export function readCallFields(delivery: StoredDelivery): CallFields | null {
+  const payload = delivery.payload;
+  if (!isObject(payload)) return null;
+  const call = payload["call"];
+  if (!isObject(call)) return null;
+
+  const callId = idOf(call["call_id"]);
+  // A timestamp a Date can't hold falls back to when the delivery arrived.
+  const sent = new Date(Number(payload["timestamp"]) * 1000);
+  return {
+    callKey: callId ? `call:${callId}` : null,
+    at: sent.getTime() > 0 ? sent : new Date(delivery.received_at),
+    company: named(call["company"], "company"),
+    campaign: named(call["campaign"], "campaign"),
+    trackingNumberId: idOf(call["tracking_number_id"]),
+    trackingNumber: text(call["tracking_phone_number"]),
+  };
 }
 
 function readDelivery(delivery: StoredDelivery): Message | UnreadDelivery {
@@ -89,26 +123,22 @@ function readDelivery(delivery: StoredDelivery): Message | UnreadDelivery {
 
   if (!isObject(payload)) return unread("Not JSON");
   const event = text(payload["event"]);
+  const read = readCallFields(delivery);
   const call = payload["call"];
-  if (!isObject(call)) return unread("Not a call", event);
+  if (!read || !isObject(call)) return unread("Not a call", event);
 
-  const callId = idOf(call["call_id"]);
-  const company = named(call["company"], "company");
-  const campaign = named(call["campaign"], "campaign");
-  if (!callId) return unread("No call id", event);
+  const { callKey, company, campaign } = read;
+  if (!callKey) return unread("No call id", event);
   if (!company || !campaign) return unread("No company or campaign", event);
 
-  // A timestamp a Date can't hold falls back to when the delivery arrived.
-  const sent = new Date(Number(payload["timestamp"]) * 1000);
-  const at = sent.getTime() > 0 ? sent : new Date(delivery.received_at);
-
   return {
-    key: `call:${callId}`,
+    key: callKey,
     channel: "call",
     direction: text(call["direction"]),
     callerNumber: text(call["caller_phone_number"]),
-    trackingNumber: text(call["tracking_phone_number"]),
-    at,
+    trackingNumber: read.trackingNumber,
+    trackingNumberId: read.trackingNumberId,
+    at: read.at,
     status: text(call["call_status"]),
     durationSec: seconds(call["call_duration"]),
     recordingUrl: text(call["recording_url"]),
@@ -118,37 +148,6 @@ function readDelivery(delivery: StoredDelivery): Message | UnreadDelivery {
     fields: flatten(payload),
     earlier: [],
   };
-}
-
-export type CompanyGroup = {
-  id: string;
-  name: string;
-  count: number;
-  campaigns: { id: string; name: string; count: number }[];
-};
-
-// The sidebar: each CallSling company with its campaigns under it ("the view is like per
-// client", Stefan, 2026-10-17), alphabetical.
-export function byCompany(messages: Message[]): CompanyGroup[] {
-  const companies = new Map<string, CompanyGroup>();
-  for (const { company, campaign } of messages) {
-    let group = companies.get(company.id);
-    if (!group) {
-      group = { id: company.id, name: company.name, count: 0, campaigns: [] };
-      companies.set(company.id, group);
-    }
-    group.count++;
-    let entry = group.campaigns.find((c) => c.id === campaign.id);
-    if (!entry) {
-      entry = { id: campaign.id, name: campaign.name, count: 0 };
-      group.campaigns.push(entry);
-    }
-    entry.count++;
-  }
-  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
-  const groups = [...companies.values()].sort(byName);
-  for (const group of groups) group.campaigns.sort(byName);
-  return groups;
 }
 
 // Central, matching the Clients' Texas hours (#14, story 21).

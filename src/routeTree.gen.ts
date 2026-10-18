@@ -13,6 +13,10 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as AuthedCallslingRouteImport } from './routes/_authed/callsling'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
+import { Route as AuthedUnassignedRouteImport } from './routes/_authed/unassigned'
+import { Route as AuthedClientsIndexRouteImport } from './routes/_authed/clients/index'
+import { Route as AuthedClientsClientIdIndexRouteImport } from './routes/_authed/clients/$clientId/index'
+import { Route as AuthedClientsClientIdConfigRouteImport } from './routes/_authed/clients/$clientId/config'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -33,16 +37,46 @@ const AuthedDashboardRoute = AuthedDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedUnassignedRoute = AuthedUnassignedRouteImport.update({
+  id: '/unassigned',
+  path: '/unassigned',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedClientsIndexRoute = AuthedClientsIndexRouteImport.update({
+  id: '/clients/',
+  path: '/clients/',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedClientsClientIdIndexRoute =
+  AuthedClientsClientIdIndexRouteImport.update({
+    id: '/clients/$clientId/',
+    path: '/clients/$clientId/',
+    getParentRoute: () => AuthedRoute,
+  } as any)
+const AuthedClientsClientIdConfigRoute =
+  AuthedClientsClientIdConfigRouteImport.update({
+    id: '/clients/$clientId/config',
+    path: '/clients/$clientId/config',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/callsling': typeof AuthedCallslingRoute
   '/dashboard': typeof AuthedDashboardRoute
+  '/unassigned': typeof AuthedUnassignedRoute
+  '/clients/': typeof AuthedClientsIndexRoute
+  '/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
+  '/clients/$clientId/': typeof AuthedClientsClientIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/callsling': typeof AuthedCallslingRoute
   '/dashboard': typeof AuthedDashboardRoute
+  '/unassigned': typeof AuthedUnassignedRoute
+  '/clients': typeof AuthedClientsIndexRoute
+  '/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
+  '/clients/$clientId': typeof AuthedClientsClientIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -50,14 +84,40 @@ export interface FileRoutesById {
   '/_authed': typeof AuthedRouteWithChildren
   '/_authed/callsling': typeof AuthedCallslingRoute
   '/_authed/dashboard': typeof AuthedDashboardRoute
+  '/_authed/unassigned': typeof AuthedUnassignedRoute
+  '/_authed/clients/': typeof AuthedClientsIndexRoute
+  '/_authed/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
+  '/_authed/clients/$clientId/': typeof AuthedClientsClientIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/callsling' | '/dashboard'
+  fullPaths:
+    | '/'
+    | '/callsling'
+    | '/dashboard'
+    | '/unassigned'
+    | '/clients/'
+    | '/clients/$clientId/config'
+    | '/clients/$clientId/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/callsling' | '/dashboard'
+  to:
+    | '/'
+    | '/callsling'
+    | '/dashboard'
+    | '/unassigned'
+    | '/clients'
+    | '/clients/$clientId/config'
+    | '/clients/$clientId'
   id:
-    '__root__' | '/' | '/_authed' | '/_authed/callsling' | '/_authed/dashboard'
+    | '__root__'
+    | '/'
+    | '/_authed'
+    | '/_authed/callsling'
+    | '/_authed/dashboard'
+    | '/_authed/unassigned'
+    | '/_authed/clients/'
+    | '/_authed/clients/$clientId/config'
+    | '/_authed/clients/$clientId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -95,17 +155,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedDashboardRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/unassigned': {
+      id: '/_authed/unassigned'
+      path: '/unassigned'
+      fullPath: '/unassigned'
+      preLoaderRoute: typeof AuthedUnassignedRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/clients/': {
+      id: '/_authed/clients/'
+      path: '/clients'
+      fullPath: '/clients/'
+      preLoaderRoute: typeof AuthedClientsIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/clients/$clientId/': {
+      id: '/_authed/clients/$clientId/'
+      path: '/clients/$clientId'
+      fullPath: '/clients/$clientId/'
+      preLoaderRoute: typeof AuthedClientsClientIdIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/clients/$clientId/config': {
+      id: '/_authed/clients/$clientId/config'
+      path: '/clients/$clientId/config'
+      fullPath: '/clients/$clientId/config'
+      preLoaderRoute: typeof AuthedClientsClientIdConfigRouteImport
+      parentRoute: typeof AuthedRoute
+    }
   }
 }
 
 interface AuthedRouteChildren {
   AuthedCallslingRoute: typeof AuthedCallslingRoute
   AuthedDashboardRoute: typeof AuthedDashboardRoute
+  AuthedUnassignedRoute: typeof AuthedUnassignedRoute
+  AuthedClientsIndexRoute: typeof AuthedClientsIndexRoute
+  AuthedClientsClientIdConfigRoute: typeof AuthedClientsClientIdConfigRoute
+  AuthedClientsClientIdIndexRoute: typeof AuthedClientsClientIdIndexRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedCallslingRoute: AuthedCallslingRoute,
   AuthedDashboardRoute: AuthedDashboardRoute,
+  AuthedUnassignedRoute: AuthedUnassignedRoute,
+  AuthedClientsIndexRoute: AuthedClientsIndexRoute,
+  AuthedClientsClientIdConfigRoute: AuthedClientsClientIdConfigRoute,
+  AuthedClientsClientIdIndexRoute: AuthedClientsClientIdIndexRoute,
 }
 
 const AuthedRouteWithChildren =
