@@ -207,6 +207,8 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
     return answer(rows.filter(matches).slice(offset, offset + limit));
   }
   const body: unknown = request.postDataJSON();
+  const clash = uniqueClash(table, rows, body, (row) => method === "PATCH" && matches(row));
+  if (clash) return route.fulfill({ status: 409, json: clash });
   if (method === "POST") {
     backend.writes.push({ table, method, filters, body });
     const added = (Array.isArray(body) ? body : [body]).map((row: Row) => ({
@@ -230,4 +232,20 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
     return answer(changed);
   }
   return route.fulfill({ status: 405, json: { message: `${method} isn't faked` } });
+}
+
+// The database's unique Client name (supabase/migrations/*_clients.sql), refused as PostgREST
+// does: a write giving a Client a name another Client already has. Nothing is recorded.
+// `updating` is the rows a PATCH changes, which may keep their own name.
+function uniqueClash(table: string, rows: Row[], body: unknown, updating: (row: Row) => boolean) {
+  if (table !== "clients") return null;
+  const names: unknown[] = (Array.isArray(body) ? body : [body])
+    .map((row: Row) => row["name"])
+    .filter((name) => name !== undefined);
+  const taken = rows.some((row) => names.includes(row["name"]) && !updating(row));
+  if (!taken) return null;
+  return {
+    code: "23505",
+    message: 'duplicate key value violates unique constraint "clients_name_key"',
+  };
 }

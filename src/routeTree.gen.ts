@@ -16,6 +16,7 @@ import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
 import { Route as AuthedUnassignedRouteImport } from './routes/_authed/unassigned'
 import { Route as AuthedClientsIndexRouteImport } from './routes/_authed/clients/index'
 import { Route as AuthedClientsClientIdIndexRouteImport } from './routes/_authed/clients/$clientId/index'
+import { Route as AuthedClientsClientIdConfigRouteImport } from './routes/_authed/clients/$clientId/config'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -52,6 +53,12 @@ const AuthedClientsClientIdIndexRoute =
     path: '/clients/$clientId/',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedClientsClientIdConfigRoute =
+  AuthedClientsClientIdConfigRouteImport.update({
+    id: '/clients/$clientId/config',
+    path: '/clients/$clientId/config',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -59,6 +66,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthedDashboardRoute
   '/unassigned': typeof AuthedUnassignedRoute
   '/clients/': typeof AuthedClientsIndexRoute
+  '/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
   '/clients/$clientId/': typeof AuthedClientsClientIdIndexRoute
 }
 export interface FileRoutesByTo {
@@ -67,6 +75,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthedDashboardRoute
   '/unassigned': typeof AuthedUnassignedRoute
   '/clients': typeof AuthedClientsIndexRoute
+  '/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
   '/clients/$clientId': typeof AuthedClientsClientIdIndexRoute
 }
 export interface FileRoutesById {
@@ -77,6 +86,7 @@ export interface FileRoutesById {
   '/_authed/dashboard': typeof AuthedDashboardRoute
   '/_authed/unassigned': typeof AuthedUnassignedRoute
   '/_authed/clients/': typeof AuthedClientsIndexRoute
+  '/_authed/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
   '/_authed/clients/$clientId/': typeof AuthedClientsClientIdIndexRoute
 }
 export interface FileRouteTypes {
@@ -87,6 +97,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/unassigned'
     | '/clients/'
+    | '/clients/$clientId/config'
     | '/clients/$clientId/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -95,6 +106,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/unassigned'
     | '/clients'
+    | '/clients/$clientId/config'
     | '/clients/$clientId'
   id:
     | '__root__'
@@ -104,6 +116,7 @@ export interface FileRouteTypes {
     | '/_authed/dashboard'
     | '/_authed/unassigned'
     | '/_authed/clients/'
+    | '/_authed/clients/$clientId/config'
     | '/_authed/clients/$clientId/'
   fileRoutesById: FileRoutesById
 }
@@ -163,6 +176,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedClientsClientIdIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/clients/$clientId/config': {
+      id: '/_authed/clients/$clientId/config'
+      path: '/clients/$clientId/config'
+      fullPath: '/clients/$clientId/config'
+      preLoaderRoute: typeof AuthedClientsClientIdConfigRouteImport
+      parentRoute: typeof AuthedRoute
+    }
   }
 }
 
@@ -171,6 +191,7 @@ interface AuthedRouteChildren {
   AuthedDashboardRoute: typeof AuthedDashboardRoute
   AuthedUnassignedRoute: typeof AuthedUnassignedRoute
   AuthedClientsIndexRoute: typeof AuthedClientsIndexRoute
+  AuthedClientsClientIdConfigRoute: typeof AuthedClientsClientIdConfigRoute
   AuthedClientsClientIdIndexRoute: typeof AuthedClientsClientIdIndexRoute
 }
 
@@ -179,6 +200,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedDashboardRoute: AuthedDashboardRoute,
   AuthedUnassignedRoute: AuthedUnassignedRoute,
   AuthedClientsIndexRoute: AuthedClientsIndexRoute,
+  AuthedClientsClientIdConfigRoute: AuthedClientsClientIdConfigRoute,
   AuthedClientsClientIdIndexRoute: AuthedClientsClientIdIndexRoute,
 }
 
