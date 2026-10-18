@@ -8,12 +8,18 @@
 
 create table public.clients (
   id uuid primary key default gen_random_uuid(),
-  name text not null unique check (btrim(name) <> ''),
+  name text not null check (btrim(name) <> ''),
   facade_email text,
   -- An open question about the Client, shown as a flag until it is settled.
   flag text,
   created_at timestamptz not null default now()
 );
+-- Names are unique as the app compares them, ignoring case and runs of spaces, which read as the
+-- same Client (#29, Claude's call). The app checks first; this catches two people adding "Acme"
+-- and "ACME" at once (review of #27, 2026-10-18). The app reads its 23505 as "already a Client
+-- named ...".
+create unique index clients_name_unique
+  on public.clients (lower(btrim(regexp_replace(name, '\s+', ' ', 'g'))));
 alter table public.clients enable row level security;
 create policy "Signed-in users read Clients" on public.clients
   for select to authenticated using (true);

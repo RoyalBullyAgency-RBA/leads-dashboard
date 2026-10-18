@@ -26,8 +26,8 @@ export type CallSlingCompany = {
   client_id: string | null;
 };
 
-// A tracking number's Source label (#32), keyed by CallSling's tracking number ID. A row exists
-// once a label has been saved for it; until then the number is known only from its deliveries.
+// A tracking number's Source label (#32), keyed by CallSling's tracking number ID. The database
+// adds a number's row as its first delivery is stored (supabase/migrations/*_callsling_numbers.sql).
 export type CallSlingNumber = {
   tracking_number_id: string;
   phone_number: string;
@@ -54,9 +54,9 @@ export async function listCallSlingCompanies(): Promise<CallSlingCompany[]> {
   );
 }
 
-// Why a name can't be saved, or null if it can. Names are unique in the database; the app also
-// refuses one that differs only in case or spacing, which reads as the same Client (#29, Claude's
-// call). `except` is the Client being renamed, so keeping its own name isn't a clash.
+// Why a name can't be saved, or null if it can. A name that differs only in case or spacing reads
+// as the same Client (#29, Claude's call), and the database's unique index compares them the same
+// way. `except` is the Client being renamed, so keeping its own name isn't a clash.
 export function clientNameProblem(
   name: string,
   clients: Pick<Client, "id" | "name">[],
@@ -141,9 +141,8 @@ export async function listCallSlingNumbers(): Promise<CallSlingNumber[]> {
   return (data as CallSlingNumber[] | null) ?? [];
 }
 
-// Saves a number's Source label on the CallSling page (#32); empty clears it. A number known only
-// from its deliveries gets its row here, so one write covers both, even if someone else saved
-// the first label meanwhile.
+// Saves a number's Source label on the CallSling page (#32); empty clears it. An upsert, so it also
+// adds the row of a number the table doesn't have yet: one whose delivery's trigger gave up, say.
 export async function setSourceLabel({
   trackingNumberId,
   phoneNumber,
