@@ -19,6 +19,7 @@ export type Database = {
           api_check_message: string | null
           api_check_status: number | null
           api_checked_at: string | null
+          api_checked_key_fingerprint: string | null
           api_key: string | null
           api_key_set_at: string | null
           id: boolean
@@ -31,6 +32,7 @@ export type Database = {
           api_check_message?: string | null
           api_check_status?: number | null
           api_checked_at?: string | null
+          api_checked_key_fingerprint?: string | null
           api_key?: string | null
           api_key_set_at?: string | null
           id?: boolean
@@ -43,6 +45,7 @@ export type Database = {
           api_check_message?: string | null
           api_check_status?: number | null
           api_checked_at?: string | null
+          api_checked_key_fingerprint?: string | null
           api_key?: string | null
           api_key_set_at?: string | null
           id?: boolean
