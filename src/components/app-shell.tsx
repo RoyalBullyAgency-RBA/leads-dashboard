@@ -17,10 +17,13 @@ export function AppShell({
   title,
   subtitle,
   sidebar,
+  pageNarrowed = false,
   children,
 }: {
   session: Session;
   page: Page;
+  // True when the page shows a part of itself (one client), so its link isn't highlighted.
+  pageNarrowed?: boolean;
   title: string;
   subtitle: string;
   sidebar?: ReactNode;
@@ -42,10 +45,14 @@ export function AppShell({
           <span className="font-semibold tracking-tight">Leads Dashboard</span>
         </div>
         <div className="space-y-0.5 px-3">
-          <SideLink to="/dashboard" active={page === "messages"} label="All messages" />
+          <SideLink
+            to="/dashboard"
+            active={page === "messages" && !pageNarrowed}
+            label="All messages"
+          />
           <SideLink to="/callsling" active={page === "callsling"} label="CallSling health" />
         </div>
-        <div className="flex-1">{sidebar}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto">{sidebar}</div>
         <div className="flex items-center gap-3 border-t border-zinc-200 p-4">
           <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-semibold text-white">
             {name.slice(0, 1)}
@@ -69,7 +76,11 @@ export function AppShell({
             <SignOutButton onClick={signOut} className="md:hidden" />
           </div>
           <div className="mt-4 flex gap-1 md:hidden">
-            <SideLink to="/dashboard" active={page === "messages"} label="All messages" />
+            <SideLink
+              to="/dashboard"
+              active={page === "messages" && !pageNarrowed}
+              label="All messages"
+            />
             <SideLink to="/callsling" active={page === "callsling"} label="CallSling" />
           </div>
         </header>

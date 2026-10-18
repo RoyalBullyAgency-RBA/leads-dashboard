@@ -96,6 +96,26 @@ async function functionError(name: string, error: unknown): Promise<Error> {
   return error instanceof Error ? error : new Error(String(error));
 }
 
+// Every stored delivery, a page at a time (the database returns at most 1000 rows per request).
+// A delivery arriving mid-read shifts the pages down, so a row can come back twice; keyed by id,
+// it is kept once.
+export async function allDeliveries(): Promise<StoredDelivery[]> {
+  const page = 1000;
+  const all = new Map<string, StoredDelivery>();
+  for (let from = 0; ; from += page) {
+    const { data, error } = await db()
+      .from("callsling_deliveries")
+      .select("id, received_at, content_type, body, payload")
+      .order("received_at", { ascending: false })
+      .order("id")
+      .range(from, from + page - 1);
+    if (error) throw error;
+    const rows = (data as StoredDelivery[] | null) ?? [];
+    for (const row of rows) all.set(row.id, row);
+    if (rows.length < page) return [...all.values()];
+  }
+}
+
 export async function recentDeliveries(limit = 50): Promise<StoredDelivery[]> {
   const { data, error } = await db()
     .from("callsling_deliveries")
