@@ -31,8 +31,8 @@ dist-ssr
 *.sln
 *.sw?
 
-# Repo-local (secrets, generated agent files)
-.env
+# Repo-local (secrets, generated agent files). `.env` itself is committed: it holds only the
+# browser's public Supabase URL and publishable key, and Lovable builds from the repo.
 .env.*
 # Optional generated compatibility; canonical source is .agents/skills
 /CLAUDE.md
