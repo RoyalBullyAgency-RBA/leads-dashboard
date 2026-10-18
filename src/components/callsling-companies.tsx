@@ -47,7 +47,7 @@ export function CallSlingCompanies() {
         client_id: null,
       },
       known: false,
-      calls: unknown.messageCount,
+      calls: unknown.callCount,
     })),
     ...companies.data.map((company): CompanyRow => ({ company, known: true })),
   ];

@@ -86,7 +86,7 @@ function NumberRow({ number }: { number: SeenNumber }) {
       <div className="min-w-36 flex-1">
         <p className="font-medium tabular-nums">{number.phoneNumber}</p>
         <p className="text-xs text-zinc-500">
-          {number.messageCount} {number.messageCount === 1 ? "call" : "calls"}
+          {number.callCount} {number.callCount === 1 ? "call" : "calls"}
         </p>
       </div>
       <form

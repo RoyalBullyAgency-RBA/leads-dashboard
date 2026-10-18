@@ -4,7 +4,13 @@
 // Message no link claims waits in Unassigned (Stefan, 2026-10-18, #26).
 import type { StoredDelivery } from "@/lib/callsling";
 import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
-import { toMessages, type Message, type UnreadDelivery } from "@/lib/messages";
+import {
+  newerFirst,
+  readCallFields,
+  toMessages,
+  type Message,
+  type UnreadDelivery,
+} from "@/lib/messages";
 
 // A campaign seen in a delivery that the companies table doesn't have yet, named as CallSling
 // named it in its newest call. The CallSling page lists it as not assigned.
@@ -13,7 +19,8 @@ export type UnknownCompany = {
   campaignName: string;
   companyId: string;
   companyName: string;
-  messageCount: number;
+  // The calls whose deliveries name it, each once however often CallSling sent it.
+  callCount: number;
 };
 
 // Where a Client's calls come from (#32): a tracking number's Source label, shared by every number
@@ -30,7 +37,7 @@ export type SeenNumber = {
   campaignId: string;
   campaignName: string;
   companyName: string;
-  messageCount: number;
+  callCount: number;
 };
 
 export type Routing = {
@@ -43,9 +50,12 @@ export type Routing = {
   sourceOf: (message: Message) => string;
   // Messages from a company not linked to a Client, and deliveries the app couldn't read.
   unassigned: { messages: Message[]; unread: UnreadDelivery[] };
+  // Found in every delivery that names them, not only in the Messages: a delivery that can't be
+  // read as a Message, or an earlier delivery of a call, may name one no Message does (review of
+  // #27, 2026-10-18).
   unknownCompanies: UnknownCompany[];
   // Every number seen in a delivery, linked or not, by company name and then phone number. The
-  // CallSling page labels them; a number gets its row when its first label is saved.
+  // CallSling page labels them.
   numbers: SeenNumber[];
 };
 
@@ -71,44 +81,20 @@ export function routeMessages({
   );
   const byClient = new Map<string, Message[]>();
   const unassigned: Message[] = [];
-  const unknown = new Map<string, UnknownCompany>();
-  const seenNumbers = new Map<string, SeenNumber>();
 
-  // Messages arrive newest first, so each list stays newest first, and an unknown company and a
-  // number are named from their newest call.
+  // Messages arrive newest first, so each list stays newest first.
   for (const message of messages) {
-    const link = linkOf.get(message.campaign.id);
-    if (message.trackingNumberId && message.trackingNumber) {
-      const seen = seenNumbers.get(message.trackingNumberId) ?? {
-        trackingNumberId: message.trackingNumberId,
-        phoneNumber: message.trackingNumber,
-        source: labelOf.get(message.trackingNumberId) ?? null,
-        campaignId: message.campaign.id,
-        campaignName: link?.campaign_name ?? message.campaign.name,
-        companyName: link?.company_name ?? message.company.name,
-        messageCount: 0,
-      };
-      seen.messageCount++;
-      seenNumbers.set(message.trackingNumberId, seen);
-    }
-    if (link?.client_id) {
-      const mine = byClient.get(link.client_id) ?? [];
+    const clientId = linkOf.get(message.campaign.id)?.client_id;
+    if (clientId) {
+      const mine = byClient.get(clientId) ?? [];
       mine.push(message);
-      byClient.set(link.client_id, mine);
-      continue;
+      byClient.set(clientId, mine);
+    } else {
+      unassigned.push(message);
     }
-    unassigned.push(message);
-    if (link) continue;
-    const seen = unknown.get(message.campaign.id) ?? {
-      campaignId: message.campaign.id,
-      campaignName: message.campaign.name,
-      companyId: message.company.id,
-      companyName: message.company.name,
-      messageCount: 0,
-    };
-    seen.messageCount++;
-    unknown.set(message.campaign.id, seen);
   }
+
+  const { unknownCompanies, seenNumbers } = discover(deliveries, linkOf, labelOf);
 
   const labelFor = (message: Message) =>
     message.trackingNumberId ? labelOf.get(message.trackingNumberId) : undefined;
@@ -137,12 +123,82 @@ export function routeMessages({
     },
     sourceOf,
     unassigned: { messages: unassigned, unread },
-    unknownCompanies: [...unknown.values()].sort((a, b) =>
-      a.companyName.localeCompare(b.companyName),
-    ),
-    numbers: [...seenNumbers.values()].sort(
+    unknownCompanies: unknownCompanies.sort((a, b) => a.companyName.localeCompare(b.companyName)),
+    numbers: seenNumbers.sort(
       (a, b) =>
         a.companyName.localeCompare(b.companyName) || a.phoneNumber.localeCompare(b.phoneNumber),
     ),
+  };
+}
+
+// Unknown companies and tracking numbers, from every call delivery that names them. A call is
+// counted once however many deliveries CallSling sent of it; a delivery with no call ID counts as
+// a call of its own. Each is named from its newest delivery.
+function discover(
+  deliveries: StoredDelivery[],
+  linkOf: Map<string, CallSlingCompany>,
+  labelOf: Map<string, string>,
+) {
+  const calls = deliveries
+    .flatMap((delivery) => {
+      const fields = readCallFields(delivery);
+      return fields ? [{ ...fields, delivery }] : [];
+    })
+    .sort(
+      (a, b) =>
+        b.at.getTime() - a.at.getTime() ||
+        newerFirst(a.delivery.received_at, b.delivery.received_at),
+    );
+  const unknown = new Map<string, { found: UnknownCompany; calls: Set<string> }>();
+  const numbers = new Map<string, { found: SeenNumber; calls: Set<string> }>();
+
+  for (const call of calls) {
+    const { campaign, company } = call;
+    if (!campaign) continue;
+    const callKey = call.callKey ?? `delivery:${call.delivery.id}`;
+    const link = linkOf.get(campaign.id);
+    if (!link && company) {
+      const seen = unknown.get(campaign.id) ?? {
+        found: {
+          campaignId: campaign.id,
+          campaignName: campaign.name,
+          companyId: company.id,
+          companyName: company.name,
+          callCount: 0,
+        },
+        calls: new Set(),
+      };
+      seen.calls.add(callKey);
+      unknown.set(campaign.id, seen);
+    }
+    // A number is listed under its company, as the companies table names it, or as CallSling did
+    // for a company the table doesn't have yet.
+    const { trackingNumberId, trackingNumber } = call;
+    const companyName = link?.company_name ?? company?.name;
+    if (trackingNumberId && trackingNumber && companyName) {
+      const seen = numbers.get(trackingNumberId) ?? {
+        found: {
+          trackingNumberId,
+          phoneNumber: trackingNumber,
+          source: labelOf.get(trackingNumberId) ?? null,
+          campaignId: campaign.id,
+          campaignName: link?.campaign_name ?? campaign.name,
+          companyName,
+          callCount: 0,
+        },
+        calls: new Set(),
+      };
+      seen.calls.add(callKey);
+      numbers.set(trackingNumberId, seen);
+    }
+  }
+
+  const counted = <T extends { callCount: number }>(seen: { found: T; calls: Set<string> }) => ({
+    ...seen.found,
+    callCount: seen.calls.size,
+  });
+  return {
+    unknownCompanies: [...unknown.values()].map(counted),
+    seenNumbers: [...numbers.values()].map(counted),
   };
 }

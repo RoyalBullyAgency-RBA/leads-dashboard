@@ -115,7 +115,7 @@ describe("routeMessages", () => {
         campaignName: "New campaign",
         companyId: "77",
         companyName: "Renamed in CallSling",
-        messageCount: 2,
+        callCount: 2,
       },
     ]);
   });
@@ -239,7 +239,7 @@ describe("a Client's Sources", () => {
         campaignId: "30",
         campaignName: "Anderson",
         companyName: "Anderson Plumbing",
-        messageCount: 1,
+        callCount: 1,
       },
       {
         trackingNumberId: "503",
@@ -248,7 +248,7 @@ describe("a Client's Sources", () => {
         campaignId: "40",
         campaignName: "CallSling campaign 40",
         companyName: "CallSling company 40",
-        messageCount: 1,
+        callCount: 1,
       },
       {
         trackingNumberId: "501",
@@ -257,7 +257,7 @@ describe("a Client's Sources", () => {
         campaignId: "20",
         campaignName: "WB",
         companyName: "Flying Cow Roofing",
-        messageCount: 2,
+        callCount: 2,
       },
     ]);
   });
@@ -270,5 +270,75 @@ describe("a Client's Sources", () => {
     });
 
     expect(routed.sourcesFor(FLYING_COW)).toEqual([]);
+  });
+});
+
+// #30 and #32 discover companies and numbers from every delivery, not only from the Messages the
+// app can read (review of #27, 2026-10-18).
+describe("discovery from every delivery", () => {
+  it("finds a company and a number in a delivery it can't read as a Message", () => {
+    const noCallId = callPayload({
+      call_id: null,
+      tracking_number_id: 503,
+      tracking_phone_number: "+15550190503",
+      company: { company_name: "Only in an unread delivery", company_id: 77 },
+      campaign: { campaign_name: "Unread campaign", campaign_id: 40 },
+    });
+    const routed = routeMessages({
+      deliveries: [delivery("unread", noCallId), callTo(1, 20, 501)],
+      companies: [company("20", FLYING_COW)],
+    });
+
+    expect(routed.unassigned.unread).toEqual([
+      expect.objectContaining({ deliveryId: "unread", reason: "No call id" }),
+    ]);
+    expect(routed.unknownCompanies).toEqual([
+      {
+        campaignId: "40",
+        campaignName: "Unread campaign",
+        companyId: "77",
+        companyName: "Only in an unread delivery",
+        callCount: 1,
+      },
+    ]);
+    expect(routed.numbers.map((n) => [n.trackingNumberId, n.campaignId, n.callCount])).toEqual([
+      ["501", "20", 1],
+      ["503", "40", 1],
+    ]);
+  });
+
+  it("finds a company and a number named only in an earlier delivery of a call, and shows the call once", () => {
+    // Call 5 was sent three times. The first delivery named campaign 40 and number 503; the two
+    // later ones, the newest of which is shown, name campaign 20 and number 501.
+    const sent = (id: string, receivedAt: string, campaignId: number, numberId: number) =>
+      delivery(
+        id,
+        callPayload({
+          call_id: 5,
+          tracking_number_id: numberId,
+          tracking_phone_number: `+1555019${numberId}`,
+          company: { company_name: `CallSling company ${campaignId}`, company_id: campaignId + 1000 },
+          campaign: { campaign_name: `CallSling campaign ${campaignId}`, campaign_id: campaignId },
+        }),
+        receivedAt,
+      );
+    const routed = routeMessages({
+      deliveries: [
+        sent("latest", "2026-10-17T16:33:00Z", 20, 501),
+        sent("again", "2026-10-17T16:32:00Z", 20, 501),
+        sent("first", "2026-10-17T16:31:00Z", 40, 503),
+      ],
+      companies: [company("20", FLYING_COW)],
+    });
+
+    expect(keys(routed.messagesFor(FLYING_COW))).toEqual(["latest"]);
+    expect(routed.unassigned.messages).toEqual([]);
+    expect(routed.unknownCompanies.map((c) => [c.campaignId, c.companyName, c.callCount])).toEqual(
+      [["40", "CallSling company 40", 1]],
+    );
+    expect(routed.numbers.map((n) => [n.trackingNumberId, n.campaignId, n.callCount])).toEqual([
+      ["503", "40", 1],
+      ["501", "20", 1],
+    ]);
   });
 });
