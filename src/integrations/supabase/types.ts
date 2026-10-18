@@ -109,6 +109,27 @@ export type Database = {
         }
         Relationships: []
       }
+      callsling_numbers: {
+        Row: {
+          created_at: string
+          phone_number: string
+          source: string | null
+          tracking_number_id: string
+        }
+        Insert: {
+          created_at?: string
+          phone_number: string
+          source?: string | null
+          tracking_number_id: string
+        }
+        Update: {
+          created_at?: string
+          phone_number?: string
+          source?: string | null
+          tracking_number_id?: string
+        }
+        Relationships: []
+      }
       clients: {
         Row: {
           created_at: string

@@ -15,6 +15,13 @@
       "when": 1792335360476,
       "tag": "0001_callsling_company_ids",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792335378219,
+      "tag": "0002_callsling_numbers",
+      "breakpoints": true
     }
   ]
 }
