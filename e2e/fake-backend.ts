@@ -74,6 +74,37 @@ export function fakeDelivery(id: string, payload: unknown, receivedAt: string): 
   };
 }
 
+// A call in the shape of the real `user.call` delivery of 2026-10-17, with made-up numbers. `call`
+// replaces any of the call's own fields.
+export function fakeCall(
+  id: number,
+  company: [name: string, id: number],
+  campaign: [name: string, id: number],
+  call: Record<string, unknown> = {},
+) {
+  return {
+    event: "user.call",
+    timestamp: 1792254678 - id * 3600,
+    call: {
+      call_id: id,
+      call_duration: 95,
+      caller_phone_number: `+1555010030${id}`,
+      call_date: "2026-10-17 12:31:09",
+      call_status: "completed",
+      caller_city: null,
+      caller_country: null,
+      caller_state: null,
+      direction: "Inbound",
+      tracking_phone_number: `+1555010080${id}`,
+      recording_url: null,
+      tracking_number_id: 70000 + id,
+      company: { company_name: company[0], company_id: company[1] },
+      campaign: { campaign_name: campaign[0], campaign_id: campaign[1] },
+      ...call,
+    },
+  };
+}
+
 // Fixed ids, so a test can open a Client's address directly.
 export const CLIENT_IDS = {
   anderson: "c0000000-0000-4000-8000-000000000001",

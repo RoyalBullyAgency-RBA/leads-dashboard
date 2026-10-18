@@ -8,6 +8,7 @@ import { ClientFlag } from "@/components/client-flag";
 import { ClientNameForm } from "@/components/client-name-form";
 import { FieldProblem } from "@/components/field-problem";
 import { LoadError } from "@/components/message-list";
+import { NotAClient } from "@/components/not-a-client";
 import { useSetFacadeEmail } from "@/hooks/use-client-writes";
 import { errorMessage, useCallSlingCompanies, useClients } from "@/hooks/use-routing";
 import { facadeEmailProblem, type CallSlingCompany, type Client } from "@/lib/clients";
@@ -192,20 +193,5 @@ function FacadeEmailField({ client }: { client: Client }) {
         {saved && <p className="mt-2 text-sm text-emerald-700">Saved.</p>}
       </form>
     </Field>
-  );
-}
-
-function NotAClient() {
-  return (
-    <div className="mx-auto max-w-xl rounded-xl border border-zinc-200 bg-white p-8">
-      <h2 className="text-lg font-semibold tracking-tight">No such Client</h2>
-      <p className="mt-1 text-sm text-zinc-500">This address doesn't match a Client.</p>
-      <Link
-        to="/clients"
-        className="mt-6 inline-flex rounded-lg bg-zinc-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-zinc-800"
-      >
-        See every Client
-      </Link>
-    </div>
   );
 }

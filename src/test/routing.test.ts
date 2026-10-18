@@ -317,7 +317,10 @@ describe("discovery from every delivery", () => {
           call_id: 5,
           tracking_number_id: numberId,
           tracking_phone_number: `+1555019${numberId}`,
-          company: { company_name: `CallSling company ${campaignId}`, company_id: campaignId + 1000 },
+          company: {
+            company_name: `CallSling company ${campaignId}`,
+            company_id: campaignId + 1000,
+          },
           campaign: { campaign_name: `CallSling campaign ${campaignId}`, campaign_id: campaignId },
         }),
         receivedAt,
@@ -333,9 +336,9 @@ describe("discovery from every delivery", () => {
 
     expect(keys(routed.messagesFor(FLYING_COW))).toEqual(["latest"]);
     expect(routed.unassigned.messages).toEqual([]);
-    expect(routed.unknownCompanies.map((c) => [c.campaignId, c.companyName, c.callCount])).toEqual(
-      [["40", "CallSling company 40", 1]],
-    );
+    expect(routed.unknownCompanies.map((c) => [c.campaignId, c.companyName, c.callCount])).toEqual([
+      ["40", "CallSling company 40", 1],
+    ]);
     expect(routed.numbers.map((n) => [n.trackingNumberId, n.campaignId, n.callCount])).toEqual([
       ["503", "40", 1],
       ["501", "20", 1],

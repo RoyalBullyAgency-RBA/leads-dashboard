@@ -1,7 +1,8 @@
 // #28: Clients, the Client switcher and a Client's view, over stored CallSling calls (#23), with
 // the details alongside. Screenshots go to .scratch/leads-dashboard/screens/28/ for the ticket.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { CLIENT_IDS, fakeDelivery, signedInWith } from "./fake-backend";
+import { screenshots, switcher } from "./helpers";
 
 // The real `user.call` delivery of 2026-10-17 as stored, with the other party's number replaced.
 const realCall = {
@@ -80,12 +81,7 @@ const mixed = [
   ),
 ];
 
-async function shot(page: Page, name: string) {
-  await page.waitForTimeout(300); // let colour transitions finish
-  await page.screenshot({ path: `.scratch/leads-dashboard/screens/28/${name}.png` });
-}
-
-const switcher = (page: Page) => page.getByRole("button", { name: /^Switch Client/ });
+const shot = screenshots(28);
 
 test("signing in lands on the agency Clients list, with each Client's CallSling and count", async ({
   page,

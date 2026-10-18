@@ -1,31 +1,20 @@
 // #32: Source labels typed in on the CallSling page, a Client's Messages filtered by Source, and
 // its Channels panel. Screenshots go to .scratch/leads-dashboard/screens/32/ for the ticket.
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { CLIENT_IDS, fakeDelivery, signedInWith, type FakeNumber } from "./fake-backend";
+import { expect, test, type Page } from "@playwright/test";
+import { CLIENT_IDS, fakeCall, fakeDelivery, signedInWith, type FakeNumber } from "./fake-backend";
+import { screenshots, switcher } from "./helpers";
 
-// A call in the shape of the real `user.call` delivery of 2026-10-17, with made-up numbers.
-function call(id: number, numberId: number, company: [string, number], campaign: [string, number]) {
-  return {
-    event: "user.call",
-    timestamp: 1792254678 - id * 3600,
-    call: {
-      call_id: id,
-      call_duration: 95,
-      caller_phone_number: `+1555010040${id}`,
-      call_date: "2026-10-17 12:31:09",
-      call_status: "completed",
-      caller_city: null,
-      caller_country: null,
-      caller_state: null,
-      direction: "Inbound",
-      tracking_phone_number: `+155501008${numberId}`,
-      recording_url: null,
-      tracking_number_id: 70000 + numberId,
-      company: { company_name: company[0], company_id: company[1] },
-      campaign: { campaign_name: campaign[0], campaign_id: campaign[1] },
-    },
-  };
-}
+// A call to one of a few tracking numbers, so numbers are shared between calls.
+const call = (
+  id: number,
+  numberId: number,
+  company: [string, number],
+  campaign: [string, number],
+) =>
+  fakeCall(id, company, campaign, {
+    tracking_phone_number: `+155501008${numberId}`,
+    tracking_number_id: 70000 + numberId,
+  });
 
 const WB_ROOFING: [[string, number], [string, number]] = [
   ["WB Roofing", 50001],
@@ -56,12 +45,7 @@ const label = (id: number, source: string | null): FakeNumber => ({
   source,
 });
 
-// The page scrolls inside the shell, not the window: the shot is taken with `scrollTo` in view.
-async function shot(page: Page, name: string, scrollTo?: Locator) {
-  await scrollTo?.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(300); // let colour transitions finish
-  await page.screenshot({ path: `.scratch/leads-dashboard/screens/32/${name}.png` });
-}
+const shot = screenshots(32);
 
 const numbersSection = (page: Page) => page.getByRole("region", { name: "Numbers" });
 const sourceField = (page: Page, phone: string) =>
@@ -113,7 +97,7 @@ test("numbers seen in deliveries are listed under their company, and a Source la
   await shot(page, "2-label-saved", section);
 
   // The Client's view follows without a reload.
-  await page.getByRole("button", { name: /^Switch Client/ }).click();
+  await switcher(page).click();
   await page.getByRole("menuitem", { name: /Flying Cow Roofing/ }).click();
   await expect(chip(page, /AI Agent - FB/)).toHaveText("AI Agent - FB2");
 });
@@ -147,13 +131,13 @@ test("a Client's view filters by Source, kept in the address", async ({ page }) 
   await expect(page).toHaveURL(/\?source=Google(\+|%20)Organic$/);
   await expect(chip(page, /Google Organic/)).toHaveAttribute("aria-pressed", "true");
   await expect(messageRows(page)).toHaveCount(2);
-  await expect(messageRows(page).first()).toContainText("+15550100401");
+  await expect(messageRows(page).first()).toContainText("+15550100301");
   await shot(page, "4-filtered");
 
   // An unlabelled number is offered by its phone number.
   await chip(page, /\+15550100812/).click();
   await expect(messageRows(page)).toHaveCount(1);
-  await expect(messageRows(page).first()).toContainText("+15550100402");
+  await expect(messageRows(page).first()).toContainText("+15550100302");
 
   await page.goBack();
   await expect(messageRows(page)).toHaveCount(2);

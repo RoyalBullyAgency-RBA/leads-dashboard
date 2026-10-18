@@ -1,55 +1,24 @@
 // #30: the CallSling page links each CallSling company to a Client, and keeps its health checks.
 // Screenshots go to .scratch/leads-dashboard/screens/30/ for the ticket.
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { CLIENT_IDS, fakeDelivery, signedInWith } from "./fake-backend";
-
-// A call in the shape of the real `user.call` delivery of 2026-10-17, with made-up numbers.
-function call(id: number, company: [string, number], campaign: [string, number]) {
-  return {
-    event: "user.call",
-    timestamp: 1792254678 - id * 3600,
-    call: {
-      call_id: id,
-      call_duration: 95,
-      caller_phone_number: `+1555010030${id}`,
-      call_date: "2026-10-17 12:31:09",
-      call_status: "completed",
-      caller_city: null,
-      caller_country: null,
-      caller_state: null,
-      direction: "Inbound",
-      tracking_phone_number: `+1555010080${id}`,
-      recording_url: null,
-      tracking_number_id: 70000 + id,
-      company: { company_name: company[0], company_id: company[1] },
-      campaign: { campaign_name: campaign[0], campaign_id: campaign[1] },
-    },
-  };
-}
+import { expect, test, type Page } from "@playwright/test";
+import { CLIENT_IDS, fakeCall, fakeDelivery, signedInWith } from "./fake-backend";
+import { screenshots, switcher } from "./helpers";
 
 // WB Roofing is seeded as Flying Cow Roofing's; Fresh Paint Co isn't in the companies table.
 const deliveries = [
   fakeDelivery(
     "cow",
-    call(1, ["WB Roofing", 50001], ["WB Roofing", 13082531]),
+    fakeCall(1, ["WB Roofing", 50001], ["WB Roofing", 13082531]),
     "2026-10-17T15:31:20Z",
   ),
   fakeDelivery(
     "new",
-    call(2, ["Fresh Paint Co", 50009], ["Fresh Paint Spring", 13099999]),
+    fakeCall(2, ["Fresh Paint Co", 50009], ["Fresh Paint Spring", 13099999]),
     "2026-10-17T14:31:20Z",
   ),
 ];
 
-// The page scrolls inside the shell, not the window, so a full-page screenshot would stop at the
-// fold: the shot is taken with `scrollTo` scrolled into view instead.
-async function shot(page: Page, name: string, scrollTo?: Locator) {
-  await scrollTo?.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(300); // let colour transitions finish
-  await page.screenshot({ path: `.scratch/leads-dashboard/screens/30/${name}.png` });
-}
-
-const switcher = (page: Page) => page.getByRole("button", { name: /^Switch Client/ });
+const shot = screenshots(30);
 const companyRows = (page: Page) =>
   page.getByRole("table", { name: "CallSling companies" }).locator("tbody tr");
 // A company's picker and row, by its campaign. Every row's picker lists every Client's name, so
@@ -174,7 +143,7 @@ test("the health checks still show and refresh, and a new company appears as it 
   backend.tables.callsling_deliveries.unshift(
     fakeDelivery(
       "later",
-      call(3, ["Fresh Paint Co", 50009], ["Fresh Paint Spring", 13099999]),
+      fakeCall(3, ["Fresh Paint Co", 50009], ["Fresh Paint Spring", 13099999]),
       "2026-10-18T09:00:00Z",
     ),
   );

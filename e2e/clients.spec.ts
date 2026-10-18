@@ -1,15 +1,11 @@
 // #29: adding and renaming Clients on the agency Clients list, and each Client's config page.
 // Writes are checked against what the fake backend recorded. Screenshots go to
 // .scratch/leads-dashboard/screens/29/ for the ticket.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { CLIENT_IDS, seededClients, signedInWith } from "./fake-backend";
+import { screenshots, switcher } from "./helpers";
 
-async function shot(page: Page, name: string) {
-  await page.waitForTimeout(300); // let colour transitions finish
-  await page.screenshot({ path: `.scratch/leads-dashboard/screens/29/${name}.png` });
-}
-
-const switcher = (page: Page) => page.getByRole("button", { name: /^Switch Client/ });
+const shot = screenshots(29);
 
 test("adding a Client puts it in the list and the switcher", async ({ page }) => {
   const backend = await signedInWith(page, []);
@@ -228,6 +224,20 @@ test("nothing can be typed over a pending save", async ({ page }) => {
   await expect(page.getByText("Saved.")).toBeVisible();
   await expect(facade).toBeEnabled();
   await expect(facade).toHaveValue("leads@northdallas.example");
+});
+
+test("an address that matches no Client says so, on the view and the config page", async ({
+  page,
+}) => {
+  await signedInWith(page, []);
+  for (const address of ["/clients/no-such-client", "/clients/no-such-client/config"]) {
+    await page.goto(address);
+    await expect(page.getByRole("heading", { name: "No such Client" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "See every Client" })).toHaveAttribute(
+      "href",
+      "/clients",
+    );
+  }
 });
 
 test("a Client with no CallSling company says so on its config page", async ({ page }) => {

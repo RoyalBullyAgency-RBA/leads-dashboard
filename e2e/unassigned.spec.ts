@@ -2,31 +2,12 @@
 // deliveries the app couldn't read, wait here with the same table and details as a Client's view.
 // Screenshots go to .scratch/leads-dashboard/screens/31/ for the ticket.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { CLIENT_IDS, fakeDelivery, seededCompanies, signedInWith } from "./fake-backend";
+import { CLIENT_IDS, fakeCall, fakeDelivery, seededCompanies, signedInWith } from "./fake-backend";
+import { screenshots } from "./helpers";
 
-// The shape of the real `user.call` delivery of 2026-10-17, with made-up numbers.
-function call(id: number, company: [string, number], campaign: [string, number]) {
-  return {
-    event: "user.call",
-    timestamp: 1792254678 - id * 3600,
-    call: {
-      call_id: id,
-      call_duration: 95,
-      caller_phone_number: `+1555010030${id}`,
-      call_date: "2026-10-17 12:31:09",
-      call_status: "completed",
-      caller_city: null,
-      caller_country: null,
-      caller_state: null,
-      direction: "Inbound",
-      tracking_phone_number: `+1555010080${id}`,
-      recording_url: `https://callsling.com/recording-${id}`,
-      tracking_number_id: 20165000 + id,
-      company: { company_name: company[0], company_id: company[1] },
-      campaign: { campaign_name: campaign[0], campaign_id: campaign[1] },
-    },
-  };
-}
+// Calls with a recording, as most real ones have.
+const call = (id: number, company: [string, number], campaign: [string, number]) =>
+  fakeCall(id, company, campaign, { recording_url: `https://callsling.com/recording-${id}` });
 
 // Flying Cow is linked; Drainiacz is in the table but its link is taken off below; "Someone new"
 // isn't in the table at all; and a text the app can't read yet (#25).
@@ -54,10 +35,7 @@ const unreadable = fakeDelivery(
 const drainiaczUnlinked = () =>
   seededCompanies().map((c) => (c.campaign_id === "13082853" ? { ...c, client_id: null } : c));
 
-async function shot(page: Page, name: string) {
-  await page.waitForTimeout(300); // let colour transitions finish
-  await page.screenshot({ path: `.scratch/leads-dashboard/screens/31/${name}.png` });
-}
+const shot = screenshots(31);
 
 const navLink = (page: Page, name: string) =>
   page.locator("nav").getByRole("link", { name: new RegExp(`^${name}`) });
