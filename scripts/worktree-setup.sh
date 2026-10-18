@@ -12,7 +12,8 @@ if [ "$main" = "$here" ]; then echo "worktree-setup: this is the main checkout; 
 
 if [ ! -e node_modules ]; then
   if command -v cygpath >/dev/null; then
-    cmd //c mklink /J node_modules "$(cygpath -w "$main/node_modules")" >/dev/null
+    # MSYS_NO_PATHCONV stops Git Bash rewriting the /J switch as a path.
+    MSYS_NO_PATHCONV=1 cmd /c mklink /J node_modules "$(cygpath -w "$main/node_modules")" >/dev/null
   else
     ln -s "$main/node_modules" node_modules
   fi
