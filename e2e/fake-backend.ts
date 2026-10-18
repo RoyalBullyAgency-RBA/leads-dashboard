@@ -42,7 +42,9 @@ export type FakeTables = {
   callsling_deliveries: FakeDelivery[];
   clients: FakeClient[];
   callsling_companies: FakeCompany[];
-  // Empty unless a test gives it rows: a number gets its row when its first label is saved.
+  // Empty unless a test gives it rows. In the database a trigger adds a row for each number a
+  // delivery names (supabase/migrations/*_callsling_numbers.sql); the app doesn't rely on it, so
+  // an empty table here also stands for a number seen only in the browser.
   callsling_numbers: FakeNumber[];
 };
 
@@ -54,7 +56,13 @@ export type FakeWrite = {
   body: unknown;
 };
 
-export type FakeBackend = { tables: FakeTables; writes: FakeWrite[] };
+export type FakeBackend = {
+  tables: FakeTables;
+  writes: FakeWrite[];
+  // Holds every write's answer until the returned function is called, so a test can look at the
+  // page while a save is pending. Reads are still answered.
+  holdWrites: () => () => void;
+};
 
 export function fakeDelivery(id: string, payload: unknown, receivedAt: string): FakeDelivery {
   return {
@@ -144,6 +152,7 @@ export async function signedInWith(
   deliveries: FakeDelivery[],
   tables: Partial<Omit<FakeTables, "callsling_deliveries">> = {},
 ): Promise<FakeBackend> {
+  let held: Promise<void> | null = null;
   const backend: FakeBackend = {
     tables: {
       clients: seededClients(),
@@ -153,6 +162,14 @@ export async function signedInWith(
       callsling_deliveries: deliveries,
     },
     writes: [],
+    holdWrites: () => {
+      let release = () => {};
+      held = new Promise((resolve) => (release = resolve));
+      return () => {
+        held = null;
+        release();
+      };
+    },
   };
   const user = {
     id: "00000000-0000-4000-8000-000000000001",
@@ -162,9 +179,10 @@ export async function signedInWith(
     user_metadata: { full_name: "Stefan" },
     app_metadata: {},
   };
-  await page.route(`https://${PROJECT_REF}.supabase.co/**`, (route) => {
+  await page.route(`https://${PROJECT_REF}.supabase.co/**`, async (route) => {
     const url = new URL(route.request().url());
     const table = /^\/rest\/v1\/([a-z_]+)$/.exec(url.pathname)?.[1];
+    if (held && !["GET", "HEAD"].includes(route.request().method())) await held;
     if (table && table in backend.tables) return answerTable(route, backend, table, url);
     if (url.pathname === "/auth/v1/user") return route.fulfill({ json: user });
     return route.fulfill({ json: {} });
@@ -257,17 +275,24 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
 }
 
 // The database's unique Client name (supabase/migrations/*_clients.sql), refused as PostgREST
-// does: a write giving a Client a name another Client already has. Nothing is recorded.
-// `updating` is the rows a PATCH changes, which may keep their own name.
+// does: a write giving a Client a name another Client already has, ignoring case and spacing as
+// the database's index does. Nothing is recorded. `updating` is the rows a PATCH changes, which
+// may keep their own name.
 function uniqueClash(table: string, rows: Row[], body: unknown, updating: (row: Row) => boolean) {
   if (table !== "clients") return null;
-  const names: unknown[] = (Array.isArray(body) ? body : [body])
+  const names = (Array.isArray(body) ? body : [body])
     .map((row: Row) => row["name"])
-    .filter((name) => name !== undefined);
-  const taken = rows.some((row) => names.includes(row["name"]) && !updating(row));
+    .filter((name) => typeof name === "string")
+    .map(nameKey);
+  const taken = rows.some((row) => names.includes(nameKey(row["name"])) && !updating(row));
   if (!taken) return null;
   return {
     code: "23505",
-    message: 'duplicate key value violates unique constraint "clients_name_key"',
+    message: 'duplicate key value violates unique constraint "clients_name_unique"',
   };
+}
+
+// The index's expression, lower(btrim(regexp_replace(name, '\s+', ' ', 'g'))).
+function nameKey(name: unknown): string {
+  return String(name).replace(/\s+/g, " ").trim().toLowerCase();
 }

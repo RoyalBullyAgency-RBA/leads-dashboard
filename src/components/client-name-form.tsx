@@ -43,11 +43,13 @@ export function ClientNameForm({
         <input
           aria-label={`Name of ${client.name}`}
           value={name}
+          // The list closes the form once the name is saved, so nothing is typed in meanwhile.
+          disabled={rename.isPending}
           onChange={(event) => {
             setName(event.target.value);
             setProblem(null);
           }}
-          className="min-w-0 flex-1 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm outline-none focus:border-zinc-400"
+          className="min-w-0 flex-1 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm outline-none focus:border-zinc-400 disabled:opacity-60"
         />
         <button
           type="submit"
@@ -60,7 +62,8 @@ export function ClientNameForm({
           <button
             type="button"
             onClick={onCancel}
-            className="shrink-0 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50"
+            disabled={rename.isPending}
+            className="shrink-0 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-40"
           >
             Cancel
           </button>

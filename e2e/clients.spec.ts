@@ -53,13 +53,14 @@ test("a blank or duplicate name is refused with a message", async ({ page }) => 
   await shot(page, "3-duplicate-refused");
   expect(backend.writes).toEqual([]);
 
-  // Added elsewhere since the list loaded: the database's unique name refuses it.
-  backend.tables.clients.push({ ...seededClients()[0]!, id: "elsewhere", name: "Gutter Co" });
+  // Added elsewhere since the list loaded, in another case and spacing: the database's unique
+  // name refuses it, as the app's check would have.
+  backend.tables.clients.push({ ...seededClients()[0]!, id: "elsewhere", name: "GUTTER  co" });
   await name.fill("Gutter Co");
   await add.click();
   await expect(page.getByRole("alert")).toHaveText("There's already a Client named Gutter Co.");
   // and the list catches up with the Client that was added.
-  await expect(page.locator("tbody tr").filter({ hasText: "Gutter Co" })).toHaveCount(1);
+  await expect(page.locator("tbody tr").filter({ hasText: "GUTTER co" })).toHaveCount(1);
   expect(backend.writes).toEqual([]);
 });
 
@@ -173,6 +174,60 @@ test("renaming a Client on its config page", async ({ page }) => {
       body: { name: "North Dallas Roofing Co" },
     },
   ]);
+});
+
+// Review of #27, 2026-10-18: text typed while a save is pending was lost when the save landed, so
+// the fields can't be changed until it has.
+test("nothing can be typed over a pending save", async ({ page }) => {
+  const backend = await signedInWith(page, []);
+  await page.goto("/clients");
+  await expect(page.locator("tbody tr")).toHaveCount(11);
+
+  // Adding a Client.
+  let release = backend.holdWrites();
+  const newName = page.getByLabel("New Client's name");
+  await newName.fill("Lone Star Gutters");
+  await page.getByRole("button", { name: "Add Client" }).click();
+  await expect(newName).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Adding…" })).toBeDisabled();
+  release();
+  await expect(newName).toBeEnabled();
+  await expect(newName).toHaveValue("");
+
+  // Renaming one on the list.
+  await page.getByRole("button", { name: "Rename Johns Roofing" }).click();
+  const editing = page
+    .locator("tbody tr")
+    .filter({ has: page.getByLabel("Name of Johns Roofing") });
+  release = backend.holdWrites();
+  await editing.getByLabel("Name of Johns Roofing").fill("John's Roofing");
+  await editing.getByRole("button", { name: "Save" }).click();
+  await expect(editing.getByLabel("Name of Johns Roofing")).toBeDisabled();
+  await expect(editing.getByRole("button", { name: "Saving…" })).toBeDisabled();
+  await expect(editing.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  release();
+  await expect(page.locator("tbody tr").filter({ hasText: "John's Roofing" })).toHaveCount(1);
+
+  // The name and the Facade email on a config page.
+  await page.goto(`/clients/${CLIENT_IDS.northDallas}/config`);
+  release = backend.holdWrites();
+  const name = page.getByLabel("Name of North Dallas Roofing");
+  await name.fill("North Dallas Roofing Co");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(name).toBeDisabled();
+  release();
+  await expect(page.locator("h1")).toHaveText("North Dallas Roofing Co");
+  await expect(page.getByLabel("Name of North Dallas Roofing Co")).toBeEnabled();
+
+  release = backend.holdWrites();
+  const facade = page.getByRole("textbox", { name: "Facade email" });
+  await facade.fill("leads@northdallas.example");
+  await page.getByRole("button", { name: "Save Facade email" }).click();
+  await expect(facade).toBeDisabled();
+  release();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  await expect(facade).toBeEnabled();
+  await expect(facade).toHaveValue("leads@northdallas.example");
 });
 
 test("a Client with no CallSling company says so on its config page", async ({ page }) => {

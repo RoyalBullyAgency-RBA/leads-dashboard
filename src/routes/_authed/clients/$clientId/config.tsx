@@ -170,12 +170,14 @@ function FacadeEmailField({ client }: { client: Client }) {
             inputMode="email"
             autoComplete="off"
             value={email}
+            // The saved address replaces the field's text, so nothing is typed in meanwhile.
+            disabled={save.isPending}
             onChange={(event) => {
               setEmail(event.target.value);
               setProblem(null);
               setSaved(false);
             }}
-            className="min-w-0 flex-1 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm outline-none focus:border-zinc-400"
+            className="min-w-0 flex-1 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm outline-none focus:border-zinc-400 disabled:opacity-60"
           />
           <button
             type="submit"

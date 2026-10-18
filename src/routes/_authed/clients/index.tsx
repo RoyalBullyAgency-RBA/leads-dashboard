@@ -186,11 +186,13 @@ function AddClientForm({ clients }: { clients: Client[] }) {
           aria-label="New Client's name"
           placeholder="New Client's name"
           value={name}
+          // The field is emptied once the Client is added, so nothing is typed in meanwhile.
+          disabled={add.isPending}
           onChange={(event) => {
             setName(event.target.value);
             setProblem(null);
           }}
-          className="min-w-0 flex-1 rounded-lg border border-zinc-200 px-3 py-2 text-sm outline-none focus:border-zinc-400"
+          className="min-w-0 flex-1 rounded-lg border border-zinc-200 px-3 py-2 text-sm outline-none focus:border-zinc-400 disabled:opacity-60"
         />
         <button
           type="submit"
