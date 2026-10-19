@@ -293,9 +293,12 @@ async function answerFunction(route: Route, handler: (request: Request) => Promi
   });
 }
 
-// Enough of PostgREST for what the app sends: `col=eq.value` filters, offset and limit paging,
-// inserts, upserts (`on_conflict` with merge-duplicates) and updates. Ordering is left to the
-// app, which sorts what it shows.
+// The API's own cap: at most this many rows per request, whatever the request asks for.
+const MAX_ROWS = 1000;
+
+// Enough of PostgREST for what the app sends: `col=eq.value` filters, offset and limit paging
+// under the API's 1,000-row cap, inserts, upserts (`on_conflict` with merge-duplicates) and
+// updates. Ordering is left to the app, which sorts what it shows.
 function answerTable(route: Route, backend: FakeBackend, table: string, url: URL) {
   const rows = backend.tables[table as keyof FakeTables] as Row[];
   const filters: Record<string, string> = {};
@@ -315,8 +318,8 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
 
   if (method === "GET" || method === "HEAD") {
     const offset = Number(url.searchParams.get("offset") ?? 0);
-    const limit = Number(url.searchParams.get("limit") ?? rows.length);
-    return answer(rows.filter(matches).slice(offset, offset + limit));
+    const asked = Number(url.searchParams.get("limit") ?? Infinity);
+    return answer(rows.filter(matches).slice(offset, offset + Math.min(asked, MAX_ROWS)));
   }
   const body: unknown = request.postDataJSON();
   const clash = uniqueClash(table, rows, body, (row) => method === "PATCH" && matches(row));

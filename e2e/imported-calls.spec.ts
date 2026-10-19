@@ -117,3 +117,21 @@ test("every row of a large import is read, past the 1,000-row page", async ({ pa
 
   await expect(page.locator("header")).toContainText("1005 calls, newest first");
 });
+
+test("an import past the first 1,000 in the history is read, and its calls show", async ({
+  page,
+}) => {
+  // 1,000 removed imports, then the one live import, uploaded last.
+  const removed = Array.from({ length: 1000 }, (_, i) => ({
+    ...anImport(`removed-${String(i).padStart(4, "0")}`, "2026-10-19T13:00:00Z"),
+    uploaded_at: new Date(Date.parse("2026-10-01T00:00:00Z") + i * 60_000).toISOString(),
+  }));
+  await signedInWith(page, [], {
+    callsling_imports: [...removed, { ...anImport("live"), uploaded_at: "2026-10-19T12:00:00Z" }],
+    callsling_import_rows: [anImportRow("live", 2, 90020001, "WB Roofing")],
+  });
+  await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
+
+  await expect(page.locator("header")).toContainText("1 call, newest first");
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+});

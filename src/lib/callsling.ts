@@ -174,53 +174,68 @@ async function functionError(name: string, error: unknown): Promise<Error> {
   return error instanceof Error ? error : new Error(String(error));
 }
 
-// Every stored delivery, a page at a time (the database returns at most 1000 rows per request).
-// A delivery arriving mid-read shifts the pages down, so a row can come back twice; keyed by id,
-// it is kept once.
+// The database returns at most this many rows per request.
+const PAGE = 1000;
+
+// Every row a query gives, a page at a time, in the query's order, which must be stable. A row
+// added mid-read can shift the pages, so one may come back twice; keyed, it is kept once.
+async function allPages<T>(
+  read: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>,
+  key: (row: T) => string,
+): Promise<T[]> {
+  const all = new Map<string, T>();
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await read(from, from + PAGE - 1);
+    if (error) throw error;
+    const rows = (data as T[] | null) ?? [];
+    for (const row of rows) all.set(key(row), row);
+    if (rows.length < PAGE) return [...all.values()];
+  }
+}
+
+// Every stored delivery.
 export async function allDeliveries(): Promise<StoredDelivery[]> {
-  const page = 1000;
-  const all = new Map<string, StoredDelivery>();
-  for (let from = 0; ; from += page) {
-    const { data, error } = await db()
-      .from("callsling_deliveries")
-      .select("id, received_at, content_type, body, payload")
-      .order("received_at", { ascending: false })
-      .order("id")
-      .range(from, from + page - 1);
-    if (error) throw error;
-    const rows = (data as StoredDelivery[] | null) ?? [];
-    for (const row of rows) all.set(row.id, row);
-    if (rows.length < page) return [...all.values()];
-  }
+  return allPages<StoredDelivery>(
+    (from, to) =>
+      db()
+        .from("callsling_deliveries")
+        .select("id, received_at, content_type, body, payload")
+        .order("received_at", { ascending: false })
+        .order("id")
+        .range(from, to),
+    (delivery) => delivery.id,
+  );
 }
 
-// Every Call Reports import, live and removed, without its file's text.
+// Every Call Reports import, live and removed, without its file's text. Oldest first, so an
+// upload made mid-read lands on the last page rather than shifting the others.
 export async function listImports(): Promise<CallSlingImport[]> {
-  const { data, error } = await db()
-    .from("callsling_imports")
-    .select("id, uploaded_at, uploaded_by_email, file_name, summary, removed_at, removed_by_email")
-    .order("uploaded_at", { ascending: false });
-  if (error) throw error;
-  return (data as CallSlingImport[] | null) ?? [];
+  return allPages<CallSlingImport>(
+    (from, to) =>
+      db()
+        .from("callsling_imports")
+        .select(
+          "id, uploaded_at, uploaded_by_email, file_name, summary, removed_at, removed_by_email",
+        )
+        .order("uploaded_at")
+        .order("id")
+        .range(from, to),
+    (upload) => upload.id,
+  );
 }
 
-// One import's rows, a page at a time: one export is about 1,600 rows, and the database returns
-// at most 1000 per request. An import's rows never change once stored.
+// One import's rows: one export is about 1,600. An import's rows never change once stored.
 export async function listImportRows(importId: string): Promise<CallSlingImportRow[]> {
-  const page = 1000;
-  const all: CallSlingImportRow[] = [];
-  for (let from = 0; ; from += page) {
-    const { data, error } = await db()
-      .from("callsling_import_rows")
-      .select("import_id, line, call_id, called_at, row")
-      .eq("import_id", importId)
-      .order("line")
-      .range(from, from + page - 1);
-    if (error) throw error;
-    const rows = (data as CallSlingImportRow[] | null) ?? [];
-    all.push(...rows);
-    if (rows.length < page) return all;
-  }
+  return allPages<CallSlingImportRow>(
+    (from, to) =>
+      db()
+        .from("callsling_import_rows")
+        .select("import_id, line, call_id, called_at, row")
+        .eq("import_id", importId)
+        .order("line")
+        .range(from, to),
+    (row) => String(row.line),
+  );
 }
 
 export async function recentDeliveries(limit = 50): Promise<StoredDelivery[]> {
