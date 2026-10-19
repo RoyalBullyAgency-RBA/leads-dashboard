@@ -13,7 +13,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { displayName } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { fakeImport } from "@/prototype/callsling-import/fake-imports";
-import { PrototypeSwitcher } from "@/prototype/callsling-import/switcher";
+import { PrototypeSwitcher } from "@/prototype/client-view/switcher";
 import { importsMixedIn } from "@/prototype/callsling-import/variant";
 
 // Which side of the switcher a page is on.

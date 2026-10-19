@@ -15,7 +15,10 @@ import type { Routing, Source } from "@/lib/routing";
 import { cn } from "@/lib/utils";
 import type { Message } from "@/lib/messages";
 import { IMPORT_FILE, isImported } from "@/prototype/callsling-import/fake-imports";
-import { currentVariant } from "@/prototype/callsling-import/variant";
+import { VariantA } from "@/prototype/client-view/variant-a-inbox";
+import { VariantB } from "@/prototype/client-view/variant-b-overview";
+import { VariantC } from "@/prototype/client-view/variant-c-leads";
+import { currentVariant as clientViewVariant } from "@/prototype/client-view/variant";
 
 type ClientSearch = { source?: string };
 
@@ -67,19 +70,8 @@ function ClientView() {
             </div>
           </div>
         ) : (
-          <>
-            {/* PROTOTYPE (callsling-import, variant C): say how much of the list is imported. */}
-            {currentVariant() === "C" && <ImportBanner messages={all} />}
-            <SourceChips total={all.length} sources={sources} active={source} />
-            {/* The Channels panel sits where a Message's details go, and gives way to them. */}
-            <MessageList
-              key={clientId}
-              messages={messages}
-              sourceOf={routing.sourceOf}
-              campaigns={linked.length > 1}
-              aside={<Channels linked={linked} routing={routing} />}
-            />
-          </>
+          // PROTOTYPE (client-view, #39): each variant decides what the view opens on.
+          <ClientViewVariant clientId={clientId} messages={all} sourceOf={routing.sourceOf} />
         )}
       </div>
     );
@@ -203,6 +195,13 @@ function Channels({ linked, routing }: { linked: CallSlingCompany[]; routing: Ro
       </Link>
     </section>
   );
+}
+
+function ClientViewVariant(props: { clientId: string; messages: Message[]; sourceOf: (m: Message) => string }) {
+  const variant = clientViewVariant();
+  if (variant === "B") return <VariantB {...props} />;
+  if (variant === "C") return <VariantC {...props} />;
+  return <VariantA {...props} />;
 }
 
 function ImportBanner({ messages }: { messages: Message[] }) {

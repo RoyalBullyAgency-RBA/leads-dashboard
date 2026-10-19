@@ -162,13 +162,18 @@ export function fakeImport(): FakeImport {
       labels.push({ tracking_number_id: String(id), phone_number: phone, source });
       return { id, phone, source };
     });
+    // prototype/client-view: a pool of callers per campaign, so some people call more than once.
+    const callers = Array.from(
+      { length: Math.max(3, Math.round(campaign.calls * 0.6)) },
+      () => `+1214555${String(Math.floor(random() * 10000)).padStart(4, "0")}`,
+    );
     for (let n = 0; n < campaign.calls; n++) {
       const number = numbers[Math.floor(random() * numbers.length)]!;
       const at = new Date(FIRST + random() * (LAST - FIRST));
       const status = pick(STATUSES);
       const answered = status === "completed" || status === "Recording";
       const duration = answered ? Math.floor(5 + random() * 600) : 0;
-      const caller = `+1214555${String(Math.floor(random() * 10000)).padStart(4, "0")}`;
+      const caller = callers[Math.floor(random() * callers.length)]!;
       callId += 1 + Math.floor(random() * 600);
       const id = campaign.name === "RoyalBully Agency" && n === 0 ? WEBHOOK_TEST_CALL : callId;
       const when = id === WEBHOOK_TEST_CALL ? new Date("2026-10-17T16:31:00Z") : at;

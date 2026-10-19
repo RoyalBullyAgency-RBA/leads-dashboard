@@ -36,8 +36,9 @@ export function switchVariant(variant: Variant) {
 }
 
 // Imported calls are part of the Client views in A and C.
+// prototype/client-view: always mixed in, so every Client view has a history.
 export function importsMixedIn(): boolean {
-  return currentVariant() !== "B";
+  return true;
 }
 
 function isVariant(value: string | null): value is Variant {
