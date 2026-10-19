@@ -30,12 +30,16 @@ export type StoredDelivery = {
 };
 
 // A Call Reports import (#42), as the views read it: its file's text stays in the database.
-// removed_at is null while it is live.
+// removed_at is null while it is live; a removed import stays listed (#44).
 export type CallSlingImport = {
   id: string;
   uploaded_at: string;
+  uploaded_by_email: string | null;
   file_name: string;
+  // What the upload answered, kept for the list of past imports.
+  summary: ImportSummary;
   removed_at: string | null;
+  removed_by_email: string | null;
 };
 
 // One readable row of an import, with every column as the CSV gave it.
@@ -135,6 +139,16 @@ export async function importCallReports(fileName: string, csv: string): Promise<
   return data.summary;
 }
 
+// Removes an import (#44): the function marks it removed with who and when, and its calls stop
+// counting. A refusal throws with the function's own plain message.
+export async function removeImport(importId: string): Promise<void> {
+  const { error } = await db().functions.invoke("callsling-import", {
+    method: "POST",
+    body: { remove: importId },
+  });
+  if (error) throw await functionError("callsling-import", error);
+}
+
 // Says which function failed and how. A non-2xx answer carries the function's own reason in its
 // body. A function that isn't deployed fails the browser's CORS preflight with a 404, which reaches
 // us only as a failed request with no body.
@@ -184,7 +198,7 @@ export async function allDeliveries(): Promise<StoredDelivery[]> {
 export async function listImports(): Promise<CallSlingImport[]> {
   const { data, error } = await db()
     .from("callsling_imports")
-    .select("id, uploaded_at, file_name, removed_at")
+    .select("id, uploaded_at, uploaded_by_email, file_name, summary, removed_at, removed_by_email")
     .order("uploaded_at", { ascending: false });
   if (error) throw error;
   return (data as CallSlingImport[] | null) ?? [];

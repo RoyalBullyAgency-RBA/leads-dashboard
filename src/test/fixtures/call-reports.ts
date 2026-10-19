@@ -5,6 +5,7 @@
 import type {
   ImportDeps,
   ImportedVersion,
+  ImportUser,
   NewImport,
 } from "../../../supabase/functions/_shared/callsling-import";
 import type { CallSlingImport, CallSlingImportRow } from "@/lib/callsling";
@@ -68,7 +69,13 @@ export const FIXTURE_ROWS: CallReportsRow[] = [
   callRow(90000105, { Company: "RoyalBully Agency", Location: "", "Call Status": "" }),
 ];
 
-export type StoredImport = NewImport & { id: string; uploadedAt: string; removed: boolean };
+export type StoredImport = NewImport & {
+  id: string;
+  uploadedAt: string;
+  // Null while the import is live.
+  removedAt: string | null;
+  removedBy: ImportUser | null;
+};
 
 // The two tables as plain arrays, behind the handler's dependencies. Users are signed in by
 // token: `tokens` maps each accepted token to its user.
@@ -92,7 +99,7 @@ export function memoryImportStore({
     webhookCallIds: async () => webhookCallIds,
     importedVersions: async () =>
       imports
-        .filter((upload) => !upload.removed)
+        .filter((upload) => !upload.removedAt)
         .flatMap((upload) =>
           upload.rows.map((row): ImportedVersion => ({
             callId: row.callId,
@@ -104,8 +111,25 @@ export function memoryImportStore({
     save: async (upload) => {
       const id = `import-${imports.length + 1}`;
       clock += 60_000;
-      imports.push({ ...upload, id, uploadedAt: new Date(clock).toISOString(), removed: false });
+      imports.push({
+        ...upload,
+        id,
+        uploadedAt: new Date(clock).toISOString(),
+        removedAt: null,
+        removedBy: null,
+      });
       return id;
+    },
+    remove: async (importId, by) => {
+      const upload = imports.find((i) => i.id === importId);
+      if (!upload) return null;
+      if (upload.removedAt && upload.removedBy) {
+        return { already: true, removedAt: upload.removedAt, removedBy: upload.removedBy };
+      }
+      clock += 60_000;
+      upload.removedAt = new Date(clock).toISOString();
+      upload.removedBy = by;
+      return { already: false, removedAt: upload.removedAt, removedBy: by };
     },
   };
   return { imports, deps };
@@ -118,7 +142,15 @@ export function storedImport(
   fileName = `${id}.csv`,
   removedAt: string | null = null,
 ): CallSlingImport {
-  return { id, uploaded_at: uploadedAt, file_name: fileName, removed_at: removedAt };
+  return {
+    id,
+    uploaded_at: uploadedAt,
+    uploaded_by_email: "stefan@example.com",
+    file_name: fileName,
+    summary: { rowsRead: 0, companies: [], unreadable: [] },
+    removed_at: removedAt,
+    removed_by_email: removedAt ? "stefan@example.com" : null,
+  };
 }
 
 // `calledAt` is the row's Date & Time as the import function stored it, in UTC.

@@ -290,3 +290,103 @@ describe("CallSling Call Reports import", () => {
     });
   });
 });
+
+function remove(store: Store, importId: string, { token = "good-token" as string | null } = {}) {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (token) headers["authorization"] = `Bearer ${token}`;
+  return handleCallSlingImport(
+    new Request("https://example.test/functions/v1/callsling-import", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ remove: importId }),
+    }),
+    store.deps,
+  );
+}
+
+describe("Removing a CallSling Call Reports import", () => {
+  it("marks the import removed, with who removed it and when, and keeps its record", async () => {
+    const store = memoryImportStore({
+      tokens: {
+        "good-token": { id: "u-1", email: "stefan@example.com" },
+        "other-token": { id: "u-2", email: "michael@example.com" },
+      },
+    });
+    await upload(store, callReportsCsv(FIXTURE_ROWS));
+    const importId = store.imports[0]!.id;
+
+    const response = await remove(store, importId, { token: "other-token" });
+
+    expect(response.status).toBe(200);
+    const { removed } = (await response.json()) as {
+      removed: { importId: string; removedAt: string; removedBy: { email: string | null } };
+    };
+    expect(removed.importId).toBe(importId);
+    expect(removed.removedBy.email).toBe("michael@example.com");
+    expect(store.imports).toHaveLength(1);
+    expect(store.imports[0]).toMatchObject({
+      removedBy: { id: "u-2", email: "michael@example.com" },
+      removedAt: removed.removedAt,
+    });
+    expect(store.imports[0]?.rows).toHaveLength(5);
+  });
+
+  it("keeps the first removal's who and when, and says so, when an import is removed twice", async () => {
+    const store = memoryImportStore({
+      tokens: {
+        "good-token": { id: "u-1", email: "stefan@example.com" },
+        "other-token": { id: "u-2", email: "michael@example.com" },
+      },
+    });
+    await upload(store, callReportsCsv(FIXTURE_ROWS));
+    const importId = store.imports[0]!.id;
+    await remove(store, importId);
+    const first = { ...store.imports[0] };
+
+    const response = await remove(store, importId, { token: "other-token" });
+
+    expect(response.status).toBe(409);
+    const { error } = (await response.json()) as { error: string };
+    expect(error).toMatch(/already removed .*by stefan@example\.com/);
+    expect(store.imports[0]).toMatchObject({
+      removedAt: first.removedAt,
+      removedBy: { id: "u-1", email: "stefan@example.com" },
+    });
+  });
+
+  it("answers 404 for an import that doesn't exist", async () => {
+    const store = memoryImportStore();
+
+    const response = await remove(store, "no-such-import");
+
+    expect(response.status).toBe(404);
+  });
+
+  it.each([
+    ["no sign-in", null],
+    ["a token that isn't a signed-in user's", "the-public-key"],
+  ])("refuses a removal with %s, and removes nothing", async (_, token) => {
+    const store = memoryImportStore();
+    await upload(store, callReportsCsv(FIXTURE_ROWS));
+
+    const response = await remove(store, store.imports[0]!.id, { token });
+
+    expect(response.status).toBe(401);
+    expect(store.imports[0]?.removedAt).toBeNull();
+  });
+
+  it("stops counting a removed import's rows at once, while another live import's still count", async () => {
+    const store = memoryImportStore();
+    await upload(store, callReportsCsv([callRow(1), callRow(2)]));
+    await upload(store, callReportsCsv([callRow(2), callRow(3)]));
+    await remove(store, store.imports[0]!.id);
+
+    const summary = await summaryOf(
+      await upload(store, callReportsCsv([callRow(1), callRow(2), callRow(3)])),
+    );
+
+    expect(counts(summary)).toEqual({
+      "Flying Cow Roofing": { added: 1, updated: 0, alreadyHere: 2, unreadable: 0 },
+    });
+  });
+});

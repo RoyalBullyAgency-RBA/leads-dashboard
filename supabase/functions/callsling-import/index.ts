@@ -1,5 +1,6 @@
 // The temporary CallSling Call Reports import (#40, #42): a signed-in user posts
-// { fileName, csv }, and gets back what the import did. The rules are in
+// { fileName, csv }, and gets back what the import did; or posts { remove: <import ID> } to remove
+// an import (#44). The rules are in
 // ../_shared/callsling-import.ts; this only wires them to the database with the service role.
 // Signed-in users only: the gateway's JWT check also passes the project's public key, so the
 // handler checks for a real user itself.
@@ -97,6 +98,33 @@ Deno.serve(async (request) => {
       });
       if (error) throw error;
       return data as string;
+    },
+    // A soft remove, through remove_callsling_import (#44): who and when are recorded, and an
+    // import already removed keeps its first removal's.
+    remove: async (importId, by) => {
+      // Import IDs are UUIDs; anything else names no import.
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(importId)) return null;
+      type Removed = {
+        already: boolean;
+        removed_at: string;
+        removed_by: string;
+        removed_by_email: string | null;
+      };
+      const { data, error } = await db
+        .rpc("remove_callsling_import", {
+          target_import: importId,
+          remover: by.id,
+          remover_email: by.email,
+        })
+        .returns<Removed[]>();
+      if (error) throw error;
+      const removed = data?.[0];
+      if (!removed) return null;
+      return {
+        already: removed.already,
+        removedAt: removed.removed_at,
+        removedBy: { id: removed.removed_by, email: removed.removed_by_email },
+      };
     },
   });
 

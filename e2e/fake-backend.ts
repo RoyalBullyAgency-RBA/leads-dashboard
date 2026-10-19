@@ -2,6 +2,7 @@
 // a test needs no account and nothing reaches the live backend. Tables are held in memory: reads
 // see the rows, and inserts and updates change them and are recorded in `writes` for the test.
 import type { Page, Route } from "@playwright/test";
+import type { ImportSummary } from "../src/lib/callsling";
 
 const PROJECT_REF = "qvlbxkbnzshkpoogcdil";
 
@@ -54,8 +55,11 @@ export type FakeTables = {
 export type FakeImport = {
   id: string;
   uploaded_at: string;
+  uploaded_by_email: string | null;
   file_name: string;
+  summary: ImportSummary;
   removed_at: string | null;
+  removed_by_email: string | null;
 };
 
 export type FakeImportRow = {

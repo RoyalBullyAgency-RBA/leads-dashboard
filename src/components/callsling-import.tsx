@@ -1,12 +1,18 @@
 // The CallSling page's temporary import (#40, #42): a Call Reports export (CSV) is picked here and
 // sent to the callsling-import function, which checks, reads and stores it. The page then shows
 // what the import did per CallSling company. Imported calls show as Messages wherever calls show
-// (#43); past imports and removing one come with #44.
+// (#43). Past imports are listed below, and any can be removed after confirming here (#44).
 import { useQueryClient } from "@tanstack/react-query";
 import { FileUp } from "lucide-react";
 import { useRef, useState } from "react";
-import { queryKeys } from "@/hooks/use-routing";
-import { importCallReports, type ImportSummary } from "@/lib/callsling";
+import { errorMessage, queryKeys, useCallSlingImports } from "@/hooks/use-routing";
+import {
+  importCallReports,
+  removeImport,
+  type CallSlingImport,
+  type ImportSummary,
+} from "@/lib/callsling";
+import { formatCentral } from "@/lib/messages";
 import { cn } from "@/lib/utils";
 
 type State =
@@ -73,8 +79,148 @@ export function CallSlingImport() {
         </p>
       )}
       {state.kind === "done" && <ImportResult fileName={state.fileName} summary={state.summary} />}
+      <PastImports />
     </div>
   );
+}
+
+// Every import, newest first, live or removed (#44). A removed one stays, marked with who removed
+// it and when; its calls have left the views unless another live import or the webhook has them.
+function PastImports() {
+  const imports = useCallSlingImports();
+  if (imports.error) {
+    return (
+      <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+        Couldn't load the past imports: {errorMessage(imports.error)}
+      </p>
+    );
+  }
+  if (!imports.data?.length) return null;
+  const newestFirst = [...imports.data].sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at));
+  return (
+    <div>
+      <h3 className="text-sm font-medium">Past imports</h3>
+      <ul
+        aria-label="Past imports"
+        className="mt-2 divide-y divide-zinc-100 rounded-lg border border-zinc-200 text-sm"
+      >
+        {newestFirst.map((upload) => (
+          <PastImport key={upload.id} upload={upload} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function PastImport({ upload }: { upload: CallSlingImport }) {
+  const [confirming, setConfirming] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const removed = upload.removed_at !== null;
+
+  async function remove() {
+    setRemoving(true);
+    setError(null);
+    try {
+      await removeImport(upload.id);
+      setConfirming(false);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      // Its calls leave the views now rather than at the next refresh; a refusal may also mean
+      // someone else removed it first.
+      await queryClient.invalidateQueries({ queryKey: queryKeys.callslingImports });
+      setRemoving(false);
+    }
+  }
+
+  return (
+    <li className={cn("space-y-2 px-3 py-2", removed && "bg-zinc-50 text-zinc-500")}>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+        <div className="min-w-0">
+          <p className="flex flex-wrap items-center gap-2">
+            <span className={cn("font-medium", removed ? "line-through" : "text-zinc-900")}>
+              {upload.file_name}
+            </span>
+            {removed && (
+              <span className="rounded-full bg-zinc-200 px-2 py-0.5 text-xs font-medium text-zinc-700">
+                Removed
+              </span>
+            )}
+          </p>
+          <p className="text-zinc-500">
+            Uploaded {formatCentral(new Date(upload.uploaded_at))} by{" "}
+            {upload.uploaded_by_email ?? "an unknown user"}
+          </p>
+          <p className="text-zinc-500 tabular-nums">{countsLine(upload.summary)}</p>
+          {removed && upload.removed_at && (
+            <p className="text-zinc-700">
+              Removed {formatCentral(new Date(upload.removed_at))} by{" "}
+              {upload.removed_by_email ?? "an unknown user"}
+            </p>
+          )}
+        </div>
+        {!removed && !confirming && (
+          <button
+            type="button"
+            onClick={() => setConfirming(true)}
+            className="shrink-0 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50"
+          >
+            Remove
+          </button>
+        )}
+      </div>
+      {!removed && confirming && (
+        <div
+          role="group"
+          aria-label="Confirm removal"
+          className="space-y-2 rounded-lg bg-amber-50 px-3 py-2 text-amber-900 ring-1 ring-amber-200"
+        >
+          <p>
+            <span className="font-medium">Remove {upload.file_name}?</span> Its calls leave every
+            view, except calls another import or the webhook also has. The import stays listed here
+            as removed.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => void remove()}
+              disabled={removing}
+              className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-40"
+            >
+              {removing ? "Removing…" : "Remove import"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirming(false)}
+              disabled={removing}
+              className="rounded-lg border border-amber-200 bg-white px-3 py-1.5 text-sm font-medium hover:bg-amber-100 disabled:opacity-40"
+            >
+              Keep it
+            </button>
+          </div>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-red-800">
+          {error}
+        </p>
+      )}
+    </li>
+  );
+}
+
+function countsLine(summary: ImportSummary): string {
+  const total = (key: "added" | "updated" | "alreadyHere" | "unreadable") =>
+    summary.companies.reduce((sum, c) => sum + c[key], 0);
+  return [
+    `${summary.rowsRead} ${summary.rowsRead === 1 ? "row" : "rows"} read`,
+    `${total("added")} added`,
+    `${total("updated")} updated`,
+    `${total("alreadyHere")} already here`,
+    `${total("unreadable")} unreadable`,
+  ].join(" · ");
 }
 
 function ImportResult({ fileName, summary }: { fileName: string; summary: ImportSummary }) {

@@ -3,7 +3,8 @@
 // the file exactly as uploaded, and each readable row with all its columns. It answers with what
 // the import did per CallSling company. Every readable row is stored, even one identical to an
 // earlier import's: duplicates are resolved when reading, so removing one import never takes a call
-// away from another that also had it. Plain Web APIs only, so the edge function and the tests share
+// away from another that also had it. The same function removes an import (#44), as a soft remove
+// that keeps the record. Plain Web APIs only, so the edge function and the tests share
 // it, as with the webhook handler.
 
 export type ImportUser = { id: string; email: string | null };
@@ -58,6 +59,16 @@ export type ImportDeps = {
   webhookCallIds: () => Promise<string[]>;
   // Stores the import and its rows together, and gives the import's ID.
   save: (upload: NewImport) => Promise<string>;
+  // Marks a live import removed by `by`, now. Gives when and by whom it was removed: now, or, for
+  // an import already removed, the first time. Null when there is no such import.
+  remove: (importId: string, by: ImportUser) => Promise<Removal | null>;
+};
+
+export type Removal = {
+  // Whether this request removed it, or an earlier one had.
+  already: boolean;
+  removedAt: string;
+  removedBy: ImportUser;
 };
 
 // The export's header, in order (research callsling-2026-10-19.md).
@@ -87,7 +98,16 @@ export async function handleCallSlingImport(request: Request, deps: ImportDeps):
   const user = token ? await deps.signedInUser(token) : null;
   if (!user) return refuse(401, "Sign in first");
 
-  const upload = await readUpload(request);
+  let sent: unknown;
+  try {
+    sent = await request.json();
+  } catch {
+    sent = null;
+  }
+  const removing = (sent as { remove?: unknown } | null)?.remove;
+  if (removing !== undefined) return removeImport(removing, user, deps);
+
+  const upload = readUpload(sent);
   if (typeof upload === "string") return refuse(400, upload);
   const { fileName, csv } = upload;
 
@@ -151,14 +171,26 @@ export async function handleCallSlingImport(request: Request, deps: ImportDeps):
   return json(200, { importId, summary });
 }
 
-async function readUpload(request: Request): Promise<{ fileName: string; csv: string } | string> {
-  const shape = "Send the file as JSON: { fileName, csv }.";
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return shape;
+// Removal (#44) is a soft remove: the import stays, marked with who removed it and when, and its
+// rows stop counting at once, here and in the views.
+async function removeImport(importId: unknown, user: ImportUser, deps: ImportDeps) {
+  if (typeof importId !== "string" || !importId) {
+    return refuse(400, "Say which import to remove: { remove: <import ID> }.");
   }
+  const removal = await deps.remove(importId, user);
+  if (!removal) return refuse(404, "There's no such import. Nothing was removed.");
+  const { already, removedAt, removedBy } = removal;
+  if (already) {
+    return refuse(
+      409,
+      `This import was already removed ${removedAt} by ${removedBy.email ?? removedBy.id}.`,
+    );
+  }
+  return json(200, { removed: { importId, removedAt, removedBy } });
+}
+
+function readUpload(body: unknown): { fileName: string; csv: string } | string {
+  const shape = "Send the file as JSON: { fileName, csv }.";
   const { fileName, csv } = (body ?? {}) as { fileName?: unknown; csv?: unknown };
   if (typeof csv !== "string") return shape;
   if (csv.length > MAX_FILE_CHARS) return "This file is too large for a Call Reports export.";

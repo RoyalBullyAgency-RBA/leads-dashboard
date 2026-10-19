@@ -3,80 +3,17 @@
 // saves land in the fake tables the views read. Made-up fixture data only
 // (src/test/fixtures/call-reports.ts).
 import { expect, test, type Page } from "@playwright/test";
-import { handleCallSlingImport } from "../supabase/functions/_shared/callsling-import";
-import {
-  FIXTURE_ROWS,
-  callReportsCsv,
-  callRow,
-  memoryImportStore,
-} from "../src/test/fixtures/call-reports";
-import {
-  CLIENT_IDS,
-  fakeCall,
-  fakeDelivery,
-  signedInWith,
-  type FakeBackend,
-  type FakeImport,
-  type FakeImportRow,
-} from "./fake-backend";
+import { FIXTURE_ROWS, callReportsCsv, callRow } from "../src/test/fixtures/call-reports";
+import { CLIENT_IDS, signedInWith, type FakeImportRow } from "./fake-backend";
 import { screenshots } from "./helpers";
+import {
+  importsInto,
+  storedImport as anImport,
+  testCallRow,
+  webhookTestCall as testCall,
+} from "./import-store";
 
 const shot = screenshots(43);
-
-// The outbound test call of 2026-10-17 as the webhook delivered it, with made-up numbers.
-const testCall = fakeDelivery(
-  "webhook-test-call",
-  {
-    ...fakeCall(43335931, ["RoyalBully Agency", 36147], ["RoyalBully Agency", 13074392], {
-      direction: "Outbound",
-      call_duration: null,
-      caller_phone_number: "+15550100148",
-      tracking_phone_number: "+15550100802",
-      recording_url: "https://callsling.com/recording-43335931",
-    }),
-    timestamp: 1792254678,
-  },
-  "2026-10-17T16:31:19Z",
-);
-
-// The same call as a row of the export, on line 7 after the five fixture rows.
-const testCallRow = callRow(43335931, {
-  Company: "RoyalBully Agency",
-  "Caller Number": "(555) 010-0148",
-  "Tracking Number": "(555) 010-0802",
-  "Call Status": "completed",
-  Duration: "",
-});
-
-// Uploads go to the handler; what it saves is put in the fake tables, as the database would hold it.
-function importsInto(backend: FakeBackend) {
-  const store = memoryImportStore({
-    webhookCallIds: ["43335931"],
-    tokens: { fake: { id: "00000000-0000-4000-8000-000000000001", email: "stefan@example.com" } },
-  });
-  const save = store.deps.save;
-  store.deps.save = async (upload) => {
-    const id = await save(upload);
-    const saved = store.imports.find((i) => i.id === id)!;
-    backend.tables.callsling_imports.push({
-      id,
-      uploaded_at: saved.uploadedAt,
-      file_name: upload.fileName,
-      removed_at: null,
-    });
-    backend.tables.callsling_import_rows.push(
-      ...upload.rows.map((row) => ({
-        import_id: id,
-        line: row.line,
-        call_id: row.callId,
-        called_at: row.calledAt,
-        row: row.row,
-      })),
-    );
-    return id;
-  };
-  backend.functions["callsling-import"] = (request) => handleCallSlingImport(request, store.deps);
-}
 
 const navLink = (page: Page, name: string) =>
   page.locator("nav").getByRole("link", { name: new RegExp(`^${name}`) });
@@ -86,7 +23,7 @@ test("an uploaded export's calls show in each Client's view, and a call's detail
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const backend = await signedInWith(page, [testCall]);
-  importsInto(backend);
+  importsInto(backend, { webhookCallIds: ["43335931"] });
 
   await page.goto("/callsling");
   await page.getByLabel("Choose a Call Reports CSV").setInputFiles({
@@ -133,13 +70,6 @@ test("an uploaded export's calls show in each Client's view, and a call's detail
   );
   await shot(page, "2-call-details-origins");
   await shot(page, "3-call-details-webhook-version", origins.nth(1));
-});
-
-const anImport = (id: string, removedAt: string | null = null): FakeImport => ({
-  id,
-  uploaded_at: "2026-10-19T12:00:00Z",
-  file_name: `${id}.csv`,
-  removed_at: removedAt,
 });
 
 const anImportRow = (
