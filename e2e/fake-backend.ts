@@ -46,6 +46,24 @@ export type FakeTables = {
   // delivery names (supabase/migrations/*_callsling_numbers.sql); the app doesn't rely on it, so
   // an empty table here also stands for a number seen only in the browser.
   callsling_numbers: FakeNumber[];
+  // Call Reports imports (#42) and their rows, empty unless a test gives or uploads some.
+  callsling_imports: FakeImport[];
+  callsling_import_rows: FakeImportRow[];
+};
+
+export type FakeImport = {
+  id: string;
+  uploaded_at: string;
+  file_name: string;
+  removed_at: string | null;
+};
+
+export type FakeImportRow = {
+  import_id: string;
+  line: number;
+  call_id: string;
+  called_at: string;
+  row: Record<string, string>;
 };
 
 export type FakeWrite = {
@@ -192,6 +210,8 @@ export async function signedInWith(
       clients: seededClients(),
       callsling_companies: seededCompanies(),
       callsling_numbers: [],
+      callsling_imports: [],
+      callsling_import_rows: [],
       ...tables,
       callsling_deliveries: deliveries,
     },

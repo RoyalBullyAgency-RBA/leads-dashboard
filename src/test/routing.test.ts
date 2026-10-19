@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
 import { routeMessages } from "@/lib/routing";
+import { callRow, storedImport, storedRow } from "./fixtures/call-reports";
 import { callPayload, delivery } from "./fixtures/deliveries";
 
 const FLYING_COW = "client-flying-cow";
@@ -35,7 +36,7 @@ function call(id: number, campaignId: number, companyId = campaignId + 1000) {
   );
 }
 
-const keys = (messages: { deliveryId: string }[]) => messages.map((m) => m.deliveryId);
+const keys = (messages: { deliveryId: string | null }[]) => messages.map((m) => m.deliveryId);
 
 describe("routeMessages", () => {
   it("sends a linked company's Messages to its Client", () => {
@@ -342,6 +343,218 @@ describe("discovery from every delivery", () => {
     expect(routed.numbers.map((n) => [n.trackingNumberId, n.campaignId, n.callCount])).toEqual([
       ["503", "40", 1],
       ["501", "20", 1],
+    ]);
+  });
+});
+
+// #43: the rows of live Call Reports imports become Messages beside the webhook's deliveries.
+describe("imported calls", () => {
+  const ROYAL = "client-royal-bully";
+  const royalBully = company("10", ROYAL, {
+    campaign_name: "RoyalBully Agency",
+    company_name: "RoyalBully Agency",
+  });
+  // The outbound test call of 2026-10-17, from the webhook and as a CSV row.
+  const testCall = delivery("d1", callPayload({ call_id: 43335931 }), "2026-10-17T16:31:19Z");
+  const testCallRow = callRow(43335931, { Company: "RoyalBully Agency" });
+
+  it("makes the webhook's test call and its CSV row one Message holding both versions", () => {
+    const routed = routeMessages({
+      deliveries: [testCall],
+      companies: [royalBully],
+      imports: [storedImport("i1", "2026-10-19T12:00:00Z", "calls.csv")],
+      importRows: [storedRow("i1", 2, testCallRow)],
+    });
+
+    const messages = routed.messagesFor(ROYAL);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]!.key).toBe("call:43335931");
+    expect(messages[0]!.origins).toEqual([
+      {
+        kind: "import",
+        importId: "i1",
+        fileName: "calls.csv",
+        uploadedAt: new Date("2026-10-19T12:00:00Z"),
+        line: 2,
+      },
+    ]);
+    expect(messages[0]!.earlier.map((v) => v.origins)).toEqual([
+      [{ kind: "webhook", deliveryId: "d1", receivedAt: new Date("2026-10-17T16:31:19Z") }],
+    ]);
+    expect(routed.unassigned.messages).toEqual([]);
+  });
+
+  it("shows the newest version, and keeps the others in the details, newest first", () => {
+    const tagged = { ...testCallRow, Tag: "New Customer", Notes: "Called back" };
+    const imports = [
+      storedImport("i1", "2026-10-18T12:00:00Z", "first.csv"),
+      storedImport("i2", "2026-10-19T12:00:00Z", "second.csv"),
+    ];
+    const importRows = [storedRow("i1", 2, testCallRow), storedRow("i2", 5, tagged)];
+
+    const routed = routeMessages({
+      deliveries: [testCall],
+      companies: [royalBully],
+      imports,
+      importRows,
+    });
+
+    const message = routed.messagesFor(ROYAL)[0]!;
+    expect(message.origins.map((o) => o.kind === "import" && o.fileName)).toEqual(["second.csv"]);
+    expect(message.fields).toContainEqual(["Tag", "New Customer"]);
+    expect(message.fields).toContainEqual(["Notes", "Called back"]);
+    expect(message.earlier.map((v) => v.origins[0]!.kind)).toEqual(["import", "webhook"]);
+    expect(message.earlier[0]!.fields).toContainEqual(["Tag", "All"]);
+
+    // A delivery received after the newest upload is the newest version.
+    const later = delivery("d2", callPayload({ call_id: 43335931 }), "2026-10-20T09:00:00Z");
+    const after = routeMessages({
+      deliveries: [testCall, later],
+      companies: [royalBully],
+      imports,
+      importRows,
+    });
+    expect(after.messagesFor(ROYAL)[0]!.deliveryId).toBe("d2");
+    expect(after.messagesFor(ROYAL)[0]!.earlier).toHaveLength(3);
+  });
+
+  it("collapses identical rows from several imports into one version naming each import", () => {
+    const routed = routeMessages({
+      deliveries: [],
+      companies: [royalBully],
+      imports: [
+        storedImport("i1", "2026-10-18T12:00:00Z", "first.csv"),
+        storedImport("i2", "2026-10-19T12:00:00Z", "second.csv"),
+      ],
+      importRows: [storedRow("i1", 2, testCallRow), storedRow("i2", 7, testCallRow)],
+    });
+
+    const message = routed.messagesFor(ROYAL)[0]!;
+    expect(message.earlier).toEqual([]);
+    expect(message.origins.map((o) => o.kind === "import" && [o.fileName, o.line])).toEqual([
+      ["second.csv", 7],
+      ["first.csv", 2],
+    ]);
+  });
+
+  it("drops a removed import's calls, unless another import or the webhook has them", () => {
+    const routed = routeMessages({
+      deliveries: [testCall],
+      companies: [royalBully],
+      imports: [
+        storedImport("removed", "2026-10-19T12:00:00Z", "edited.csv", "2026-10-19T13:00:00Z"),
+        storedImport("live", "2026-10-18T12:00:00Z", "kept.csv"),
+      ],
+      importRows: [
+        storedRow("removed", 2, testCallRow),
+        storedRow("removed", 3, callRow(90000301, { Company: "RoyalBully Agency" })),
+        storedRow("removed", 4, callRow(90000302, { Company: "RoyalBully Agency" })),
+        storedRow("live", 2, callRow(90000302, { Company: "RoyalBully Agency" })),
+      ],
+    });
+
+    const messages = routed.messagesFor(ROYAL);
+    expect(messages.map((m) => m.key).sort()).toEqual(["call:43335931", "call:90000302"]);
+    const kept = messages.find((m) => m.key === "call:90000302")!;
+    expect(kept.origins.map((o) => o.kind === "import" && o.fileName)).toEqual(["kept.csv"]);
+    const webhook = messages.find((m) => m.key === "call:43335931")!;
+    expect(webhook.deliveryId).toBe("d1");
+    expect(webhook.earlier).toEqual([]);
+  });
+
+  const wbRoofing = company("20", FLYING_COW, {
+    campaign_name: "WB Roofing",
+    company_name: "Flying Cow Roofing",
+  });
+
+  it("sends an imported call to its Client through its campaign name, naming the company", () => {
+    const routed = routeMessages({
+      deliveries: [],
+      companies: [wbRoofing, royalBully],
+      imports: [storedImport("i1", "2026-10-19T12:00:00Z")],
+      importRows: [storedRow("i1", 2, callRow(90000101, { Company: "WB Roofing" }))],
+    });
+
+    expect(routed.messagesFor(FLYING_COW).map((m) => m.key)).toEqual(["call:90000101"]);
+    expect(routed.messagesFor(FLYING_COW)[0]!.company.name).toBe("Flying Cow Roofing");
+    expect(routed.messagesFor(ROYAL)).toEqual([]);
+    expect(routed.unassigned.messages).toEqual([]);
+  });
+
+  it("keeps an imported call whose campaign name the table doesn't know in Unassigned, under that name", () => {
+    const routed = routeMessages({
+      deliveries: [],
+      companies: [wbRoofing],
+      imports: [storedImport("i1", "2026-10-19T12:00:00Z")],
+      importRows: [storedRow("i1", 2, callRow(90000102, { Company: "Fresh Paint Spring" }))],
+    });
+
+    expect(routed.unassigned.messages.map((m) => [m.key, m.company.name])).toEqual([
+      ["call:90000102", "Fresh Paint Spring"],
+    ]);
+    expect(routed.messagesFor(FLYING_COW)).toEqual([]);
+    // Without a campaign ID it can't be linked from here, so the CallSling page doesn't list it.
+    expect(routed.unknownCompanies).toEqual([]);
+  });
+
+  it("reads an imported row as a call: numbers in E.164, Central-ready time, status and length as given", () => {
+    const row = callRow(90000103, {
+      Company: "WB Roofing",
+      "Caller Number": "1(555) 010-0377",
+      "Tracking Number": "(555) 010-0801",
+      "Call Status": "no-answer",
+      Duration: "95",
+      Source: "Google Organic",
+    });
+    const routed = routeMessages({
+      deliveries: [],
+      companies: [wbRoofing],
+      imports: [storedImport("i1", "2026-10-19T12:00:00Z")],
+      importRows: [storedRow("i1", 2, row, "2026-03-15T13:05:00Z")],
+    });
+
+    const message = routed.messagesFor(FLYING_COW)[0]!;
+    expect(message).toMatchObject({
+      channel: "call",
+      direction: null,
+      callerNumber: "+15550100377",
+      trackingNumber: "+15550100801",
+      trackingNumberId: null,
+      status: "no-answer",
+      durationSec: 95,
+      recordingUrl: "https://callsling.com/recording-90000103",
+      deliveryId: null,
+    });
+    expect(message.at.toISOString()).toBe("2026-03-15T13:05:00.000Z");
+    expect(message.fields).toContainEqual(["Source", "Google Organic"]);
+    expect(message.fields.map(([column]) => column)).toEqual([
+      "Company",
+      "Source",
+      "Date & Time",
+      "Caller Number",
+      "Tracking Number",
+      "Location",
+      "Call Status",
+      "Duration",
+      "Tag",
+      "Recording",
+      "Notes",
+    ]);
+  });
+
+  it("gives an imported call its tracking number as its Source, not the CSV's Source column", () => {
+    const routed = routeMessages({
+      deliveries: [],
+      companies: [wbRoofing],
+      numbers: [number(501, "AI Agent - FB", "+15550100801")],
+      imports: [storedImport("i1", "2026-10-19T12:00:00Z")],
+      importRows: [
+        storedRow("i1", 2, callRow(90000104, { Company: "WB Roofing", Source: "Google GBP" })),
+      ],
+    });
+
+    expect(routed.sourcesFor(FLYING_COW)).toEqual([
+      { name: "+15550100801", labelled: false, count: 1 },
     ]);
   });
 });

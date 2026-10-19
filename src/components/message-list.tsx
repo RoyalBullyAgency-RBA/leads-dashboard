@@ -1,13 +1,14 @@
 // Messages newest first, with the chosen one's details alongside (#23): everything CallSling sent,
 // and every earlier delivery of the same call. Layout from the accepted prototype (round 3 of A).
 // A delivery the app couldn't read is listed and marked, never dropped.
-import { ExternalLink, FileQuestion, PhoneIncoming, PhoneOutgoing, X } from "lucide-react";
+import { ExternalLink, FileQuestion, Phone, PhoneIncoming, PhoneOutgoing, X } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import {
   formatCentral,
   formatDuration,
   type Field,
   type Message,
+  type Origin,
   type UnreadDelivery,
 } from "@/lib/messages";
 import { cn } from "@/lib/utils";
@@ -41,20 +42,20 @@ const NO_UNREAD: UnreadDelivery[] = [];
 // `sourceOf`, each Message's Source takes the tracking number's column (#32): a number with no
 // Source label shows as itself, and the details still give the number. `aside` sits where the
 // details go, below the list on a small screen, and gives way while a Message is open, so the
-// list keeps its width. `campaigns` false drops the Campaign column where the page names the one
-// campaign already.
+// list keeps its width. `companies` false drops the Company column where the page names the one
+// company already. A Message names its CallSling company, not the campaign (#40, Q15).
 export function MessageList({
   messages,
   unread = NO_UNREAD,
   sourceOf,
   aside,
-  campaigns = true,
+  companies = true,
 }: {
   messages: Message[];
   unread?: UnreadDelivery[];
   sourceOf?: (message: Message) => string;
   aside?: ReactNode;
-  campaigns?: boolean;
+  companies?: boolean;
 }) {
   const rows = useMemo(() => rowsFor(messages, unread), [messages, unread]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -65,7 +66,7 @@ export function MessageList({
         <MessageTable
           rows={rows}
           // With the details open, the columns the details repeat make way for it.
-          showCampaign={campaigns && !selected}
+          showCompany={companies && !selected}
           showTracking={!selected && !sourceOf}
           sourceOf={sourceOf}
           selectedId={selected?.id ?? null}
@@ -83,14 +84,14 @@ export function MessageList({
 
 function MessageTable({
   rows,
-  showCampaign,
+  showCompany,
   showTracking,
   sourceOf,
   selectedId,
   onSelect,
 }: {
   rows: Row[];
-  showCampaign: boolean;
+  showCompany: boolean;
   showTracking: boolean;
   sourceOf: ((message: Message) => string) | undefined;
   selectedId: string | null;
@@ -105,7 +106,7 @@ function MessageTable({
             <th className="px-4 py-3 font-medium">Caller</th>
             {sourceOf && <th className="px-4 py-3 font-medium">Source</th>}
             {showTracking && <th className="px-4 py-3 font-medium">Tracking number</th>}
-            {showCampaign && <th className="px-4 py-3 font-medium">Campaign</th>}
+            {showCompany && <th className="px-4 py-3 font-medium">Company</th>}
             <th className="px-4 py-3 font-medium">Status</th>
             <th className="px-4 py-3 text-right font-medium">Length</th>
             <th className="px-4 py-3 text-right font-medium">When (Central)</th>
@@ -124,14 +125,14 @@ function MessageTable({
               {row.kind === "message" ? (
                 <MessageCells
                   message={row.message}
-                  showCampaign={showCampaign}
+                  showCompany={showCompany}
                   showTracking={showTracking}
                   source={sourceOf?.(row.message)}
                 />
               ) : (
                 <UnreadCells
                   delivery={row.delivery}
-                  span={3 + Number(showCampaign) + Number(showTracking) + Number(Boolean(sourceOf))}
+                  span={3 + Number(showCompany) + Number(showTracking) + Number(Boolean(sourceOf))}
                 />
               )}
               <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-zinc-500">
@@ -148,12 +149,12 @@ function MessageTable({
 
 function MessageCells({
   message,
-  showCampaign,
+  showCompany,
   showTracking,
   source,
 }: {
   message: Message;
-  showCampaign: boolean;
+  showCompany: boolean;
   showTracking: boolean;
   source: string | undefined;
 }) {
@@ -174,12 +175,7 @@ function MessageCells({
           {message.trackingNumber ?? ""}
         </td>
       )}
-      {showCampaign && (
-        <td className="px-4 py-3">
-          <p>{message.campaign.name}</p>
-          <p className="text-xs text-zinc-500">{message.company.name}</p>
-        </td>
-      )}
+      {showCompany && <td className="px-4 py-3">{message.company.name}</td>}
       <td className="whitespace-nowrap px-4 py-3 text-zinc-700">{statusLabel(message.status)}</td>
       <td className="px-4 py-3 text-right tabular-nums text-zinc-500">
         {formatDuration(message.durationSec)}
@@ -206,8 +202,10 @@ function UnreadCells({ delivery, span }: { delivery: UnreadDelivery; span: numbe
   );
 }
 
+// An imported call has no direction (the CSV gives none), so it gets a plain phone.
 function DirectionIcon({ direction }: { direction: string | null }) {
-  return direction?.toLowerCase() === "outbound" ? (
+  if (!direction) return <Phone className="size-4 text-zinc-500" />;
+  return direction.toLowerCase() === "outbound" ? (
     <PhoneOutgoing className="size-4 text-zinc-500" />
   ) : (
     <PhoneIncoming className="size-4 text-zinc-500" />
@@ -227,9 +225,7 @@ function Details({ row, onClose }: { row: Row; onClose: () => void }) {
             <h2 className="mt-1 text-lg font-semibold tabular-nums">
               {row.message.callerNumber ?? "Unknown caller"}
             </h2>
-            <p className="text-sm text-zinc-500">
-              {row.message.campaign.name} · {row.message.company.name}
-            </p>
+            <p className="text-sm text-zinc-500">{row.message.company.name}</p>
           </div>
         ) : (
           <div>
@@ -274,18 +270,43 @@ function Details({ row, onClose }: { row: Row; onClose: () => void }) {
       <p className="mt-8 text-xs font-semibold uppercase tracking-wider text-zinc-400">
         Everything CallSling sent
       </p>
+      {row.kind === "message" && <Origins origins={row.message.origins} />}
       <FieldList fields={fields} />
 
       {row.kind === "message" &&
-        row.message.earlier.map((earlier) => (
-          <section key={earlier.deliveryId} className="mt-8">
+        row.message.earlier.map((earlier, i) => (
+          <section key={i} className="mt-8">
             <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-              Sent earlier for this call · {formatCentral(earlier.receivedAt)}
+              Sent earlier for this call
             </p>
+            <Origins origins={earlier.origins} />
             <FieldList fields={earlier.fields} />
           </section>
         ))}
     </aside>
+  );
+}
+
+// Where a version came from: the webhook, or each import that had it (#43, story 23).
+function Origins({ origins }: { origins: Origin[] }) {
+  return (
+    <ul aria-label="Came from" className="mt-2 space-y-1 text-xs text-zinc-600">
+      {origins.map((origin) => (
+        <li
+          key={origin.kind === "webhook" ? origin.deliveryId : `${origin.importId}:${origin.line}`}
+          className="rounded-md bg-zinc-50 px-2 py-1 [overflow-wrap:anywhere]"
+        >
+          {origin.kind === "webhook" ? (
+            <>From the webhook, received {formatCentral(origin.receivedAt)}</>
+          ) : (
+            <>
+              From <span className="font-medium text-zinc-800">{origin.fileName}</span>, line{" "}
+              {origin.line}, uploaded {formatCentral(origin.uploadedAt)}
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 

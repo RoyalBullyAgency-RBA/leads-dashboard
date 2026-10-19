@@ -7,6 +7,7 @@ import type {
   ImportedVersion,
   NewImport,
 } from "../../../supabase/functions/_shared/callsling-import";
+import type { CallSlingImport, CallSlingImportRow } from "@/lib/callsling";
 
 export const CALL_REPORTS_HEADER = [
   "Company",
@@ -108,4 +109,25 @@ export function memoryImportStore({
     },
   };
   return { imports, deps };
+}
+
+// An import and its rows as the read side gets them from the two tables, for the routing tests.
+export function storedImport(
+  id: string,
+  uploadedAt: string,
+  fileName = `${id}.csv`,
+  removedAt: string | null = null,
+): CallSlingImport {
+  return { id, uploaded_at: uploadedAt, file_name: fileName, removed_at: removedAt };
+}
+
+// `calledAt` is the row's Date & Time as the import function stored it, in UTC.
+export function storedRow(
+  importId: string,
+  line: number,
+  row: CallReportsRow,
+  calledAt = "2026-10-17T16:31:00Z",
+): CallSlingImportRow {
+  const callId = /recording-(\d+)$/.exec(row.Recording)?.[1] ?? "";
+  return { import_id: importId, line, call_id: callId, called_at: calledAt, row };
 }

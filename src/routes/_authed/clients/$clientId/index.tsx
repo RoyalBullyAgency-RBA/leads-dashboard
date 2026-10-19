@@ -38,6 +38,8 @@ function ClientView() {
   const { routing, error } = useRouting();
   const client = clients.data?.find((c) => c.id === clientId);
   const linked = (companies.data ?? []).filter((c) => c.client_id === clientId);
+  // Named by company, not campaign (#40, Q15): Art's two campaigns are one company name.
+  const companyNames = [...new Set(linked.map((c) => c.company_name))];
   const sources = routing?.sourcesFor(clientId) ?? [];
   // A Source the Client doesn't have (relabelled since the link was made, say) shows everything.
   const source = sources.some((s) => s.name === search.source) ? search.source : undefined;
@@ -71,7 +73,7 @@ function ClientView() {
               key={clientId}
               messages={messages}
               sourceOf={routing.sourceOf}
-              campaigns={linked.length > 1}
+              companies={companyNames.length > 1}
               aside={<Channels linked={linked} routing={routing} />}
             />
           </>
@@ -80,7 +82,7 @@ function ClientView() {
     );
 
   const calls = `${all.length} ${all.length === 1 ? "call" : "calls"}`;
-  const campaigns = linked.map((c) => c.campaign_name).join(" + ");
+  const named = companyNames.join(" + ");
   return (
     <AppShell
       session={session}
@@ -89,7 +91,7 @@ function ClientView() {
       subtitle={
         <>
           {routing && client
-            ? `${calls}, newest first${campaigns ? ` · CallSling: ${campaigns}` : ""}`
+            ? `${calls}, newest first${named ? ` · CallSling: ${named}` : ""}`
             : "Its Messages, newest first"}
           {client?.flag && <ClientFlag flag={client.flag} />}
         </>

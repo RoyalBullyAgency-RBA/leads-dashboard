@@ -1,9 +1,11 @@
 // The CallSling page's temporary import (#40, #42): a Call Reports export (CSV) is picked here and
 // sent to the callsling-import function, which checks, reads and stores it. The page then shows
-// what the import did per CallSling company. Imported calls show as Messages from #43; past
-// imports and removing one come with #44.
+// what the import did per CallSling company. Imported calls show as Messages wherever calls show
+// (#43); past imports and removing one come with #44.
+import { useQueryClient } from "@tanstack/react-query";
 import { FileUp } from "lucide-react";
 import { useRef, useState } from "react";
+import { queryKeys } from "@/hooks/use-routing";
 import { importCallReports, type ImportSummary } from "@/lib/callsling";
 import { cn } from "@/lib/utils";
 
@@ -16,12 +18,15 @@ type State =
 export function CallSlingImport() {
   const [state, setState] = useState<State>({ kind: "idle" });
   const input = useRef<HTMLInputElement>(null);
+  const queryClient = useQueryClient();
 
   async function upload(file: File) {
     setState({ kind: "importing", fileName: file.name });
     try {
       const summary = await importCallReports(file.name, await file.text());
       setState({ kind: "done", fileName: file.name, summary });
+      // Its calls join the views now rather than at the next refresh.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.callslingImports });
     } catch (error) {
       setState({
         kind: "failed",

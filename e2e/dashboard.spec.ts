@@ -199,8 +199,12 @@ test("Art Electric & HVAC's two companies show as one Client, with its flag", as
   );
   const rows = page.locator("tbody tr");
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText("Art Electric & HVAC");
-  await expect(rows.nth(1)).toContainText("Art HVAC");
+  await expect(rows.nth(0)).toContainText("+15550100202");
+  await expect(rows.nth(1)).toContainText("+15550100203");
+  // Named by company, not campaign (#40, Q15): both companies are "Art Electric & HVAC", named
+  // once in the header, and the campaign "Art HVAC" isn't shown.
+  await expect(page.locator("header")).toContainText("CallSling: Art Electric & HVAC");
+  await expect(page.locator("tbody")).not.toContainText("Art HVAC");
   await shot(page, "5-art-flag");
 });
 

@@ -67,7 +67,8 @@ test("Unassigned lists unlinked and unknown companies' Messages and unread deliv
   await expect(rows.nth(0)).toContainText("+15550100302");
   await expect(rows.nth(0)).toContainText("Drainiacz");
   await expect(rows.nth(1)).toContainText("+15550100303");
-  await expect(rows.nth(1)).toContainText("New campaign");
+  // Named by its company, not its campaign (#40, Q15).
+  await expect(rows.nth(1)).toContainText("Someone new");
   await expect(rows.nth(2)).toContainText("Couldn't read: Not a call");
   await expect(page.locator("tbody")).not.toContainText("+15550100301");
   // Highlighted, on the Clients list and on its own page alike.

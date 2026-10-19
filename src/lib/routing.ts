@@ -2,7 +2,7 @@
 // deliveries, read into Messages as before, the CallSling companies with their links, and the
 // tracking numbers' Source labels. Nothing is routed by names in code, and nothing is dropped: a
 // Message no link claims waits in Unassigned (Stefan, 2026-10-18, #26).
-import type { StoredDelivery } from "@/lib/callsling";
+import type { CallSlingImport, CallSlingImportRow, StoredDelivery } from "@/lib/callsling";
 import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
 import {
   newerFirst,
@@ -66,12 +66,18 @@ export function routeMessages({
   deliveries,
   companies,
   numbers = [],
+  imports = [],
+  importRows = [],
 }: {
   deliveries: StoredDelivery[];
   companies: CallSlingCompany[];
   numbers?: CallSlingNumber[];
+  // Call Reports imports (#43), live and removed, and their rows: a live import's calls are
+  // Messages like the webhook's.
+  imports?: CallSlingImport[];
+  importRows?: CallSlingImportRow[];
 }): Routing {
-  const { messages, unread } = toMessages(deliveries);
+  const { messages, unread } = toMessages(deliveries, { imports, rows: importRows, companies });
   const linkOf = new Map(companies.map((c) => [c.campaign_id, c]));
   const labelOf = new Map(
     numbers.flatMap((n) => {

@@ -29,6 +29,42 @@ export type StoredDelivery = {
   payload: unknown;
 };
 
+// A Call Reports import (#42), as the views read it: its file's text stays in the database.
+// removed_at is null while it is live.
+export type CallSlingImport = {
+  id: string;
+  uploaded_at: string;
+  file_name: string;
+  removed_at: string | null;
+};
+
+// One readable row of an import, with every column as the CSV gave it.
+export type CallSlingImportRow = {
+  import_id: string;
+  // The file's line the row starts on; the header is line 1.
+  line: number;
+  call_id: string;
+  // Date & Time, read from US Eastern into an instant by the import function.
+  called_at: string;
+  row: Record<string, string>;
+};
+
+// The Call Reports columns, in the export's order, as the import function checks them
+// (supabase/functions/_shared/callsling-import.ts).
+export const CALL_REPORTS_COLUMNS = [
+  "Company",
+  "Source",
+  "Date & Time",
+  "Caller Number",
+  "Tracking Number",
+  "Location",
+  "Call Status",
+  "Duration",
+  "Tag",
+  "Recording",
+  "Notes",
+] as const;
+
 export type KeyHints = {
   signatureKeyHint: string | null;
   apiKeyHint: string | null;
@@ -141,6 +177,35 @@ export async function allDeliveries(): Promise<StoredDelivery[]> {
     const rows = (data as StoredDelivery[] | null) ?? [];
     for (const row of rows) all.set(row.id, row);
     if (rows.length < page) return [...all.values()];
+  }
+}
+
+// Every Call Reports import, live and removed, without its file's text.
+export async function listImports(): Promise<CallSlingImport[]> {
+  const { data, error } = await db()
+    .from("callsling_imports")
+    .select("id, uploaded_at, file_name, removed_at")
+    .order("uploaded_at", { ascending: false });
+  if (error) throw error;
+  return (data as CallSlingImport[] | null) ?? [];
+}
+
+// One import's rows, a page at a time: one export is about 1,600 rows, and the database returns
+// at most 1000 per request. An import's rows never change once stored.
+export async function listImportRows(importId: string): Promise<CallSlingImportRow[]> {
+  const page = 1000;
+  const all: CallSlingImportRow[] = [];
+  for (let from = 0; ; from += page) {
+    const { data, error } = await db()
+      .from("callsling_import_rows")
+      .select("import_id, line, call_id, called_at, row")
+      .eq("import_id", importId)
+      .order("line")
+      .range(from, from + page - 1);
+    if (error) throw error;
+    const rows = (data as CallSlingImportRow[] | null) ?? [];
+    all.push(...rows);
+    if (rows.length < page) return all;
   }
 }
 
