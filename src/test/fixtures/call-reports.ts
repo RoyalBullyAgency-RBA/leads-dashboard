@@ -80,7 +80,8 @@ export type StoredImport = NewImport & {
 // The two tables as plain arrays, behind the handler's dependencies. Users are signed in by
 // token: `tokens` maps each accepted token to its user.
 export function memoryImportStore({
-  webhookCallIds = [] as string[],
+  // The stored webhook deliveries' payloads.
+  webhookPayloads = [] as unknown[],
   companies = [
     { campaignName: "WB Roofing", companyName: "Flying Cow Roofing" },
     { campaignName: "Anderson Plumbing", companyName: "Anderson Plumbing" },
@@ -96,7 +97,7 @@ export function memoryImportStore({
   const deps: ImportDeps = {
     signedInUser: async (token) => tokens[token] ?? null,
     companies: async () => companies,
-    webhookCallIds: async () => webhookCallIds,
+    webhookPayloads: async () => webhookPayloads,
     importedVersions: async () =>
       imports
         .filter((upload) => !upload.removedAt)

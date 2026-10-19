@@ -4,9 +4,9 @@
 // unread rather than dropped (texts get read in #25, against their first real delivery).
 //
 // A call also comes from the rows of Call Reports imports (#40, #43), keyed by the same call ID, so
-// a call the webhook delivered and a CSV listed is one Message. Each source is a version of the
-// call: a delivery, dated when it was received, or an imported row, dated when its import was
-// uploaded. The newest is shown and the rest stay in its details.
+// a call the webhook delivered and a CSV listed is one Message. Each version of the call has an
+// origin: a delivery, dated when it was received, or an imported row, dated when its import was
+// uploaded. The newest version is shown and the rest stay in its details.
 import {
   CALL_REPORTS_COLUMNS,
   type CallSlingImport,
@@ -14,6 +14,20 @@ import {
   type StoredDelivery,
 } from "@/lib/callsling";
 import type { CallSlingCompany } from "@/lib/clients";
+import {
+  idOf,
+  isObject,
+  named,
+  readCallIdentity,
+  text,
+} from "../../supabase/functions/_shared/callsling-call";
+import {
+  campaignByName,
+  newestFirst,
+  type VersionStamp,
+} from "../../supabase/functions/_shared/callsling-import";
+
+export { newerFirst } from "../../supabase/functions/_shared/callsling-import";
 
 export type Field = [path: string, value: unknown];
 
@@ -25,8 +39,6 @@ export type Origin =
 // One account of a call. Identical rows from several imports are one version, naming each import
 // that had it, the newest first.
 export type Version = {
-  // The delivery, for a version from the webhook.
-  deliveryId: string | null;
   origins: Origin[];
   fields: Field[];
 };
@@ -73,10 +85,9 @@ export type UnreadDelivery = {
   fields: Field[];
 };
 
-// A version of a call, read as the Message it would show. `stamp` is when it came: the delivery's
-// arrival, or its newest import's upload; `line` breaks a tie within one upload, the later row
-// winning as in the import's own count.
-type Candidate = { message: Message; stamp: string; line: number };
+// A version of a call, read as the Message it would show. Its stamp is when it came: the
+// delivery's arrival (line 0), or its newest import's upload and that row's line.
+type Candidate = VersionStamp & { message: Message };
 
 export function toMessages(
   deliveries: StoredDelivery[],
@@ -100,16 +111,18 @@ export function toMessages(
   }
   if (imported) importedVersions(imported).forEach(add);
 
-  // The newest version of each call is the one shown; the rest stay in its details.
+  // The newest version of each call is the one shown; the rest stay in its details. What a CSV
+  // can't carry, the direction and the tracking number ID (and so its Source label), comes from
+  // the call's newest webhook version when it has one.
   const messages = [...byCall.values()]
-    .map((versions) => {
-      const [latest, ...rest] = versions.sort(
-        (a, b) => newerFirst(a.stamp, b.stamp) || b.line - a.line,
-      );
+    .map((versions): Message => {
+      const [latest, ...rest] = versions.sort(newestFirst);
+      const webhook = versions.find((v) => v.message.deliveryId !== null)?.message;
       return {
         ...latest!.message,
+        direction: latest!.message.direction ?? webhook?.direction ?? null,
+        trackingNumberId: latest!.message.trackingNumberId ?? webhook?.trackingNumberId ?? null,
         earlier: rest.map(({ message }): Version => ({
-          deliveryId: message.deliveryId,
           origins: message.origins,
           fields: message.fields,
         })),
@@ -118,13 +131,6 @@ export function toMessages(
     .sort((a, b) => b.at.getTime() - a.at.getTime());
   unread.sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
   return { messages, unread };
-}
-
-// Postgres keeps microseconds that a Date drops, so equal milliseconds fall back to the text,
-// which sorts the same way for one timezone.
-export function newerFirst(a: string, b: string): number {
-  const byTime = (Date.parse(b) || 0) - (Date.parse(a) || 0);
-  return byTime !== 0 ? byTime : b.localeCompare(a);
 }
 
 // What a call delivery names, read as far as it goes. A delivery that can't be read as a Message
@@ -171,16 +177,17 @@ function readDelivery(delivery: StoredDelivery): Message | UnreadDelivery {
 
   if (!isObject(payload)) return unread("Not JSON");
   const event = text(payload["event"]);
+  // The same reading the import's count uses, so a call is already here only if it shows.
+  const identity = readCallIdentity(payload);
   const read = readCallFields(delivery);
   const call = payload["call"];
-  if (!read || !isObject(call)) return unread("Not a call", event);
-
-  const { callKey, company, campaign } = read;
-  if (!callKey) return unread("No call id", event);
-  if (!company || !campaign) return unread("No company or campaign", event);
+  if ("reason" in identity || !read || !isObject(call)) {
+    return unread("reason" in identity ? identity.reason : "Not a call", event);
+  }
+  const { callId, company, campaign } = identity;
 
   return {
-    key: callKey,
+    key: `call:${callId}`,
     channel: "call",
     direction: text(call["direction"]),
     callerNumber: text(call["caller_phone_number"]),
@@ -205,8 +212,9 @@ function readDelivery(delivery: StoredDelivery): Message | UnreadDelivery {
 // are one version, dated by the newest upload that had it and naming each upload, newest first.
 function importedVersions({ imports, rows, companies }: Imported): Candidate[] {
   const live = new Map(imports.filter((i) => !i.removed_at).map((i) => [i.id, i]));
-  const byCampaignName = new Map(companies.map((c) => [c.campaign_name, c]));
+  const byCampaignName = campaignByName(companies, (c) => c.campaign_name);
   const versions = new Map<string, Candidate>();
+  const stampOf = new Map<Origin, VersionStamp>();
   for (const stored of rows) {
     const upload = live.get(stored.import_id);
     if (!upload) continue;
@@ -217,41 +225,38 @@ function importedVersions({ imports, rows, companies }: Imported): Candidate[] {
       uploadedAt: new Date(upload.uploaded_at),
       line: stored.line,
     };
-    const candidate = { stamp: upload.uploaded_at, line: stored.line };
+    const stamp: VersionStamp = { stamp: upload.uploaded_at, line: stored.line };
+    stampOf.set(origin, stamp);
     const same = `${stored.call_id}\n${JSON.stringify(columnsOf(stored.row))}`;
     const held = versions.get(same);
     if (!held) {
       versions.set(same, {
-        ...candidate,
+        ...stamp,
         message: readImportedRow(stored, origin, byCampaignName),
       });
       continue;
     }
     held.message.origins.push(origin);
-    if ((newerFirst(candidate.stamp, held.stamp) || held.line - candidate.line) < 0) {
-      Object.assign(held, candidate);
-    }
+    if (newestFirst(stamp, held) < 0) Object.assign(held, stamp);
   }
-  const newestOrigin = (a: Origin, b: Origin) =>
-    a.kind === "import" && b.kind === "import"
-      ? b.uploadedAt.getTime() - a.uploadedAt.getTime() || b.line - a.line
-      : 0;
-  for (const { message } of versions.values()) message.origins.sort(newestOrigin);
+  for (const { message } of versions.values()) {
+    message.origins.sort((a, b) => newestFirst(stampOf.get(a)!, stampOf.get(b)!));
+  }
   return [...versions.values()];
 }
 
 // A Call Reports row as a Message. The CSV has no direction and no tracking number ID, so the
 // number stands for its own Source; its Source column is kept in the fields but not used (Stefan,
-// #40). Its "Company" is the campaign's name: a name the companies table doesn't have waits in
-// Unassigned under that name.
+// #40). Its "Company" is the campaign's name: a name the companies table doesn't have, or that two
+// of its campaigns share, waits in Unassigned under that name.
 function readImportedRow(
   stored: CallSlingImportRow,
   origin: Origin,
-  byCampaignName: Map<string, CallSlingCompany>,
+  byCampaignName: (name: string) => CallSlingCompany | undefined,
 ): Message {
   const column = (name: string) => text(stored.row[name]);
   const campaignName = column("Company") ?? "";
-  const link = byCampaignName.get(campaignName);
+  const link = byCampaignName(campaignName);
   const unknown = { id: `campaign-name:${campaignName}`, name: campaignName };
   return {
     key: `call:${stored.call_id}`,
@@ -284,7 +289,7 @@ function columnsOf(row: Record<string, string>): Field[] {
 
 // A US number as the webhook gives it, +1 and ten digits: the CSV writes (555) 010-0301, a few
 // with a leading 1. Anything else is kept as given.
-function e164(number: string | null): string | null {
+export function e164(number: string | null): string | null {
   if (!number) return null;
   const digits = number.replace(/\D/g, "");
   if (digits.length === 10) return `+1${digits}`;
@@ -321,23 +326,6 @@ function flatten(value: Record<string, unknown>, prefix = ""): Field[] {
   });
 }
 
-function named(value: unknown, kind: "company" | "campaign"): { id: string; name: string } | null {
-  if (!isObject(value)) return null;
-  const id = idOf(value[`${kind}_id`]);
-  const name = text(value[`${kind}_name`]);
-  return id && name ? { id, name } : null;
-}
-
-function idOf(value: unknown): string | null {
-  return typeof value === "number" || (typeof value === "string" && value.trim())
-    ? String(value).trim()
-    : null;
-}
-
-function text(value: unknown): string | null {
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
 function seconds(value: unknown): number | null {
   const n =
     typeof value === "number"
@@ -346,8 +334,4 @@ function seconds(value: unknown): number | null {
         ? Number(value)
         : NaN;
   return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

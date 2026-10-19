@@ -12,6 +12,7 @@ import {
   callRow,
   memoryImportStore,
 } from "./fixtures/call-reports";
+import { callPayload } from "./fixtures/deliveries";
 
 type Store = ReturnType<typeof memoryImportStore>;
 
@@ -122,8 +123,25 @@ describe("CallSling Call Reports import", () => {
     });
   });
 
+  it("counts a call whose only webhook delivery the views can't read as a call as added", async () => {
+    // The views list these deliveries as unread, so the imported rows show as new Messages.
+    const store = memoryImportStore({
+      webhookPayloads: [
+        callPayload({ call_id: 7, company: null }),
+        callPayload({ call_id: 8, campaign: { campaign_name: "WB Roofing" } }),
+        { event: "user.call", call: "7" },
+      ],
+    });
+
+    const summary = await summaryOf(await upload(store, callReportsCsv([callRow(7), callRow(8)])));
+
+    expect(counts(summary)).toEqual({
+      "Flying Cow Roofing": { added: 2, updated: 0, alreadyHere: 0, unreadable: 0 },
+    });
+  });
+
   it("counts a call known only from a webhook delivery as already here", async () => {
-    const store = memoryImportStore({ webhookCallIds: ["7"] });
+    const store = memoryImportStore({ webhookPayloads: [callPayload({ call_id: 7 })] });
 
     const summary = await summaryOf(await upload(store, callReportsCsv([callRow(7), callRow(8)])));
 
@@ -189,6 +207,33 @@ describe("CallSling Call Reports import", () => {
     expect(store.imports).toEqual([]);
   });
 
+  // A Note whose closing quote is missing, on the file's line `line`.
+  const unclosedNote = (rows: number, line: number) => {
+    const lines = callReportsCsv(Array.from({ length: rows }, (_, i) => callRow(i + 1))).split(
+      "\n",
+    );
+    lines[line - 1] = lines[line - 1]!.replace(/,""$/, ',"Called back, wants a quote');
+    return lines.join("\n");
+  };
+
+  it.each([
+    ["before more rows", unclosedNote(3, 3), 3],
+    ["at the end of the file", unclosedNote(3, 4), 4],
+  ])(
+    "refuses a file with a quoted field left open %s, naming the line it opens on, and stores nothing",
+    async (_, csv, line) => {
+      const store = memoryImportStore();
+
+      const response = await upload(store, csv);
+
+      expect(response.status).toBe(400);
+      const { error } = (await response.json()) as { error: string };
+      expect(error).toMatch(new RegExp(`\\bline ${line}\\b`, "i"));
+      expect(error).toMatch(/Nothing was imported/);
+      expect(store.imports).toEqual([]);
+    },
+  );
+
   it.each([
     ["no sign-in", null],
     ["a token that isn't a signed-in user's", "the-public-key"],
@@ -223,6 +268,32 @@ describe("CallSling Call Reports import", () => {
     );
 
     expect(store.imports[0]?.rows.map((row) => row.calledAt)).toEqual(times.map(([, utc]) => utc));
+  });
+
+  it("reports a time that never happened in US Eastern, in the hour skipped when clocks go forward, as unreadable", async () => {
+    const store = memoryImportStore();
+
+    const summary = await summaryOf(
+      await upload(
+        store,
+        callReportsCsv([
+          callRow(1, { "Date & Time": "08-Mar-2026 02:30" }),
+          callRow(2, { "Date & Time": "08-Mar-2026 03:30" }),
+        ]),
+      ),
+    );
+
+    expect(summary.unreadable).toEqual([
+      {
+        line: 2,
+        company: "Flying Cow Roofing",
+        reason:
+          'Date & Time "08-Mar-2026 02:30" never happened in US Eastern: clocks went from 2:00 to 3:00 that night',
+      },
+    ]);
+    expect(store.imports[0]?.rows.map((row) => [row.callId, row.calledAt])).toEqual([
+      ["2", "2026-03-08T07:30:00.000Z"],
+    ]);
   });
 
   it("reads the call ID from the recording link, and only from CallSling's", async () => {
@@ -262,6 +333,23 @@ describe("CallSling Call Reports import", () => {
     expect(summary.unreadable).toEqual([
       { line: 3, company: "Flying Cow Roofing", reason: "Has 3 columns, not 11" },
     ]);
+  });
+
+  it("counts a call under its campaign name when two campaigns share that name", async () => {
+    const store = memoryImportStore({
+      companies: [
+        { campaignName: "Main", companyName: "Flying Cow Roofing" },
+        { campaignName: "Main", companyName: "Art Electric & HVAC" },
+      ],
+    });
+
+    const summary = await summaryOf(
+      await upload(store, callReportsCsv([callRow(1, { Company: "Main" })])),
+    );
+
+    expect(counts(summary)).toEqual({
+      Main: { added: 1, updated: 0, alreadyHere: 0, unreadable: 0 },
+    });
   });
 
   it("records who uploaded which file, and the file exactly as uploaded", async () => {

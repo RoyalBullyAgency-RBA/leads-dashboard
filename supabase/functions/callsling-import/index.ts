@@ -71,16 +71,18 @@ Deno.serve(async (request) => {
         }),
       );
     },
-    webhookCallIds: async () => {
-      const rows = await allPages<{ call_id: string | null }>((from, to) =>
+    // Each delivery's `call`, which is all the handler reads of it: it counts a call as here from
+    // the webhook only when the views can read that delivery as a call.
+    webhookPayloads: async () => {
+      const rows = await allPages<{ call: unknown }>((from, to) =>
         db
           .from("callsling_deliveries")
-          .select("call_id:payload->call->>call_id")
+          .select("call:payload->call")
           .order("id")
           .range(from, to)
-          .returns<{ call_id: string | null }[]>(),
+          .returns<{ call: unknown }[]>(),
       );
-      return rows.flatMap((r) => (r.call_id ? [r.call_id] : []));
+      return rows.map(({ call }) => ({ call }));
     },
     save: async (upload) => {
       const { data, error } = await db.rpc("record_callsling_import", {

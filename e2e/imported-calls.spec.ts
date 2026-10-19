@@ -23,7 +23,7 @@ test("an uploaded export's calls show in each Client's view, and a call's detail
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const backend = await signedInWith(page, [testCall]);
-  importsInto(backend, { webhookCallIds: ["43335931"] });
+  importsInto(backend);
 
   await page.goto("/callsling");
   await page.getByLabel("Choose a Call Reports CSV").setInputFiles({

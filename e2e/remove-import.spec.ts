@@ -35,7 +35,7 @@ test("an import is removed after confirming on the page, and its calls leave eve
 }) => {
   await page.setViewportSize({ width: 1440, height: 1100 });
   const backend = await signedInWith(page, [webhookTestCall]);
-  const store = importsInto(backend, { webhookCallIds: ["43335931"] });
+  const store = importsInto(backend);
 
   // The fixture, with the webhook's test call and a call on an unknown campaign; then an
   // overlapping file that also has one of its Flying Cow calls.

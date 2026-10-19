@@ -5,6 +5,7 @@
 import type { CallSlingImport, CallSlingImportRow, StoredDelivery } from "@/lib/callsling";
 import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
 import {
+  e164,
   newerFirst,
   readCallFields,
   toMessages,
@@ -85,6 +86,16 @@ export function routeMessages({
       return label ? [[n.tracking_number_id, label] as const] : [];
     }),
   );
+  // A label is saved against CallSling's tracking number ID. An imported call has no ID, so its
+  // label is found through the number itself, unless numbers sharing that phone number disagree.
+  const labelByPhone = new Map<string, string | null>();
+  for (const n of numbers) {
+    const label = n.source?.trim();
+    const phone = e164(n.phone_number);
+    if (!label || !phone) continue;
+    const held = labelByPhone.get(phone);
+    labelByPhone.set(phone, held === undefined || held === label ? label : null);
+  }
   const byClient = new Map<string, Message[]>();
   const unassigned: Message[] = [];
 
@@ -103,7 +114,9 @@ export function routeMessages({
   const { unknownCompanies, seenNumbers } = discover(deliveries, linkOf, labelOf);
 
   const labelFor = (message: Message) =>
-    message.trackingNumberId ? labelOf.get(message.trackingNumberId) : undefined;
+    (message.trackingNumberId ? labelOf.get(message.trackingNumberId) : undefined) ??
+    labelByPhone.get(e164(message.trackingNumber) ?? "") ??
+    undefined;
   const sourceOf = (message: Message) => labelFor(message) ?? message.trackingNumber ?? NO_NUMBER;
 
   return {

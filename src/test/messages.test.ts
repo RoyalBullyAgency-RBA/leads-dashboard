@@ -46,7 +46,9 @@ describe("toMessages", () => {
       durationSec: 42,
       status: "completed",
     });
-    expect(messages[0]!.earlier).toEqual([expect.objectContaining({ deliveryId: "first" })]);
+    expect(messages[0]!.earlier.map((v) => v.origins)).toEqual([
+      [expect.objectContaining({ kind: "webhook", deliveryId: "first" })],
+    ]);
     expect(messages[0]!.earlier[0]!.fields).toContainEqual(["call.call_status", "in-progress"]);
   });
 

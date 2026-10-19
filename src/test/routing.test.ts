@@ -369,6 +369,11 @@ describe("imported calls", () => {
     const messages = routed.messagesFor(ROYAL);
     expect(messages).toHaveLength(1);
     expect(messages[0]!.key).toBe("call:43335931");
+    // The CSV row is newest and shown, but it has no direction or tracking number ID: those come
+    // from the call's webhook version.
+    expect(messages[0]!.direction).toBe("Outbound");
+    expect(messages[0]!.trackingNumberId).toBe("222");
+    expect(messages[0]!.fields).toContainEqual(["Tag", "All"]);
     expect(messages[0]!.origins).toEqual([
       {
         kind: "import",
@@ -497,6 +502,24 @@ describe("imported calls", () => {
     expect(routed.unknownCompanies).toEqual([]);
   });
 
+  it("keeps an imported call in Unassigned when two campaigns share its name, rather than guess a Client", () => {
+    const routed = routeMessages({
+      deliveries: [],
+      companies: [
+        company("31", FLYING_COW, { campaign_name: "Main", company_name: "Flying Cow Roofing" }),
+        company("32", ART, { campaign_name: "Main", company_name: "Art Electric & HVAC" }),
+      ],
+      imports: [storedImport("i1", "2026-10-19T12:00:00Z")],
+      importRows: [storedRow("i1", 2, callRow(90000106, { Company: "Main" }))],
+    });
+
+    expect(routed.messagesFor(FLYING_COW)).toEqual([]);
+    expect(routed.messagesFor(ART)).toEqual([]);
+    expect(routed.unassigned.messages.map((m) => [m.key, m.company.name])).toEqual([
+      ["call:90000106", "Main"],
+    ]);
+  });
+
   it("reads an imported row as a call: numbers in E.164, Central-ready time, status and length as given", () => {
     const row = callRow(90000103, {
       Company: "WB Roofing",
@@ -546,7 +569,7 @@ describe("imported calls", () => {
     const routed = routeMessages({
       deliveries: [],
       companies: [wbRoofing],
-      numbers: [number(501, "AI Agent - FB", "+15550100801")],
+      numbers: [number(502, "AI Agent - FB", "+15550100999")],
       imports: [storedImport("i1", "2026-10-19T12:00:00Z")],
       importRows: [
         storedRow("i1", 2, callRow(90000104, { Company: "WB Roofing", Source: "Google GBP" })),
@@ -556,5 +579,47 @@ describe("imported calls", () => {
     expect(routed.sourcesFor(FLYING_COW)).toEqual([
       { name: "+15550100801", labelled: false, count: 1 },
     ]);
+  });
+
+  it("finds an imported call's saved Source label through its tracking number, so one number is one Source", () => {
+    // Two webhook calls on a number labelled "Google Organic", and an imported call on the same
+    // number, which the CSV writes as (555) 010-0801 and whose own Source column says otherwise.
+    const onNumber = (id: number) =>
+      delivery(
+        `d${id}`,
+        callPayload({
+          call_id: id,
+          tracking_number_id: 501,
+          tracking_phone_number: "+15550100801",
+          campaign: { campaign_name: "WB Roofing", campaign_id: 20 },
+        }),
+      );
+    const routed = routeMessages({
+      deliveries: [onNumber(1), onNumber(2)],
+      companies: [wbRoofing],
+      numbers: [number(501, "Google Organic", "+15550100801")],
+      imports: [storedImport("i1", "2026-10-19T12:00:00Z")],
+      importRows: [
+        storedRow("i1", 2, callRow(90000105, { Company: "WB Roofing", Source: "Google GBP" })),
+      ],
+    });
+
+    expect(routed.sourcesFor(FLYING_COW)).toEqual([
+      { name: "Google Organic", labelled: true, count: 3 },
+    ]);
+    expect(routed.messagesFor(FLYING_COW, "Google Organic")).toHaveLength(3);
+  });
+
+  it("gives an imported call shown over its webhook version that version's Source label", () => {
+    const routed = routeMessages({
+      deliveries: [testCall],
+      companies: [royalBully],
+      // The webhook's tracking number ID is 222; the CSV's number differs, so only the ID finds it.
+      numbers: [number(222, "Outbound tests", "+15550000002")],
+      imports: [storedImport("i1", "2026-10-19T12:00:00Z")],
+      importRows: [storedRow("i1", 2, testCallRow)],
+    });
+
+    expect(routed.sourcesFor(ROYAL).map((s) => s.name)).toEqual(["Outbound tests"]);
   });
 });

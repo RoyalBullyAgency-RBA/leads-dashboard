@@ -43,11 +43,13 @@ export function storedImport(id: string, removedAt: string | null = null): FakeI
   };
 }
 
-export function importsInto(backend: FakeBackend, { webhookCallIds = [] as string[] } = {}) {
+// The webhook's calls are the fake deliveries table's, as the function reads them from the database.
+export function importsInto(backend: FakeBackend) {
   const store = memoryImportStore({
-    webhookCallIds,
     tokens: { fake: { id: "00000000-0000-4000-8000-000000000001", email: "stefan@example.com" } },
   });
+  store.deps.webhookPayloads = async () =>
+    backend.tables.callsling_deliveries.map((delivery) => delivery.payload);
   const { save, remove } = store.deps;
   store.deps.save = async (upload) => {
     const id = await save(upload);
