@@ -1,4 +1,4 @@
-# Royal Bully Leads
+# Leads Dashboard
 
 Name this project "Royal Bully Leads Dashboard". Keep it an empty starter: leave the default scaffold as it is, with a single placeholder home page that says "Royal Bully Leads Dashboard: coming soon". Do not add any features, pages, authentication, database tables, backend functions or integrations yet; the architecture is still being designed elsewhere and code will arrive through GitHub.
 

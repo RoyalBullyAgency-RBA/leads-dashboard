@@ -14,8 +14,8 @@
 An internal app for Royal Bully Agency: every client's leads in one place, as a backup for the
 clients, and each client's config (facade email and number, the client's own email and phone, how
 leads are routed). Client sites stay separate apps; the direction is that they become front ends
-only. Host: Lovable project `d10e05ce` ("Royal Bully Leads"), two-way synced with GitHub
-`RoyalBullyAgency-RBA/royal-bully-leads` on `main` (2026-10-15); pushes to `main` reach Lovable.
+only. Host: Lovable project `d10e05ce` ("Leads Dashboard"), two-way synced with GitHub
+`RoyalBullyAgency-RBA/leads-dashboard` on `main` (2026-10-15; renamed from `royal-bully-leads` 2026-10-19); pushes to `main` reach Lovable.
 The architecture is mapped in GitHub issue #12 (`/wayfinder`), with the tickets as its
 sub-issues.
 
