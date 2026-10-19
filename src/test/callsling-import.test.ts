@@ -1,0 +1,292 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+
+import {
+  type ImportSummary,
+  handleCallSlingImport,
+} from "../../supabase/functions/_shared/callsling-import";
+import {
+  CALL_REPORTS_HEADER,
+  FIXTURE_ROWS,
+  callReportsCsv,
+  callRow,
+  memoryImportStore,
+} from "./fixtures/call-reports";
+
+type Store = ReturnType<typeof memoryImportStore>;
+
+function upload(
+  store: Store,
+  csv: string,
+  { fileName = "call-reports.csv", token = "good-token" as string | null } = {},
+) {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (token) headers["authorization"] = `Bearer ${token}`;
+  return handleCallSlingImport(
+    new Request("https://example.test/functions/v1/callsling-import", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ fileName, csv }),
+    }),
+    store.deps,
+  );
+}
+
+async function summaryOf(response: Response): Promise<ImportSummary> {
+  expect(response.status).toBe(200);
+  return ((await response.json()) as { summary: ImportSummary }).summary;
+}
+
+// The counts per company, without the order they come in.
+function counts(summary: ImportSummary) {
+  return Object.fromEntries(
+    summary.companies.map(({ company, added, updated, alreadyHere, unreadable }) => [
+      company,
+      { added, updated, alreadyHere, unreadable },
+    ]),
+  );
+}
+
+describe("CallSling Call Reports import", () => {
+  it("imports every call of a fresh export as added, per company", async () => {
+    const store = memoryImportStore();
+
+    const summary = await summaryOf(await upload(store, callReportsCsv(FIXTURE_ROWS)));
+
+    expect(summary.rowsRead).toBe(5);
+    expect(counts(summary)).toEqual({
+      "Flying Cow Roofing": { added: 2, updated: 0, alreadyHere: 0, unreadable: 0 },
+      "Anderson Plumbing": { added: 2, updated: 0, alreadyHere: 0, unreadable: 0 },
+      "RoyalBully Agency": { added: 1, updated: 0, alreadyHere: 0, unreadable: 0 },
+    });
+    expect(summary.unreadable).toEqual([]);
+    expect(store.imports).toHaveLength(1);
+    expect(store.imports[0]?.rows).toHaveLength(5);
+  });
+
+  it("adds nothing from the same file again, and still stores its rows under the new import", async () => {
+    const store = memoryImportStore();
+    const csv = callReportsCsv(FIXTURE_ROWS);
+    await upload(store, csv);
+
+    const summary = await summaryOf(await upload(store, csv));
+
+    expect(summary.rowsRead).toBe(5);
+    expect(counts(summary)).toEqual({
+      "Flying Cow Roofing": { added: 0, updated: 0, alreadyHere: 2, unreadable: 0 },
+      "Anderson Plumbing": { added: 0, updated: 0, alreadyHere: 2, unreadable: 0 },
+      "RoyalBully Agency": { added: 0, updated: 0, alreadyHere: 1, unreadable: 0 },
+    });
+    expect(store.imports).toHaveLength(2);
+    expect(store.imports[1]?.rows.map((row) => row.callId)).toEqual([
+      "90000101",
+      "90000102",
+      "90000103",
+      "90000104",
+      "90000105",
+    ]);
+  });
+
+  it("adds only the calls an overlapping export doesn't share with an earlier one", async () => {
+    const store = memoryImportStore();
+    await upload(store, callReportsCsv([callRow(1), callRow(2), callRow(3)]));
+
+    const summary = await summaryOf(
+      await upload(store, callReportsCsv([callRow(2), callRow(3), callRow(4), callRow(5)])),
+    );
+
+    expect(counts(summary)).toEqual({
+      "Flying Cow Roofing": { added: 2, updated: 0, alreadyHere: 2, unreadable: 0 },
+    });
+  });
+
+  it("counts a call whose Tag or Note changed since its newest imported version as updated", async () => {
+    const store = memoryImportStore();
+    await upload(store, callReportsCsv([callRow(1), callRow(2), callRow(3)]));
+    await upload(store, callReportsCsv([callRow(1, { Tag: "Existing customer" })]));
+
+    const summary = await summaryOf(
+      await upload(
+        store,
+        callReportsCsv([
+          // The same as the second upload, its newest version, though the first had "All".
+          callRow(1, { Tag: "Existing customer" }),
+          callRow(2, { Notes: "Wants a roof inspection" }),
+          callRow(3),
+        ]),
+      ),
+    );
+
+    expect(counts(summary)).toEqual({
+      "Flying Cow Roofing": { added: 0, updated: 1, alreadyHere: 2, unreadable: 0 },
+    });
+  });
+
+  it("counts a call known only from a webhook delivery as already here", async () => {
+    const store = memoryImportStore({ webhookCallIds: ["7"] });
+
+    const summary = await summaryOf(await upload(store, callReportsCsv([callRow(7), callRow(8)])));
+
+    expect(counts(summary)).toEqual({
+      "Flying Cow Roofing": { added: 1, updated: 0, alreadyHere: 1, unreadable: 0 },
+    });
+    expect(store.imports[0]?.rows).toHaveLength(2);
+  });
+
+  it("reports a row without a recording link, or with a bad date, by line and reason, and stores the rest", async () => {
+    const store = memoryImportStore();
+    const csv = callReportsCsv([
+      callRow(1),
+      callRow(2, { Recording: "" }),
+      // A Note over two lines, so the rows after it start a line later.
+      callRow(3, { Notes: "Called twice\nleft a voicemail" }),
+      callRow(4, { Company: "Anderson Plumbing", "Date & Time": "31-Feb-2026 10:00" }),
+      callRow(5, { "Date & Time": "yesterday" }),
+      callRow(6),
+    ]);
+
+    const summary = await summaryOf(await upload(store, csv));
+
+    expect(summary.rowsRead).toBe(6);
+    expect(counts(summary)).toEqual({
+      "Flying Cow Roofing": { added: 3, updated: 0, alreadyHere: 0, unreadable: 2 },
+      "Anderson Plumbing": { added: 0, updated: 0, alreadyHere: 0, unreadable: 1 },
+    });
+    expect(summary.unreadable).toEqual([
+      { line: 3, company: "Flying Cow Roofing", reason: "No recording link, so no call ID" },
+      {
+        line: 6,
+        company: "Anderson Plumbing",
+        reason: 'Date & Time "31-Feb-2026 10:00" isn\'t a date',
+      },
+      { line: 7, company: "Flying Cow Roofing", reason: 'Date & Time "yesterday" isn\'t a date' },
+    ]);
+    expect(store.imports[0]?.rows.map((row) => [row.line, row.callId])).toEqual([
+      [2, "1"],
+      [4, "3"],
+      [8, "6"],
+    ]);
+    expect(store.imports[0]?.rows[1]?.row["Notes"]).toBe("Called twice\nleft a voicemail");
+  });
+
+  it.each([
+    ["another report's header", callReportsCsv([callRow(1)], ["Company", "Date", "Caller"])],
+    ["a column missing", callReportsCsv([callRow(1)], CALL_REPORTS_HEADER.slice(0, 10))],
+    [
+      "the columns in another order",
+      callReportsCsv([callRow(1)], [...CALL_REPORTS_HEADER].reverse()),
+    ],
+    ["no file at all", ""],
+    ["a header and no rows", callReportsCsv([])],
+  ])("refuses a file with %s with a plain message, and stores nothing", async (_, csv) => {
+    const store = memoryImportStore();
+
+    const response = await upload(store, csv);
+
+    expect(response.status).toBe(400);
+    const { error } = (await response.json()) as { error: string };
+    expect(error).toMatch(/Call Reports/);
+    expect(store.imports).toEqual([]);
+  });
+
+  it.each([
+    ["no sign-in", null],
+    ["a token that isn't a signed-in user's", "the-public-key"],
+  ])("refuses a request with %s, and stores nothing", async (_, token) => {
+    const store = memoryImportStore();
+
+    const response = await upload(store, callReportsCsv(FIXTURE_ROWS), { token });
+
+    expect(response.status).toBe(401);
+    expect(store.imports).toEqual([]);
+  });
+
+  it("reads US Eastern times as the right UTC instant on both sides of a daylight-saving change", async () => {
+    const store = memoryImportStore();
+    const times = [
+      // The webhook's test call of 2026-10-17 came at 16:31 UTC and shows as 12:31 in the export.
+      ["17-Oct-2026 12:31", "2026-10-17T16:31:00.000Z"],
+      ["15-Jan-2026 09:42", "2026-01-15T14:42:00.000Z"],
+      // Clocks went forward at 02:00 on 8 Mar 2026.
+      ["08-Mar-2026 01:59", "2026-03-08T06:59:00.000Z"],
+      ["08-Mar-2026 03:00", "2026-03-08T07:00:00.000Z"],
+      // And back at 02:00 on 1 Nov 2026; 01:00 to 01:59 happens twice and reads as the first.
+      ["01-Nov-2026 00:59", "2026-11-01T04:59:00.000Z"],
+      ["01-Nov-2026 01:30", "2026-11-01T05:30:00.000Z"],
+      ["01-Nov-2026 02:00", "2026-11-01T07:00:00.000Z"],
+      ["02-Nov-2025 09:15", "2025-11-02T14:15:00.000Z"],
+    ];
+
+    await upload(
+      store,
+      callReportsCsv(times.map(([text], i) => callRow(i + 1, { "Date & Time": text! }))),
+    );
+
+    expect(store.imports[0]?.rows.map((row) => row.calledAt)).toEqual(times.map(([, utc]) => utc));
+  });
+
+  it("reads the call ID from the recording link, and only from CallSling's", async () => {
+    const store = memoryImportStore();
+
+    const summary = await summaryOf(
+      await upload(
+        store,
+        callReportsCsv([
+          callRow(1, { Recording: "https://callsling.com/recording-90000777" }),
+          callRow(2, { Recording: "https://example.com/recording-90000778" }),
+          callRow(3, { Recording: "https://callsling.com/recordings" }),
+        ]),
+      ),
+    );
+
+    expect(store.imports[0]?.rows.map((row) => row.callId)).toEqual(["90000777"]);
+    expect(summary.unreadable.map((row) => [row.line, row.reason])).toEqual([
+      [3, "No recording link, so no call ID"],
+      [4, "No recording link, so no call ID"],
+    ]);
+  });
+
+  it("names a campaign the companies table doesn't have by itself, and reads a short row as unreadable", async () => {
+    const store = memoryImportStore();
+    const csv =
+      callReportsCsv([callRow(1, { Company: "Fresh Paint Spring" })]) +
+      '"WB Roofing","Google Organic","17-Oct-2026 12:31"\n';
+
+    const summary = await summaryOf(await upload(store, csv));
+
+    expect(summary.rowsRead).toBe(2);
+    expect(counts(summary)).toEqual({
+      "Fresh Paint Spring": { added: 1, updated: 0, alreadyHere: 0, unreadable: 0 },
+      "Flying Cow Roofing": { added: 0, updated: 0, alreadyHere: 0, unreadable: 1 },
+    });
+    expect(summary.unreadable).toEqual([
+      { line: 3, company: "Flying Cow Roofing", reason: "Has 3 columns, not 11" },
+    ]);
+  });
+
+  it("records who uploaded which file, and the file exactly as uploaded", async () => {
+    const store = memoryImportStore();
+    const csv = callReportsCsv(FIXTURE_ROWS).replace(/\n/g, "\r\n");
+
+    await upload(store, csv, { fileName: "call-reports-10-18-2026.csv" });
+
+    expect(store.imports[0]).toMatchObject({
+      uploadedBy: { id: "u-1", email: "stefan@example.com" },
+      fileName: "call-reports-10-18-2026.csv",
+      fileText: csv,
+    });
+    expect(store.imports[0]?.rows[3]?.row).toEqual({
+      Company: "Anderson Plumbing",
+      Source: "Google Organic",
+      "Date & Time": "17-Oct-2026 12:31",
+      "Caller Number": "(555) 010-0304",
+      "Tracking Number": "(555) 010-0801",
+      Location: "DALLAS, TX",
+      "Call Status": "completed",
+      Duration: "95",
+      Tag: "All",
+      Recording: "https://callsling.com/recording-90000104",
+      Notes: 'Asked for a "quote", call back',
+    });
+  });
+});

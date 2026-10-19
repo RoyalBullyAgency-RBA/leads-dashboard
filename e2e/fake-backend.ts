@@ -62,6 +62,9 @@ export type FakeBackend = {
   // Holds every write's answer until the returned function is called, so a test can look at the
   // page while a save is pending. Reads are still answered.
   holdWrites: () => () => void;
+  // Edge functions a test answers itself, by name, e.g. with the real handler over an in-memory
+  // store. Any other function answers `{}`.
+  functions: Record<string, (request: Request) => Promise<Response>>;
 };
 
 export function fakeDelivery(id: string, payload: unknown, receivedAt: string): FakeDelivery {
@@ -193,6 +196,7 @@ export async function signedInWith(
       callsling_deliveries: deliveries,
     },
     writes: [],
+    functions: {},
     holdWrites: () => {
       let release = () => {};
       held = new Promise((resolve) => (release = resolve));
@@ -216,6 +220,9 @@ export async function signedInWith(
     if (held && !["GET", "HEAD"].includes(route.request().method())) await held;
     if (table && table in backend.tables) return answerTable(route, backend, table, url);
     if (url.pathname === "/auth/v1/user") return route.fulfill({ json: user });
+    const fn = /^\/functions\/v1\/([a-z-]+)$/.exec(url.pathname)?.[1];
+    const handler = fn ? backend.functions[fn] : undefined;
+    if (handler) return answerFunction(route, handler);
     return route.fulfill({ json: {} });
   });
   // Anything else leaving the browser is refused, except the dev server and the app's web font.
@@ -238,6 +245,28 @@ export async function signedInWith(
     JSON.stringify(session),
   ] as const);
   return backend;
+}
+
+// Hands the browser's request to the test's handler, and its answer back to the browser.
+async function answerFunction(route: Route, handler: (request: Request) => Promise<Response>) {
+  const request = route.request();
+  const cors = {
+    "access-control-allow-origin": "*",
+    "access-control-allow-headers": "authorization, x-client-info, apikey, content-type",
+  };
+  if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+  const response = await handler(
+    new Request(request.url(), {
+      method: request.method(),
+      headers: await request.allHeaders(),
+      body: request.postData() ?? null,
+    }),
+  );
+  return route.fulfill({
+    status: response.status,
+    headers: { ...Object.fromEntries(response.headers), ...cors },
+    body: await response.text(),
+  });
 }
 
 // Enough of PostgREST for what the app sends: `col=eq.value` filters, offset and limit paging,

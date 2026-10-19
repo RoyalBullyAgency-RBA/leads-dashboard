@@ -1,0 +1,111 @@
+// Made-up CallSling Call Reports exports, in the real file's shape (research
+// callsling-2026-10-19.md): the real 11-column header, every field quoted, LF line endings. The
+// numbers are 555-01xx and the call IDs are invented; no row is real data. Also an in-memory store
+// for the import handler, shared by the unit tests and the browser tests.
+import type {
+  ImportDeps,
+  ImportedVersion,
+  NewImport,
+} from "../../../supabase/functions/_shared/callsling-import";
+
+export const CALL_REPORTS_HEADER = [
+  "Company",
+  "Source",
+  "Date & Time",
+  "Caller Number",
+  "Tracking Number",
+  "Location",
+  "Call Status",
+  "Duration",
+  "Tag",
+  "Recording",
+  "Notes",
+] as const;
+
+export type CallReportsRow = Record<(typeof CALL_REPORTS_HEADER)[number], string>;
+
+// Call `id`, on WB Roofing's campaign unless `overrides` says otherwise.
+export function callRow(id: number, overrides: Partial<CallReportsRow> = {}): CallReportsRow {
+  const n = String(id % 100).padStart(2, "0");
+  return {
+    Company: "WB Roofing",
+    Source: "Google Organic",
+    "Date & Time": "17-Oct-2026 12:31",
+    "Caller Number": `(555) 010-03${n}`,
+    "Tracking Number": "(555) 010-0801",
+    Location: "DALLAS, TX",
+    "Call Status": "completed",
+    Duration: "95",
+    Tag: "All",
+    Recording: `https://callsling.com/recording-${id}`,
+    Notes: "",
+    ...overrides,
+  };
+}
+
+const quote = (value: string) => `"${value.replace(/"/g, '""')}"`;
+
+export function callReportsCsv(
+  rows: CallReportsRow[],
+  header: readonly string[] = CALL_REPORTS_HEADER,
+): string {
+  const lines = [header, ...rows.map((row) => CALL_REPORTS_HEADER.map((column) => row[column]))];
+  return lines.map((fields) => fields.map(quote).join(",")).join("\n") + "\n";
+}
+
+// Five calls across three companies' campaigns, the Playwright run's upload.
+export const FIXTURE_ROWS: CallReportsRow[] = [
+  callRow(90000101, { "Date & Time": "18-Oct-2026 11:37" }),
+  callRow(90000102, { "Date & Time": "02-Nov-2025 09:15", Tag: "New Customer" }),
+  callRow(90000103, {
+    Company: "Anderson Plumbing",
+    "Date & Time": "15-Mar-2026 08:05",
+    "Call Status": "Missed",
+    Duration: "",
+  }),
+  callRow(90000104, { Company: "Anderson Plumbing", Notes: 'Asked for a "quote", call back' }),
+  callRow(90000105, { Company: "RoyalBully Agency", Location: "", "Call Status": "" }),
+];
+
+export type StoredImport = NewImport & { id: string; uploadedAt: string; removed: boolean };
+
+// The two tables as plain arrays, behind the handler's dependencies. Users are signed in by
+// token: `tokens` maps each accepted token to its user.
+export function memoryImportStore({
+  webhookCallIds = [] as string[],
+  companies = [
+    { campaignName: "WB Roofing", companyName: "Flying Cow Roofing" },
+    { campaignName: "Anderson Plumbing", companyName: "Anderson Plumbing" },
+    { campaignName: "RoyalBully Agency", companyName: "RoyalBully Agency" },
+  ],
+  tokens = { "good-token": { id: "u-1", email: "stefan@example.com" } } as Record<
+    string,
+    { id: string; email: string | null }
+  >,
+} = {}) {
+  const imports: StoredImport[] = [];
+  let clock = Date.parse("2026-10-19T12:00:00Z");
+  const deps: ImportDeps = {
+    signedInUser: async (token) => tokens[token] ?? null,
+    companies: async () => companies,
+    webhookCallIds: async () => webhookCallIds,
+    importedVersions: async () =>
+      imports
+        .filter((upload) => !upload.removed)
+        .flatMap((upload) =>
+          upload.rows.map((row): ImportedVersion => ({
+            callId: row.callId,
+            line: row.line,
+            row: row.row,
+            uploadedAt: upload.uploadedAt,
+          })),
+        ),
+    save: async (upload) => {
+      const id = `import-${imports.length + 1}`;
+      clock += 60_000;
+      imports.push({ ...upload, id, uploadedAt: new Date(clock).toISOString(), removed: false });
+      return id;
+    },
+  };
+  return { imports, deps };
+}

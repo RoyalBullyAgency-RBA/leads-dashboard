@@ -71,6 +71,34 @@ export async function checkApiKey(): Promise<{ status: number; message: string }
   return data;
 }
 
+// What a Call Reports import did, as the callsling-import function answers it
+// (supabase/functions/_shared/callsling-import.ts).
+export type ImportCounts = {
+  company: string;
+  added: number;
+  updated: number;
+  alreadyHere: number;
+  unreadable: number;
+};
+
+export type ImportSummary = {
+  rowsRead: number;
+  companies: ImportCounts[];
+  unreadable: { line: number; company: string; reason: string }[];
+};
+
+// Sends the file's text as it is; the function checks and reads it. A refused file throws with
+// the function's own plain message.
+export async function importCallReports(fileName: string, csv: string): Promise<ImportSummary> {
+  const { data, error } = await db().functions.invoke<{ importId: string; summary: ImportSummary }>(
+    "callsling-import",
+    { method: "POST", body: { fileName, csv } },
+  );
+  if (error) throw await functionError("callsling-import", error);
+  if (!data?.summary) throw new Error("The callsling-import function answered with nothing");
+  return data.summary;
+}
+
 // Says which function failed and how. A non-2xx answer carries the function's own reason in its
 // body. A function that isn't deployed fails the browser's CORS preflight with a 404, which reaches
 // us only as a failed request with no body.

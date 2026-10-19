@@ -3,13 +3,15 @@
 // key is set in Lovable Cloud's secrets (masked), whether CallSling accepts the API key, and every
 // delivery as it arrives. The keys themselves are set in Lovable, never here. What is set here is
 // which Client each CallSling company's calls go to (#30), and each tracking number's Source
-// label (#32).
+// label (#32). Until CallSling's API works, its calls also come in here from a Call Reports export
+// (#40, temporary).
 import { createFileRoute } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { Check, CircleCheck, CircleDashed, CircleX, Copy, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { CallSlingCompanies } from "@/components/callsling-companies";
+import { CallSlingImport } from "@/components/callsling-import";
 import { CallSlingNumbers } from "@/components/callsling-numbers";
 import {
   SECRET_NAMES,
@@ -90,6 +92,28 @@ function CallSlingPage() {
               onChecked={refresh}
             />
           )}
+        </section>
+
+        <section
+          aria-labelledby="callsling-import"
+          className="rounded-xl border border-zinc-200 bg-white p-6"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id="callsling-import" className="font-semibold tracking-tight">
+              Import a Call Reports export
+            </h2>
+            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-amber-200">
+              Temporary
+            </span>
+          </div>
+          <p className="mt-1 text-sm text-zinc-500">
+            CallSling doesn't send inbound calls to the webhook or let the dashboard use its API
+            yet, so its calls come in from the Call Reports export instead. Once the API works, it
+            replaces these imports.
+          </p>
+          <div className="mt-4">
+            <CallSlingImport />
+          </div>
         </section>
 
         <section className="rounded-xl border border-zinc-200 bg-white p-6">

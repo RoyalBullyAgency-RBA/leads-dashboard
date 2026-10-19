@@ -1,0 +1,315 @@
+// The temporary CallSling Call Reports import (#40, #42). A signed-in user uploads a Call Reports
+// export (CSV); this checks it, reads every row and stores the import: who, when, the file name,
+// the file exactly as uploaded, and each readable row with all its columns. It answers with what
+// the import did per CallSling company. Every readable row is stored, even one identical to an
+// earlier import's: duplicates are resolved when reading, so removing one import never takes a call
+// away from another that also had it. Plain Web APIs only, so the edge function and the tests share
+// it, as with the webhook handler.
+
+export type ImportUser = { id: string; email: string | null };
+
+// A stored row of a live (not removed) import, as earlier uploads left it.
+export type ImportedVersion = {
+  callId: string;
+  line: number;
+  row: Record<string, string>;
+  uploadedAt: string;
+};
+
+export type ImportRow = {
+  // The file's line the row starts on; the header is line 1.
+  line: number;
+  callId: string;
+  // An ISO instant in UTC.
+  calledAt: string;
+  // Every column, exactly as given.
+  row: Record<string, string>;
+};
+
+export type CompanyCounts = {
+  company: string;
+  added: number;
+  updated: number;
+  alreadyHere: number;
+  unreadable: number;
+};
+
+export type ImportSummary = {
+  // Every row after the header, readable or not, to compare with the portal's "N calls".
+  rowsRead: number;
+  companies: CompanyCounts[];
+  unreadable: { line: number; company: string; reason: string }[];
+};
+
+export type NewImport = {
+  uploadedBy: ImportUser;
+  fileName: string;
+  fileText: string;
+  summary: ImportSummary;
+  rows: ImportRow[];
+};
+
+export type ImportDeps = {
+  signedInUser: (token: string) => Promise<ImportUser | null>;
+  // The companies table's campaign names, each with its company's name.
+  companies: () => Promise<{ campaignName: string; companyName: string }[]>;
+  importedVersions: () => Promise<ImportedVersion[]>;
+  // The call IDs of the stored webhook deliveries.
+  webhookCallIds: () => Promise<string[]>;
+  // Stores the import and its rows together, and gives the import's ID.
+  save: (upload: NewImport) => Promise<string>;
+};
+
+// The export's header, in order (research callsling-2026-10-19.md).
+export const CALL_REPORTS_COLUMNS = [
+  "Company",
+  "Source",
+  "Date & Time",
+  "Caller Number",
+  "Tracking Number",
+  "Location",
+  "Call Status",
+  "Duration",
+  "Tag",
+  "Recording",
+  "Notes",
+] as const;
+
+// Well above one export (the real one of 2026-10-19 is 260 KB), and below the edge function's
+// own request limit.
+const MAX_FILE_CHARS = 20_000_000;
+
+export async function handleCallSlingImport(request: Request, deps: ImportDeps): Promise<Response> {
+  if (request.method !== "POST") return refuse(405, "Only POST is accepted");
+
+  // The gateway's JWT check also passes the project's public key, so the user is checked here.
+  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim() ?? "";
+  const user = token ? await deps.signedInUser(token) : null;
+  if (!user) return refuse(401, "Sign in first");
+
+  const upload = await readUpload(request);
+  if (typeof upload === "string") return refuse(400, upload);
+  const { fileName, csv } = upload;
+
+  const [header, ...body] = parseCsv(csv);
+  if (!header || !sameColumns(header.fields)) {
+    return refuse(
+      400,
+      "This isn't a CallSling Call Reports export: its first line should be the 11 Call Reports " +
+        `columns (${CALL_REPORTS_COLUMNS.join(", ")}). Nothing was imported.`,
+    );
+  }
+  if (body.length === 0) {
+    return refuse(400, "This Call Reports export has no calls in it. Nothing was imported.");
+  }
+
+  const companyOf = new Map((await deps.companies()).map((c) => [c.campaignName, c.companyName]));
+  const newest = newestVersions(await deps.importedVersions());
+  const fromWebhook = new Set((await deps.webhookCallIds()).map(String));
+
+  // A campaign the companies table doesn't have is counted under its own name.
+  const perCompany = new Map<string, CompanyCounts>();
+  const countsFor = (campaign: string) => {
+    const company = companyOf.get(campaign) ?? campaign;
+    let counts = perCompany.get(company);
+    if (!counts) {
+      counts = { company, added: 0, updated: 0, alreadyHere: 0, unreadable: 0 };
+      perCompany.set(company, counts);
+    }
+    return counts;
+  };
+
+  const rows: ImportRow[] = [];
+  const unreadable: ImportSummary["unreadable"] = [];
+  for (const { line, fields } of body) {
+    const row = Object.fromEntries(
+      CALL_REPORTS_COLUMNS.map((column, i) => [column, fields[i] ?? ""]),
+    );
+    const counts = countsFor(row["Company"] ?? "");
+    const read = readRow(fields.length, row);
+    if (typeof read === "string") {
+      counts.unreadable++;
+      unreadable.push({ line, company: counts.company, reason: read });
+      continue;
+    }
+    const { callId, calledAt } = read;
+    const known = newest.get(callId);
+    if (known) counts[sameRow(known, row) ? "alreadyHere" : "updated"]++;
+    else if (fromWebhook.has(callId)) counts.alreadyHere++;
+    else counts.added++;
+    // A call the file lists twice is compared with its earlier row the second time.
+    newest.set(callId, row);
+    rows.push({ line, callId, calledAt, row });
+  }
+
+  const summary: ImportSummary = {
+    rowsRead: body.length,
+    companies: [...perCompany.values()],
+    unreadable,
+  };
+  const importId = await deps.save({ uploadedBy: user, fileName, fileText: csv, summary, rows });
+  return json(200, { importId, summary });
+}
+
+async function readUpload(request: Request): Promise<{ fileName: string; csv: string } | string> {
+  const shape = "Send the file as JSON: { fileName, csv }.";
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return shape;
+  }
+  const { fileName, csv } = (body ?? {}) as { fileName?: unknown; csv?: unknown };
+  if (typeof csv !== "string") return shape;
+  if (csv.length > MAX_FILE_CHARS) return "This file is too large for a Call Reports export.";
+  return { fileName: typeof fileName === "string" && fileName ? fileName : "(no name)", csv };
+}
+
+// The row's call ID and instant, or why it can't be read.
+function readRow(
+  width: number,
+  row: Record<string, string>,
+): { callId: string; calledAt: string } | string {
+  if (width !== CALL_REPORTS_COLUMNS.length) {
+    return `Has ${width} columns, not ${CALL_REPORTS_COLUMNS.length}`;
+  }
+  const callId = callIdOf(row["Recording"] ?? "");
+  if (!callId) return "No recording link, so no call ID";
+  const calledAt = easternToUtc(row["Date & Time"] ?? "");
+  if (!calledAt) return `Date & Time "${row["Date & Time"]}" isn't a date`;
+  return { callId, calledAt };
+}
+
+function sameColumns(fields: string[]): boolean {
+  return (
+    fields.length === CALL_REPORTS_COLUMNS.length &&
+    CALL_REPORTS_COLUMNS.every((column, i) => fields[i] === column)
+  );
+}
+
+// Each call's newest imported row: from the latest upload, and within one upload its last row.
+function newestVersions(versions: ImportedVersion[]): Map<string, Record<string, string>> {
+  const newest = new Map<string, ImportedVersion>();
+  for (const version of versions) {
+    const held = newest.get(version.callId);
+    if (
+      !held ||
+      version.uploadedAt > held.uploadedAt ||
+      (version.uploadedAt === held.uploadedAt && version.line > held.line)
+    ) {
+      newest.set(version.callId, version);
+    }
+  }
+  return new Map([...newest].map(([callId, version]) => [callId, version.row]));
+}
+
+function sameRow(a: Record<string, string>, b: Record<string, string>): boolean {
+  return CALL_REPORTS_COLUMNS.every((column) => (a[column] ?? "") === (b[column] ?? ""));
+}
+
+// CallSling's call ID, from the recording link `https://callsling.com/recording-<call_id>`.
+export function callIdOf(recording: string): string | null {
+  return /^https?:\/\/(?:www\.)?callsling\.com\/recording-(\d+)\/?$/i.exec(recording.trim())?.[1] ?? null;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// `DD-Mon-YYYY HH:MM` in US Eastern, as an ISO instant in UTC; null when it isn't one.
+export function easternToUtc(text: string): string | null {
+  const match = /^(\d{1,2})-([A-Za-z]{3})-(\d{4}) (\d{1,2}):(\d{2})$/.exec(text.trim());
+  if (!match) return null;
+  const [, dd, mon, yyyy, hh, mm] = match;
+  const month = MONTHS.findIndex((m) => m.toLowerCase() === mon!.toLowerCase());
+  const [day, year, hour, minute] = [Number(dd), Number(yyyy), Number(hh), Number(mm)];
+  const wall = Date.UTC(year, month, day, hour, minute);
+  const check = new Date(wall);
+  if (month < 0 || hour > 23 || minute > 59 || check.getUTCDate() !== day) return null;
+  // Eastern is UTC-5 or UTC-4. Try the earlier instant first, so an hour that happens twice in
+  // November reads as its first (daylight) occurrence.
+  for (const offsetHours of [4, 5]) {
+    const instant = wall + offsetHours * 3_600_000;
+    if (easternWallClock(instant) === wall) return new Date(instant).toISOString();
+  }
+  // A time skipped in March, when clocks jump from 02:00 to 03:00: read as standard time.
+  return new Date(wall + 5 * 3_600_000).toISOString();
+}
+
+const eastern = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York",
+  hourCycle: "h23",
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+  hour: "numeric",
+  minute: "numeric",
+});
+
+// The Eastern wall-clock time of an instant, as if that wall clock were UTC.
+function easternWallClock(instant: number): number {
+  const part = (type: string) =>
+    Number(eastern.formatToParts(instant).find((p) => p.type === type)?.value);
+  return Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"));
+}
+
+// RFC 4180: quoted fields may hold commas, doubled quotes and line breaks. Each record keeps the
+// line it starts on. A byte-order mark is skipped, and blank lines are not records.
+function parseCsv(text: string): { line: number; fields: string[] }[] {
+  const records: { line: number; fields: string[] }[] = [];
+  let fields: string[] = [];
+  let field = "";
+  let quoted = false;
+  let line = 1;
+  let start = 1;
+  let blank = true;
+  const endRecord = () => {
+    fields.push(field);
+    if (!blank) records.push({ line: start, fields });
+    fields = [];
+    field = "";
+    blank = true;
+  };
+  for (let i = text.charCodeAt(0) === 0xfeff ? 1 : 0; i < text.length; i++) {
+    const char = text[i]!;
+    if (quoted) {
+      if (char === '"' && text[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (char === '"') {
+        quoted = false;
+      } else {
+        if (char === "\n") line++;
+        field += char;
+      }
+      continue;
+    }
+    if (char === '"') {
+      quoted = true;
+      blank = false;
+    } else if (char === ",") {
+      fields.push(field);
+      field = "";
+      blank = false;
+    } else if (char === "\n" || char === "\r") {
+      if (char === "\r" && text[i + 1] === "\n") i++;
+      endRecord();
+      line++;
+      start = line;
+    } else {
+      field += char;
+      blank = false;
+    }
+  }
+  if (!blank || field) endRecord();
+  return records;
+}
+
+function refuse(status: number, error: string): Response {
+  return json(status, { error });
+}
+
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
