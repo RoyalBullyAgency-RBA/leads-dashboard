@@ -13,6 +13,9 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Close**: `gh issue close <number> --comment "..."`
 - **Close from a PR**: give every issue its own keyword, `Closes #28, closes #29`. GitHub closes
   only the first issue of `Closes #28, #29` (#33, 2026-10-18).
+- **Keep a ticket current as it moves.** When something outside the repo changes a ticket's
+  state (a vendor replies, we send them something, a blocker clears), comment on the ticket in
+  the same turn, before reporting the work done (#24, 2026-10-19).
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
