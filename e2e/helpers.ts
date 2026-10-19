@@ -10,7 +10,7 @@ import type { Locator, Page } from "@playwright/test";
 const SCREENS_DIR =
   process.env["SCREENS"] === "1" ? ".scratch/leads-dashboard/screens" : "test-results/screens";
 
-export function screenshots(ticket: number) {
+export function screenshots(ticket: number | string) {
   return async (page: Page, name: string, scrollTo?: Locator) => {
     await scrollTo?.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300); // let colour transitions finish

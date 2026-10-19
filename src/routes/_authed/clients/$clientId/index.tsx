@@ -11,6 +11,7 @@ import { LoadError, MessageList } from "@/components/message-list";
 import { NotAClient } from "@/components/not-a-client";
 import { errorMessage, useCallSlingCompanies, useClients, useRouting } from "@/hooks/use-routing";
 import type { CallSlingCompany } from "@/lib/clients";
+import type { Message } from "@/lib/messages";
 import type { Routing, Source } from "@/lib/routing";
 import { cn } from "@/lib/utils";
 
@@ -45,6 +46,16 @@ function ClientView() {
   const source = sources.some((s) => s.name === search.source) ? search.source : undefined;
   const all = routing?.messagesFor(clientId) ?? [];
   const messages = routing?.messagesFor(clientId, source) ?? [];
+  // Calls from two campaigns under one company name also name their campaign, so they can be told
+  // apart (review of #40).
+  const campaignsByCompany = new Map<string, Set<string>>();
+  for (const m of all) {
+    const campaigns = campaignsByCompany.get(m.company.name) ?? new Set<string>();
+    campaigns.add(m.campaign.id);
+    campaignsByCompany.set(m.company.name, campaigns);
+  }
+  const namesCampaign = (m: Message) => (campaignsByCompany.get(m.company.name)?.size ?? 0) > 1;
+  const sharedName = [...campaignsByCompany.values()].some((campaigns) => campaigns.size > 1);
 
   let body: ReactNode;
   if (clients.error) body = <LoadError message={errorMessage(clients.error)} />;
@@ -73,7 +84,8 @@ function ClientView() {
               key={clientId}
               messages={messages}
               sourceOf={routing.sourceOf}
-              companies={companyNames.length > 1}
+              companies={companyNames.length > 1 || sharedName}
+              namesCampaign={namesCampaign}
               aside={<Channels linked={linked} routing={routing} />}
             />
           </>

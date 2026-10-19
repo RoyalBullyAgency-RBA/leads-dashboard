@@ -82,6 +82,7 @@ const mixed = [
 ];
 
 const shot = screenshots(28);
+const reviewShot = screenshots("40-review");
 
 test("signing in lands on the agency Clients list, with each Client's CallSling and count", async ({
   page,
@@ -202,10 +203,25 @@ test("Art Electric & HVAC's two companies show as one Client, with its flag", as
   await expect(rows.nth(0)).toContainText("+15550100202");
   await expect(rows.nth(1)).toContainText("+15550100203");
   // Named by company, not campaign (#40, Q15): both companies are "Art Electric & HVAC", named
-  // once in the header, and the campaign "Art HVAC" isn't shown.
+  // once in the header. Its calls come from two campaigns under that one name, so each row also
+  // names its campaign, to tell them apart (review of #40).
   await expect(page.locator("header")).toContainText("CallSling: Art Electric & HVAC");
-  await expect(page.locator("tbody")).not.toContainText("Art HVAC");
+  const company = (row: number) =>
+    rows.nth(row).getByRole("cell", { name: /^Art Electric & HVAC/ });
+  await expect(company(0)).toHaveText("Art Electric & HVACCampaign Art Electric & HVAC");
+  await expect(company(1)).toHaveText("Art Electric & HVACCampaign Art HVAC");
   await shot(page, "5-art-flag");
+  await reviewShot(page, "1-client-view-campaigns-under-one-company");
+});
+
+test("a Client whose calls come from one campaign per company name shows no campaign", async ({
+  page,
+}) => {
+  await signedInWith(page, mixed);
+  await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
+
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await expect(page.locator("tbody")).not.toContainText("WB Roofing");
 });
 
 test("a Client with nothing connected says so", async ({ page }) => {

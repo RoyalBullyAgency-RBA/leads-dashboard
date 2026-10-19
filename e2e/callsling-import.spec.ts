@@ -115,3 +115,49 @@ test("a file that isn't a Call Reports export is refused with a plain message", 
   expect(store.imports).toEqual([]);
   await shot(page, "5-wrong-file", section(page));
 });
+
+// Review of #40: a quote left open would read the rest of the file into one field, so the whole
+// file is refused; a time in the hour skipped in March is unreadable rather than guessed.
+const reviewShot = screenshots("40-review");
+
+test("a file with a quoted field left open is refused whole, naming the line it opens on", async ({
+  page,
+}) => {
+  const store = await withImport(page);
+  await page.goto("/callsling");
+  const lines = callReportsCsv([callRow(90000301), callRow(90000302), callRow(90000303)]).split(
+    "\n",
+  );
+  lines[2] = lines[2]!.replace(/,""$/, ',"Called back, wants a quote');
+
+  await picker(page).setInputFiles(file("call-reports-broken.csv", lines.join("\n")));
+
+  await expect(page.getByRole("alert")).toContainText(
+    "call-reports-broken.csv: Line 3 opens a quoted field that is never closed properly",
+  );
+  await expect(page.getByRole("alert")).toContainText("Nothing was imported.");
+  expect(store.imports).toEqual([]);
+  await reviewShot(page, "2-unclosed-quote-refused", section(page));
+});
+
+test("a time that never happened in US Eastern is listed as unreadable", async ({ page }) => {
+  await withImport(page);
+  await page.goto("/callsling");
+
+  await picker(page).setInputFiles(
+    file(
+      "call-reports-spring-forward.csv",
+      callReportsCsv([
+        callRow(90000311, { "Date & Time": "08-Mar-2026 01:59" }),
+        callRow(90000312, { "Date & Time": "08-Mar-2026 02:30" }),
+      ]),
+    ),
+  );
+
+  const unreadable = page.getByRole("list", { name: "Unreadable rows" }).getByRole("listitem");
+  await expect(unreadable).toHaveText([
+    /Line 3 · Flying Cow Roofing: Date & Time "08-Mar-2026 02:30" never happened in US Eastern/,
+  ]);
+  await expect(countsRow(page, "Flying Cow Roofing")).toHaveText(/1\s*0\s*0\s*1$/);
+  await reviewShot(page, "3-skipped-hour-unreadable", section(page));
+});

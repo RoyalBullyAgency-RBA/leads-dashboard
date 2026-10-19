@@ -14,6 +14,7 @@ import {
 } from "./import-store";
 
 const shot = screenshots(43);
+const reviewShot = screenshots("40-review");
 
 const navLink = (page: Page, name: string) =>
   page.locator("nav").getByRole("link", { name: new RegExp(`^${name}`) });
@@ -54,6 +55,8 @@ test("an uploaded export's calls show in each Client's view, and a call's detail
   await expect(page.locator("header")).toContainText("2 calls, newest first");
   const call = page.locator("tbody tr").filter({ hasText: "+15550100148" });
   await expect(call).toHaveCount(1);
+  // The CSV has no direction: the shown row keeps the webhook version's (review of #40).
+  await expect(call).toContainText("Call · Outbound");
   await call.click();
   const details = page.locator("aside");
   const origins = details.getByRole("list", { name: "Came from" });
@@ -68,7 +71,9 @@ test("an uploaded export's calls show in each Client's view, and a call's detail
     "href",
     "https://callsling.com/recording-43335931",
   );
+  await expect(details).toContainText("Call · Outbound");
   await shot(page, "2-call-details-origins");
+  await reviewShot(page, "4-imported-call-keeps-webhook-direction");
   await shot(page, "3-call-details-webhook-version", origins.nth(1));
 });
 
@@ -103,6 +108,24 @@ test("an imported call whose campaign isn't known waits in Unassigned, and count
   await expect(rows.first()).toContainText("+15550100301");
   await expect(rows.first()).toContainText("Fresh Paint Spring");
   await shot(page, "4-unassigned-imported-call");
+});
+
+test("an imported call on a labelled number shows under that number's Source label", async ({
+  page,
+}) => {
+  await signedInWith(page, [], {
+    callsling_numbers: [
+      { tracking_number_id: "70001", phone_number: "+15550100801", source: "Google Organic" },
+    ],
+    callsling_imports: [anImport("live")],
+    callsling_import_rows: [anImportRow("live", 2, 90000501, "WB Roofing")],
+  });
+  await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
+
+  const sources = page.getByRole("group", { name: "Sources" });
+  await expect(sources.getByRole("button")).toHaveText(["All1", "Google Organic1"]);
+  await expect(page.locator("tbody tr").first()).toContainText("Google Organic");
+  await reviewShot(page, "5-imported-call-source-by-number");
 });
 
 test("every row of a large import is read, past the 1,000-row page", async ({ page }) => {

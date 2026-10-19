@@ -37,25 +37,29 @@ function rowsFor(messages: Message[], unread: UnreadDelivery[]): Row[] {
 }
 
 const NO_UNREAD: UnreadDelivery[] = [];
+const NEVER = () => false;
 
 // Give it a `key` per view, so a choice made in one view doesn't carry into the next. With
 // `sourceOf`, each Message's Source takes the tracking number's column (#32): a number with no
 // Source label shows as itself, and the details still give the number. `aside` sits where the
 // details go, below the list on a small screen, and gives way while a Message is open, so the
 // list keeps its width. `companies` false drops the Company column where the page names the one
-// company already. A Message names its CallSling company, not the campaign (#40, Q15).
+// company already. A Message names its CallSling company, not the campaign (#40, Q15), except
+// where `namesCampaign` says its campaign must be told apart from another under the same name.
 export function MessageList({
   messages,
   unread = NO_UNREAD,
   sourceOf,
   aside,
   companies = true,
+  namesCampaign = NEVER,
 }: {
   messages: Message[];
   unread?: UnreadDelivery[];
   sourceOf?: (message: Message) => string;
   aside?: ReactNode;
   companies?: boolean;
+  namesCampaign?: (message: Message) => boolean;
 }) {
   const rows = useMemo(() => rowsFor(messages, unread), [messages, unread]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -69,12 +73,13 @@ export function MessageList({
           showCompany={companies && !selected}
           showTracking={!selected && !sourceOf}
           sourceOf={sourceOf}
+          namesCampaign={namesCampaign}
           selectedId={selected?.id ?? null}
           onSelect={setSelectedId}
         />
       </div>
       {selected ? (
-        <Details row={selected} onClose={() => setSelectedId(null)} />
+        <Details row={selected} namesCampaign={namesCampaign} onClose={() => setSelectedId(null)} />
       ) : (
         aside && <div className="w-full lg:w-72 lg:shrink-0">{aside}</div>
       )}
@@ -87,6 +92,7 @@ function MessageTable({
   showCompany,
   showTracking,
   sourceOf,
+  namesCampaign,
   selectedId,
   onSelect,
 }: {
@@ -94,6 +100,7 @@ function MessageTable({
   showCompany: boolean;
   showTracking: boolean;
   sourceOf: ((message: Message) => string) | undefined;
+  namesCampaign: (message: Message) => boolean;
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
@@ -128,6 +135,7 @@ function MessageTable({
                   showCompany={showCompany}
                   showTracking={showTracking}
                   source={sourceOf?.(row.message)}
+                  campaign={namesCampaign(row.message)}
                 />
               ) : (
                 <UnreadCells
@@ -152,11 +160,13 @@ function MessageCells({
   showCompany,
   showTracking,
   source,
+  campaign,
 }: {
   message: Message;
   showCompany: boolean;
   showTracking: boolean;
   source: string | undefined;
+  campaign: boolean;
 }) {
   return (
     <>
@@ -175,7 +185,12 @@ function MessageCells({
           {message.trackingNumber ?? ""}
         </td>
       )}
-      {showCompany && <td className="px-4 py-3">{message.company.name}</td>}
+      {showCompany && (
+        <td className="px-4 py-3">
+          <p>{message.company.name}</p>
+          {campaign && <p className="text-xs text-zinc-500">Campaign {message.campaign.name}</p>}
+        </td>
+      )}
       <td className="whitespace-nowrap px-4 py-3 text-zinc-700">{statusLabel(message.status)}</td>
       <td className="px-4 py-3 text-right tabular-nums text-zinc-500">
         {formatDuration(message.durationSec)}
@@ -212,7 +227,15 @@ function DirectionIcon({ direction }: { direction: string | null }) {
   );
 }
 
-function Details({ row, onClose }: { row: Row; onClose: () => void }) {
+function Details({
+  row,
+  namesCampaign,
+  onClose,
+}: {
+  row: Row;
+  namesCampaign: (message: Message) => boolean;
+  onClose: () => void;
+}) {
   const fields = row.kind === "message" ? row.message.fields : row.delivery.fields;
   return (
     <aside className="fixed inset-0 z-20 overflow-y-auto bg-white p-6 lg:sticky lg:inset-auto lg:top-0 lg:z-auto lg:max-h-[calc(100vh-12rem)] lg:w-[400px] lg:shrink-0 lg:rounded-xl lg:border lg:border-zinc-200">
@@ -225,7 +248,10 @@ function Details({ row, onClose }: { row: Row; onClose: () => void }) {
             <h2 className="mt-1 text-lg font-semibold tabular-nums">
               {row.message.callerNumber ?? "Unknown caller"}
             </h2>
-            <p className="text-sm text-zinc-500">{row.message.company.name}</p>
+            <p className="text-sm text-zinc-500">
+              {row.message.company.name}
+              {namesCampaign(row.message) && ` · Campaign ${row.message.campaign.name}`}
+            </p>
           </div>
         ) : (
           <div>
