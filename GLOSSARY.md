@@ -9,20 +9,23 @@ submission; here a Lead is a person (below).
 ## Language
 
 **Channel**:
-A way a person reaches a Client through something Royal Bully owns, which is what lets their
-Messages count as ours: a contact point on a Client site, the Facade email, a call or text to the
-Facade phone, or a chat.
-_Avoid_: Entry point, input
+The kind of Message, which is how the person reached the Client: a call, a text, an email, a form
+or a chat. A call and a text to the same Facade phone are two Channels.
+_Example_: someone finds Flying Cow on Google Maps (Source: its Google Business Profile) and texts
+its Facade phone: one Message in the text Channel.
+_Avoid_: Entry point, input, contact point (a form or chat on a Client site), CallSling (the tool
+behind the Facade phones, not a Channel)
 
 **Source**:
-Where the person found the Client's contact point: search results for the Client site, its
-Google Business Profile, an ad, social media. A contact point used in more than one place can't
-tell its Sources apart.
+Where the person found the Facade phone, Facade email or contact point they used: search results
+for the Client site, its Google Business Profile, an ad, social media. One used in more than one
+place can't tell its Sources apart.
 _Avoid_: Campaign (CallSling's own grouping), lead source (a Jobs CRM field)
 
 **Message**:
-One thing a person sent a Client through one Channel: a form submission, an email, a call, a
-text or a chat. It may turn out to be spam, a test or a vendor pitch.
+One thing a person sent a Client in one Channel, through something Royal Bully owns (a Facade
+phone, a Facade email, or a contact point on a Client site), which is what makes it count as
+ours. It may turn out to be spam, a test or a vendor pitch.
 _Avoid_: Contact, touch, submission (for anything but a form)
 
 **Lead**:
