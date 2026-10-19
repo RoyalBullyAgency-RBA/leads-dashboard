@@ -112,8 +112,9 @@ export function toMessages(
   if (imported) importedVersions(imported).forEach(add);
 
   // The newest version of each call is the one shown; the rest stay in its details. What a CSV
-  // can't carry, the direction and the tracking number ID (and so its Source label), comes from
-  // the call's newest webhook version when it has one.
+  // can't carry comes from the call's newest webhook version when it has one: the direction, the
+  // tracking number ID (and so its Source label), and the campaign by its ID (and so its Client),
+  // which a CSV only names, perhaps a name two campaigns share.
   const messages = [...byCall.values()]
     .map((versions): Message => {
       const [latest, ...rest] = versions.sort(newestFirst);
@@ -122,6 +123,8 @@ export function toMessages(
         ...latest!.message,
         direction: latest!.message.direction ?? webhook?.direction ?? null,
         trackingNumberId: latest!.message.trackingNumberId ?? webhook?.trackingNumberId ?? null,
+        company: webhook?.company ?? latest!.message.company,
+        campaign: webhook?.campaign ?? latest!.message.campaign,
         earlier: rest.map(({ message }): Version => ({
           origins: message.origins,
           fields: message.fields,

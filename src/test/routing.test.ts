@@ -520,6 +520,35 @@ describe("imported calls", () => {
     ]);
   });
 
+  it("keeps a call the webhook placed with its Client when a newer CSV row has an ambiguous campaign name", () => {
+    const placed = delivery(
+      "d-main",
+      callPayload({
+        call_id: 90000107,
+        company: { company_name: "Flying Cow Roofing", company_id: 501 },
+        campaign: { campaign_name: "Main", campaign_id: 31 },
+      }),
+      "2026-10-17T16:31:19Z",
+    );
+    const routed = routeMessages({
+      deliveries: [placed],
+      companies: [
+        company("31", FLYING_COW, { campaign_name: "Main", company_name: "Flying Cow Roofing" }),
+        company("32", ART, { campaign_name: "Main", company_name: "Art Electric & HVAC" }),
+      ],
+      imports: [storedImport("i1", "2026-10-19T12:00:00Z")],
+      importRows: [storedRow("i1", 2, callRow(90000107, { Company: "Main" }))],
+    });
+
+    const [message] = routed.messagesFor(FLYING_COW);
+    expect(message?.key).toBe("call:90000107");
+    // The CSV row is still the version shown; only the campaign comes from the webhook.
+    expect(message?.origins.map((o) => o.kind)).toEqual(["import"]);
+    expect(message?.campaign).toEqual({ id: "31", name: "Main" });
+    expect(routed.unassigned.messages).toEqual([]);
+    expect(routed.messagesFor(ART)).toEqual([]);
+  });
+
   it("reads an imported row as a call: numbers in E.164, Central-ready time, status and length as given", () => {
     const row = callRow(90000103, {
       Company: "WB Roofing",
