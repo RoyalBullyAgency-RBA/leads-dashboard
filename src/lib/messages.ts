@@ -245,9 +245,10 @@ function importedVersions({ imports, rows, companies }: Imported): Candidate[] {
   return [...versions.values()];
 }
 
-// A Call Reports row as a Message. The CSV has no direction and no tracking number ID, so the
-// number stands for its own Source; its Source column is kept in the fields but not used (Stefan,
-// #40). Its "Company" is the campaign's name: a name the companies table doesn't have, or that two
+// A Call Reports row as a Message. The CSV has no direction and no tracking number ID: a webhook
+// version of the call gives them, and otherwise the routing finds the number's Source label by
+// the number itself. Its Source column is kept in the fields but not used (Stefan, #40). Its
+// "Company" is the campaign's name: a name the companies table doesn't have, or that two
 // of its campaigns share, waits in Unassigned under that name.
 function readImportedRow(
   stored: CallSlingImportRow,

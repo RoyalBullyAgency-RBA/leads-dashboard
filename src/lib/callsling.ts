@@ -8,6 +8,15 @@ import {
   type SupabaseClient,
 } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import type { ImportSummary } from "../../supabase/functions/_shared/callsling-import";
+
+// The Call Reports columns and what an import did are defined once, beside the import function's
+// rules, for the browser and the function alike.
+export {
+  CALL_REPORTS_COLUMNS,
+  type CompanyCounts,
+  type ImportSummary,
+} from "../../supabase/functions/_shared/callsling-import";
 
 // The generated Database types don't know these tables yet; Lovable regenerates them on sync.
 const db = () => supabase as unknown as SupabaseClient;
@@ -53,22 +62,6 @@ export type CallSlingImportRow = {
   row: Record<string, string>;
 };
 
-// The Call Reports columns, in the export's order, as the import function checks them
-// (supabase/functions/_shared/callsling-import.ts).
-export const CALL_REPORTS_COLUMNS = [
-  "Company",
-  "Source",
-  "Date & Time",
-  "Caller Number",
-  "Tracking Number",
-  "Location",
-  "Call Status",
-  "Duration",
-  "Tag",
-  "Recording",
-  "Notes",
-] as const;
-
 export type KeyHints = {
   signatureKeyHint: string | null;
   apiKeyHint: string | null;
@@ -110,22 +103,6 @@ export async function checkApiKey(): Promise<{ status: number; message: string }
   if (!data) throw new Error("The callsling-api-check function answered with nothing");
   return data;
 }
-
-// What a Call Reports import did, as the callsling-import function answers it
-// (supabase/functions/_shared/callsling-import.ts).
-export type ImportCounts = {
-  company: string;
-  added: number;
-  updated: number;
-  alreadyHere: number;
-  unreadable: number;
-};
-
-export type ImportSummary = {
-  rowsRead: number;
-  companies: ImportCounts[];
-  unreadable: { line: number; company: string; reason: string }[];
-};
 
 // Sends the file's text as it is; the function checks and reads it. A refused file throws with
 // the function's own plain message.

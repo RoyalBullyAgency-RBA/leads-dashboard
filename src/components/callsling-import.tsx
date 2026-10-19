@@ -34,11 +34,7 @@ export function CallSlingImport() {
       // Its calls join the views now rather than at the next refresh.
       void queryClient.invalidateQueries({ queryKey: queryKeys.callslingImports });
     } catch (error) {
-      setState({
-        kind: "failed",
-        fileName: file.name,
-        message: error instanceof Error ? error.message : String(error),
-      });
+      setState({ kind: "failed", fileName: file.name, message: errorMessage(error) });
     } finally {
       // So the same file can be picked again.
       if (input.current) input.current.value = "";
@@ -211,9 +207,15 @@ function PastImport({ upload }: { upload: CallSlingImport }) {
   );
 }
 
+type Count = "added" | "updated" | "alreadyHere" | "unreadable";
+
+// One count summed over every company.
+function totalOf(summary: ImportSummary, key: Count): number {
+  return summary.companies.reduce((sum, c) => sum + c[key], 0);
+}
+
 function countsLine(summary: ImportSummary): string {
-  const total = (key: "added" | "updated" | "alreadyHere" | "unreadable") =>
-    summary.companies.reduce((sum, c) => sum + c[key], 0);
+  const total = (key: Count) => totalOf(summary, key);
   return [
     `${summary.rowsRead} ${summary.rowsRead === 1 ? "row" : "rows"} read`,
     `${total("added")} added`,
@@ -225,8 +227,7 @@ function countsLine(summary: ImportSummary): string {
 
 function ImportResult({ fileName, summary }: { fileName: string; summary: ImportSummary }) {
   const companies = [...summary.companies].sort((a, b) => a.company.localeCompare(b.company));
-  const total = (key: "added" | "updated" | "alreadyHere" | "unreadable") =>
-    companies.reduce((sum, c) => sum + c[key], 0);
+  const total = (key: Count) => totalOf(summary, key);
   return (
     <section aria-label="Import result" className="space-y-3">
       <p className="text-sm">
