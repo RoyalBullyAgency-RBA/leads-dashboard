@@ -112,15 +112,14 @@ Deno.serve(async (request) => {
         removed_by: string;
         removed_by_email: string | null;
       };
-      const { data, error } = await db
-        .rpc("remove_callsling_import", {
-          target_import: importId,
-          remover: by.id,
-          remover_email: by.email,
-        })
-        .returns<Removed[]>();
+      const { data, error } = await db.rpc("remove_callsling_import", {
+        target_import: importId,
+        remover: by.id,
+        remover_email: by.email,
+      });
       if (error) throw error;
-      const removed = data?.[0];
+      // The function returns a table: one row, or none for no such import.
+      const removed = (data as Removed[] | null)?.[0];
       if (!removed) return null;
       return {
         already: removed.already,
