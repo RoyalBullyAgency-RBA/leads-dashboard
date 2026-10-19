@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as AuthedCallslingRouteImport } from './routes/_authed/callsling'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
+import { Route as AuthedImportedPrototypeRouteImport } from './routes/_authed/imported-prototype'
 import { Route as AuthedUnassignedRouteImport } from './routes/_authed/unassigned'
 import { Route as AuthedClientsIndexRouteImport } from './routes/_authed/clients/index'
 import { Route as AuthedClientsClientIdIndexRouteImport } from './routes/_authed/clients/$clientId/index'
@@ -35,6 +36,11 @@ const AuthedCallslingRoute = AuthedCallslingRouteImport.update({
 const AuthedDashboardRoute = AuthedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedImportedPrototypeRoute = AuthedImportedPrototypeRouteImport.update({
+  id: '/imported-prototype',
+  path: '/imported-prototype',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedUnassignedRoute = AuthedUnassignedRouteImport.update({
@@ -64,6 +70,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/callsling': typeof AuthedCallslingRoute
   '/dashboard': typeof AuthedDashboardRoute
+  '/imported-prototype': typeof AuthedImportedPrototypeRoute
   '/unassigned': typeof AuthedUnassignedRoute
   '/clients/': typeof AuthedClientsIndexRoute
   '/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
@@ -73,6 +80,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/callsling': typeof AuthedCallslingRoute
   '/dashboard': typeof AuthedDashboardRoute
+  '/imported-prototype': typeof AuthedImportedPrototypeRoute
   '/unassigned': typeof AuthedUnassignedRoute
   '/clients': typeof AuthedClientsIndexRoute
   '/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
@@ -84,6 +92,7 @@ export interface FileRoutesById {
   '/_authed': typeof AuthedRouteWithChildren
   '/_authed/callsling': typeof AuthedCallslingRoute
   '/_authed/dashboard': typeof AuthedDashboardRoute
+  '/_authed/imported-prototype': typeof AuthedImportedPrototypeRoute
   '/_authed/unassigned': typeof AuthedUnassignedRoute
   '/_authed/clients/': typeof AuthedClientsIndexRoute
   '/_authed/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
@@ -95,6 +104,7 @@ export interface FileRouteTypes {
     | '/'
     | '/callsling'
     | '/dashboard'
+    | '/imported-prototype'
     | '/unassigned'
     | '/clients/'
     | '/clients/$clientId/config'
@@ -104,6 +114,7 @@ export interface FileRouteTypes {
     | '/'
     | '/callsling'
     | '/dashboard'
+    | '/imported-prototype'
     | '/unassigned'
     | '/clients'
     | '/clients/$clientId/config'
@@ -114,6 +125,7 @@ export interface FileRouteTypes {
     | '/_authed'
     | '/_authed/callsling'
     | '/_authed/dashboard'
+    | '/_authed/imported-prototype'
     | '/_authed/unassigned'
     | '/_authed/clients/'
     | '/_authed/clients/$clientId/config'
@@ -155,6 +167,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedDashboardRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/imported-prototype': {
+      id: '/_authed/imported-prototype'
+      path: '/imported-prototype'
+      fullPath: '/imported-prototype'
+      preLoaderRoute: typeof AuthedImportedPrototypeRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/unassigned': {
       id: '/_authed/unassigned'
       path: '/unassigned'
@@ -189,6 +208,7 @@ declare module '@tanstack/react-router' {
 interface AuthedRouteChildren {
   AuthedCallslingRoute: typeof AuthedCallslingRoute
   AuthedDashboardRoute: typeof AuthedDashboardRoute
+  AuthedImportedPrototypeRoute: typeof AuthedImportedPrototypeRoute
   AuthedUnassignedRoute: typeof AuthedUnassignedRoute
   AuthedClientsIndexRoute: typeof AuthedClientsIndexRoute
   AuthedClientsClientIdConfigRoute: typeof AuthedClientsClientIdConfigRoute
@@ -198,6 +218,7 @@ interface AuthedRouteChildren {
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedCallslingRoute: AuthedCallslingRoute,
   AuthedDashboardRoute: AuthedDashboardRoute,
+  AuthedImportedPrototypeRoute: AuthedImportedPrototypeRoute,
   AuthedUnassignedRoute: AuthedUnassignedRoute,
   AuthedClientsIndexRoute: AuthedClientsIndexRoute,
   AuthedClientsClientIdConfigRoute: AuthedClientsClientIdConfigRoute,

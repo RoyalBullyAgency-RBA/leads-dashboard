@@ -12,21 +12,26 @@ import { useClients, useRouting } from "@/hooks/use-routing";
 import { supabase } from "@/integrations/supabase/client";
 import { displayName } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import { fakeImport } from "@/prototype/callsling-import/fake-imports";
+import { PrototypeSwitcher } from "@/prototype/callsling-import/switcher";
+import { importsMixedIn } from "@/prototype/callsling-import/variant";
 
 // Which side of the switcher a page is on.
 export type ShellView = { kind: "agency"; page: AgencyPage } | { kind: "client"; clientId: string };
 
-type AgencyPage = "clients" | "callsling" | "unassigned";
+type AgencyPage = "clients" | "callsling" | "unassigned" | "imported";
 
 // The agency view's pages, in the sidebar's order. A new page is a new entry here.
 const AGENCY_PAGES: {
   page: AgencyPage;
-  to: "/clients" | "/callsling" | "/unassigned";
+  to: "/clients" | "/callsling" | "/unassigned" | "/imported-prototype";
   label: string;
 }[] = [
   { page: "clients", to: "/clients", label: "Clients" },
   { page: "callsling", to: "/callsling", label: "CallSling" },
   { page: "unassigned", to: "/unassigned", label: "Unassigned" },
+  // PROTOTYPE (callsling-import, variant B only).
+  { page: "imported", to: "/imported-prototype", label: "Imported calls (temporary)" },
 ];
 
 // The count beside a page's link; `alert` highlights it when something needs doing.
@@ -43,6 +48,7 @@ function useAgencyCounts(): Partial<Record<AgencyPage, NavCount>> {
     const waiting = routing.unassigned.messages.length + routing.unassigned.unread.length;
     counts.unassigned = { count: waiting, alert: waiting > 0 };
   }
+  if (!importsMixedIn()) counts.imported = { count: fakeImport().rows.length };
   return counts;
 }
 
@@ -110,6 +116,7 @@ export function AppShell({
 
         <div className="flex-1 overflow-y-auto px-4 py-8 md:px-8">{children}</div>
       </section>
+      <PrototypeSwitcher />
     </div>
   );
 }
@@ -128,11 +135,13 @@ function ViewLinks({ view }: { view: ShellView }) {
     );
   return (
     <>
-      {AGENCY_PAGES.map(({ page, to, label }) => (
-        <Link key={page} to={to} className={sideLinkClass(view.page === page)}>
-          <SideLabel label={label} active={view.page === page} count={counts[page]} />
-        </Link>
-      ))}
+      {AGENCY_PAGES.filter(({ page }) => page !== "imported" || !importsMixedIn()).map(
+        ({ page, to, label }) => (
+          <Link key={page} to={to} className={sideLinkClass(view.page === page)}>
+            <SideLabel label={label} active={view.page === page} count={counts[page]} />
+          </Link>
+        ),
+      )}
     </>
   );
 }

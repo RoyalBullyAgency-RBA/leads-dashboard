@@ -23,6 +23,7 @@ import {
   type StoredDelivery,
 } from "@/lib/callsling";
 import { cn } from "@/lib/utils";
+import { ImportCard } from "@/prototype/callsling-import/import-card";
 
 export const Route = createFileRoute("/_authed/callsling")({
   head: () => ({ meta: [{ title: "CallSling · Leads Dashboard" }] }),
@@ -91,6 +92,9 @@ function CallSlingPage() {
             />
           )}
         </section>
+
+        {/* PROTOTYPE (callsling-import) */}
+        <ImportCard />
 
         <section className="rounded-xl border border-zinc-200 bg-white p-6">
           <h2 className="font-semibold tracking-tight">Companies</h2>

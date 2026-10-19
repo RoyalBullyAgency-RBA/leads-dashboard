@@ -11,6 +11,8 @@ import {
   type CallSlingNumber,
 } from "@/lib/clients";
 import { routeMessages, type Routing } from "@/lib/routing";
+import { fakeImport } from "@/prototype/callsling-import/fake-imports";
+import { importsMixedIn } from "@/prototype/callsling-import/variant";
 
 export const queryKeys = {
   clients: ["clients"],
@@ -63,13 +65,16 @@ export function useRouting(): { routing: Routing | null; error: string | null } 
   const companies = useCallSlingCompanies();
   const numbers = useCallSlingNumbers();
   const labels = numbers.data ?? (numbers.error ? NO_NUMBERS : undefined);
-  const routing = useMemo(
-    () =>
-      deliveries.data && companies.data && labels
-        ? routeMessages({ deliveries: deliveries.data, companies: companies.data, numbers: labels })
-        : null,
-    [deliveries.data, companies.data, labels],
-  );
+  const routing = useMemo(() => {
+    if (!deliveries.data || !companies.data || !labels) return null;
+    // PROTOTYPE (callsling-import): made-up imported calls added in the browser in A and C.
+    const fake = importsMixedIn() ? fakeImport() : null;
+    return routeMessages({
+      deliveries: fake ? [...deliveries.data, ...fake.deliveries] : deliveries.data,
+      companies: companies.data,
+      numbers: fake ? [...labels, ...fake.labels] : labels,
+    });
+  }, [deliveries.data, companies.data, labels]);
   const error = deliveries.error ?? companies.error ?? numbers.error;
   return { routing, error: error ? errorMessage(error) : null };
 }

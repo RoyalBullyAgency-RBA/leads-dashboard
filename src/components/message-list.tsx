@@ -11,6 +11,8 @@ import {
   type UnreadDelivery,
 } from "@/lib/messages";
 import { cn } from "@/lib/utils";
+import { IMPORT_FILE, isImported } from "@/prototype/callsling-import/fake-imports";
+import { currentVariant } from "@/prototype/callsling-import/variant";
 
 type Row =
   | { kind: "message"; id: string; at: Date; message: Message }
@@ -163,6 +165,17 @@ function MessageCells({
         <span className="flex items-center gap-2">
           <DirectionIcon direction={message.direction} />
           Call{message.direction ? ` · ${message.direction}` : ""}
+          {/* PROTOTYPE (callsling-import, variant C): every call marked. */}
+          {currentVariant() === "C" &&
+            (isImported(message.deliveryId) ? (
+              <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-amber-200">
+                Imported
+              </span>
+            ) : (
+              <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-800 ring-1 ring-emerald-200">
+                Live
+              </span>
+            ))}
         </span>
       </td>
       <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums">
@@ -257,6 +270,18 @@ function Details({ row, onClose }: { row: Row; onClose: () => void }) {
             <Fact label="Status" value={statusLabel(row.message.status) || "—"} />
             <Fact label="Length" value={formatDuration(row.message.durationSec) || "—"} />
             <Fact label="Tracking number" value={row.message.trackingNumber ?? "—"} />
+            {/* PROTOTYPE (callsling-import): where the call came from, in A and C. */}
+            <Fact
+              label="Came from"
+              value={
+                isImported(row.message.deliveryId)
+                  ? `CSV import, ${IMPORT_FILE}`
+                  : "CallSling webhook (live)"
+              }
+            />
+            {row.message.earlier.length > 0 && (
+              <Fact label="Also from" value={`${row.message.earlier.length} earlier, see below`} />
+            )}
           </dl>
           {row.message.recordingUrl && (
             <a

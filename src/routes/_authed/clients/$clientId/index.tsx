@@ -13,6 +13,9 @@ import { errorMessage, useCallSlingCompanies, useClients, useRouting } from "@/h
 import type { CallSlingCompany } from "@/lib/clients";
 import type { Routing, Source } from "@/lib/routing";
 import { cn } from "@/lib/utils";
+import type { Message } from "@/lib/messages";
+import { IMPORT_FILE, isImported } from "@/prototype/callsling-import/fake-imports";
+import { currentVariant } from "@/prototype/callsling-import/variant";
 
 type ClientSearch = { source?: string };
 
@@ -65,6 +68,8 @@ function ClientView() {
           </div>
         ) : (
           <>
+            {/* PROTOTYPE (callsling-import, variant C): say how much of the list is imported. */}
+            {currentVariant() === "C" && <ImportBanner messages={all} />}
             <SourceChips total={all.length} sources={sources} active={source} />
             {/* The Channels panel sits where a Message's details go, and gives way to them. */}
             <MessageList
@@ -197,6 +202,19 @@ function Channels({ linked, routing }: { linked: CallSlingCompany[]; routing: Ro
         {linked.length === 0 ? "Connect one on the CallSling page" : "Change on the CallSling page"}
       </Link>
     </section>
+  );
+}
+
+function ImportBanner({ messages }: { messages: Message[] }) {
+  const imported = messages.filter((m) => isImported(m.deliveryId)).length;
+  if (imported === 0) return null;
+  return (
+    <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+      <span className="font-semibold tabular-nums">{imported}</span> of these{" "}
+      <span className="tabular-nums">{messages.length}</span> calls are imported from CallSling's
+      export ({IMPORT_FILE}), marked <span className="font-medium">Imported</span>; the rest came in
+      live. Imported calls are replaced by the API's own copies once it works.
+    </div>
   );
 }
 
