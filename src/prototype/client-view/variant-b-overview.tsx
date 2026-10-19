@@ -1,7 +1,8 @@
 // PROTOTYPE, throwaway. Variant B, Overview: the Client view opens on how the Client is doing, for
 // the analysis #26 gave this view. A dark band of headline numbers for the last 30 days, then
 // calls per week and calls by Source, then two short lists (missed and not called back; latest),
-// each linking to the full list. Imported calls aren't marked per row: a "Where this comes from"
+// each linking to the full list. (#39, 2026-10-20: "Last call missed", not "not called back": a
+// call the Client returns from its own phone never reaches CallSling.) Imported calls aren't marked per row: a "Where this comes from"
 // strip shows which stretch of the history is imported and which is live.
 import { ArrowRight, FileSpreadsheet, Radio } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -22,7 +23,8 @@ import {
 
 const WEEKS = 26;
 
-export function VariantB({ messages, sourceOf }: ViewProps) {
+// The dark band of headline numbers, shared with D (C's Leads under it).
+export function HeadlineBand({ messages, sourceOf }: ViewProps) {
   const leads = useMemo(() => leadsOf(messages, sourceOf), [messages, sourceOf]);
   const since = NOW.getTime() - 30 * DAY_MS;
   const before = since - 30 * DAY_MS;
@@ -30,7 +32,38 @@ export function VariantB({ messages, sourceOf }: ViewProps) {
   const previous = messages.filter((m) => m.at.getTime() >= before && m.at.getTime() < since);
   const newLeads = leads.filter((l) => l.first.at.getTime() >= since).length;
   const missed = recent.filter((m) => kindOf(m) === "missed").length;
-  const notCalledBack = leads.filter((l) => l.missedSinceAnswer > 0 && kindOf(l.last) === "missed");
+  const lastMissed = leads.filter((l) => kindOf(l.last) === "missed").length;
+  return (
+    <section className="bg-zinc-900 px-4 pb-8 pt-6 text-white md:px-8">
+      <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">Last 30 days</p>
+      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Tile
+          label="Messages"
+          value={recent.length}
+          note={change(recent.length, previous.length)}
+        />
+        <Tile label="New Leads" value={newLeads} note="first call from that number" />
+        <Tile
+          label="Missed"
+          value={missed}
+          note={recent.length ? `${Math.round((missed / recent.length) * 100)}% of calls` : ""}
+        />
+        <Tile
+          label="Last call missed"
+          value={lastMissed}
+          note="Leads whose latest call was missed, all time"
+          alert={lastMissed > 0}
+        />
+      </div>
+    </section>
+  );
+}
+
+export function VariantB({ messages, sourceOf, clientId }: ViewProps) {
+  const leads = useMemo(() => leadsOf(messages, sourceOf), [messages, sourceOf]);
+  const since = NOW.getTime() - 30 * DAY_MS;
+  const recent = messages.filter((m) => m.at.getTime() >= since);
+  const lastMissed = leads.filter((l) => kindOf(l.last) === "missed");
 
   const weeks = useMemo(() => {
     const start = NOW.getTime() - WEEKS * 7 * DAY_MS;
@@ -56,31 +89,7 @@ export function VariantB({ messages, sourceOf }: ViewProps) {
 
   return (
     <div className="-mx-4 -my-8 md:-mx-8">
-      {/* Headline band: dark, so the numbers are the first thing the page shows. */}
-      <section className="bg-zinc-900 px-4 pb-8 pt-6 text-white md:px-8">
-        <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
-          Last 30 days
-        </p>
-        <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Tile
-            label="Messages"
-            value={recent.length}
-            note={change(recent.length, previous.length)}
-          />
-          <Tile label="New Leads" value={newLeads} note="first call from that number" />
-          <Tile
-            label="Missed"
-            value={missed}
-            note={recent.length ? `${Math.round((missed / recent.length) * 100)}% of calls` : ""}
-          />
-          <Tile
-            label="Not called back"
-            value={notCalledBack.length}
-            note="last call missed, all time"
-            alert={notCalledBack.length > 0}
-          />
-        </div>
-      </section>
+      <HeadlineBand clientId={clientId} messages={messages} sourceOf={sourceOf} />
 
       <div className="space-y-6 bg-zinc-100 px-4 py-6 md:px-8">
         <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
@@ -112,8 +121,8 @@ export function VariantB({ messages, sourceOf }: ViewProps) {
         </div>
 
         <div className="grid gap-6 lg:grid-cols-2">
-          <Panel title="Missed, not called back" note="Newest first" tone="alert">
-            <ShortList messages={notCalledBack.map((l) => l.last)} sourceOf={sourceOf} />
+          <Panel title="Last call missed" note="Newest first" tone="alert">
+            <ShortList messages={lastMissed.map((l) => l.last)} sourceOf={sourceOf} />
           </Panel>
           <Panel title="Latest Messages" note="Newest first">
             <ShortList messages={messages.slice(0, 6)} sourceOf={sourceOf} />
@@ -229,10 +238,7 @@ function WeekBars({ weeks }: { weeks: { from: Date; calls: number }[] }) {
             className="flex h-full flex-1 items-end"
           >
             <span
-              className={cn(
-                "w-full rounded-t",
-                i === shown ? "bg-sky-700" : "bg-sky-500",
-              )}
+              className={cn("w-full rounded-t", i === shown ? "bg-sky-700" : "bg-sky-500")}
               style={{ height: `${Math.max(2, (w.calls / max) * 100)}%` }}
             />
           </button>

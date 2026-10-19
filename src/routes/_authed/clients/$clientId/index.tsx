@@ -15,7 +15,6 @@ import type { Routing, Source } from "@/lib/routing";
 import { cn } from "@/lib/utils";
 import type { Message } from "@/lib/messages";
 import { IMPORT_FILE, isImported } from "@/prototype/callsling-import/fake-imports";
-import { VariantA } from "@/prototype/client-view/variant-a-inbox";
 import { VariantB } from "@/prototype/client-view/variant-b-overview";
 import { VariantC } from "@/prototype/client-view/variant-c-leads";
 import { currentVariant as clientViewVariant } from "@/prototype/client-view/variant";
@@ -197,11 +196,15 @@ function Channels({ linked, routing }: { linked: CallSlingCompany[]; routing: Ro
   );
 }
 
-function ClientViewVariant(props: { clientId: string; messages: Message[]; sourceOf: (m: Message) => string }) {
+function ClientViewVariant(props: {
+  clientId: string;
+  messages: Message[];
+  sourceOf: (m: Message) => string;
+}) {
   const variant = clientViewVariant();
   if (variant === "B") return <VariantB {...props} />;
   if (variant === "C") return <VariantC {...props} />;
-  return <VariantA {...props} />;
+  return <VariantC {...props} band />;
 }
 
 function ImportBanner({ messages }: { messages: Message[] }) {
