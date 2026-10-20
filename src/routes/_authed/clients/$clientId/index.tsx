@@ -18,6 +18,7 @@ import { IMPORT_FILE, isImported } from "@/prototype/callsling-import/fake-impor
 import { VariantB } from "@/prototype/client-view/variant-b-overview";
 import { VariantC } from "@/prototype/client-view/variant-c-leads";
 import { VariantE } from "@/prototype/client-view/variant-e-funnel";
+import { VariantF } from "@/prototype/client-view/variant-f-contacts";
 import { currentVariant as clientViewVariant } from "@/prototype/client-view/variant";
 
 type ClientSearch = { source?: string };
@@ -204,8 +205,8 @@ function ClientViewVariant(props: {
 }) {
   const variant = clientViewVariant();
   if (variant === "B") return <VariantB {...props} />;
-  if (variant === "C") return <VariantC {...props} />;
   if (variant === "E") return <VariantE {...props} />;
+  if (variant === "F") return <VariantF {...props} />;
   return <VariantC {...props} band />;
 }
 
