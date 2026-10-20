@@ -101,9 +101,9 @@ test("renaming a Client on the list updates the list, the switcher and its view"
   await expect(switcher(page)).toContainText("John's Roofing");
 });
 
-test("a Client's config page shows its CallSling company and saves its Facade email", async ({
-  page,
-}) => {
+// Its Facade email was saved here until #53, which made the contacts read-only
+// (e2e/contacts.spec.ts).
+test("a Client's config page shows its CallSling company", async ({ page }) => {
   const backend = await signedInWith(page, []);
   await page.goto("/clients");
   await page.getByRole("link", { name: "Config of Flying Cow Roofing" }).click();
@@ -119,37 +119,9 @@ test("a Client's config page shows its CallSling company and saves its Facade em
     "href",
     "/callsling",
   );
-
-  const facade = page.getByRole("textbox", { name: "Facade email" });
-  await expect(facade).toHaveValue("");
-  await facade.fill("not an address");
-  await page.getByRole("button", { name: "Save Facade email" }).click();
-  await expect(page.getByRole("alert")).toHaveText(
-    "That isn't an email address. It looks like name@example.com.",
-  );
-  await facade.fill(" leads@flyingcow.example ");
-  await page.getByRole("button", { name: "Save Facade email" }).click();
-  await expect(page.getByText("Saved.")).toBeVisible();
-  expect(backend.writes).toEqual([
-    {
-      table: "clients",
-      method: "PATCH",
-      filters: { id: `eq.${CLIENT_IDS.flyingCow}` },
-      body: { facade_email: "leads@flyingcow.example" },
-    },
-  ]);
+  await expect(page.getByRole("textbox", { name: "Facade email" })).toHaveCount(0);
+  expect(backend.writes).toEqual([]);
   await shot(page, "5-config-page");
-
-  await page.reload();
-  await expect(page.getByRole("textbox", { name: "Facade email" })).toHaveValue(
-    "leads@flyingcow.example",
-  );
-
-  // Emptying the field clears it.
-  await page.getByRole("textbox", { name: "Facade email" }).fill("");
-  await page.getByRole("button", { name: "Save Facade email" }).click();
-  await expect(page.getByText("Saved.")).toBeVisible();
-  expect(backend.writes[1]?.body).toEqual({ facade_email: null });
 });
 
 test("renaming a Client on its config page", async ({ page }) => {
@@ -204,7 +176,7 @@ test("nothing can be typed over a pending save", async ({ page }) => {
   release();
   await expect(page.locator("tbody tr").filter({ hasText: "John's Roofing" })).toHaveCount(1);
 
-  // The name and the Facade email on a config page.
+  // The name on a config page.
   await page.goto(`/clients/${CLIENT_IDS.northDallas}/config`);
   release = backend.holdWrites();
   const name = page.getByLabel("Name of North Dallas Roofing");
@@ -214,16 +186,6 @@ test("nothing can be typed over a pending save", async ({ page }) => {
   release();
   await expect(page.locator("h1")).toHaveText("North Dallas Roofing Co");
   await expect(page.getByLabel("Name of North Dallas Roofing Co")).toBeEnabled();
-
-  release = backend.holdWrites();
-  const facade = page.getByRole("textbox", { name: "Facade email" });
-  await facade.fill("leads@northdallas.example");
-  await page.getByRole("button", { name: "Save Facade email" }).click();
-  await expect(facade).toBeDisabled();
-  release();
-  await expect(page.getByText("Saved.")).toBeVisible();
-  await expect(facade).toBeEnabled();
-  await expect(facade).toHaveValue("leads@northdallas.example");
 });
 
 test("an address that matches no Client says so, on the view and the config page", async ({
@@ -265,6 +227,6 @@ test("on a phone, the config page still works", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signedInWith(page, []);
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
-  await expect(page.getByRole("textbox", { name: "Facade email" })).toBeVisible();
+  await expect(page.getByLabel("Name of Flying Cow Roofing")).toBeVisible();
   await shot(page, "7-phone-config");
 });

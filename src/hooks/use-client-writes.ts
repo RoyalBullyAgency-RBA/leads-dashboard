@@ -3,7 +3,7 @@
 // reloads them too, since the usual reason is a Client changed elsewhere meanwhile.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/hooks/use-routing";
-import { addClient, renameClient, setFacadeEmail } from "@/lib/clients";
+import { addClient, renameClient } from "@/lib/clients";
 
 function useClientWrite<T, R>(write: (input: T) => Promise<R>) {
   const queryClient = useQueryClient();
@@ -15,4 +15,3 @@ function useClientWrite<T, R>(write: (input: T) => Promise<R>) {
 
 export const useAddClient = () => useClientWrite(addClient);
 export const useRenameClient = () => useClientWrite(renameClient);
-export const useSetFacadeEmail = () => useClientWrite(setFacadeEmail);

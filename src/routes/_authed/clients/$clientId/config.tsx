@@ -1,17 +1,28 @@
-// A Client's config page (#29), in the agency view: its first config fields from #7. The name and
-// the Facade email are changed here. Its CallSling company is only shown, since links are changed
-// on the CallSling page alone, so each link has one place (#27, story 13).
+// A Client's config page (#29), in the agency view. Only the name is changed here. Its CallSling
+// company is only shown, since links are changed on the CallSling page alone, so each link has one
+// place (#27, story 13). Its contacts are only shown too (#53): they are a dated copy of the
+// Client Contacts page, which stays the record until editing exists in the app (#52).
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ClientFlag } from "@/components/client-flag";
 import { ClientNameForm } from "@/components/client-name-form";
-import { FieldProblem } from "@/components/field-problem";
 import { LoadError } from "@/components/message-list";
 import { NotAClient } from "@/components/not-a-client";
-import { useSetFacadeEmail } from "@/hooks/use-client-writes";
-import { errorMessage, useCallSlingCompanies, useClients } from "@/hooks/use-routing";
-import { facadeEmailProblem, type CallSlingCompany, type Client } from "@/lib/clients";
+import {
+  errorMessage,
+  useCallSlingCompanies,
+  useClientContacts,
+  useClients,
+} from "@/hooks/use-routing";
+import type { CallSlingCompany } from "@/lib/clients";
+import { clientContacts, type ContactField, type ContactRow } from "@/lib/contacts";
+import { cn } from "@/lib/utils";
+
+// Where a value from each origin is changed today. The Client Contacts page is private to Stefan.
+const CHANGE_AT = {
+  "Client Contacts": "https://claude.ai/artifact/XfBHcA2MepXbJu3RLcwqKJ",
+} as const;
 
 export const Route = createFileRoute("/_authed/clients/$clientId/config")({
   head: () => ({ meta: [{ title: "Client config · Leads Dashboard" }] }),
@@ -23,6 +34,7 @@ function ConfigPage() {
   const { clientId } = Route.useParams();
   const clients = useClients();
   const companies = useCallSlingCompanies();
+  const contacts = useClientContacts();
   const client = clients.data?.find((c) => c.id === clientId);
 
   let body: ReactNode;
@@ -39,7 +51,11 @@ function ConfigPage() {
           companies={companies.data?.filter((c) => c.client_id === client.id) ?? null}
           error={companies.error ? errorMessage(companies.error) : null}
         />
-        <FacadeEmailField client={client} />
+        <ContactsField
+          clientId={client.id}
+          rows={contacts.data ?? null}
+          error={contacts.error ? errorMessage(contacts.error) : null}
+        />
       </div>
     );
 
@@ -136,62 +152,109 @@ function CallSlingField({
   );
 }
 
-// Only stored for now: the Facade email Channel itself comes later (#27, out of scope).
-function FacadeEmailField({ client }: { client: Client }) {
-  const [email, setEmail] = useState(client.facade_email ?? "");
-  const [problem, setProblem] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-  const save = useSetFacadeEmail();
+// Read-only (#52, story 16): nothing here changes a contact, and the database refuses the
+// browser's writes to them anyway.
+function ContactsField({
+  clientId,
+  rows,
+  error,
+}: {
+  clientId: string;
+  rows: ContactRow[] | null;
+  error: string | null;
+}) {
+  const view = rows && clientContacts({ rows, clientId });
+  let hint = "Copied from Client Contacts.";
+  if (view?.asOf)
+    hint = `Copied from Client Contacts v${view.asOf.version}, as of ${view.asOf.label}.`;
+  else if (view) hint = "Nothing copied from Client Contacts yet.";
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const refused = facadeEmailProblem(email);
-    setProblem(refused);
-    if (refused) return;
-    try {
-      await save.mutateAsync({ id: client.id, email });
-      setEmail(email.trim());
-      setSaved(true);
-    } catch (error) {
-      setProblem(errorMessage(error));
-    }
-  }
-
-  return (
-    <Field
-      label="Facade email"
-      labelFor="facade-email"
-      hint="The address Royal Bully gives out for this Client. Leave it empty if there's none yet."
-    >
-      <form onSubmit={(event) => void submit(event)}>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            id="facade-email"
-            type="text"
-            inputMode="email"
-            autoComplete="off"
-            value={email}
-            // The saved address replaces the field's text, so nothing is typed in meanwhile.
-            disabled={save.isPending}
-            onChange={(event) => {
-              setEmail(event.target.value);
-              setProblem(null);
-              setSaved(false);
-            }}
-            className="min-w-0 flex-1 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm outline-none focus:border-zinc-400 disabled:opacity-60"
-          />
-          <button
-            type="submit"
-            aria-label="Save Facade email"
-            disabled={save.isPending}
-            className="shrink-0 rounded-lg bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-40"
-          >
-            {save.isPending ? "Saving…" : "Save"}
-          </button>
+  let shown: ReactNode;
+  if (error) shown = <LoadError message={error} />;
+  else if (!view) shown = <p className="text-sm text-zinc-400">Loading…</p>;
+  else
+    shown = (
+      <>
+        <div className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
+          {view.fields.map((field) => (
+            <ContactLine key={field.kind} field={field} />
+          ))}
         </div>
-        {problem && <FieldProblem message={problem} />}
-        {saved && <p className="mt-2 text-sm text-emerald-700">Saved.</p>}
-      </form>
+        <p className="mt-3 text-sm text-zinc-500">
+          Client Contacts is the record until editing comes to the app. Change a value on{" "}
+          <a
+            href={CHANGE_AT["Client Contacts"]}
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium text-zinc-700 underline underline-offset-2"
+          >
+            the Client Contacts page
+          </a>
+          .
+        </p>
+      </>
+    );
+  return (
+    <Field label="Contacts" hint={hint}>
+      {shown}
     </Field>
+  );
+}
+
+function ContactLine({ field }: { field: ContactField }) {
+  const heading = useId();
+  return (
+    <div
+      role="group"
+      aria-labelledby={heading}
+      className="grid gap-x-4 gap-y-1.5 px-4 py-3 sm:grid-cols-[10rem_minmax(0,1fr)_auto]"
+    >
+      <div className="flex items-center gap-2">
+        <h3 id={heading} className="text-sm font-medium">
+          {field.label}
+        </h3>
+        <Ownership ownership={field.ownership} />
+      </div>
+      {field.contacts.length === 0 ? (
+        <p className="text-sm italic text-zinc-500">None yet</p>
+      ) : (
+        <ul className="min-w-0 space-y-1.5">
+          {field.contacts.map((contact) => (
+            <li key={contact.value} className="text-sm">
+              <span className="font-mono wrap-break-word">{contact.value}</span>
+              {contact.unconfirmed && (
+                <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-900 ring-1 ring-amber-100">
+                  unconfirmed
+                </span>
+              )}
+              {contact.forwardsTo.length > 0 && (
+                <p className="mt-0.5 text-xs wrap-break-word text-zinc-500">
+                  Forwards to {contact.forwardsTo.join(", ")}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <span className="w-fit self-start rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-600">
+        {field.origin}
+      </span>
+    </div>
+  );
+}
+
+// "ours" is Royal Bully's (a Facade); "theirs" is the Client's own.
+function Ownership({ ownership }: { ownership: ContactField["ownership"] }) {
+  return (
+    <span
+      className={cn(
+        "rounded-full px-2 py-0.5 text-xs font-medium",
+        ownership === "ours"
+          ? "bg-zinc-900 text-white"
+          : "text-zinc-700 ring-1 ring-zinc-300 ring-inset",
+      )}
+    >
+      {ownership}
+    </span>
   );
 }

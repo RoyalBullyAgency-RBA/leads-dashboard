@@ -16,7 +16,6 @@ export type FakeDelivery = {
 export type FakeClient = {
   id: string;
   name: string;
-  facade_email: string | null;
   flag: string | null;
   created_at: string;
 };
@@ -35,6 +34,17 @@ export type FakeNumber = {
   source: string | null;
 };
 
+// A Client's contact, copied from Client Contacts (supabase/migrations/*_client_contacts.sql).
+export type FakeContact = {
+  client_id: string;
+  kind: "facade_email" | "own_email" | "own_phone";
+  value: string;
+  forwards_to: string[];
+  status: "confirmed" | "unconfirmed";
+  client_contacts_version: number;
+  client_contacts_date: string;
+};
+
 type Row = Record<string, unknown>;
 
 // Every table the app reads, by its name in the database. A new table is a new entry here.
@@ -46,6 +56,8 @@ export type FakeTables = {
   // delivery names (supabase/migrations/*_callsling_numbers.sql); the app doesn't rely on it, so
   // an empty table here also stands for a number seen only in the browser.
   callsling_numbers: FakeNumber[];
+  // Empty unless a test gives it rows: the browser can't write to it (#53).
+  client_contacts: FakeContact[];
 };
 
 export type FakeWrite = {
@@ -127,7 +139,6 @@ export function seededClients(): FakeClient[] {
   const client = (id: string, name: string, flag: string | null = null): FakeClient => ({
     id,
     name,
-    facade_email: null,
     flag,
     created_at: "2026-10-18T12:00:00Z",
   });
@@ -189,6 +200,7 @@ export async function signedInWith(
       clients: seededClients(),
       callsling_companies: seededCompanies(),
       callsling_numbers: [],
+      client_contacts: [],
       ...tables,
       callsling_deliveries: deliveries,
     },
@@ -286,7 +298,6 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
       ...(table === "clients"
         ? {
             id: crypto.randomUUID(),
-            facade_email: null,
             flag: null,
             created_at: new Date().toISOString(),
           }

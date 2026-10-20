@@ -10,6 +10,7 @@ import {
   listClients,
   type CallSlingNumber,
 } from "@/lib/clients";
+import { listClientContacts } from "@/lib/contacts";
 import { routeMessages, type Routing } from "@/lib/routing";
 
 export const queryKeys = {
@@ -17,6 +18,7 @@ export const queryKeys = {
   callslingCompanies: ["callsling_companies"],
   callslingNumbers: ["callsling_numbers"],
   deliveries: ["callsling_deliveries"],
+  clientContacts: ["client_contacts"],
 } as const;
 
 const REFRESH_MS = 10_000;
@@ -41,6 +43,15 @@ export function useCallSlingNumbers() {
   return useQuery({
     queryKey: queryKeys.callslingNumbers,
     queryFn: listCallSlingNumbers,
+    retry: false,
+  });
+}
+
+// The copy from Client Contacts, which only Claude's data step changes (#53).
+export function useClientContacts() {
+  return useQuery({
+    queryKey: queryKeys.clientContacts,
+    queryFn: listClientContacts,
     retry: false,
   });
 }
