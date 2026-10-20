@@ -1,9 +1,10 @@
-// Tries the CallSling API key (a Lovable Cloud secret) against /api/all-calls and records
-// CallSling's own answer, so the dashboard shows why a key fails (in 2026-10, an IP allowlist: #1)
-// rather than a guess.
+// Tries the CallSling API key (a Lovable Cloud secret) against /api/all-calls, through the relay
+// on our server (ADR 0001), and records the answer, so the dashboard shows why a request fails
+// (our server, or CallSling's own message) rather than a guess.
 // Only signed-in users can call it: the gateway's JWT check also passes the project's public key,
 // so the handler checks for a real user itself. No call data is kept.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { callCallSling, readRelay, type CallSlingAnswer } from "../_shared/callsling-api.ts";
 import { API_KEY_SECRET, keyFingerprint, readSecret, redactKey } from "../_shared/callsling-keys.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -22,23 +23,19 @@ Deno.serve(async (request) => {
   const { data: user } = token ? await db.auth.getUser(token) : { data: { user: null } };
   if (!user.user) return json(401, { error: "Sign in first" });
 
-  const apiKey = readSecret((name) => Deno.env.get(name), API_KEY_SECRET);
+  const read = (name: string) => Deno.env.get(name);
+  const apiKey = readSecret(read, API_KEY_SECRET);
   if (!apiKey) return json(400, { error: `No API key set in Lovable yet (secret ${API_KEY_SECRET})` });
+  const relay = readRelay(read);
+  if ("missing" in relay) return json(400, { error: relay.missing });
 
-  let status = 0;
-  let message: string;
-  try {
-    // Header and body as the reports app's working calls used them (#1).
-    const response = await fetch("https://callsling.com/api/all-calls", {
-      method: "POST",
-      headers: { AuthorizationToken: `Token api_key=${apiKey}`, "content-type": "application/json" },
-      body: JSON.stringify({ page: 1, per_page: 1, date_range: "today" }),
-    });
-    status = response.status;
-    message = redactKey(describe(status, await response.text()), apiKey);
-  } catch (cause) {
-    message = `Could not reach CallSling: ${cause instanceof Error ? cause.message : String(cause)}`;
-  }
+  const answer = await callCallSling(
+    "all-calls",
+    { page: 1, per_page: 1, date_range: "today" },
+    { relay, apiKey },
+  );
+  const status = answer.kind === "answered" || answer.kind === "refused" ? answer.status : 0;
+  const message = redactKey(redactKey(describe(answer), apiKey), relay.secret);
 
   // Recorded with the tested key's fingerprint, so the page can tell when the secret has changed since.
   const { error: saveError } = await db
@@ -54,8 +51,20 @@ Deno.serve(async (request) => {
   return json(200, { status, message });
 });
 
-// CallSling's own message when it gives one; never the call data.
-function describe(status: number, body: string): string {
+// CallSling's own message when it gives one; never the call data. A failure on our side of the
+// relay starts "Our server", so the page doesn't put it down to CallSling.
+function describe(answer: CallSlingAnswer): string {
+  switch (answer.kind) {
+    case "refused":
+      return `Our server's relay refused the app (HTTP ${answer.status}): ${answer.reason}`;
+    case "unreachable":
+      return `Our server couldn't reach CallSling: ${answer.reason}`;
+    case "no-relay":
+      return answer.reason;
+    case "answered":
+      break;
+  }
+  const { status, body } = answer;
   let parsed: { message?: unknown; error?: unknown; status?: unknown } | null = null;
   try {
     parsed = JSON.parse(body);

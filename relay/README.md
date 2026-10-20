@@ -1,0 +1,80 @@
+# The CallSling relay
+
+CallSling answers its API only from addresses it has approved, and Lovable Cloud has no fixed
+address, so the app's API requests go through this relay on `server.royalbully.net` (ADR 0001).
+CallSling approved the server's outgoing address on 2026-10-20 (Zendesk 14046). If the server's
+address changes, CallSling must approve the new one.
+
+`index.php` passes on only a POST to `/<endpoint>` (one CallSling API endpoint name) that
+carries the relay secret in `X-CallSling-Relay-Secret`. It forwards the body, `AuthorizationToken`
+(the API key) and `Content-Type` to `https://callsling.com/api/<endpoint>`, and nothing else, so
+the secret is stripped. CallSling's status and body come back unchanged.
+
+Every answer says where it came from in `X-CallSling-Relay`:
+
+| Value | Meaning | Body |
+|---|---|---|
+| `forwarded` | CallSling's own answer | CallSling's, unchanged |
+| `refused` | The relay refused: 401 missing or wrong secret, 404 not one endpoint, 405 not POST, 500 no secret on the server | `{"relay":"refused","reason":…}` |
+| `unreachable` | 502: CallSling didn't answer the relay | `{"relay":"unreachable","reason":…}` |
+
+The app reads these in `supabase/functions/_shared/callsling-api.ts`. The relay writes nothing.
+Apache's access log for the subdomain records each request's endpoint, status and time, never a
+body or header. Its tests are `src/test/callsling-relay.test.ts`, which run it with `php -S` in
+front of a fake CallSling.
+
+## Where it runs
+
+- `https://callsling-relay.royalbully.net`, a subdomain of the `royalbully` cPanel account on
+  `server.royalbully.net`.
+- Docroot `/home/royalbully/callsling-relay.royalbully.net/` holds `index.php` and `.htaccess`.
+- The secret is in `/home/royalbully/callsling-relay.secret`, beside the docroot so it is never
+  served. It is owned by `royalbully` with mode 600.
+- In Lovable Cloud's secrets: `CALLSLING_RELAY_URL` (the address above) and
+  `CALLSLING_RELAY_SECRET`. The API key stays only in `CALLSLING_API_KEY`.
+
+## Installing or changing it
+
+Sol does this, through WHM Terminal with `--act`, only with Stefan's written go-ahead. Sol
+generates the secret on the server but never prints or reads it. Stefan copies it into Lovable.
+
+1. **DNS:** in InterServer's DNS Manager, royalbully.net's zone, add an A record `callsling-relay`
+   pointing to the server's address (royalbully.net's DNS is there, not on the server). How to
+   reach the editor: `../royal-bully-ops/docs/agents/sources.md`, "royalbully.net email and
+   hosting".
+2. **Subdomain**, in WHM Terminal:
+
+   ```sh
+   uapi --user=royalbully SubDomain addsubdomain domain=callsling-relay rootdomain=royalbully.net dir=callsling-relay.royalbully.net
+   ```
+
+3. **Files:** write `index.php` and `.htaccess` from this folder into the docroot, owned by
+   `royalbully`, mode 644. Then compare `sha256sum` of each with the repo's.
+4. **Secret**, generated and never printed:
+
+   ```sh
+   (umask 077; openssl rand -hex 32 > /home/royalbully/callsling-relay.secret) && chown royalbully:royalbully /home/royalbully/callsling-relay.secret
+   ```
+
+5. **HTTPS:** run `/usr/local/cpanel/bin/autossl_check --user=royalbully`. Wait until
+   `curl -sS -o /dev/null -w '%{http_code}\n' https://callsling-relay.royalbully.net/` prints
+   `401` with no certificate error.
+6. **Checks**, which need no API key:
+
+   ```sh
+   R=https://callsling-relay.royalbully.net
+   curl -sS -i -X POST $R/all-calls | grep -i -e '^HTTP' -e '^x-callsling-relay'      # 401, refused
+   curl -sS -o /dev/null -w '%{http_code}\n' -X POST http://callsling-relay.royalbully.net/all-calls   # 403
+   curl -sS -i -X POST -H @<(printf 'X-CallSling-Relay-Secret: %s' "$(cat /home/royalbully/callsling-relay.secret)") \
+     -H 'Content-Type: application/json' -d '{"page":1,"per_page":1,"date_range":"today"}' $R/all-calls \
+     | grep -i -e '^HTTP' -e '^x-callsling-relay' -e 'message'                         # forwarded, CallSling's no-key answer
+   ```
+
+   The third check sends no API key, so CallSling refuses it. A `forwarded` answer still shows
+   that the relay reaches CallSling. A `500` with `refused` means PHP can't read the secret
+   file, for example when it runs as `nobody` rather than `royalbully`.
+7. **Stefan** runs `cat /home/royalbully/callsling-relay.secret` himself, copies the secret into
+   Lovable as `CALLSLING_RELAY_SECRET`, sets `CALLSLING_RELAY_URL`, then runs `clear`.
+8. **The app's check:** on the CallSling page, "Test now" says "CallSling accepted the key".
+
+To change the secret, repeat steps 4 and 7.
