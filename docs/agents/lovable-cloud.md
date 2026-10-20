@@ -2,6 +2,11 @@
 
 How a change on `main` reaches the live app, and when a merge counts as done.
 
+## IDs for the Lovable connector
+
+Project `d10e05ce-5eff-497f-84fb-1f769383d290`, workspace `23vdM7OWJJYhVySdJ0VB`. The connector's
+tools need the full project ID; `d10e05ce` alone returns `project_not_found`.
+
 ## Code and database changes ship separately
 
 - **Code** syncs on its own: a push to `main` reaches Lovable's project `d10e05ce`, which rebuilds.
@@ -10,6 +15,9 @@ How a change on `main` reaches the live app, and when a merge counts as done.
   approval prompt shown. Lovable applied them only when asked in its chat. The prompt that worked
   named each file in order, and asked for the files to be applied unchanged and for no code to be
   edited (commit `233c00c`).
+- **A fix to live rows** goes straight through the connector's `query_database` (2026-10-18:
+  clearing Art Electric & HVAC's flag once Stefan answered it). Seed migrations stay as they are,
+  since the browser tests build their database from them.
 - **Lovable records applied migrations under `drizzle/migrations/`.** When it applies one, it copies
   the file there (on 2026-10-18 the copies were byte-identical to ours), adds a snapshot and journal
   entry, regenerates `src/integrations/supabase/types.ts`, and pushes all of it to `main`. That

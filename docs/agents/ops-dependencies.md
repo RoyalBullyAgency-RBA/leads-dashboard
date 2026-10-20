@@ -25,5 +25,6 @@ where each one lives (Stefan, 2026-10-17: "a tree pointing to stuff", because co
 | Where Client site forms send today | `../royal-bully-ops/docs/adr/0001-client-sites-only-know-the-facade.md` |
 | How client email works (MX, forwards, what's destructive) | `../royal-bully-ops/docs/email-primer.md` |
 | Signing in to a system: InterServer DNS, WHM and cPanel, Resend, Lovable, GHL, GitHub, ClickUp | `../royal-bully-ops/docs/agents/sources.md`, the system's section |
+| Finding what Michael or the team said or sent: ClickUp chats, DMs, SyncUp threads, files | `../royal-bully-ops/docs/agents/sources.md`, "ClickUp (connector)": channel and member IDs |
 | A Client's business details (name, address, phone on the site) | The Client's own Lovable project; how to find them: the "Client facts" section of `../royal-bully-ops/docs/agents/sources.md` |
 | Where this effort came from (history only, not current) | `../royal-bully-ops/.scratch/leads-dashboard/issues/01-leads-dashboard.md` |
