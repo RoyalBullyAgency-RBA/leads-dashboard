@@ -7,7 +7,14 @@
 // - every migration applies;
 // - every public table has row-level security, and the anon role is granted nothing on it;
 // - a CallSling delivery is always stored, whatever its payload: triggers on that table may
-//   enrich other rows but must never refuse the delivery (#30, #32).
+//   enrich other rows but must never refuse the delivery (#30, #32);
+// - the contact config tables are read-only from the browser: `authenticated` may read them and
+//   is granted no write (#52, #53). Rows are written by Claude's data step only.
+//
+// Supabase grants every new public table to anon and authenticated by default. The stub does so
+// for authenticated, so a read-only table whose migration forgets to revoke the writes fails here
+// as it would be writable live. (Not yet for anon: the two 2026-10-17 CallSling tables never
+// revoked anon's default grants, and RLS is what keeps anon out of them.)
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -21,7 +28,11 @@ await db.exec(`
   create role anon; create role authenticated; create role service_role;
   create schema auth;
   create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
+  alter default privileges in schema public grant all on tables to authenticated, service_role;
 `);
+
+// Contact config, read-only until editing exists in the app (#52).
+const READ_ONLY = ["client_contacts"];
 
 for (const file of readdirSync(dir)
   .filter((f) => f.endsWith(".sql"))
@@ -49,6 +60,25 @@ if (failures.length === 0) {
   );
   for (const { table_name, privilege_type } of anon.rows)
     fail(`anon is granted ${privilege_type} on public.${table_name}`);
+
+  const names = new Set(tables.rows.map((t) => t.name));
+  for (const table of READ_ONLY) {
+    if (!names.has(table)) {
+      fail(`public.${table} doesn't exist`);
+      continue;
+    }
+    // What authenticated can actually do, including through a grant to PUBLIC (review of #53).
+    for (const privilege of ["SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"]) {
+      const { rows } = await db.query(
+        `select has_table_privilege('authenticated', $1, $2) as allowed`,
+        [`public.${table}`, privilege],
+      );
+      const allowed = rows[0].allowed;
+      if (privilege === "SELECT" && !allowed) fail(`authenticated can't read public.${table}`);
+      if (privilege !== "SELECT" && allowed)
+        fail(`authenticated can ${privilege} public.${table}, which is read-only`);
+    }
+  }
 
   const call = {
     event: "user.call",
