@@ -331,7 +331,8 @@ function ContactRow({
 }
 
 function LeadPanel({ lead, sourceOf }: { lead: Lead; sourceOf: (m: Message) => string }) {
-  const [all, setAll] = useState(false);
+  // Open by default (Stefan, 2026-10-20).
+  const [all, setAll] = useState(true);
   const latest = lead.last;
   return (
     <section className="sticky top-0 overflow-hidden rounded-xl bg-white shadow">
