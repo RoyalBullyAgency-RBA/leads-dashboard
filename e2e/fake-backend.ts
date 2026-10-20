@@ -130,11 +130,16 @@ export const CLIENT_IDS = {
   royalBully: "c0000000-0000-4000-8000-000000000009",
   svi: "c0000000-0000-4000-8000-000000000010",
   trake: "c0000000-0000-4000-8000-000000000011",
+  adventureRhyme: "c0000000-0000-4000-8000-000000000012",
+  omerta: "c0000000-0000-4000-8000-000000000013",
+  theWedge: "c0000000-0000-4000-8000-000000000014",
+  trinity: "c0000000-0000-4000-8000-000000000015",
 } as const;
 
 const ART_FLAG = "Two CallSling companies with this name ring different phones. One Client or two?";
 
-// The same Clients and links as the seed in supabase/migrations/*_clients.sql.
+// The same Clients and links as the seed in supabase/migrations/*_clients.sql, plus the Clients with
+// Facade email work (*_clients_with_facade_email_work.sql).
 export function seededClients(): FakeClient[] {
   const client = (id: string, name: string, flag: string | null = null): FakeClient => ({
     id,
@@ -155,6 +160,10 @@ export function seededClients(): FakeClient[] {
     client(ids.royalBully, "RoyalBully Agency"),
     client(ids.svi, "SVI Insurance Group"),
     client(ids.trake, "Trake Construction"),
+    client(ids.adventureRhyme, "Adventure Rhyme"),
+    client(ids.omerta, "Omerta Tattoo"),
+    client(ids.theWedge, "The Wedge"),
+    client(ids.trinity, "Trinity Hearing"),
   ];
 }
 

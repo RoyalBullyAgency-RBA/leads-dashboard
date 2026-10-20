@@ -10,14 +10,14 @@ const shot = screenshots(29);
 test("adding a Client puts it in the list and the switcher", async ({ page }) => {
   const backend = await signedInWith(page, []);
   await page.goto("/clients");
-  await expect(page.locator("tbody tr")).toHaveCount(11);
+  await expect(page.locator("tbody tr")).toHaveCount(15);
 
   await page.getByLabel("New Client's name").fill("  Lone Star Gutters ");
   await shot(page, "1-add-client");
   await page.getByRole("button", { name: "Add Client" }).click();
 
   const rows = page.locator("tbody tr");
-  await expect(rows).toHaveCount(12);
+  await expect(rows).toHaveCount(16);
   await expect(rows.filter({ hasText: "Lone Star Gutters" })).toContainText("None connected");
   await expect(page.getByLabel("New Client's name")).toHaveValue("");
   expect(backend.writes).toEqual([
@@ -29,10 +29,38 @@ test("adding a Client puts it in the list and the switcher", async ({ page }) =>
   await shot(page, "2-added-in-switcher");
 });
 
+// #54: the Clients with Facade email work that CallSling's seed left out. Home Base Roofing is
+// North Dallas Roofing (checked on #54), so it isn't one of them.
+test("the Clients with Facade email work are in the list and the switcher, each with a config page", async ({
+  page,
+}) => {
+  await signedInWith(page, []);
+  const added = ["Adventure Rhyme", "Omerta Tattoo", "The Wedge", "Trinity Hearing"];
+  await page.goto("/clients");
+  await expect(page.locator("tbody tr")).toHaveCount(15);
+  await expect(page.locator("tbody tr").filter({ hasText: "Home Base" })).toHaveCount(0);
+
+  for (const name of added) {
+    await expect(page.locator("tbody tr").filter({ hasText: name })).toContainText(
+      "None connected",
+    );
+    await switcher(page).click();
+    await expect(page.getByRole("menuitem", { name: new RegExp(`${name}$`) })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("link", { name: `Config of ${name}` }).click();
+    await expect(page).toHaveURL(/\/clients\/[^/]+\/config$/);
+    await expect(page.locator("h1")).toHaveText(name);
+    await expect(page.getByRole("region", { name: "CallSling" })).toContainText("No CallSling");
+    await page.goto("/clients");
+  }
+  await screenshots(54)(page, "1-clients-list");
+});
+
 test("a blank or duplicate name is refused with a message", async ({ page }) => {
   const backend = await signedInWith(page, []);
   await page.goto("/clients");
-  await expect(page.locator("tbody tr")).toHaveCount(11);
+  await expect(page.locator("tbody tr")).toHaveCount(15);
   const name = page.getByLabel("New Client's name");
   const add = page.getByRole("button", { name: "Add Client" });
 
@@ -149,7 +177,7 @@ test("renaming a Client on its config page", async ({ page }) => {
 test("nothing can be typed over a pending save", async ({ page }) => {
   const backend = await signedInWith(page, []);
   await page.goto("/clients");
-  await expect(page.locator("tbody tr")).toHaveCount(11);
+  await expect(page.locator("tbody tr")).toHaveCount(15);
 
   // Adding a Client.
   let release = backend.holdWrites();

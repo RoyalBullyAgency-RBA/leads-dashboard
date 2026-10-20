@@ -92,8 +92,8 @@ test("signing in lands on the agency Clients list, with each Client's CallSling 
   await expect(page).toHaveURL(/\/clients$/);
   await expect(page.locator("h1")).toHaveText("Clients");
   const rows = page.locator("tbody tr");
-  await expect(rows).toHaveCount(11);
-  await expect(rows.first()).toContainText("Anderson Plumbing");
+  await expect(rows).toHaveCount(15);
+  await expect(rows.first()).toContainText("Adventure Rhyme");
 
   const art = rows.filter({ hasText: "Art Electric & HVAC" });
   await expect(art).toContainText("Needs your answer: Two CallSling companies with this name");
@@ -124,11 +124,12 @@ test("the switcher lists Agency, then every Client alphabetically, and opens a C
 }) => {
   await signedInWith(page, mixed);
   await page.goto("/clients");
-  await expect(page.locator("tbody tr")).toHaveCount(11);
+  await expect(page.locator("tbody tr")).toHaveCount(15);
 
   await switcher(page).click();
   await expect(page.getByRole("menuitem")).toHaveText([
     /^Agency/,
+    /Adventure Rhyme$/,
     /Anderson Plumbing$/,
     /Art Electric & HVAC$/,
     /Drainiacz$/,
@@ -137,9 +138,12 @@ test("the switcher lists Agency, then every Client alphabetically, and opens a C
     /Mobile Monkeys Garage$/,
     /North Dallas Roofing$/,
     /Nu Sunn$/,
+    /Omerta Tattoo$/,
     /RoyalBully Agency$/,
     /SVI Insurance Group$/,
+    /The Wedge$/,
     /Trake Construction$/,
+    /Trinity Hearing$/,
   ]);
   await shot(page, "2-switcher");
 
@@ -216,7 +220,7 @@ test("on a phone, the switcher still opens a Client's view", async ({ page }) =>
   await page.setViewportSize({ width: 390, height: 844 });
   await signedInWith(page, mixed);
   await page.goto("/clients");
-  await expect(page.locator("tbody tr")).toHaveCount(11);
+  await expect(page.locator("tbody tr")).toHaveCount(15);
   await shot(page, "6-phone-agency");
 
   await switcher(page).click();
