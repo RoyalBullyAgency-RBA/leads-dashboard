@@ -53,7 +53,7 @@ export type ClientLeads = {
   // another can be picked.
   bySource: { source: string; people: number; neverReached: number }[];
   // Calls per Central week, Monday to Sunday, the last 26 weeks ending with this one, each named
-  // by its Monday. One Source's calls only, if one is given.
+  // by its Monday. Only the calls of one Source's people, if one is given.
   weeks: { label: string; calls: number }[];
 };
 
@@ -107,19 +107,20 @@ export function clientLeads({
     byCaller.set(key, calls);
   }
   const since = now.getTime() - PERIOD_DAYS * DAY_MS;
-  const inPeriod = [...byCaller.entries()]
-    .map(([key, calls]): Lead => {
-      const sorted = calls.sort((a, b) => b.at.getTime() - a.at.getTime());
-      return {
-        key,
-        callerNumber: sorted[0]!.callerNumber,
-        calls: sorted,
-        state: stateOf(sorted),
-        isNew: sorted.at(-1)!.at.getTime() >= since,
-        sentence: sentenceOf(sorted),
-        source: sourceOf(sorted[0]!),
-      };
-    })
+  const everyone = [...byCaller.entries()].map(([key, calls]): Lead => {
+    const sorted = calls.sort((a, b) => b.at.getTime() - a.at.getTime());
+    return {
+      key,
+      callerNumber: sorted[0]!.callerNumber,
+      calls: sorted,
+      state: stateOf(sorted),
+      isNew: sorted.at(-1)!.at.getTime() >= since,
+      sentence: sentenceOf(sorted),
+      source: sourceOf(sorted[0]!),
+    };
+  });
+  const theirs = (lead: Lead) => source === undefined || lead.source === source;
+  const inPeriod = everyone
     .filter((lead) => lead.calls[0]!.at.getTime() >= since)
     .sort((a, b) => b.calls[0]!.at.getTime() - a.calls[0]!.at.getTime());
 
@@ -133,7 +134,7 @@ export function clientLeads({
   const bySource = [...sources.values()].sort(
     (a, b) => b.people - a.people || a.source.localeCompare(b.source),
   );
-  const leads = source === undefined ? inPeriod : inPeriod.filter((l) => l.source === source);
+  const leads = inPeriod.filter(theirs);
 
   const days: ClientLeads["days"] = [];
   for (const lead of leads) {
@@ -147,8 +148,9 @@ export function clientLeads({
     label: MONDAY.format(new Date((thisWeek - (WEEKS - 1 - i) * 7) * DAY_MS)),
     calls: 0,
   }));
-  for (const message of messages) {
-    if (source !== undefined && sourceOf(message) !== source) continue;
+  // A picked Source's people's calls, whichever number each call came in on, as the list counts
+  // them (review of #51).
+  for (const message of everyone.filter(theirs).flatMap((lead) => lead.calls)) {
     const i = WEEKS - 1 - (thisWeek - mondayOf(message.at)) / 7;
     if (i >= 0 && i < WEEKS) weeks[i]!.calls++;
   }
@@ -173,7 +175,8 @@ export function clientLeads({
 function stateOf(calls: Message[]): LeadState {
   const answered = calls.filter((m) => kindOf(m) === "answered");
   if (answered.length === 0) return "never-reached";
-  return answered.some((m) => m !== calls[0]) ? "follow-up" : "reached";
+  const latest = calls[0]!.at.getTime();
+  return answered.some((m) => m.at.getTime() < latest) ? "follow-up" : "reached";
 }
 
 // `calls` newest first. Missed and answered counts show once there is more than one call or a

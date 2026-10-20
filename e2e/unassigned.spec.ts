@@ -3,7 +3,7 @@
 // Screenshots go to .scratch/leads-dashboard/screens/31/ for the ticket.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { CLIENT_IDS, fakeCall, fakeDelivery, seededCompanies, signedInWith } from "./fake-backend";
-import { contactRows, screenshots } from "./helpers";
+import { leadRows, screenshots } from "./helpers";
 
 // Calls with a recording, as most real ones have.
 const call = (id: number, company: [string, number], campaign: [string, number]) =>
@@ -106,8 +106,8 @@ test("an unlinked company's Messages are in no Client's view", async ({ page }) 
 
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
   await expect(page.locator("h1")).toHaveText("Flying Cow Roofing");
-  await expect(contactRows(page)).toHaveCount(1);
-  await expect(contactRows(page).first()).toContainText("(555) 010-0301");
+  await expect(leadRows(page)).toHaveCount(1);
+  await expect(leadRows(page).first()).toContainText("(555) 010-0301");
 });
 
 test("with nothing unassigned, the page says so and the count isn't highlighted", async ({

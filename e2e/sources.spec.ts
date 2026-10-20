@@ -2,7 +2,7 @@
 // its People by Source panel since #51), and what feeds the Client. Screenshots go to .scratch/leads-dashboard/screens/32/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT_IDS, fakeCall, fakeDelivery, signedInWith, type FakeNumber } from "./fake-backend";
-import { contactRows, screenshots, switcher } from "./helpers";
+import { leadRows, screenshots, switcher } from "./helpers";
 
 // A call to one of a few tracking numbers, so numbers are shared between calls.
 const call = (
@@ -58,7 +58,6 @@ const chips = (page: Page) => page.getByRole("group", { name: "Sources" }).getBy
 const chip = (page: Page, name: RegExp) =>
   page.getByRole("group", { name: "Sources" }).getByRole("button", { name });
 const channels = (page: Page) => page.getByRole("region", { name: "Where this comes from" });
-const messageRows = contactRows;
 
 test("numbers seen in deliveries are listed under their company, and a Source label saves", async ({
   page,
@@ -128,28 +127,28 @@ test("a Client's view filters by Source, kept in the address", async ({ page }) 
     "+155501008121 personeveryone reached",
   ]);
   await expect(chip(page, /^All/)).toHaveAttribute("aria-pressed", "true");
-  await expect(messageRows(page)).toHaveCount(3);
+  await expect(leadRows(page)).toHaveCount(3);
   await shot(page, "3-source-chips");
 
   await chip(page, /Google Organic/).click();
   await expect(page).toHaveURL(/\?source=Google(\+|%20)Organic$/);
   await expect(chip(page, /Google Organic/)).toHaveAttribute("aria-pressed", "true");
-  await expect(messageRows(page)).toHaveCount(2);
-  await expect(messageRows(page).first()).toContainText("(555) 010-0301");
+  await expect(leadRows(page)).toHaveCount(2);
+  await expect(leadRows(page).first()).toContainText("(555) 010-0301");
   await shot(page, "4-filtered");
 
   // An unlabelled number is offered by its phone number.
   await chip(page, /\+15550100812/).click();
-  await expect(messageRows(page)).toHaveCount(1);
-  await expect(messageRows(page).first()).toContainText("(555) 010-0302");
+  await expect(leadRows(page)).toHaveCount(1);
+  await expect(leadRows(page).first()).toContainText("(555) 010-0302");
 
   await page.goBack();
-  await expect(messageRows(page)).toHaveCount(2);
+  await expect(leadRows(page)).toHaveCount(2);
   await page.reload();
   await expect(chip(page, /Google Organic/)).toHaveAttribute("aria-pressed", "true");
-  await expect(messageRows(page)).toHaveCount(2);
+  await expect(leadRows(page)).toHaveCount(2);
   await page.goBack();
-  await expect(messageRows(page)).toHaveCount(3);
+  await expect(leadRows(page)).toHaveCount(3);
 });
 
 test("a Source the Client doesn't have shows all its Leads", async ({ page }) => {
@@ -157,7 +156,7 @@ test("a Source the Client doesn't have shows all its Leads", async ({ page }) =>
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}?source=Nowhere`);
 
   await expect(chip(page, /^All/)).toHaveAttribute("aria-pressed", "true");
-  await expect(messageRows(page)).toHaveCount(3);
+  await expect(leadRows(page)).toHaveCount(3);
 });
 
 test("the bottom of the view shows what feeds the Client, or says nothing does", async ({
@@ -201,7 +200,7 @@ test("on a phone, Sources filter and what feeds the Client shows", async ({ page
   await expect(chips(page)).toHaveCount(3);
   await shot(page, "7-phone-chips");
   await chip(page, /Google Organic/).click();
-  await expect(messageRows(page)).toHaveCount(2);
+  await expect(leadRows(page)).toHaveCount(2);
   await expect(page).toHaveURL(/\?source=/);
 
   await channels(page).scrollIntoViewIfNeeded();

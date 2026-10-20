@@ -2,7 +2,7 @@
 // the details alongside. Screenshots go to .scratch/leads-dashboard/screens/28/ for the ticket.
 import { expect, test } from "@playwright/test";
 import { CLIENT_IDS, fakeDelivery, signedInWith } from "./fake-backend";
-import { contactRows, leadPanel, screenshots, switcher } from "./helpers";
+import { leadRows, leadPanel, screenshots, switcher } from "./helpers";
 
 // The real `user.call` delivery of 2026-10-17 as stored, with the other party's number replaced.
 const realCall = {
@@ -148,7 +148,7 @@ test("the switcher lists Agency, then every Client alphabetically, and opens a C
   await expect(page.locator("h1")).toHaveText("Flying Cow Roofing");
   await expect(switcher(page)).toContainText("Flying Cow Roofing");
   // Only its own Messages: not other Clients', the unlinked company's or the unread delivery.
-  const rows = contactRows(page);
+  const rows = leadRows(page);
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("(555) 010-0201");
   await expect(rows.first()).toContainText("3:04");
@@ -169,7 +169,7 @@ test("a Client's view shows the real call once, with everything CallSling sent",
   await page.goto(`/clients/${CLIENT_IDS.royalBully}`);
 
   await expect(page.locator("h1")).toHaveText("RoyalBully Agency");
-  const rows = contactRows(page);
+  const rows = leadRows(page);
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("(555) 010-0148");
   // Its Source is the tracking number until that number is labelled.
@@ -202,7 +202,7 @@ test("Art Electric & HVAC's two companies show as one Client, with its flag", as
   );
   // Both companies' calls, and the company named once.
   await expect(page.locator("header").first()).toContainText("CallSling: Art Electric & HVAC");
-  await expect(contactRows(page)).toHaveCount(2);
+  await expect(leadRows(page)).toHaveCount(2);
   await shot(page, "5-art-flag");
 });
 
@@ -224,7 +224,7 @@ test("on a phone, the switcher still opens a Client's view", async ({ page }) =>
   await switcher(page).click();
   await page.getByRole("menuitem", { name: /Flying Cow Roofing/ }).click();
   await expect(page.locator("h1")).toHaveText("Flying Cow Roofing");
-  await expect(contactRows(page)).toHaveCount(1);
+  await expect(leadRows(page)).toHaveCount(1);
   await shot(page, "7-phone-client-view");
 });
 

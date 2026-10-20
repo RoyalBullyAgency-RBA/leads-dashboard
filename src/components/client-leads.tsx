@@ -1,5 +1,5 @@
 // A Client's view laid out as variant F of the #39 prototype (#51): the headline band on dark, the
-// analytics, the contact list beside the open Lead, and where the calls come from at the bottom.
+// analytics, the list of Leads beside the open Lead, and where the calls come from at the bottom.
 // Everything shown is worked out in `clientLeads`; this file only lays it out. Read-only: nothing
 // here calls, texts or changes anyone (Stefan, #39).
 import {
@@ -14,7 +14,14 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { FieldList } from "@/components/message-list";
-import { PERIOD_DAYS, kindOf, type ClientLeads, type Lead, type LeadState } from "@/lib/leads";
+import {
+  PERIOD_DAYS,
+  kindOf,
+  type CallKind,
+  type ClientLeads,
+  type Lead,
+  type LeadState,
+} from "@/lib/leads";
 import {
   formatCentral,
   formatDuration,
@@ -79,10 +86,11 @@ export function ClientLeadsView({
         </div>
 
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-          <ContactList view={view} tab={tab} openKey={open?.key} onTab={onTab} onOpen={onOpen} />
+          <LeadList view={view} tab={tab} openKey={open?.key} onTab={onTab} onOpen={onOpen} />
           {open && (
             <div className={cn(!openChosen && "hidden lg:block")}>
-              <LeadPanel lead={open} sourceOf={sourceOf} onClose={onClose} />
+              {/* Keyed, so a Lead opens with every call shown whatever the last one had. */}
+              <LeadPanel key={open.key} lead={open} sourceOf={sourceOf} onClose={onClose} />
             </div>
           )}
         </div>
@@ -286,7 +294,7 @@ function SourcePicker({
   );
 }
 
-function ContactList({
+function LeadList({
   view,
   tab,
   openKey,
@@ -321,13 +329,11 @@ function ContactList({
   );
   return (
     <section
-      aria-label="Contact list"
+      aria-label="Leads"
       className="overflow-hidden rounded-xl border border-zinc-300 bg-white shadow-sm"
     >
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-5 py-3">
-        <h2 className="font-semibold tracking-tight">
-          Last {PERIOD_DAYS} days, latest touch first
-        </h2>
+        <h2 className="font-semibold tracking-tight">Last {PERIOD_DAYS} days, latest call first</h2>
         <div role="tablist" className="flex rounded-lg bg-zinc-200 p-0.5">
           {tabButton(undefined, "Contact list", view.headline.people)}
           {tabButton("new", "New leads", view.headline.new)}
@@ -341,7 +347,7 @@ function ContactList({
           </h3>
           <ul className="divide-y divide-zinc-100">
             {day.leads.map((lead) => (
-              <ContactRow
+              <LeadRow
                 key={lead.key}
                 lead={lead}
                 open={lead.key === openKey}
@@ -383,7 +389,7 @@ const TIME = new Intl.DateTimeFormat("en-US", {
   minute: "2-digit",
 });
 
-function ContactRow({ lead, open, onOpen }: { lead: Lead; open: boolean; onOpen: () => void }) {
+function LeadRow({ lead, open, onOpen }: { lead: Lead; open: boolean; onOpen: () => void }) {
   return (
     <li>
       <button
@@ -527,21 +533,25 @@ function CallCard({ call, source }: { call: Message; source: string }) {
 
 // CallSling's status read as answered, missed or unknown, with its own word beside it when that
 // says more.
+const KIND: Record<CallKind, { label: string; icon: typeof CircleCheck; tone: string }> = {
+  answered: { label: "Answered", icon: CircleCheck, tone: "bg-emerald-50 text-emerald-800" },
+  missed: { label: "Missed", icon: PhoneMissed, tone: "bg-rose-50 text-rose-800" },
+  unknown: { label: "Status unknown", icon: CircleHelp, tone: "bg-zinc-100 text-zinc-600" },
+};
+
 function KindPill({ message }: { message: Message }) {
   const kind = kindOf(message);
-  const Icon = kind === "answered" ? CircleCheck : kind === "missed" ? PhoneMissed : CircleHelp;
+  const { label, icon: Icon, tone } = KIND[kind];
   const word = statusLabel(message.status);
   return (
     <span
       className={cn(
         "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium",
-        kind === "answered" && "bg-emerald-50 text-emerald-800",
-        kind === "missed" && "bg-rose-50 text-rose-800",
-        kind === "unknown" && "bg-zinc-100 text-zinc-600",
+        tone,
       )}
     >
       <Icon className="size-3.5" aria-hidden />
-      {kind === "answered" ? "Answered" : kind === "missed" ? "Missed" : "Status unknown"}
+      {label}
       {word && word.toLowerCase() !== kind && (
         <span className="font-normal opacity-70">({word})</span>
       )}

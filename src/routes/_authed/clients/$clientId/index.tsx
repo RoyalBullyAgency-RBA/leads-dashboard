@@ -4,7 +4,7 @@
 // are kept in the address, so a view can be linked to and the back button undoes a choice. What
 // feeds the Client sits at the bottom.
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ClientFlag } from "@/components/client-flag";
 import { ClientLeadsView, Panel, type LeadsTab } from "@/components/client-leads";
@@ -53,9 +53,9 @@ function ClientView() {
   const linked = (companies.data ?? []).filter((c) => c.client_id === clientId);
   const all = useMemo(() => routing?.messagesFor(clientId) ?? [], [routing, clientId]);
 
+  const now = useNow();
   const view = useMemo(() => {
     if (!routing) return null;
-    const now = new Date();
     const work = (source?: string) =>
       clientLeads({ messages: all, sourceOf: routing.sourceOf, now, source });
     const everyone = work();
@@ -63,7 +63,7 @@ function ClientView() {
     return everyone.bySource.some((s) => s.source === search.source)
       ? { leads: work(search.source), source: search.source }
       : { leads: everyone, source: undefined };
-  }, [routing, all, search.source]);
+  }, [routing, all, search.source, now]);
 
   let body: ReactNode;
   if (clients.error) body = <LoadError message={errorMessage(clients.error)} />;
@@ -137,6 +137,16 @@ function ClientView() {
       {body}
     </AppShell>
   );
+}
+
+// The time, a minute at a time, so a page left open rolls its 30 days and weeks on (review of #51).
+function useNow(): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
 }
 
 // Where the calls come from: how many came in through each feed (only CallSling's webhook today;

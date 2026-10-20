@@ -221,12 +221,28 @@ describe("clientLeads", () => {
     ]);
   });
 
-  it("counts only the picked Source's calls per week", () => {
+  it("counts the calls of the picked Source's people per week, as the list counts them", () => {
     const view = leadsFrom(
-      [call(A, 0.1), call(A, 0.2, "completed", UNLABELLED)],
+      [
+        // A's latest call is on the labelled number, so A and both A's calls are its.
+        call(A, 0.1),
+        call(A, 0.2, "completed", UNLABELLED),
+        // B's latest call is on the unlabelled number, so B's earlier labelled calls aren't.
+        call(B, 0.1, "completed", UNLABELLED),
+        call(B, 0.3),
+        call(B, 0.4),
+      ],
       "Google Business Profile",
     );
 
-    expect(view.weeks.at(-1)).toEqual({ label: "Oct 19", calls: 1 });
+    expect(view.leads.map((l) => l.callerNumber)).toEqual([A]);
+    expect(view.weeks.at(-1)).toEqual({ label: "Oct 19", calls: 2 });
+  });
+
+  it("doesn't make a Follow-up of two answered calls at the same moment", () => {
+    const view = leadsFrom([call(A, 1), call(A, 1)]);
+
+    expect(view.leads[0]!.calls).toHaveLength(2);
+    expect(view.leads[0]!.state).toBe("reached");
   });
 });

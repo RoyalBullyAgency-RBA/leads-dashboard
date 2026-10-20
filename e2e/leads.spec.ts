@@ -1,5 +1,5 @@
 // #51: a Client's view opens on its Leads (variant F of #39): the headline band, the analytics,
-// the contact list with its tabs, a Lead with every call, the Source filter, and where the calls
+// the list of Leads with its tabs, a Lead with every call, the Source filter, and where the calls
 // come from. Screenshots go to .scratch/leads-dashboard/screens/51/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
 import {
@@ -10,7 +10,7 @@ import {
   signedInWith,
   type FakeNumber,
 } from "./fake-backend";
-import { contactRows as rows, leadPanel as lead, screenshots } from "./helpers";
+import { leadRows as rows, leadPanel as lead, screenshots } from "./helpers";
 
 const DAY = 86_400;
 const WB_ROOFING: [[string, number], [string, number]] = [
@@ -73,7 +73,7 @@ const shot = screenshots(51);
 const band = (page: Page) => page.getByRole("region", { name: "Last 30 days" });
 const tile = (page: Page, label: string) =>
   band(page).getByRole("group", { name: label, exact: true });
-const list = (page: Page) => page.getByRole("region", { name: "Contact list" });
+const list = (page: Page) => page.getByRole("region", { name: "Leads", exact: true });
 const sources = (page: Page) => page.getByRole("group", { name: "Sources" });
 const tab = (page: Page, name: RegExp) => list(page).getByRole("tab", { name });
 
@@ -108,7 +108,7 @@ test("a Client's view opens on how its callers were handled, the last 30 days", 
   await expect(page.getByRole("button", { name: "Week of Oct 12: 3 calls" })).toBeVisible();
   await shot(page, "1-band-and-analytics");
 
-  // Latest touch first, under a heading per Central day, each row saying what happened.
+  // Latest call first, under a heading per Central day, each row saying what happened.
   await expect(list(page).getByRole("heading", { level: 3 })).toHaveText([
     "Tuesday, October 20 · 1",
     "Monday, October 19 · 1",
@@ -129,7 +129,7 @@ test("a Client's view opens on how its callers were handled, the last 30 days", 
   );
   // On a wide screen the latest Lead is open beside the list.
   await expect(lead(page)).toContainText("(555) 010-0402");
-  await shot(page, "2-contact-list", list(page));
+  await shot(page, "2-lead-list", list(page));
 
   // Where the calls come from, at the bottom: 8 calls, A's sent twice counted once.
   await expect(page.getByText("8 calls came in through CallSling's webhook.")).toBeVisible();
@@ -151,6 +151,7 @@ test("the New leads and Follow-ups tabs narrow the list, kept in the address", a
   await tab(page, /Follow-ups/).click();
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).first()).toContainText("(555) 010-0402");
+  await shot(page, "4b-follow-ups", list(page));
 
   await page.goBack();
   await expect(rows(page)).toHaveCount(3);
@@ -191,6 +192,10 @@ test("a picked Lead shows every call, the slots to come, and each call's raw rec
 
   await panel.getByRole("button", { name: "Hide all 3 calls" }).click();
   await expect(calls).toHaveCount(0);
+  // The next Lead opens with its calls shown again.
+  await rows(page).filter({ hasText: "(555) 010-0403" }).click();
+  await expect(lead(page).getByRole("listitem")).toHaveCount(1);
+  await page.goBack();
 
   // The address keeps the Lead, so it can be sent to someone.
   await page.reload();
