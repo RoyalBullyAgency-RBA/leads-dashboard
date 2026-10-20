@@ -177,12 +177,18 @@ export function seededCompanies(): FakeCompany[] {
   ];
 }
 
+// "Now" in the browser for every test: Tuesday 20 Oct 2026, noon Central, a few days after the
+// made-up calls. A Client's view counts the last 30 days from now (#51), so the real clock would
+// let the calls age out of it.
+export const E2E_NOW = new Date("2026-10-20T17:00:00Z");
+
 // Deliveries, plus any table a test wants to differ from the seed.
 export async function signedInWith(
   page: Page,
   deliveries: FakeDelivery[],
   tables: Partial<Omit<FakeTables, "callsling_deliveries">> = {},
 ): Promise<FakeBackend> {
+  await page.clock.setFixedTime(E2E_NOW);
   let held: Promise<void> | null = null;
   const backend: FakeBackend = {
     tables: {

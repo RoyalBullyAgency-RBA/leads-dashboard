@@ -2,7 +2,7 @@
 // Screenshots go to .scratch/leads-dashboard/screens/30/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT_IDS, fakeCall, fakeDelivery, signedInWith } from "./fake-backend";
-import { screenshots, switcher } from "./helpers";
+import { contactRows, screenshots, switcher } from "./helpers";
 
 // WB Roofing is seeded as Flying Cow Roofing's; Fresh Paint Co isn't in the companies table.
 const deliveries = [
@@ -52,7 +52,7 @@ test("lists every seeded CallSling company with its campaign and its Client", as
 test("changing a link saves it, and the Client views follow at once", async ({ page }) => {
   const backend = await signedInWith(page, deliveries);
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
-  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await expect(contactRows(page)).toHaveCount(1);
 
   await page.goto("/callsling");
   await pickerFor(page, "WB Roofing").selectOption({ label: "Trake Construction" });
@@ -73,8 +73,8 @@ test("changing a link saves it, and the Client views follow at once", async ({ p
   await switcher(page).click();
   await page.getByRole("menuitem", { name: /Trake Construction/ }).click();
   await expect(page.locator("h1")).toHaveText("Trake Construction");
-  await expect(page.locator("tbody tr")).toHaveCount(1);
-  await expect(page.locator("tbody tr").first()).toContainText("+15550100301");
+  await expect(contactRows(page)).toHaveCount(1);
+  await expect(contactRows(page).first()).toContainText("(555) 010-0301");
 
   await switcher(page).click();
   await page.getByRole("menuitem", { name: /Flying Cow Roofing/ }).click();
@@ -122,8 +122,8 @@ test("a company known only from a delivery is listed as not assigned, and linkin
   await switcher(page).click();
   await page.getByRole("menuitem", { name: /SVI Insurance Group/ }).click();
   await expect(page.locator("h1")).toHaveText("SVI Insurance Group");
-  await expect(page.locator("tbody tr")).toHaveCount(1);
-  await expect(page.locator("tbody tr").first()).toContainText("+15550100302");
+  await expect(contactRows(page)).toHaveCount(1);
+  await expect(contactRows(page).first()).toContainText("(555) 010-0302");
 });
 
 test("the health checks still show and refresh, and a new company appears as it calls", async ({
