@@ -19,3 +19,8 @@ export function screenshots(ticket: number) {
 }
 
 export const switcher = (page: Page) => page.getByRole("button", { name: /^Switch Client/ });
+
+// A Client's view (#51): the rows of its list of Leads, one per Lead, and the open Lead.
+export const leadRows = (page: Page) =>
+  page.getByRole("region", { name: "Leads", exact: true }).locator("li > button");
+export const leadPanel = (page: Page) => page.getByRole("region", { name: "Lead", exact: true });

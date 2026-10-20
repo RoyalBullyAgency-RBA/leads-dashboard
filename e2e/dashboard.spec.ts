@@ -2,7 +2,7 @@
 // the details alongside. Screenshots go to .scratch/leads-dashboard/screens/28/ for the ticket.
 import { expect, test } from "@playwright/test";
 import { CLIENT_IDS, fakeDelivery, signedInWith } from "./fake-backend";
-import { screenshots, switcher } from "./helpers";
+import { leadRows, leadPanel, screenshots, switcher } from "./helpers";
 
 // The real `user.call` delivery of 2026-10-17 as stored, with the other party's number replaced.
 const realCall = {
@@ -152,9 +152,9 @@ test("the switcher lists Agency, then every Client alphabetically, and opens a C
   await expect(page.locator("h1")).toHaveText("Flying Cow Roofing");
   await expect(switcher(page)).toContainText("Flying Cow Roofing");
   // Only its own Messages: not other Clients', the unlinked company's or the unread delivery.
-  const rows = page.locator("tbody tr");
+  const rows = leadRows(page);
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText("+15550100201");
+  await expect(rows.first()).toContainText("(555) 010-0201");
   await expect(rows.first()).toContainText("3:04");
   await shot(page, "3-client-view");
 
@@ -173,20 +173,23 @@ test("a Client's view shows the real call once, with everything CallSling sent",
   await page.goto(`/clients/${CLIENT_IDS.royalBully}`);
 
   await expect(page.locator("h1")).toHaveText("RoyalBully Agency");
-  const rows = page.locator("tbody tr");
+  const rows = leadRows(page);
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText("Call · Outbound");
-  await expect(rows.first()).toContainText("+15550100148");
+  await expect(rows.first()).toContainText("(555) 010-0148");
+  // Its Source is the tracking number until that number is labelled.
   await expect(rows.first()).toContainText("+19728469992");
-  await expect(rows.first()).toContainText("Oct 17, 11:31 AM");
+  await expect(rows.first()).toContainText("11:31 AM");
 
   await rows.first().click();
-  const details = page.locator("aside");
-  await expect(details).toContainText("Everything CallSling sent");
-  await expect(details).toContainText("call.tracking_number_id");
-  // The second copy isn't a second row, but it isn't hidden either.
-  await expect(details).toContainText("Sent earlier for this call");
-  await expect(details.getByRole("link", { name: /Open recording/ })).toHaveAttribute(
+  const call = leadPanel(page).getByRole("listitem");
+  await expect(call).toHaveCount(1);
+  await expect(call).toContainText("Outbound");
+  await expect(call).toContainText("Oct 17, 11:31 AM");
+  await call.getByText("Everything CallSling sent").click();
+  await expect(call).toContainText("call.tracking_number_id");
+  // The second copy isn't a second call, but it isn't hidden either.
+  await expect(call).toContainText("Sent earlier for this call");
+  await expect(call.getByRole("link", { name: /Open recording/ })).toHaveAttribute(
     "href",
     "https://callsling.com/recording-43335931",
   );
@@ -198,13 +201,12 @@ test("Art Electric & HVAC's two companies show as one Client, with its flag", as
   await page.goto(`/clients/${CLIENT_IDS.art}`);
 
   await expect(page.locator("h1")).toHaveText("Art Electric & HVAC");
-  await expect(page.locator("header")).toContainText(
+  await expect(page.locator("header").first()).toContainText(
     "Needs your answer: Two CallSling companies with this name ring different phones. One Client or two?",
   );
-  const rows = page.locator("tbody tr");
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText("Art Electric & HVAC");
-  await expect(rows.nth(1)).toContainText("Art HVAC");
+  // Both companies' calls, and the company named once.
+  await expect(page.locator("header").first()).toContainText("CallSling: Art Electric & HVAC");
+  await expect(leadRows(page)).toHaveCount(2);
   await shot(page, "5-art-flag");
 });
 
@@ -226,7 +228,7 @@ test("on a phone, the switcher still opens a Client's view", async ({ page }) =>
   await switcher(page).click();
   await page.getByRole("menuitem", { name: /Flying Cow Roofing/ }).click();
   await expect(page.locator("h1")).toHaveText("Flying Cow Roofing");
-  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await expect(leadRows(page)).toHaveCount(1);
   await shot(page, "7-phone-client-view");
 });
 
@@ -241,5 +243,5 @@ test("more than one page of deliveries all show", async ({ page }) => {
   await signedInWith(page, many);
   await page.goto(`/clients/${CLIENT_IDS.royalBully}`);
 
-  await expect(page.locator("tbody tr")).toHaveCount(1001);
+  await expect(page.getByText("1001 calls came in through CallSling's webhook.")).toBeVisible();
 });

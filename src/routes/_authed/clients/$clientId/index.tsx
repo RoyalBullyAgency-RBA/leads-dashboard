@@ -1,86 +1,127 @@
-// A Client's view (#28), for analysis: only that Client's Messages, newest first, with the details
-// alongside as before (#23). Which Messages are its comes from the CallSling links (#27,
-// "Routing"); Messages no link claims wait in Unassigned instead. They can be filtered by Source,
-// kept in the address, and a Channels panel shows what feeds the Client (#32; layout from #26's
-// prototype).
+// A Client's view (#28), for analysis: its Leads over the last 30 days, laid out as variant F of
+// #39's prototype (#51). Which Messages are its comes from the CallSling links (#27, "Routing");
+// Messages no link claims wait in Unassigned instead. The picked Source (#32), tab and open Lead
+// are kept in the address, so a view can be linked to and the back button undoes a choice. What
+// feeds the Client sits at the bottom.
 import { Link, createFileRoute } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ClientFlag } from "@/components/client-flag";
-import { LoadError, MessageList } from "@/components/message-list";
+import { ClientLeadsView, Panel, type LeadsTab } from "@/components/client-leads";
+import { LoadError } from "@/components/message-list";
 import { NotAClient } from "@/components/not-a-client";
 import { errorMessage, useCallSlingCompanies, useClients, useRouting } from "@/hooks/use-routing";
 import type { CallSlingCompany } from "@/lib/clients";
-import type { Routing, Source } from "@/lib/routing";
-import { cn } from "@/lib/utils";
+import { PERIOD_DAYS, clientLeads } from "@/lib/leads";
+import type { Message } from "@/lib/messages";
+import type { Routing } from "@/lib/routing";
 
-type ClientSearch = { source?: string };
+type ClientSearch = { source?: string; tab?: LeadsTab; lead?: string };
 
 export const Route = createFileRoute("/_authed/clients/$clientId/")({
   head: () => ({ meta: [{ title: "Leads Dashboard" }] }),
-  // A Source is its label, or the phone number of a number with none, so it reads in the address.
+  // A Source is its label, or the phone number of a number with none; a Lead is its caller number.
+  // A value the view doesn't know falls back to the default when the view is worked out.
   validateSearch: (search: Record<string, unknown>): ClientSearch => {
-    const source = search["source"];
-    if (typeof source === "string" && source) return { source };
-    // The router reads a label that looks like a number as one.
-    if (typeof source === "number") return { source: String(source) };
-    return {};
+    const out: ClientSearch = {};
+    const source = text(search["source"]);
+    if (source) out.source = source;
+    if (search["tab"] === "new" || search["tab"] === "follow-ups") out.tab = search["tab"];
+    const lead = text(search["lead"]);
+    if (lead) out.lead = lead;
+    return out;
   },
   component: ClientView,
 });
+
+// The router reads a value that looks like a number as one.
+function text(value: unknown): string | undefined {
+  if (typeof value === "string" && value) return value;
+  if (typeof value === "number") return String(value);
+  return undefined;
+}
 
 function ClientView() {
   const { session } = Route.useRouteContext();
   const { clientId } = Route.useParams();
   const search = Route.useSearch();
+  const navigate = Route.useNavigate();
   const clients = useClients();
   const companies = useCallSlingCompanies();
   const { routing, error } = useRouting();
   const client = clients.data?.find((c) => c.id === clientId);
   const linked = (companies.data ?? []).filter((c) => c.client_id === clientId);
-  const sources = routing?.sourcesFor(clientId) ?? [];
-  // A Source the Client doesn't have (relabelled since the link was made, say) shows everything.
-  const source = sources.some((s) => s.name === search.source) ? search.source : undefined;
-  const all = routing?.messagesFor(clientId) ?? [];
-  const messages = routing?.messagesFor(clientId, source) ?? [];
+  const all = useMemo(() => routing?.messagesFor(clientId) ?? [], [routing, clientId]);
+
+  const now = useNow();
+  const view = useMemo(() => {
+    if (!routing) return null;
+    const work = (source?: string) =>
+      clientLeads({ messages: all, sourceOf: routing.sourceOf, now, source });
+    const everyone = work();
+    // A Source with nobody in the period (relabelled since, say) shows everyone.
+    return everyone.bySource.some((s) => s.source === search.source)
+      ? { leads: work(search.source), source: search.source }
+      : { leads: everyone, source: undefined };
+  }, [routing, all, search.source, now]);
 
   let body: ReactNode;
   if (clients.error) body = <LoadError message={errorMessage(clients.error)} />;
   else if (!clients.data) body = <p className="text-sm text-zinc-500">Loading…</p>;
   else if (!client) body = <NotAClient />;
   else if (!routing && error) body = <LoadError message={error} />;
-  else if (!routing) body = <p className="text-sm text-zinc-500">Loading…</p>;
-  else
+  else if (!routing || !view) body = <p className="text-sm text-zinc-500">Loading…</p>;
+  else if (all.length === 0)
     body = (
-      <div className="space-y-4">
-        {error && <LoadError message={error} stale />}
-        {all.length === 0 ? (
-          <div className="flex flex-col items-start gap-6 lg:flex-row">
-            <div className="w-full min-w-0 flex-1">
-              <NoMessages connected={linked.length > 0} />
-            </div>
-            <div className="w-full lg:w-72 lg:shrink-0">
-              <Channels linked={linked} routing={routing} />
-            </div>
-          </div>
-        ) : (
-          <>
-            <SourceChips total={all.length} sources={sources} active={source} />
-            {/* The Channels panel sits where a Message's details go, and gives way to them. */}
-            <MessageList
-              key={clientId}
-              messages={messages}
-              sourceOf={routing.sourceOf}
-              campaigns={linked.length > 1}
-              aside={<Channels linked={linked} routing={routing} />}
-            />
-          </>
-        )}
+      <div className="flex flex-col items-start gap-6 lg:flex-row">
+        <div className="w-full min-w-0 flex-1">
+          <NoMessages connected={linked.length > 0} />
+        </div>
+        <div className="w-full lg:w-80 lg:shrink-0">
+          <Panel title="Where this comes from">
+            <Channels linked={linked} routing={routing} />
+          </Panel>
+        </div>
       </div>
     );
+  else {
+    const chosen = view.leads.leads.find((l) => l.key === search.lead);
+    // A choice set back to its default leaves the address.
+    const set = (change: { [K in keyof ClientSearch]?: ClientSearch[K] | undefined }) =>
+      void navigate({
+        search: (prev) => {
+          const next = { ...prev, ...change };
+          for (const key of Object.keys(next) as (keyof ClientSearch)[])
+            if (next[key] === undefined) delete next[key];
+          return next as ClientSearch;
+        },
+      });
+    body = (
+      <>
+        {error && (
+          <div className="mb-4">
+            <LoadError message={error} stale />
+          </div>
+        )}
+        <ClientLeadsView
+          view={view.leads}
+          sourceOf={routing.sourceOf}
+          source={view.source}
+          tab={search.tab}
+          open={chosen ?? view.leads.leads[0]}
+          openChosen={chosen !== undefined}
+          onSource={(source) => set({ source })}
+          onTab={(tab) => set({ tab })}
+          onOpen={(lead) => set({ lead: lead.key })}
+          onClose={() => set({ lead: undefined })}
+          footer={<WhereFrom messages={all} linked={linked} routing={routing} />}
+        />
+      </>
+    );
+  }
 
-  const calls = `${all.length} ${all.length === 1 ? "call" : "calls"}`;
-  const campaigns = linked.map((c) => c.campaign_name).join(" + ");
+  // The view names CallSling companies, not campaigns: the campaign is only the lookup.
+  const names = [...new Set(linked.map((c) => c.company_name))].join(" + ");
   return (
     <AppShell
       session={session}
@@ -88,9 +129,7 @@ function ClientView() {
       title={client?.name ?? "Client"}
       subtitle={
         <>
-          {routing && client
-            ? `${calls}, newest first${campaigns ? ` · CallSling: ${campaigns}` : ""}`
-            : "Its Messages, newest first"}
+          {`Its Leads, the last ${PERIOD_DAYS} days${names ? ` · CallSling: ${names}` : ""}`}
           {client?.flag && <ClientFlag flag={client.flag} />}
         </>
       }
@@ -100,74 +139,57 @@ function ClientView() {
   );
 }
 
-// All first, then each Source, the most calls first (#27, stories 25 to 27). Each chip puts its
-// Source in the address, so a view can be linked to and the back button undoes a choice. They're
-// toggle buttons rather than links: the router marks a link "current" by its own rules, which
-// don't know that a Source the Client lacks means All.
-function SourceChips({
-  total,
-  sources,
-  active,
+// The time, a minute at a time, so a page left open rolls its 30 days and weeks on (review of #51).
+function useNow(): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+// Where the calls come from: how many came in through each feed (only CallSling's webhook today;
+// the API relay adds its own line), and what feeds the Client.
+function WhereFrom({
+  messages,
+  linked,
+  routing,
 }: {
-  total: number;
-  sources: Source[];
-  active: string | undefined;
+  messages: Message[];
+  linked: CallSlingCompany[];
+  routing: Routing;
 }) {
-  const navigate = Route.useNavigate();
-  const chip = (name: string | undefined, label: string, count: number, labelled = true) => (
-    <button
-      key={name ?? ""}
-      type="button"
-      aria-pressed={active === name}
-      title={labelled ? undefined : "This number has no Source label yet"}
-      onClick={() => void navigate({ search: name === undefined ? {} : { source: name } })}
-      className={cn(
-        "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition",
-        active === name
-          ? "border-zinc-900 bg-zinc-900 text-white"
-          : "border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-50",
-        !labelled && "tabular-nums",
-      )}
-    >
-      <span>{label}</span>
-      <span className="tabular-nums opacity-70">{count}</span>
-    </button>
-  );
   return (
-    <div role="group" aria-label="Sources" className="flex flex-wrap items-center gap-2">
-      <span className="mr-1 text-sm text-zinc-500">Source</span>
-      {chip(undefined, "All", total)}
-      {sources.map((source) => chip(source.name, source.name, source.count, source.labelled))}
-    </div>
+    <Panel title="Where this comes from" note="What feeds this Client">
+      <p className="text-sm">
+        <span className="font-medium tabular-nums">{messages.length}</span>{" "}
+        {messages.length === 1 ? "call" : "calls"} came in through CallSling's webhook.
+      </p>
+      <div className="mt-4 max-w-xl">
+        <Channels linked={linked} routing={routing} />
+      </div>
+    </Panel>
   );
 }
 
-// What feeds the Client, read-only (#27, story 29): each linked CallSling company with its
-// campaign and the numbers seen in its calls, with their Sources. Links change on the CallSling
-// page only.
+// What feeds the Client, read-only (#27, story 29): each linked CallSling company with the numbers
+// seen in its calls, with their Sources. Links change on the CallSling page only.
 function Channels({ linked, routing }: { linked: CallSlingCompany[]; routing: Routing }) {
   return (
-    <section
-      aria-labelledby="client-channels"
-      className="rounded-xl border border-zinc-200 bg-white p-5"
-    >
-      <h2 id="client-channels" className="font-semibold tracking-tight">
-        Channels
-      </h2>
-      <p className="mt-0.5 text-sm text-zinc-500">What feeds this Client.</p>
+    <div>
       {linked.length === 0 ? (
-        <p className="mt-4 rounded-lg bg-zinc-50 px-3 py-4 text-sm text-zinc-600">
+        <p className="rounded-lg bg-zinc-50 px-3 py-4 text-sm text-zinc-600">
           No Channels connected.
         </p>
       ) : (
-        <div className="mt-4 rounded-lg border border-zinc-200 p-3">
+        <div className="rounded-lg border border-zinc-200 p-3">
           <p className="text-sm font-semibold">CallSling</p>
           {linked.map((company) => {
             const numbers = routing.numbers.filter((n) => n.campaignId === company.campaign_id);
             return (
               <div key={company.campaign_id} className="mt-3 border-t border-zinc-100 pt-3">
                 <p className="text-sm font-medium">{company.company_name}</p>
-                <p className="text-xs text-zinc-500">Campaign {company.campaign_name}</p>
                 {numbers.length === 0 ? (
                   <p className="mt-2 text-xs text-zinc-400">No numbers seen yet.</p>
                 ) : (
@@ -196,7 +218,7 @@ function Channels({ linked, routing }: { linked: CallSlingCompany[]; routing: Ro
       >
         {linked.length === 0 ? "Connect one on the CallSling page" : "Change on the CallSling page"}
       </Link>
-    </section>
+    </div>
   );
 }
 

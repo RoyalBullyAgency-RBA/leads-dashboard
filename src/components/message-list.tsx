@@ -6,6 +6,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import {
   formatCentral,
   formatDuration,
+  statusLabel,
   type Field,
   type Message,
   type UnreadDelivery,
@@ -298,7 +299,9 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-function FieldList({ fields }: { fields: Field[] }) {
+// Everything CallSling sent, path by path, exactly as it came. The Client's view shows it under
+// each call too (#51).
+export function FieldList({ fields }: { fields: Field[] }) {
   return (
     <dl className="mt-2 divide-y divide-zinc-100 text-xs">
       {fields.map(([path, value]) => (
@@ -320,11 +323,6 @@ function FieldList({ fields }: { fields: Field[] }) {
       ))}
     </dl>
   );
-}
-
-// CallSling's own word, as a sentence: "no-answer" reads "No-answer".
-function statusLabel(status: string | null): string {
-  return status ? status.charAt(0).toUpperCase() + status.slice(1) : "";
 }
 
 export function LoadError({ message, stale }: { message: string | null; stale?: boolean }) {

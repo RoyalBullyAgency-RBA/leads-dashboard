@@ -1,8 +1,8 @@
-// #32: Source labels typed in on the CallSling page, a Client's Messages filtered by Source, and
-// its Channels panel. Screenshots go to .scratch/leads-dashboard/screens/32/ for the ticket.
+// #32: Source labels typed in on the CallSling page, a Client's view filtered by Source (picked on
+// its People by Source panel since #51), and what feeds the Client. Screenshots go to .scratch/leads-dashboard/screens/32/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT_IDS, fakeCall, fakeDelivery, signedInWith, type FakeNumber } from "./fake-backend";
-import { screenshots, switcher } from "./helpers";
+import { leadRows, screenshots, switcher } from "./helpers";
 
 // A call to one of a few tracking numbers, so numbers are shared between calls.
 const call = (
@@ -57,8 +57,7 @@ const numberRow = (page: Page, phone: string) =>
 const chips = (page: Page) => page.getByRole("group", { name: "Sources" }).getByRole("button");
 const chip = (page: Page, name: RegExp) =>
   page.getByRole("group", { name: "Sources" }).getByRole("button", { name });
-const channels = (page: Page) => page.getByRole("region", { name: "Channels" });
-const messageRows = (page: Page) => page.getByRole("table").first().locator("tbody tr");
+const channels = (page: Page) => page.getByRole("region", { name: "Where this comes from" });
 
 test("numbers seen in deliveries are listed under their company, and a Source label saves", async ({
   page,
@@ -99,7 +98,7 @@ test("numbers seen in deliveries are listed under their company, and a Source la
   // The Client's view follows without a reload.
   await switcher(page).click();
   await page.getByRole("menuitem", { name: /Flying Cow Roofing/ }).click();
-  await expect(chip(page, /AI Agent - FB/)).toHaveText("AI Agent - FB2");
+  await expect(chip(page, /AI Agent - FB/)).toContainText("2 people");
 });
 
 test("changing and clearing a saved label updates its row", async ({ page }) => {
@@ -122,48 +121,55 @@ test("a Client's view filters by Source, kept in the address", async ({ page }) 
   await signedInWith(page, deliveries, { callsling_numbers: [label(11, "Google Organic")] });
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
 
-  await expect(chips(page)).toHaveText(["All3", "Google Organic2", "+155501008121"]);
+  await expect(chips(page)).toHaveText([
+    "All Sources3 people",
+    "Google Organic2 peopleeveryone reached",
+    "+155501008121 personeveryone reached",
+  ]);
   await expect(chip(page, /^All/)).toHaveAttribute("aria-pressed", "true");
-  await expect(messageRows(page)).toHaveCount(3);
+  await expect(leadRows(page)).toHaveCount(3);
   await shot(page, "3-source-chips");
 
   await chip(page, /Google Organic/).click();
   await expect(page).toHaveURL(/\?source=Google(\+|%20)Organic$/);
   await expect(chip(page, /Google Organic/)).toHaveAttribute("aria-pressed", "true");
-  await expect(messageRows(page)).toHaveCount(2);
-  await expect(messageRows(page).first()).toContainText("+15550100301");
+  await expect(leadRows(page)).toHaveCount(2);
+  await expect(leadRows(page).first()).toContainText("(555) 010-0301");
   await shot(page, "4-filtered");
 
   // An unlabelled number is offered by its phone number.
   await chip(page, /\+15550100812/).click();
-  await expect(messageRows(page)).toHaveCount(1);
-  await expect(messageRows(page).first()).toContainText("+15550100302");
+  await expect(leadRows(page)).toHaveCount(1);
+  await expect(leadRows(page).first()).toContainText("(555) 010-0302");
 
   await page.goBack();
-  await expect(messageRows(page)).toHaveCount(2);
+  await expect(leadRows(page)).toHaveCount(2);
   await page.reload();
   await expect(chip(page, /Google Organic/)).toHaveAttribute("aria-pressed", "true");
-  await expect(messageRows(page)).toHaveCount(2);
+  await expect(leadRows(page)).toHaveCount(2);
   await page.goBack();
-  await expect(messageRows(page)).toHaveCount(3);
+  await expect(leadRows(page)).toHaveCount(3);
 });
 
-test("a Source the Client doesn't have shows all its Messages", async ({ page }) => {
+test("a Source the Client doesn't have shows all its Leads", async ({ page }) => {
   await signedInWith(page, deliveries);
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}?source=Nowhere`);
 
   await expect(chip(page, /^All/)).toHaveAttribute("aria-pressed", "true");
-  await expect(messageRows(page)).toHaveCount(3);
+  await expect(leadRows(page)).toHaveCount(3);
 });
 
-test("the Channels panel shows what feeds the Client, or says nothing does", async ({ page }) => {
+test("the bottom of the view shows what feeds the Client, or says nothing does", async ({
+  page,
+}) => {
   await signedInWith(page, deliveries, { callsling_numbers: [label(11, "Google Organic")] });
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
 
   const panel = channels(page);
   await expect(panel).toContainText("CallSling");
+  // The company, not CallSling's campaign (Q15 of the CSV import grilling).
   await expect(panel).toContainText("Flying Cow Roofing");
-  await expect(panel).toContainText("WB Roofing");
+  await expect(panel).not.toContainText("WB Roofing");
   await expect(panel).toContainText("+15550100811");
   await expect(panel).toContainText("Google Organic");
   await expect(panel).toContainText("+15550100812");
@@ -171,17 +177,9 @@ test("the Channels panel shows what feeds the Client, or says nothing does", asy
   await expect(panel.getByRole("textbox")).toHaveCount(0);
   await shot(page, "5-channels", panel);
 
-  // A Message's details take the panel's place, so the list keeps its width.
-  await messageRows(page).first().click();
-  await expect(page.locator("aside")).toContainText("Everything CallSling sent");
-  await expect(panel).toBeHidden();
-  await page.getByRole("button", { name: "Close" }).click();
-  await expect(panel).toBeVisible();
-
   // Art Electric & HVAC: both its companies, one with no calls yet.
   await page.goto(`/clients/${CLIENT_IDS.art}`);
   await expect(channels(page)).toContainText("Art Electric & HVAC");
-  await expect(channels(page)).toContainText("Art HVAC");
   await expect(channels(page)).toContainText("+15550100813");
   await expect(channels(page)).toContainText("No numbers seen yet");
 
@@ -194,7 +192,7 @@ test("the Channels panel shows what feeds the Client, or says nothing does", asy
   await expect(page.locator("h1")).toHaveText("CallSling");
 });
 
-test("on a phone, Source chips filter and the Channels panel shows", async ({ page }) => {
+test("on a phone, Sources filter and what feeds the Client shows", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signedInWith(page, deliveries, { callsling_numbers: [label(11, "Google Organic")] });
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
@@ -202,7 +200,7 @@ test("on a phone, Source chips filter and the Channels panel shows", async ({ pa
   await expect(chips(page)).toHaveCount(3);
   await shot(page, "7-phone-chips");
   await chip(page, /Google Organic/).click();
-  await expect(messageRows(page)).toHaveCount(2);
+  await expect(leadRows(page)).toHaveCount(2);
   await expect(page).toHaveURL(/\?source=/);
 
   await channels(page).scrollIntoViewIfNeeded();

@@ -52,5 +52,10 @@ clone with `git config core.hooksPath scripts/hooks`.
 ref `qvlbxkbnzshkpoogcdil`); the client files are marked "Do not edit". The browser's public URL
 and key are in a gitignored `.env`, and Lovable's sandbox holds its own copy.
 
+The claude.ai Supabase connector can't reach this database: Lovable Cloud owns the Supabase
+project, so there is no account to sign in with. Don't pass on its "needs authorization" notice,
+or Google Drive's. Read and change the live database with the Lovable connector's
+`query_database`, which costs no credits, unlike a message to Lovable's agent.
+
 Merging a migration, or reporting a merge as live: read `docs/agents/lovable-cloud.md` first.
 Database changes don't ship with the code.
