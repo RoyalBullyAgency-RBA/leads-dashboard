@@ -15,6 +15,10 @@ tools need the full project ID; `d10e05ce` alone returns `project_not_found`.
   approval prompt shown. Lovable applied them only when asked in its chat. The prompt that worked
   named each file in order, and asked for the files to be applied unchanged and for no code to be
   edited (commit `233c00c`).
+- **Apply them with the connector's `query_database` instead** (Stefan, 2026-10-21): it runs each
+  file's SQL unchanged, in order, and spends no credits. Lovable then has no record of them under
+  `drizzle/` or in `drizzle.__drizzle_migrations`, and doesn't regenerate `types.ts`; the app
+  doesn't depend on either. #61 and #62 were applied this way.
 - **A fix to live rows** goes straight through the connector's `query_database` (2026-10-18:
   clearing Art Electric & HVAC's flag once Stefan answered it). Seed migrations stay as they are,
   since the browser tests build their database from them.
