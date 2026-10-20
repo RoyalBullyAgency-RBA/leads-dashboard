@@ -15,19 +15,24 @@ Every answer says where it came from in `X-CallSling-Relay`:
 | Value | Meaning | Body |
 |---|---|---|
 | `forwarded` | CallSling's own answer | CallSling's, unchanged |
-| `refused` | The relay refused: 401 missing or wrong secret, 404 not one endpoint, 405 not POST, 500 no secret on the server | `{"relay":"refused","reason":…}` |
+| `refused` | The relay refused: 403 plain HTTP, 401 missing or wrong secret, 404 not one endpoint, 405 not POST, 500 no secret on the server | `{"relay":"refused","reason":…}` |
 | `unreachable` | 502: CallSling didn't answer the relay | `{"relay":"unreachable","reason":…}` |
 
-The app reads these in `supabase/functions/_shared/callsling-api.ts`. The relay writes nothing.
-Apache's access log for the subdomain records each request's endpoint, status and time, never a
-body or header. Its tests are `src/test/callsling-relay.test.ts`, which run it with `php -S` in
-front of a fake CallSling.
+The app reads these in `supabase/functions/_shared/callsling-api.ts`. The relay writes nothing,
+and `.user.ini` stops PHP from parsing a form or upload itself, so every body goes on unchanged
+and nothing reaches PHP's temporary files. Apache's access log for the subdomain records each
+request line (the endpoint), status and time, never a body or header.
+
+Its tests are `src/test/callsling-relay.test.ts`. They run it with `php -S` in front of a fake
+CallSling, with `.user.ini`'s settings passed in and `CALLSLING_RELAY_TEST_PLAIN_HTTP` set,
+since PHP's own server speaks only plain HTTP.
 
 ## Where it runs
 
 - `https://callsling-relay.royalbully.net`, a subdomain of the `royalbully` cPanel account on
   `server.royalbully.net`.
-- Docroot `/home/royalbully/callsling-relay.royalbully.net/` holds `index.php` and `.htaccess`.
+- Docroot `/home/royalbully/callsling-relay.royalbully.net/` holds `index.php`, `.htaccess`
+  and `.user.ini`.
 - The secret is in `/home/royalbully/callsling-relay.secret`, beside the docroot so it is never
   served. It is owned by `royalbully` with mode 600.
 - In Lovable Cloud's secrets: `CALLSLING_RELAY_URL` (the address above) and
@@ -38,17 +43,16 @@ front of a fake CallSling.
 Sol does this, through WHM Terminal with `--act`, only with Stefan's written go-ahead. Sol
 generates the secret on the server but never prints or reads it. Stefan copies it into Lovable.
 
-1. **DNS:** in InterServer's DNS Manager, royalbully.net's zone, add an A record `callsling-relay`
-   pointing to the server's address (royalbully.net's DNS is there, not on the server). How to
-   reach the editor: `../royal-bully-ops/docs/agents/sources.md`, "royalbully.net email and
-   hosting".
+1. **DNS:** add an A record `callsling-relay` to royalbully.net's zone, pointing to the server's
+   address. Where that zone is edited, and the address: `../royal-bully-ops/docs/agents/sources.md`,
+   "royalbully.net email and hosting".
 2. **Subdomain**, in WHM Terminal:
 
    ```sh
    uapi --user=royalbully SubDomain addsubdomain domain=callsling-relay rootdomain=royalbully.net dir=callsling-relay.royalbully.net
    ```
 
-3. **Files:** write `index.php` and `.htaccess` from this folder into the docroot, owned by
+3. **Files:** write `index.php`, `.htaccess` and `.user.ini` from this folder into the docroot, owned by
    `royalbully`, mode 644. Then compare `sha256sum` of each with the repo's.
 4. **Secret**, generated and never printed:
 
@@ -64,7 +68,7 @@ generates the secret on the server but never prints or reads it. Stefan copies i
    ```sh
    R=https://callsling-relay.royalbully.net
    curl -sS -i -X POST $R/all-calls | grep -i -e '^HTTP' -e '^x-callsling-relay'      # 401, refused
-   curl -sS -o /dev/null -w '%{http_code}\n' -X POST http://callsling-relay.royalbully.net/all-calls   # 403
+   curl -sS -i -X POST http://callsling-relay.royalbully.net/all-calls | grep -i -e '^HTTP' -e '^x-callsling-relay'   # 403, refused
    curl -sS -i -X POST -H @<(printf 'X-CallSling-Relay-Secret: %s' "$(cat /home/royalbully/callsling-relay.secret)") \
      -H 'Content-Type: application/json' -d '{"page":1,"per_page":1,"date_range":"today"}' $R/all-calls \
      | grep -i -e '^HTTP' -e '^x-callsling-relay' -e 'message'                         # forwarded, CallSling's no-key answer

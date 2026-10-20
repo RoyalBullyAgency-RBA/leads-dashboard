@@ -1,7 +1,5 @@
 # The CallSling relay's docroot (ADR 0001): every path goes to index.php, which decides what to
-# refuse. Plain HTTP is refused outright, since requests carry the API key and the relay secret.
+# refuse, plain HTTP included.
 RewriteEngine On
-RewriteCond %{HTTPS} !=on
-RewriteRule ^ - [F]
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^ index.php [L]

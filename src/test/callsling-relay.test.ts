@@ -6,6 +6,7 @@ import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   rmSync,
   statSync,
@@ -78,6 +79,18 @@ describe("a good request", () => {
     expect(JSON.stringify(request?.headers)).not.toContain(SECRET);
   });
 
+  // PHP would otherwise parse a form or upload itself, before the relay runs, and the body
+  // would never reach CallSling.
+  it("passes on a body of any type unchanged, a multipart upload included", async () => {
+    const type = "multipart/form-data; boundary=XyZ";
+    const body =
+      '--XyZ\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\n\r\nhello\r\n--XyZ--\r\n';
+    await send(relay, "/all-calls", { body, headers: { ...goodHeaders(), "content-type": type } });
+
+    expect(received[0]?.body).toBe(body);
+    expect(received[0]?.headers["content-type"]).toBe(type);
+  });
+
   it("gets CallSling's status and body back unchanged", async () => {
     answer = {
       status: 403,
@@ -136,6 +149,19 @@ describe("what the relay refuses", () => {
       await expectRefused(await send(unset, "/all-calls", { body: "{}" }), 500);
     } finally {
       await unset.stop();
+    }
+  }, 20_000);
+
+  it("refuses plain HTTP, which would carry the key and secret unencrypted", async () => {
+    const httpsOnly = await startRelay(
+      `${SECRET}
+`,
+      { plainHttp: false },
+    );
+    try {
+      await expectRefused(await send(httpsOnly, "/all-calls", { body: "{}" }), 403);
+    } finally {
+      await httpsOnly.stop();
     }
   }, 20_000);
 
@@ -204,19 +230,30 @@ function goodAnswer(): Answer {
 }
 
 // As installed: the relay is the docroot's index.php, its secret in a file beside the docroot.
-async function startRelay(secretFile: string): Promise<Relay> {
+// PHP's own server speaks only plain HTTP, so the tests' relays accept it unless told not to.
+async function startRelay(secretFile: string, { plainHttp = true } = {}): Promise<Relay> {
   const home = mkdtempSync(path.join(tmpdir(), "callsling-relay-"));
   mkdirSync(path.join(home, "public"));
   copyFileSync(path.resolve("relay/index.php"), path.join(home, "public", "index.php"));
   writeFileSync(path.join(home, "callsling-relay.secret"), secretFile);
 
   const port = await freePort();
+  // PHP's own server doesn't read .user.ini, so its settings are passed as on our server.
+  const settings = readFileSync(path.resolve("relay/.user.ini"), "utf8")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith(";"))
+    .flatMap((line) => ["-d", line.replace(/\s*=\s*/, "=")]);
   const php: ChildProcess = spawn(
     "php",
-    ["-S", `127.0.0.1:${port}`, "-t", "public", "public/index.php"],
+    [...settings, "-S", `127.0.0.1:${port}`, "-t", "public", "public/index.php"],
     {
       cwd: home,
-      env: { ...process.env, CALLSLING_RELAY_UPSTREAM: upstream },
+      env: {
+        ...process.env,
+        CALLSLING_RELAY_UPSTREAM: upstream,
+        ...(plainHttp ? { CALLSLING_RELAY_TEST_PLAIN_HTTP: "1" } : {}),
+      },
     },
   );
   let log = "";

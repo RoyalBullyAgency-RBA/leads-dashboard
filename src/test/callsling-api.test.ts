@@ -38,6 +38,8 @@ describe("calling CallSling through the relay", () => {
     expect(headers.get("x-callsling-relay-secret")).toBe(relay.secret);
     expect(headers.get("authorizationtoken")).toBe(`Token api_key=${apiKey}`);
     expect(headers.get("content-type")).toBe("application/json");
+    // A redirect would carry the key and the secret to wherever it points.
+    expect(sent[0]?.init.redirect).toBe("manual");
   });
 
   it("gives CallSling's own status and body", async () => {
@@ -83,6 +85,22 @@ describe("calling CallSling through the relay", () => {
     expect(await callCallSling("all-calls", {}, { relay, apiKey, fetch })).toEqual({
       kind: "no-relay",
       reason: "Our server answered HTTP 404, but not from the relay",
+    });
+  });
+
+  it("says when our server's answer broke off", async () => {
+    const broken = new ReadableStream({
+      pull(controller) {
+        controller.error(new TypeError("connection reset"));
+      },
+    });
+    const { fetch } = fakeRelay(
+      () => new Response(broken, { status: 200, headers: { "x-callsling-relay": "forwarded" } }),
+    );
+
+    expect(await callCallSling("all-calls", {}, { relay, apiKey, fetch })).toEqual({
+      kind: "no-relay",
+      reason: "Our server didn't answer: connection reset",
     });
   });
 

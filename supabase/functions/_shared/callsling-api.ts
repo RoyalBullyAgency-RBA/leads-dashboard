@@ -41,6 +41,7 @@ export async function callCallSling(
   { relay, apiKey, fetch = globalThis.fetch }: { relay: Relay; apiKey: string; fetch?: typeof globalThis.fetch },
 ): Promise<CallSlingAnswer> {
   let response: Response;
+  let text: string;
   try {
     // Header and body as the reports app's working calls used them (#1).
     response = await fetch(`${relay.url}/${endpoint}`, {
@@ -51,12 +52,15 @@ export async function callCallSling(
         "content-type": "application/json",
       },
       body: JSON.stringify(body),
+      // A redirect would carry the key and the secret to wherever it points; one is reported as
+      // it came instead.
+      redirect: "manual",
     });
+    text = await response.text();
   } catch (cause) {
     return { kind: "no-relay", reason: `Our server didn't answer: ${cause instanceof Error ? cause.message : String(cause)}` };
   }
 
-  const text = await response.text();
   switch (response.headers.get("x-callsling-relay")) {
     case "forwarded":
       return { kind: "answered", status: response.status, body: text };

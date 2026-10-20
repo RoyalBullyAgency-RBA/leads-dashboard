@@ -6,15 +6,27 @@
 // The tests point it at a fake CallSling; on our server nothing sets this.
 $upstream = getenv('CALLSLING_RELAY_UPSTREAM') ?: 'https://callsling.com/api/';
 
-// The relay's own refusals carry its marker, so the app can tell "our server refused" from
-// anything CallSling says.
-function refuse(int $status, string $reason): void
+// The relay's own answers (refused, unreachable) carry its marker, so the app can tell "our server
+// refused" from anything CallSling says.
+function answer_as_relay(int $status, string $marker, string $reason): void
 {
     http_response_code($status);
-    header('X-CallSling-Relay: refused');
+    header('X-CallSling-Relay: ' . $marker);
     header('Content-Type: application/json');
-    echo json_encode(['relay' => 'refused', 'reason' => $reason]);
+    echo json_encode(['relay' => $marker, 'reason' => $reason]);
     exit;
+}
+
+function refuse(int $status, string $reason): void
+{
+    answer_as_relay($status, 'refused', $reason);
+}
+
+// Requests carry the API key and the secret, so plain HTTP is refused (too late for that request,
+// but it says so). PHP's own server, which only the tests use, speaks only plain HTTP.
+$https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+if (!$https && !getenv('CALLSLING_RELAY_TEST_PLAIN_HTTP')) {
+    refuse(403, 'Only HTTPS is relayed');
 }
 
 // The secret was generated on the server, in a file beside the docroot, so it is never served.
@@ -52,11 +64,7 @@ curl_setopt_array($curl, [
 ]);
 $body = curl_exec($curl);
 if ($body === false) {
-    http_response_code(502);
-    header('X-CallSling-Relay: unreachable');
-    header('Content-Type: application/json');
-    echo json_encode(['relay' => 'unreachable', 'reason' => 'CallSling did not answer: ' . curl_error($curl)]);
-    exit;
+    answer_as_relay(502, 'unreachable', 'CallSling did not answer: ' . curl_error($curl));
 }
 
 // CallSling's status and body, unchanged.
