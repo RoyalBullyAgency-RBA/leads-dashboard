@@ -335,7 +335,7 @@ function LeadList({
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-5 py-3">
         <h2 className="font-semibold tracking-tight">Last {PERIOD_DAYS} days, latest call first</h2>
         <div role="tablist" className="flex rounded-lg bg-zinc-200 p-0.5">
-          {tabButton(undefined, "Contact list", view.headline.people)}
+          {tabButton(undefined, "All leads", view.headline.people)}
           {tabButton("new", "New leads", view.headline.new)}
           {tabButton("follow-ups", "Follow-ups", view.headline.followUps)}
         </div>

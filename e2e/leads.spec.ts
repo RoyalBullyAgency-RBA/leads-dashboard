@@ -140,7 +140,7 @@ test("a Client's view opens on how its callers were handled, the last 30 days", 
 test("the New leads and Follow-ups tabs narrow the list, kept in the address", async ({ page }) => {
   await open(page);
 
-  await expect(tab(page, /Contact list/)).toHaveText("Contact list 4");
+  await expect(tab(page, /All leads/)).toHaveText("All leads 4");
   await tab(page, /New leads/).click();
   await expect(page).toHaveURL(/\?tab=new$/);
   await expect(tab(page, /New leads/)).toHaveAttribute("aria-selected", "true");
@@ -155,7 +155,7 @@ test("the New leads and Follow-ups tabs narrow the list, kept in the address", a
 
   await page.goBack();
   await expect(rows(page)).toHaveCount(3);
-  await tab(page, /Contact list/).click();
+  await tab(page, /All leads/).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${CLIENT_IDS.flyingCow}$`));
   await expect(rows(page)).toHaveCount(4);
 });
