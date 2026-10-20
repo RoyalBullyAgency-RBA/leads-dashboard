@@ -31,6 +31,12 @@ When set to `yes`, PRs run through the same labels and states as issues, using t
 
 GitHub shares one number space across issues and PRs, so a bare `#42` may be either: resolve with `gh pr view 42` and fall back to `gh issue view 42`.
 
+## Questions left for Stefan
+
+When a build leaves a question only Stefan can answer (a Client's `flag`, a seeded guess), also
+open an issue labelled `needs-info` that names the question and where it shows. Close it with the
+answer. A question kept only in the database or the UI gets forgotten.
+
 ## When a skill says "publish to the issue tracker"
 
 Create a GitHub issue.
