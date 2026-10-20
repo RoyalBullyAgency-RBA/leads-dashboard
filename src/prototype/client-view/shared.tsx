@@ -120,3 +120,48 @@ export function dayOf(date: Date): string {
 // "Now" for the prototype is the last day of the made-up export, so the numbers look current.
 export const NOW = new Date("2026-10-19T12:00:00Z");
 export const DAY_MS = 86_400_000;
+
+// Variant E (#39, 2026-10-20): a Lead's contact state, the story "Last call missed" didn't tell.
+// A missed call followed by an answered one means contact was made, so it counts as reached.
+// "Reached" only knows answered calls through CallSling: a call back from the Client's own phone
+// isn't seen.
+export type Contact = "answered" | "recovered" | "not-reached" | "unknown";
+
+export const CONTACT_LABEL: Record<Contact, string> = {
+  answered: "Answered",
+  recovered: "Missed, then reached",
+  "not-reached": "Not reached yet",
+  unknown: "Status unknown",
+};
+
+export function contactOf(lead: Lead): Contact {
+  const known = lead.messages.filter((m) => kindOf(m) !== "unknown");
+  if (known.length === 0) return "unknown";
+  if (kindOf(known[0]!) === "missed") return "not-reached";
+  return known.some((m) => kindOf(m) === "missed") ? "recovered" : "answered";
+}
+
+// A missed call with an answered call after it, from the same Lead.
+export function reachedLater(lead: Lead, message: Message): boolean {
+  return (
+    kindOf(message) === "missed" &&
+    lead.messages.some((m) => kindOf(m) === "answered" && m.at.getTime() > message.at.getTime())
+  );
+}
+
+export function ContactChip({ contact }: { contact: Contact }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium",
+        contact === "answered" && "bg-emerald-600 text-white",
+        contact === "recovered" &&
+          "bg-emerald-100 text-emerald-900 ring-1 ring-inset ring-emerald-300",
+        contact === "not-reached" && "bg-rose-600 text-white",
+        contact === "unknown" && "bg-zinc-200 text-zinc-700",
+      )}
+    >
+      {CONTACT_LABEL[contact]}
+    </span>
+  );
+}

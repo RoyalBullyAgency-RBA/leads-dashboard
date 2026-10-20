@@ -4,7 +4,7 @@ import { CLIENT_IDS, signedInWith } from "./fake-backend";
 
 const OUT = process.env["SHOTS"] ?? "test-results/prototype-client-view";
 
-for (const variant of ["B", "C", "D"]) {
+for (const variant of ["B", "C", "D", "E"]) {
   test(`Client view ${variant}`, async ({ page }) => {
     await signedInWith(page, []);
     await page.goto(`/clients/${CLIENT_IDS.anderson}?variant=${variant}`);

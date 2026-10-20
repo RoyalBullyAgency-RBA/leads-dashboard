@@ -10,6 +10,9 @@ import { HeadlineBand } from "./variant-b-overview";
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import {
+  ContactChip,
+  contactOf,
+  reachedLater,
   DAY_MS,
   NOW,
   StatusPill,
@@ -158,7 +161,8 @@ export function VariantC({ band, ...props }: ViewProps & { band?: boolean }) {
   );
 }
 
-function Timeline({ lead, sourceOf }: { lead: Lead; sourceOf: ViewProps["sourceOf"] }) {
+// Exported for E, which adds the contact state and strikes out missed calls reached later.
+export function Timeline({ lead, sourceOf }: { lead: Lead; sourceOf: ViewProps["sourceOf"] }) {
   return (
     <section className="sticky top-0 overflow-hidden rounded-xl bg-white shadow">
       <header className="bg-sky-700 px-5 py-4 text-white">
@@ -169,7 +173,16 @@ function Timeline({ lead, sourceOf }: { lead: Lead; sourceOf: ViewProps["sourceO
           {when(lead.first)} · last {when(lead.last)}
         </p>
       </header>
-      <div className="mx-5 mt-5 flex items-start gap-3 rounded-lg border border-dashed border-zinc-300 p-3 text-sm">
+      <div className="mx-5 mt-5 flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-zinc-500">Contact</span>
+        <ContactChip contact={contactOf(lead)} />
+        {contactOf(lead) === "not-reached" && (
+          <span className="text-xs text-zinc-500">
+            as far as CallSling knows; a call back from the Client's own phone isn't seen
+          </span>
+        )}
+      </div>
+      <div className="mx-5 mt-3 flex items-start gap-3 rounded-lg border border-dashed border-zinc-300 p-3 text-sm">
         <BriefcaseBusiness className="mt-0.5 size-4 shrink-0 text-zinc-400" aria-hidden />
         <div>
           <p className="font-medium">Outcome: not known yet</p>
@@ -196,7 +209,16 @@ function Timeline({ lead, sourceOf }: { lead: Lead; sourceOf: ViewProps["sourceO
             <div className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-sm">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">Call</span>
-                <StatusPill message={m} />
+                {reachedLater(lead, m) ? (
+                  <>
+                    <span className="line-through decoration-2 opacity-60">
+                      <StatusPill message={m} />
+                    </span>
+                    <span className="text-xs font-medium text-emerald-700">reached later</span>
+                  </>
+                ) : (
+                  <StatusPill message={m} />
+                )}
                 {length(m) && <span className="tabular-nums text-zinc-600">{length(m)}</span>}
                 <span className="ml-auto text-xs tabular-nums text-zinc-500">{when(m)}</span>
               </div>

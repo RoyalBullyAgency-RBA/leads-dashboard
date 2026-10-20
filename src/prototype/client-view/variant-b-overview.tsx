@@ -162,7 +162,7 @@ function change(now: number, before: number): string {
   return `${pct >= 0 ? "+" : ""}${pct}% on the 30 days before`;
 }
 
-function Tile({
+export function Tile({
   label,
   value,
   note,
@@ -187,7 +187,7 @@ function Tile({
   );
 }
 
-function Panel({
+export function Panel({
   title,
   note,
   tone,
@@ -216,7 +216,7 @@ function Panel({
 
 const WEEK = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 
-function WeekBars({ weeks }: { weeks: { from: Date; calls: number }[] }) {
+export function WeekBars({ weeks }: { weeks: { from: Date; calls: number }[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...weeks.map((w) => w.calls));
   const shown = hover ?? weeks.length - 1;
