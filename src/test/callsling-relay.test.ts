@@ -271,7 +271,8 @@ async function startRelay(secretFile: string, { plainHttp = true } = {}): Promis
       php.kill();
       await exited;
     }
-    rmSync(home, { recursive: true, force: true });
+    // Windows can hold the folder a moment after the exit; rmSync retries EPERM and EBUSY.
+    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   };
 
   for (let tries = 0; tries < 100; tries++) {
