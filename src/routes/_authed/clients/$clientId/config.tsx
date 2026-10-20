@@ -85,29 +85,13 @@ function ConfigPage() {
   );
 }
 
-function Field({
-  label,
-  hint,
-  labelFor,
-  children,
-}: {
-  label: string;
-  hint: string;
-  labelFor?: string;
-  children: ReactNode;
-}) {
+function Field({ label, hint, children }: { label: string; hint: string; children: ReactNode }) {
   const heading = useId();
   return (
     <section aria-labelledby={heading} className="rounded-xl border border-zinc-200 bg-white p-5">
-      {labelFor ? (
-        <label id={heading} htmlFor={labelFor} className="block text-sm font-medium">
-          {label}
-        </label>
-      ) : (
-        <h2 id={heading} className="text-sm font-medium">
-          {label}
-        </h2>
-      )}
+      <h2 id={heading} className="text-sm font-medium">
+        {label}
+      </h2>
       <p className="mt-0.5 text-sm text-zinc-500">{hint}</p>
       <div className="mt-3">{children}</div>
     </section>
@@ -227,9 +211,10 @@ function ContactLine({ field }: { field: ContactField }) {
                   unconfirmed
                 </span>
               )}
-              {contact.forwardsTo.length > 0 && (
+              {/* Only a Facade email forwards; one that forwards nowhere says so. */}
+              {field.kind === "facade_email" && (
                 <p className="mt-0.5 text-xs wrap-break-word text-zinc-500">
-                  Forwards to {contact.forwardsTo.join(", ")}
+                  Forwards to {contact.forwardsTo.join(", ") || "none yet"}
                 </p>
               )}
             </li>

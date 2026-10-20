@@ -62,21 +62,22 @@ if (failures.length === 0) {
     fail(`anon is granted ${privilege_type} on public.${table_name}`);
 
   const names = new Set(tables.rows.map((t) => t.name));
-  const signedIn = await db.query(
-    `select table_name, privilege_type from information_schema.role_table_grants
-     where table_schema = 'public' and grantee = 'authenticated'`,
-  );
   for (const table of READ_ONLY) {
     if (!names.has(table)) {
       fail(`public.${table} doesn't exist`);
       continue;
     }
-    const granted = signedIn.rows.filter((g) => g.table_name === table);
-    if (!granted.some((g) => g.privilege_type === "SELECT"))
-      fail(`authenticated can't read public.${table}`);
-    for (const { privilege_type } of granted)
-      if (privilege_type !== "SELECT")
-        fail(`authenticated is granted ${privilege_type} on public.${table}, which is read-only`);
+    // What authenticated can actually do, including through a grant to PUBLIC (review of #53).
+    for (const privilege of ["SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"]) {
+      const { rows } = await db.query(
+        `select has_table_privilege('authenticated', $1, $2) as allowed`,
+        [`public.${table}`, privilege],
+      );
+      const allowed = rows[0].allowed;
+      if (privilege === "SELECT" && !allowed) fail(`authenticated can't read public.${table}`);
+      if (privilege !== "SELECT" && allowed)
+        fail(`authenticated can ${privilege} public.${table}, which is read-only`);
+    }
   }
 
   const call = {

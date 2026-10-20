@@ -110,6 +110,8 @@ test("nothing on the page can change a contact, and browsing it writes nothing",
 
   await page.goto(`/clients/${CLIENT_IDS.nuSunn}/config`);
   await expect(field(page, "Facade email")).toContainText("info@nusunn.example");
+  // A Facade email that forwards nowhere says so (review of #53).
+  await expect(field(page, "Facade email")).toContainText("Forwards to none yet");
   await page.goto(`/clients/${CLIENT_IDS.trake}/config`);
   await expect(field(page, "Own phone")).toContainText("None yet");
   expect(backend.writes).toEqual([]);

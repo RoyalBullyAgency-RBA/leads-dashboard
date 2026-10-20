@@ -58,7 +58,7 @@ export function clientContacts({
     (best, r) => (!best || r.client_contacts_version > best.client_contacts_version ? r : best),
     null,
   );
-  const its = rows.filter(
+  const clientRows = rows.filter(
     (r) =>
       r.client_id === clientId && r.client_contacts_version === newest?.client_contacts_version,
   );
@@ -70,7 +70,7 @@ export function clientContacts({
     },
     fields: FIELDS.map((field) => ({
       ...field,
-      contacts: its
+      contacts: clientRows
         .filter((r) => r.kind === field.kind)
         // The table keeps no order, so they're listed by value.
         .sort((a, b) => a.value.localeCompare(b.value))
