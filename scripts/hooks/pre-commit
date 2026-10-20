@@ -19,6 +19,16 @@ if [ -n "$hits" ]; then
   exit 1
 fi
 
+# Recordings and spreadsheets usually hold customer data (names, phones, addresses), and
+# .scratch/ is tracked, so a newly added one is refused. Keep such files in a folder whose
+# .gitignore is `*`.
+data=$(git diff --cached --name-only --diff-filter=A | grep -i -E '\.(xlsx|xls|csv|wav|mp3|mp4|m4a)$')
+if [ -n "$data" ]; then
+  echo "pre-commit: these look like customer data. Keep them in a folder whose .gitignore is \`*\`:" >&2
+  echo "$data" | sed 's/^/  /' >&2
+  exit 1
+fi
+
 # Pointers into royal-bully-ops must still resolve (docs/agents/ops-dependencies.md).
 node scripts/check-ops-pointers.mjs || exit 1
 exit 0
