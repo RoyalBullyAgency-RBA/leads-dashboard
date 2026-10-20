@@ -31,10 +31,12 @@ since PHP's own server speaks only plain HTTP.
 
 - `https://callsling-relay.royalbully.net`, a subdomain of the `royalbully` cPanel account on
   `server.royalbully.net`.
-- Docroot `/home/royalbully/callsling-relay.royalbully.net/` holds `index.php`, `.htaccess`
-  and `.user.ini`.
-- The secret is in `/home/royalbully/callsling-relay.secret`, beside the docroot so it is never
-  served. It is owned by `royalbully` with mode 600.
+- Docroot `/home/royalbully/public_html/callsling-relay.royalbully.net/` holds `index.php`,
+  `.htaccess` and `.user.ini`. The server keeps subdomain docroots inside `public_html` (WHM's
+  `publichtmlsubsonly` is on, seen 2026-10-21).
+- The secret is in `/home/royalbully/callsling-relay.secret`, the account's home, outside
+  `public_html` so it is never served. `index.php` reads it from two folders above itself. It is
+  owned by `royalbully` with mode 600.
 - In Lovable Cloud's secrets: `CALLSLING_RELAY_URL` (the address above) and
   `CALLSLING_RELAY_SECRET`. The API key stays only in `CALLSLING_API_KEY`.
 
@@ -49,7 +51,7 @@ generates the secret on the server but never prints or reads it. Stefan copies i
 2. **Subdomain**, in WHM Terminal:
 
    ```sh
-   uapi --user=royalbully SubDomain addsubdomain domain=callsling-relay rootdomain=royalbully.net dir=callsling-relay.royalbully.net
+   uapi --user=royalbully SubDomain addsubdomain domain=callsling-relay rootdomain=royalbully.net dir=public_html/callsling-relay.royalbully.net
    ```
 
 3. **Files:** write `index.php`, `.htaccess` and `.user.ini` from this folder into the docroot, owned by

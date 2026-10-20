@@ -229,12 +229,15 @@ function goodAnswer(): Answer {
   return { status: 200, contentType: "application/json", body: '{"status":"success","data":{}}' };
 }
 
-// As installed: the relay is the docroot's index.php, its secret in a file beside the docroot.
+// As installed on our server, where cPanel keeps subdomain docroots inside public_html: the relay
+// is the docroot's index.php, its secret in the account's home, beside public_html.
+const DOCROOT = path.join("public_html", "callsling-relay.royalbully.net");
+
 // PHP's own server speaks only plain HTTP, so the tests' relays accept it unless told not to.
 async function startRelay(secretFile: string, { plainHttp = true } = {}): Promise<Relay> {
   const home = mkdtempSync(path.join(tmpdir(), "callsling-relay-"));
-  mkdirSync(path.join(home, "public"));
-  copyFileSync(path.resolve("relay/index.php"), path.join(home, "public", "index.php"));
+  mkdirSync(path.join(home, DOCROOT), { recursive: true });
+  copyFileSync(path.resolve("relay/index.php"), path.join(home, DOCROOT, "index.php"));
   writeFileSync(path.join(home, "callsling-relay.secret"), secretFile);
 
   const port = await freePort();
@@ -246,7 +249,7 @@ async function startRelay(secretFile: string, { plainHttp = true } = {}): Promis
     .flatMap((line) => ["-d", line.replace(/\s*=\s*/, "=")]);
   const php: ChildProcess = spawn(
     "php",
-    [...settings, "-S", `127.0.0.1:${port}`, "-t", "public", "public/index.php"],
+    [...settings, "-S", `127.0.0.1:${port}`, "-t", DOCROOT, path.join(DOCROOT, "index.php")],
     {
       cwd: home,
       env: {

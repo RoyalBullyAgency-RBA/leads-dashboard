@@ -29,8 +29,9 @@ if (!$https && !getenv('CALLSLING_RELAY_TEST_PLAIN_HTTP')) {
     refuse(403, 'Only HTTPS is relayed');
 }
 
-// The secret was generated on the server, in a file beside the docroot, so it is never served.
-$secret = trim((string) @file_get_contents(dirname(__DIR__) . '/callsling-relay.secret'));
+// The secret was generated on the server, in the cPanel account's home, so it is never served:
+// the docroot is public_html/<subdomain>, since cPanel keeps subdomains inside public_html there.
+$secret = trim((string) @file_get_contents(dirname(__DIR__, 2) . '/callsling-relay.secret'));
 if ($secret === '') {
     refuse(500, 'The relay has no secret set on the server');
 }
