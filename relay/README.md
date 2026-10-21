@@ -48,14 +48,18 @@ since PHP's own server speaks only plain HTTP.
 
 ## Installing or changing it
 
-Sol does this, through WHM Terminal with `--act`, only with Stefan's written go-ahead. Sol
-generates the secret on the server but never prints or reads it. Stefan copies it into Lovable.
+Claude does the server steps over SSH, only with Stefan's go-ahead: `ssh rb-server`, with changes
+run through royal-bully-ops `scripts/rb-ssh.sh rb-server royalbully` (steps 2–4) and
+`scripts/rb-ssh.sh rb-server server` (step 5, since AutoSSL is shared). The rules for that access
+are in `../royal-bully-ops/docs/agents/sources.md`, "royalbully.net email and hosting". The DNS
+record is in InterServer's portal, which has no command line, so it is Sol's browser work. The
+secret is generated on the server and never printed or read; Stefan copies it into Lovable.
 
 1. **DNS:** add an A record `callsling-relay` to royalbully.net's zone, pointing to the address
    the `royalbully` account's sites are served on (64.20.37.102, above), not the server's main
    address. Where that zone is edited: `../royal-bully-ops/docs/agents/sources.md`,
    "royalbully.net email and hosting".
-2. **Subdomain**, in WHM Terminal:
+2. **Subdomain**, on the server:
 
    ```sh
    uapi --user=royalbully SubDomain addsubdomain domain=callsling-relay rootdomain=royalbully.net dir=public_html/callsling-relay.royalbully.net
