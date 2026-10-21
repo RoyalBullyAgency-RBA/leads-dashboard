@@ -13,7 +13,11 @@
 // - the contact config tables and the API rows are read-only from the browser: `authenticated`
 //   may read them and is granted no write (#52, #53, #56, #68). Contact rows are written by
 //   Claude's data step only, API rows by the edge functions;
-// - the Global settings hold one row at most (#56).
+// - the Global settings hold one row at most (#56);
+// - the sync's state is read-only from the browser, and its tickets aren't readable at all; a
+//   ticket is good once (#69);
+// - a tracking number or company the sync reads that the app lacks is added, and one the app has
+//   keeps what it has, its Client above all (#69).
 //
 // Supabase grants every new public table to anon and authenticated by default, and the stub does
 // the same. So a table whose migration forgets to revoke anon's grants fails here, and a read-only
@@ -36,7 +40,10 @@ await db.exec(`
 `);
 
 // Contact config, read-only until editing exists in the app (#52), and CallSling's API rows (#68).
-const READ_ONLY = ["client_contacts", "global_settings", "callsling_api_rows"];
+// The sync's state (#69) is written by the edge function alone.
+const READ_ONLY = ["client_contacts", "global_settings", "callsling_api_rows", "callsling_sync"];
+// No browser reads these.
+const HIDDEN = ["callsling_sync_tickets"];
 
 for (const file of readdirSync(dir)
   .filter((f) => f.endsWith(".sql"))
@@ -82,6 +89,15 @@ if (failures.length === 0) {
       if (privilege !== "SELECT" && allowed)
         fail(`authenticated can ${privilege} public.${table}, which is read-only`);
     }
+  }
+
+  for (const table of HIDDEN) {
+    const { rows } = await db.query(
+      `select bool_or(has_table_privilege('authenticated', $1, p)) as allowed
+       from unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) p`,
+      [`public.${table}`],
+    );
+    if (rows[0].allowed) fail(`authenticated has a privilege on public.${table}`);
   }
 
   const call = {
@@ -164,6 +180,74 @@ if (failures.length === 0) {
     } catch {
       // refused, as it should be
     }
+  }
+
+  // The sync's daily read adds tracking numbers and companies the app lacks, and changes nothing
+  // the app already has (#69). Company 43639 (Drainiacz) is seeded and linked to its Client.
+  const linked = async () =>
+    (
+      await db.query(
+        `select company_name, client_id from public.callsling_companies where company_id = '43639'`,
+      )
+    ).rows[0];
+  const before = await linked();
+  const synced = [
+    ["company", "990001", { company_id: "990001", company_name: "Made-up Co" }],
+    ["company", "43639", { company_id: "43639", company_name: "Renamed in CallSling" }],
+    [
+      "tracking_number",
+      "990002",
+      { tracking_number_id: 990002, tracking_phone_number: "+15550000002", company_id: 990001 },
+    ],
+    [
+      "tracking_number",
+      "20172946",
+      { tracking_number_id: 20172946, tracking_phone_number: "+15550000003", company_id: 990001 },
+    ],
+  ].map(([kind, callsling_id, payload]) => ({
+    kind,
+    callsling_id,
+    feed: "sync",
+    read_at: "2026-10-22T15:00:00Z",
+    body: JSON.stringify(payload),
+    payload,
+  }));
+  try {
+    await db.query(`select public.store_callsling_api_rows($1::jsonb)`, [JSON.stringify(synced)]);
+    const company = await db.query(
+      `select client_id from public.callsling_companies where company_id = '990001'`,
+    );
+    if (company.rows.length !== 1 || company.rows[0].client_id !== null)
+      fail("a company the sync read wasn't added as Not assigned");
+    const after = await linked();
+    if (!before?.client_id || JSON.stringify(after) !== JSON.stringify(before))
+      fail("the sync changed a company the app already had");
+    const numbers = await db.query(
+      `select tracking_number_id, phone_number, company_id from public.callsling_numbers
+       where tracking_number_id in ('990002', '20172946') order by tracking_number_id`,
+    );
+    const got = JSON.stringify(
+      numbers.rows.map((n) => [n.tracking_number_id, n.phone_number, n.company_id]),
+    );
+    const want = JSON.stringify([
+      ["20172946", "+14694092082", "43639"],
+      ["990002", "+15550000002", "990001"],
+    ]);
+    if (got !== want) fail(`the sync's tracking numbers were recorded as ${got}, not ${want}`);
+  } catch (error) {
+    fail(`the sync's tracking numbers and companies were refused: ${error.message}`);
+  }
+
+  // A ticket the timer issues starts the sync once (#69).
+  try {
+    const ticket = (await db.query(`select public.issue_callsling_sync_ticket() as t`)).rows[0].t;
+    const redeem = async (t) =>
+      (await db.query(`select public.redeem_callsling_sync_ticket($1) as ok`, [t])).rows[0].ok;
+    if (!(await redeem(ticket))) fail("a ticket the timer issued was refused");
+    if (await redeem(ticket)) fail("a ticket was taken twice");
+    if (await redeem("made-up")) fail("a ticket the timer didn't issue was taken");
+  } catch (error) {
+    fail(`the sync's tickets failed: ${error.message}`);
   }
 
   // "Global" is one set of settings, so a second row is refused, whatever its id.

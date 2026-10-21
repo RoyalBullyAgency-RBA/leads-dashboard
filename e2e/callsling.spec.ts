@@ -1,7 +1,14 @@
 // #30: the CallSling page links each CallSling company to a Client, and keeps its health checks.
 // Screenshots go to .scratch/leads-dashboard/screens/30/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
-import { CLIENT_IDS, fakeCall, fakeDelivery, seededCompanies, signedInWith } from "./fake-backend";
+import {
+  CLIENT_IDS,
+  fakeCall,
+  fakeDelivery,
+  seededCompanies,
+  signedInWith,
+  type FakeSync,
+} from "./fake-backend";
 import { leadRows, screenshots, switcher } from "./helpers";
 
 // WB Roofing is seeded as Flying Cow Roofing's; Fresh Paint Co isn't in the companies table.
@@ -220,4 +227,98 @@ test("a company from CallSling's list with no campaign is not assigned, and link
       body: { client_id: CLIENT_IDS.anderson },
     },
   ]);
+});
+
+// #69: the 15-minute sync's last run, beside the other checks. Screenshots go to
+// .scratch/leads-dashboard/screens/69/.
+const syncShot = screenshots(69);
+const syncRow = (page: Page) =>
+  page.locator("div.flex.gap-3").filter({ hasText: "15-minute sync" });
+const lastRun = (outcome: FakeSync["last_run_outcome"], message: string, startedAt: string) => ({
+  callsling_sync: [
+    {
+      last_run_started_at: startedAt,
+      last_run_ended_at: startedAt.replace(/:00Z$/, ":41Z"),
+      last_run_outcome: outcome,
+      last_run_message: message,
+    },
+  ],
+});
+
+test("the sync says it hasn't run before its first run", async ({ page }) => {
+  await signedInWith(page, deliveries, {
+    callsling_sync: [
+      {
+        last_run_started_at: null,
+        last_run_ended_at: null,
+        last_run_outcome: null,
+        last_run_message: null,
+      },
+    ],
+  });
+  await page.goto("/callsling");
+
+  await expect(syncRow(page)).toContainText("Hasn't run yet.");
+  await expect(syncRow(page).getByLabel("Needs attention")).toBeVisible();
+});
+
+test("the sync's last run shows its time and result", async ({ page }) => {
+  await signedInWith(
+    page,
+    deliveries,
+    lastRun("done", "Read 5 pages: 107 rows, 3 new or changed.", "2026-10-20T16:45:00Z"),
+  );
+  await page.goto("/callsling");
+
+  // In the browser's time zone, as every time on the page.
+  await expect(syncRow(page)).toContainText(
+    /Last run \d+ Oct, \d\d:45:00: Read 5 pages: 107 rows, 3 new or changed\./,
+  );
+  await expect(syncRow(page).getByLabel("OK")).toBeVisible();
+  await syncShot(page, "1-last-run", syncRow(page));
+});
+
+test("a failed run shows CallSling's or our server's own message", async ({ page }) => {
+  await signedInWith(
+    page,
+    deliveries,
+    lastRun(
+      "failed",
+      "CallSling answered 403: Your server IP is not authorized",
+      "2026-10-20T16:45:00Z",
+    ),
+  );
+  await page.goto("/callsling");
+
+  await expect(syncRow(page)).toContainText("Your server IP is not authorized");
+  await expect(syncRow(page).getByLabel("Failing")).toBeVisible();
+  await syncShot(page, "2-failed", syncRow(page));
+});
+
+test("a rate-limit pause needs attention but isn't a failure", async ({ page }) => {
+  await signedInWith(
+    page,
+    deliveries,
+    lastRun(
+      "rate-limited",
+      "CallSling's rate limit: Rate limit exceeded. Please try after 10 minutes. The sync resumes after 2026-10-20T16:55:00.000Z.",
+      "2026-10-20T16:45:00Z",
+    ),
+  );
+  await page.goto("/callsling");
+
+  await expect(syncRow(page)).toContainText("Please try after 10 minutes.");
+  await expect(syncRow(page).getByLabel("Needs attention")).toBeVisible();
+});
+
+test("a sync that hasn't run for a while says its timer may have stopped", async ({ page }) => {
+  await signedInWith(
+    page,
+    deliveries,
+    lastRun("done", "Read 4 pages: 2 rows, 0 new or changed.", "2026-10-20T15:00:00Z"),
+  );
+  await page.goto("/callsling");
+
+  await expect(syncRow(page)).toContainText("Nothing has run since; its timer may have stopped.");
+  await expect(syncRow(page).getByLabel("Needs attention")).toBeVisible();
 });

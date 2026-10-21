@@ -1,7 +1,7 @@
 // The agency view's CallSling page. Its health checks (#14) are read-only (Stefan, 2026-10-18: "a
 // health check, not something I set variables in"): whether CallSling is delivering, whether each
 // key is set in Lovable Cloud's secrets (masked), whether CallSling accepts the API key, and every
-// delivery as it arrives. The keys themselves are set in Lovable, never here. What is set here is
+// delivery as it arrives, and the 15-minute sync's last run (#69). The keys themselves are set in Lovable, never here. What is set here is
 // which Client each CallSling company's calls go to (#30), and each tracking number's Source
 // label (#32).
 import { createFileRoute } from "@tanstack/react-router";
@@ -17,10 +17,12 @@ import {
   connectionStatus,
   keyHints,
   recentDeliveries,
+  syncStatus,
   webhookAddress,
   type ConnectionStatus,
   type KeyHints,
   type StoredDelivery,
+  type SyncStatus,
 } from "@/lib/callsling";
 import { cn } from "@/lib/utils";
 
@@ -41,6 +43,8 @@ function CallSlingPage() {
   const [status, setStatus] = useState<ConnectionStatus | null | undefined>(undefined);
   const [hints, setHints] = useState<KeyHints | null>(null);
   const [deliveries, setDeliveries] = useState<StoredDelivery[] | null>(null);
+  // undefined until the first answer; null before the sync's first run.
+  const [sync, setSync] = useState<SyncStatus | null | undefined>(undefined);
   const [errors, setErrors] = useState<LoadErrors>({});
 
   // Each part updates as soon as its own answer arrives, so a slow or failing one doesn't hold
@@ -52,6 +56,7 @@ function CallSlingPage() {
       load(connectionStatus(), setStatus, errorFor("status")),
       load(keyHints(), setHints, errorFor("keys")),
       load(recentDeliveries(), setDeliveries, errorFor("deliveries")),
+      load(syncStatus(), setSync, errorFor("sync")),
     ]);
   }, []);
 
@@ -74,6 +79,7 @@ function CallSlingPage() {
             <AddressField value={webhookAddress()} />
           </CheckRow>
           <CheckRow label="Refused deliveries" check={refusedCheck(status, errors.status)} />
+          <CheckRow label="15-minute sync" check={syncCheck(sync, errors.sync)} />
           <CheckRow
             label="Signature key"
             check={keyCheck(hints?.signatureKeyHint, SECRET_NAMES.signature, hints, errors.keys)}
@@ -201,6 +207,37 @@ function webhookCheck(deliveries: StoredDelivery[] | null, error: string | undef
         health: "warn",
         summary: "Nothing received yet. This address needs to be in CallSling's webhook settings.",
       };
+}
+
+// The timer starts a run every 15 minutes (#69). One that ended much longer ago than that means
+// runs have stopped, whatever the last one said.
+const SYNC_OVERDUE_MS = 45 * 60_000;
+
+function syncCheck(sync: SyncStatus | null | undefined, error: string | undefined): HealthCheck {
+  if (error) return { health: "bad", summary: `Couldn't read the sync's last run. ${error}` };
+  if (sync === undefined) return { health: "checking", summary: "Checking…" };
+  if (!sync?.last_run_started_at) {
+    return {
+      health: "warn",
+      summary:
+        "Hasn't run yet. Every 15 minutes it reads the recent calls and texts from CallSling's API, so texts and busy or missed calls show up too.",
+    };
+  }
+  const ran = `Last run ${when(sync.last_run_started_at)}: ${sync.last_run_message ?? "no result recorded"}`;
+  const ended = Date.parse(sync.last_run_ended_at ?? sync.last_run_started_at);
+  if (Date.now() - ended > SYNC_OVERDUE_MS) {
+    return { health: "warn", summary: `${ran} Nothing has run since; its timer may have stopped.` };
+  }
+  switch (sync.last_run_outcome) {
+    case "done":
+    case "out-of-time":
+      return { health: "ok", summary: ran };
+    case "waiting":
+    case "rate-limited":
+      return { health: "warn", summary: ran };
+    default:
+      return { health: "bad", summary: ran };
+  }
 }
 
 function refusedCheck(
@@ -431,6 +468,7 @@ type LoadErrors = {
   status?: string | undefined;
   keys?: string | undefined;
   deliveries?: string | undefined;
+  sync?: string | undefined;
 };
 
 async function load<T>(

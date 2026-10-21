@@ -44,6 +44,16 @@ export type StoredApiRow = {
   payload: unknown;
 };
 
+// The 15-minute sync's last run (#69, supabase/migrations/*_callsling_sync.sql). Null until the
+// first run.
+export type SyncStatus = {
+  last_run_started_at: string | null;
+  last_run_ended_at: string | null;
+  // As supabase/functions/_shared/callsling-sync.ts names them (SyncOutcome).
+  last_run_outcome: "done" | "out-of-time" | "waiting" | "rate-limited" | "failed" | null;
+  last_run_message: string | null;
+};
+
 export type KeyHints = {
   signatureKeyHint: string | null;
   apiKeyHint: string | null;
@@ -65,6 +75,15 @@ export async function connectionStatus(): Promise<ConnectionStatus | null> {
   const { data, error } = await db().rpc("callsling_connection_status");
   if (error) throw error;
   return ((data as ConnectionStatus[] | null) ?? [])[0] ?? null;
+}
+
+export async function syncStatus(): Promise<SyncStatus | null> {
+  const { data, error } = await db()
+    .from("callsling_sync")
+    .select("last_run_started_at, last_run_ended_at, last_run_outcome, last_run_message")
+    .limit(1);
+  if (error) throw error;
+  return ((data as SyncStatus[] | null) ?? [])[0] ?? null;
 }
 
 export async function keyHints(): Promise<KeyHints> {
