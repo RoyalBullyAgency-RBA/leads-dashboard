@@ -19,6 +19,11 @@ tools need the full project ID; `d10e05ce` alone returns `project_not_found`.
   file's SQL unchanged, in order, and spends no credits. Lovable then has no record of them under
   `drizzle/` or in `drizzle.__drizzle_migrations`, and doesn't regenerate `types.ts`; the app
   doesn't depend on either. #61 and #62 were applied this way.
+- **Edge functions don't deploy on merge either** (#68, 2026-10-22): with Lovable already at the
+  merge commit, the new `callsling-history-load` answered 404. Lovable deployed it when asked in
+  its chat to deploy the named functions unchanged and edit nothing (0.7 credits, Stefan's
+  go-ahead). Check a new or changed function after merging: without a signed-in user, a deployed
+  one answers its own 401 "Sign in first", and a missing one answers 404 `NOT_FOUND`.
 - **A fix to live rows** goes straight through the connector's `query_database` (2026-10-18:
   clearing Art Electric & HVAC's flag once Stefan answered it). Seed migrations stay as they are,
   since the browser tests build their database from them.
