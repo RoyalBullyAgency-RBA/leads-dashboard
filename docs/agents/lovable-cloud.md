@@ -41,6 +41,21 @@ After any merge that adds a migration, run `npm run check:live-schema`. It reads
 migrations create through the public API (read-only) and names any table that isn't live yet.
 Report the merge as done only once it passes. Until then, report it as merged but not live.
 
+## The CallSling sync's timer
+
+- `*_callsling_sync_timer.sql` (#69) installs `pg_cron` and `pg_net` and schedules the job
+  `callsling-sync` every 15 minutes. The job calls the `callsling-sync` function with a one-time
+  ticket the database issues, so there is no secret to set. Apply the file through
+  `query_database` like any migration.
+- The function is new, so ask Lovable to deploy it too. Deployed, it answers a request without a
+  ticket with its own 401 "Only the sync's timer may start it"; missing, it answers 404.
+- Check it with `query_database`: `select jobname, schedule, active from cron.job`, then, after a
+  quarter hour, `select status, return_message, start_time from cron.job_run_details order by
+  start_time desc limit 5` and `select status_code, content from net._http_response order by
+  created desc limit 5`. The CallSling page's "15-minute sync" row shows each run's result.
+- If Lovable Cloud refuses the extensions, spec #64's fallback is a cron on our server that calls
+  the function with a secret of its own. That isn't built: the function takes only tickets.
+
 ## Migrations
 
 - `npm run check:migrations` applies every migration to a throwaway Postgres and checks three

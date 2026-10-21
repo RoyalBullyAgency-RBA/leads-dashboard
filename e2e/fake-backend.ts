@@ -70,6 +70,14 @@ export function fakeApiRow(
   };
 }
 
+// The 15-minute sync's one row, as the browser reads it (supabase/migrations/*_callsling_sync.sql).
+export type FakeSync = {
+  last_run_started_at: string | null;
+  last_run_ended_at: string | null;
+  last_run_outcome: "done" | "out-of-time" | "waiting" | "rate-limited" | "failed" | null;
+  last_run_message: string | null;
+};
+
 // A Client's contact, copied from Client Contacts (supabase/migrations/*_client_contacts.sql).
 export type FakeContact = {
   client_id: string;
@@ -105,6 +113,8 @@ export type FakeTables = {
   global_settings: FakeGlobalSettings[];
   // Empty unless a test gives it rows, as before the history is loaded (#68). Read-only too.
   callsling_api_rows: FakeApiRow[];
+  // Empty unless a test gives it its row, as when the browser can't read it yet. Read-only (#69).
+  callsling_sync: FakeSync[];
 };
 
 export type FakeWrite = {
@@ -279,6 +289,7 @@ export async function signedInWith(
       client_contacts: [],
       global_settings: [],
       callsling_api_rows: [],
+      callsling_sync: [],
       ...tables,
       callsling_deliveries: deliveries,
     },
