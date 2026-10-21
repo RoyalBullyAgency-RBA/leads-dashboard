@@ -3,7 +3,7 @@
 // Clients and links reload when a change made in the app invalidates their key (#27, "Refresh").
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { allDeliveries } from "@/lib/callsling";
+import { allApiRows, allDeliveries, type StoredApiRow } from "@/lib/callsling";
 import {
   listCallSlingCompanies,
   listCallSlingNumbers,
@@ -18,13 +18,17 @@ export const queryKeys = {
   callslingCompanies: ["callsling_companies"],
   callslingNumbers: ["callsling_numbers"],
   deliveries: ["callsling_deliveries"],
+  apiRows: ["callsling_api_rows"],
   clientContacts: ["client_contacts"],
   globalSettings: ["global_settings"],
 } as const;
 
 const REFRESH_MS = 10_000;
+// API rows change only when the history is loaded or the sync runs (every 15 minutes, #69).
+const API_REFRESH_MS = 60_000;
 
 const NO_NUMBERS: CallSlingNumber[] = [];
+const NO_API_ROWS: StoredApiRow[] = [];
 
 // A failed read isn't retried at once: the next refresh is the retry, and the page says it
 // couldn't load or refresh in the meantime.
@@ -75,23 +79,40 @@ export function useDeliveries() {
   });
 }
 
+export function useApiRows() {
+  return useQuery({
+    queryKey: queryKeys.apiRows,
+    queryFn: allApiRows,
+    refetchInterval: API_REFRESH_MS,
+    retry: false,
+  });
+}
+
 // Every Message routed to its Client. `routing` is null until the deliveries and the links have
 // both loaded once; `error` is the latest failure, shown over whatever was loaded before. Source
 // labels don't hold routing up: if they can't be read, every number stands for itself and the
-// error is shown.
+// error is shown. Nor do API rows: if they can't be read, the webhook's calls still show, with the
+// error.
 export function useRouting(): { routing: Routing | null; error: string | null } {
   const deliveries = useDeliveries();
+  const apiRows = useApiRows();
   const companies = useCallSlingCompanies();
   const numbers = useCallSlingNumbers();
   const labels = numbers.data ?? (numbers.error ? NO_NUMBERS : undefined);
+  const rows = apiRows.data ?? (apiRows.error ? NO_API_ROWS : undefined);
   const routing = useMemo(
     () =>
-      deliveries.data && companies.data && labels
-        ? routeMessages({ deliveries: deliveries.data, companies: companies.data, numbers: labels })
+      deliveries.data && rows && companies.data && labels
+        ? routeMessages({
+            deliveries: deliveries.data,
+            apiRows: rows,
+            companies: companies.data,
+            numbers: labels,
+          })
         : null,
-    [deliveries.data, companies.data, labels],
+    [deliveries.data, rows, companies.data, labels],
   );
-  const error = deliveries.error ?? companies.error ?? numbers.error;
+  const error = deliveries.error ?? apiRows.error ?? companies.error ?? numbers.error;
   return { routing, error: error ? errorMessage(error) : null };
 }
 

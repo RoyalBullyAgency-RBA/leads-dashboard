@@ -187,7 +187,9 @@ test("a picked Lead shows every call, the slots to come, and each call's raw rec
 
   await calls.nth(0).getByText("Everything CallSling sent").click();
   await expect(calls.nth(0)).toContainText("call.tracking_number_id");
-  await expect(calls.nth(0)).toContainText("Sent earlier for this call");
+  // A's answered call, sent twice: the newest delivery shown, the other kept, each labelled.
+  await expect(calls.nth(0)).toContainText("Shown · CallSling's webhook · received");
+  await expect(calls.nth(0).getByText(/^CallSling's webhook · received/)).toHaveCount(1);
   await shot(page, "6-raw-record", calls.nth(0));
 
   await panel.getByRole("button", { name: "Hide all 3 calls" }).click();

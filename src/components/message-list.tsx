@@ -1,15 +1,17 @@
 // Messages newest first, with the chosen one's details alongside (#23): everything CallSling sent,
-// and every earlier delivery of the same call. Layout from the accepted prototype (round 3 of A).
+// in every version of the same call, labelled by feed (#68). Layout from the accepted prototype (round 3 of A).
 // A delivery the app couldn't read is listed and marked, never dropped.
 import { ExternalLink, FileQuestion, PhoneIncoming, PhoneOutgoing, X } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import {
+  FEED_LABEL,
   formatCentral,
   formatDuration,
   statusLabel,
   type Field,
   type Message,
   type UnreadDelivery,
+  type Version,
 } from "@/lib/messages";
 import { cn } from "@/lib/utils";
 
@@ -177,8 +179,10 @@ function MessageCells({
       )}
       {showCampaign && (
         <td className="px-4 py-3">
-          <p>{message.campaign.name}</p>
-          <p className="text-xs text-zinc-500">{message.company.name}</p>
+          <p className={cn(!message.campaign && "text-zinc-400")}>
+            {message.campaign?.name ?? "No campaign"}
+          </p>
+          <p className="text-xs text-zinc-500">{message.company?.name ?? "No company"}</p>
         </td>
       )}
       <td className="whitespace-nowrap px-4 py-3 text-zinc-700">{statusLabel(message.status)}</td>
@@ -216,7 +220,6 @@ function DirectionIcon({ direction }: { direction: string | null }) {
 }
 
 function Details({ row, onClose }: { row: Row; onClose: () => void }) {
-  const fields = row.kind === "message" ? row.message.fields : row.delivery.fields;
   return (
     <aside className="fixed inset-0 z-20 overflow-y-auto bg-white p-6 lg:sticky lg:inset-auto lg:top-0 lg:z-auto lg:max-h-[calc(100vh-12rem)] lg:w-[400px] lg:shrink-0 lg:rounded-xl lg:border lg:border-zinc-200">
       <div className="flex items-start justify-between gap-4">
@@ -229,7 +232,9 @@ function Details({ row, onClose }: { row: Row; onClose: () => void }) {
               {row.message.callerNumber ?? "Unknown caller"}
             </h2>
             <p className="text-sm text-zinc-500">
-              {row.message.campaign.name} · {row.message.company.name}
+              {[row.message.campaign?.name, row.message.company?.name]
+                .filter(Boolean)
+                .join(" · ") || "No company or campaign known"}
             </p>
           </div>
         ) : (
@@ -275,17 +280,11 @@ function Details({ row, onClose }: { row: Row; onClose: () => void }) {
       <p className="mt-8 text-xs font-semibold uppercase tracking-wider text-zinc-400">
         Everything CallSling sent
       </p>
-      <FieldList fields={fields} />
-
-      {row.kind === "message" &&
-        row.message.earlier.map((earlier) => (
-          <section key={earlier.deliveryId} className="mt-8">
-            <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-              Sent earlier for this call · {formatCentral(earlier.receivedAt)}
-            </p>
-            <FieldList fields={earlier.fields} />
-          </section>
-        ))}
+      {row.kind === "message" ? (
+        <VersionList message={row.message} />
+      ) : (
+        <FieldList fields={row.delivery.fields} />
+      )}
     </aside>
   );
 }
@@ -297,6 +296,29 @@ function Fact({ label, value }: { label: string; value: string }) {
       <dd className="mt-0.5 font-medium tabular-nums text-zinc-800">{value}</dd>
     </div>
   );
+}
+
+// Every version of a call, the shown one first and then the rest, newest first, each named by its
+// feed and when it came (#68). The Client's view shows them under each call too (#51).
+export function VersionList({ message }: { message: Message }) {
+  return (
+    <div className="space-y-4">
+      {[message.shown, ...message.others].map((version, i) => (
+        <section key={version.recordId} className="mt-2">
+          <p className="text-xs font-semibold text-zinc-500">
+            {i === 0 && message.others.length > 0 ? "Shown · " : ""}
+            {versionLabel(version)}
+          </p>
+          <FieldList fields={version.fields} />
+        </section>
+      ))}
+    </div>
+  );
+}
+
+export function versionLabel(version: Version): string {
+  const how = version.feed === "webhook" ? "received" : "read";
+  return `${FEED_LABEL[version.feed]} · ${how} ${formatCentral(version.at)}`;
 }
 
 // Everything CallSling sent, path by path, exactly as it came. The Client's view shows it under

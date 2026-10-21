@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { FieldList } from "@/components/message-list";
+import { VersionList } from "@/components/message-list";
 import {
   PERIOD_DAYS,
   kindOf,
@@ -517,15 +517,7 @@ function CallCard({ call, source }: { call: Message; source: string }) {
         <summary className="cursor-pointer text-xs font-medium text-zinc-500">
           Everything CallSling sent
         </summary>
-        <FieldList fields={call.fields} />
-        {call.earlier.map((earlier) => (
-          <div key={earlier.deliveryId} className="mt-3">
-            <p className="text-xs font-semibold text-zinc-500">
-              Sent earlier for this call · {formatCentral(earlier.receivedAt)}
-            </p>
-            <FieldList fields={earlier.fields} />
-          </div>
-        ))}
+        <VersionList message={call} />
       </details>
     </li>
   );

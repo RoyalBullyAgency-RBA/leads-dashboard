@@ -189,7 +189,7 @@ test("a Client's view shows the real call once, with everything CallSling sent",
   await call.getByText("Everything CallSling sent").click();
   await expect(call).toContainText("call.tracking_number_id");
   // The second copy isn't a second call, but it isn't hidden either.
-  await expect(call).toContainText("Sent earlier for this call");
+  await expect(call.getByText(/^CallSling's webhook · received/)).toHaveCount(1);
   await expect(call.getByRole("link", { name: /Open recording/ })).toHaveAttribute(
     "href",
     "https://callsling.com/recording-43335931",

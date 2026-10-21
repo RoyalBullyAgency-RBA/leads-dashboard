@@ -31,10 +31,44 @@ export type FakeCompany = {
 export type FakeNumber = {
   tracking_number_id: string;
   phone_number: string;
-  // The app doesn't read it yet (#67 records it for #68), so a test may leave it out.
+  // The company an API call on this number belongs to (#67, #68); a test whose calls all come from
+  // the webhook may leave it out.
   company_id?: string | null;
   source: string | null;
 };
+
+// A row read from CallSling's API, kept as received (supabase/migrations/*_callsling_api_rows.sql).
+export type FakeApiRow = {
+  id: string;
+  kind: "call" | "text" | "tracking_number" | "company" | "campaign";
+  callsling_id: string | null;
+  feed: "history" | "sync";
+  read_at: string;
+  stored_at: string;
+  body: string;
+  payload: unknown;
+};
+
+// A row of a page the history copy read on 2026-10-20 (#65).
+export function fakeApiRow(
+  id: string,
+  kind: FakeApiRow["kind"],
+  callslingId: string,
+  payload: Record<string, unknown>,
+  feed: FakeApiRow["feed"] = "history",
+  readAt = "2026-10-20T18:08:49Z",
+): FakeApiRow {
+  return {
+    id,
+    kind,
+    callsling_id: callslingId,
+    feed,
+    read_at: readAt,
+    stored_at: "2026-10-22T12:00:00Z",
+    body: JSON.stringify(payload),
+    payload,
+  };
+}
 
 // A Client's contact, copied from Client Contacts (supabase/migrations/*_client_contacts.sql).
 export type FakeContact = {
@@ -69,6 +103,8 @@ export type FakeTables = {
   client_contacts: FakeContact[];
   // Empty unless a test gives it its row: the browser can't write to it either (#56).
   global_settings: FakeGlobalSettings[];
+  // Empty unless a test gives it rows, as before the history is loaded (#68). Read-only too.
+  callsling_api_rows: FakeApiRow[];
 };
 
 export type FakeWrite = {
@@ -242,6 +278,7 @@ export async function signedInWith(
       callsling_numbers: [],
       client_contacts: [],
       global_settings: [],
+      callsling_api_rows: [],
       ...tables,
       callsling_deliveries: deliveries,
     },
