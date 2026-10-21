@@ -14,7 +14,7 @@ import { leadRows as rows, leadPanel as lead, screenshots } from "./helpers";
 
 const DAY = 86_400;
 const WB_ROOFING: [[string, number], [string, number]] = [
-  ["WB Roofing", 50001],
+  ["Flying Cow Roofing", 43373],
   ["WB Roofing", 13082531],
 ];
 
