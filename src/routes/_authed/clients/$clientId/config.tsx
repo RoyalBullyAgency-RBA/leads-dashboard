@@ -113,12 +113,19 @@ function CallSlingField({
     shown = (
       <ul className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
         {companies.map((company) => (
-          <li key={company.campaign_id} className="px-4 py-2.5 text-sm">
-            <p className="font-medium">{company.company_name}</p>
-            <p className="text-zinc-500">
-              Campaign: {company.campaign_name}{" "}
-              <span className="tabular-nums text-zinc-400">({company.campaign_id})</span>
+          <li key={company.company_id} className="px-4 py-2.5 text-sm">
+            <p className="font-medium">
+              {company.company_name}{" "}
+              <span className="font-normal tabular-nums text-zinc-400">
+                (Company {company.company_id})
+              </span>
             </p>
+            {company.campaign_id && (
+              <p className="text-zinc-500">
+                Campaign: {company.campaign_name}{" "}
+                <span className="tabular-nums text-zinc-400">({company.campaign_id})</span>
+              </p>
+            )}
           </li>
         ))}
       </ul>

@@ -31,7 +31,7 @@ export function CallSlingNumbers() {
   // Already sorted by company, so each company's numbers are together.
   const groups = new Map<string, SeenNumber[]>();
   for (const number of routing.numbers) {
-    const key = `${number.companyName}\n${number.campaignId}`;
+    const key = number.companyId;
     groups.set(key, [...(groups.get(key) ?? []), number]);
   }
 
@@ -42,10 +42,12 @@ export function CallSlingNumbers() {
         <div key={key}>
           <h3 className="text-sm font-medium">
             {numbers[0]!.companyName}
-            <span className="font-normal text-zinc-500">
-              {" "}
-              · Campaign {numbers[0]!.campaignName}
-            </span>
+            {numbers[0]!.campaignName && (
+              <span className="font-normal text-zinc-500">
+                {" "}
+                · Campaign {numbers[0]!.campaignName}
+              </span>
+            )}
           </h3>
           <ul className="mt-2 divide-y divide-zinc-100 rounded-lg border border-zinc-200">
             {numbers.map((number) => (

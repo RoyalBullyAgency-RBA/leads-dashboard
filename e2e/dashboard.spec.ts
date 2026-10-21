@@ -45,9 +45,10 @@ function madeUpCall(id: number, company: [string, number], campaign: [string, nu
   };
 }
 
-// CallSling companies by their seeded campaign IDs (supabase/migrations/*_clients.sql).
+// CallSling companies by their company and campaign IDs (supabase/migrations/*_clients.sql and
+// *_by_company_id.sql).
 const FLYING_COW: [[string, number], [string, number]] = [
-  ["Flying Cow Roofing", 50001],
+  ["Flying Cow Roofing", 43373],
   ["WB Roofing", 13082531],
 ];
 const ART_ELECTRIC: [[string, number], [string, number]] = [
@@ -55,7 +56,7 @@ const ART_ELECTRIC: [[string, number], [string, number]] = [
   ["Art Electric & HVAC", 13082737],
 ];
 const ART_HVAC: [[string, number], [string, number]] = [
-  ["Art Electric & HVAC", 50002],
+  ["Art Electric & HVAC", 43605],
   ["Art HVAC", 13082801],
 ];
 

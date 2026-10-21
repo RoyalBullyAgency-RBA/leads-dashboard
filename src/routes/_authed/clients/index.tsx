@@ -139,10 +139,10 @@ function ClientRow({
           <span className="flex flex-wrap gap-1.5">
             {companies.map((company) => (
               <span
-                key={company.campaign_id}
+                key={company.company_id}
                 className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs text-emerald-900 ring-1 ring-emerald-100"
               >
-                CallSling · {company.campaign_name}
+                CallSling · {company.campaign_name ?? company.company_name}
               </span>
             ))}
           </span>

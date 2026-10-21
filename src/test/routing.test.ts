@@ -6,22 +6,23 @@ import { callPayload, delivery } from "./fixtures/deliveries";
 const FLYING_COW = "client-flying-cow";
 const ART = "client-art";
 
+// Keyed by CallSling company ID (#67). A company's campaign is only a label.
 function company(
-  campaignId: string,
+  companyId: string,
   clientId: string | null,
   names: Partial<CallSlingCompany> = {},
 ): CallSlingCompany {
   return {
-    campaign_id: campaignId,
-    campaign_name: `Campaign ${campaignId}`,
-    company_name: `Company ${campaignId}`,
-    company_id: null,
+    company_id: companyId,
+    company_name: `Company ${companyId}`,
+    campaign_id: `${Number(companyId) + 1000}`,
+    campaign_name: `Campaign ${companyId}`,
     client_id: clientId,
     ...names,
   };
 }
 
-function call(id: number, campaignId: number, companyId = campaignId + 1000) {
+function call(id: number, companyId: number, campaignId = companyId + 1000) {
   return delivery(
     `d${id}`,
     callPayload(
@@ -46,6 +47,17 @@ describe("routeMessages", () => {
 
     expect(keys(routed.messagesFor(FLYING_COW))).toEqual(["d1"]);
     expect(keys(routed.messagesFor(ART))).toEqual(["d2"]);
+  });
+
+  it("routes a call by its company, whatever its campaign", () => {
+    // API calls name no campaign, and a company's campaign can change in CallSling (#67).
+    const routed = routeMessages({
+      deliveries: [call(1, 20, 900), call(2, 20, 901)],
+      companies: [company("20", FLYING_COW, { campaign_id: null, campaign_name: null })],
+    });
+
+    expect(keys(routed.messagesFor(FLYING_COW))).toEqual(["d1", "d2"]);
+    expect(routed.unknownCompanies).toEqual([]);
   });
 
   it("merges two companies linked to one Client, newest first", () => {
@@ -104,17 +116,17 @@ describe("routeMessages", () => {
             campaign: { campaign_name: "New campaign", campaign_id: 40 },
           }),
         ),
-        call(6, 40, 77),
+        call(6, 77, 40),
       ],
       companies: [company("20", FLYING_COW)],
     });
 
     expect(routed.unknownCompanies).toEqual([
       {
-        campaignId: "40",
-        campaignName: "New campaign",
         companyId: "77",
         companyName: "Renamed in CallSling",
+        campaignId: "40",
+        campaignName: "New campaign",
         callCount: 2,
       },
     ]);
@@ -136,7 +148,7 @@ describe("routeMessages", () => {
     const before = routeMessages({ deliveries, companies: [] });
     const after = routeMessages({ deliveries, companies: [company("40", ART)] });
 
-    expect(before.unknownCompanies.map((c) => c.campaignId)).toEqual(["40"]);
+    expect(before.unknownCompanies.map((c) => c.companyId)).toEqual(["40"]);
     expect(after.unknownCompanies).toEqual([]);
     expect(keys(after.messagesFor(ART))).toEqual(["d1"]);
     expect(after.unassigned.messages).toEqual([]);
@@ -144,7 +156,8 @@ describe("routeMessages", () => {
 });
 
 // A call to one tracking number, for the Source tests.
-function callTo(id: number, campaignId: number, numberId: number, phone = `+1555019${numberId}`) {
+function callTo(id: number, companyId: number, numberId: number, phone = `+1555019${numberId}`) {
+  const campaignId = companyId + 1000;
   return delivery(
     `d${id}`,
     callPayload(
@@ -152,7 +165,7 @@ function callTo(id: number, campaignId: number, numberId: number, phone = `+1555
         call_id: id,
         tracking_number_id: numberId,
         tracking_phone_number: phone,
-        company: { company_name: `CallSling company ${campaignId}`, company_id: campaignId + 1000 },
+        company: { company_name: `CallSling company ${companyId}`, company_id: companyId },
         campaign: { campaign_name: `CallSling campaign ${campaignId}`, campaign_id: campaignId },
       },
       1792254678 - id * 60,
@@ -161,7 +174,7 @@ function callTo(id: number, campaignId: number, numberId: number, phone = `+1555
 }
 
 function number(id: number, source: string | null, phone = `+1555019${id}`): CallSlingNumber {
-  return { tracking_number_id: String(id), phone_number: phone, source };
+  return { tracking_number_id: String(id), phone_number: phone, company_id: null, source };
 }
 
 describe("a Client's Sources", () => {
@@ -221,7 +234,7 @@ describe("a Client's Sources", () => {
         callTo(1, 20, 501, "+15550190009"),
         callTo(2, 30, 502),
         callTo(3, 20, 501, "+15550190001"),
-        // Campaign 40 isn't in the table, and isn't linked: its number is listed all the same.
+        // Company 40 isn't in the table, and isn't linked: its number is listed all the same.
         callTo(4, 40, 503),
       ],
       companies: [
@@ -236,27 +249,30 @@ describe("a Client's Sources", () => {
         trackingNumberId: "502",
         phoneNumber: "+1555019502",
         source: "Google Organic",
-        campaignId: "30",
-        campaignName: "Anderson",
+        companyId: "30",
         companyName: "Anderson Plumbing",
+        campaignId: "1030",
+        campaignName: "Anderson",
         callCount: 1,
       },
       {
         trackingNumberId: "503",
         phoneNumber: "+1555019503",
         source: null,
-        campaignId: "40",
-        campaignName: "CallSling campaign 40",
+        companyId: "40",
         companyName: "CallSling company 40",
+        campaignId: "1040",
+        campaignName: "CallSling campaign 1040",
         callCount: 1,
       },
       {
         trackingNumberId: "501",
         phoneNumber: "+15550190009",
         source: null,
-        campaignId: "20",
-        campaignName: "WB",
+        companyId: "20",
         companyName: "Flying Cow Roofing",
+        campaignId: "1020",
+        campaignName: "WB",
         callCount: 2,
       },
     ]);
@@ -294,34 +310,34 @@ describe("discovery from every delivery", () => {
     ]);
     expect(routed.unknownCompanies).toEqual([
       {
-        campaignId: "40",
-        campaignName: "Unread campaign",
         companyId: "77",
         companyName: "Only in an unread delivery",
+        campaignId: "40",
+        campaignName: "Unread campaign",
         callCount: 1,
       },
     ]);
-    expect(routed.numbers.map((n) => [n.trackingNumberId, n.campaignId, n.callCount])).toEqual([
+    expect(routed.numbers.map((n) => [n.trackingNumberId, n.companyId, n.callCount])).toEqual([
       ["501", "20", 1],
-      ["503", "40", 1],
+      ["503", "77", 1],
     ]);
   });
 
   it("finds a company and a number named only in an earlier delivery of a call, and shows the call once", () => {
-    // Call 5 was sent three times. The first delivery named campaign 40 and number 503; the two
-    // later ones, the newest of which is shown, name campaign 20 and number 501.
-    const sent = (id: string, receivedAt: string, campaignId: number, numberId: number) =>
+    // Call 5 was sent three times. The first delivery named company 40 and number 503; the two
+    // later ones, the newest of which is shown, name company 20 and number 501.
+    const sent = (id: string, receivedAt: string, companyId: number, numberId: number) =>
       delivery(
         id,
         callPayload({
           call_id: 5,
           tracking_number_id: numberId,
           tracking_phone_number: `+1555019${numberId}`,
-          company: {
-            company_name: `CallSling company ${campaignId}`,
-            company_id: campaignId + 1000,
+          company: { company_name: `CallSling company ${companyId}`, company_id: companyId },
+          campaign: {
+            campaign_name: `CallSling campaign ${companyId + 1000}`,
+            campaign_id: companyId + 1000,
           },
-          campaign: { campaign_name: `CallSling campaign ${campaignId}`, campaign_id: campaignId },
         }),
         receivedAt,
       );
@@ -336,10 +352,10 @@ describe("discovery from every delivery", () => {
 
     expect(keys(routed.messagesFor(FLYING_COW))).toEqual(["latest"]);
     expect(routed.unassigned.messages).toEqual([]);
-    expect(routed.unknownCompanies.map((c) => [c.campaignId, c.companyName, c.callCount])).toEqual([
+    expect(routed.unknownCompanies.map((c) => [c.companyId, c.companyName, c.callCount])).toEqual([
       ["40", "CallSling company 40", 1],
     ]);
-    expect(routed.numbers.map((n) => [n.trackingNumberId, n.campaignId, n.callCount])).toEqual([
+    expect(routed.numbers.map((n) => [n.trackingNumberId, n.companyId, n.callCount])).toEqual([
       ["503", "40", 1],
       ["501", "20", 1],
     ]);

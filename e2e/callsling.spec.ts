@@ -1,14 +1,14 @@
 // #30: the CallSling page links each CallSling company to a Client, and keeps its health checks.
 // Screenshots go to .scratch/leads-dashboard/screens/30/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
-import { CLIENT_IDS, fakeCall, fakeDelivery, signedInWith } from "./fake-backend";
+import { CLIENT_IDS, fakeCall, fakeDelivery, seededCompanies, signedInWith } from "./fake-backend";
 import { leadRows, screenshots, switcher } from "./helpers";
 
 // WB Roofing is seeded as Flying Cow Roofing's; Fresh Paint Co isn't in the companies table.
 const deliveries = [
   fakeDelivery(
     "cow",
-    fakeCall(1, ["WB Roofing", 50001], ["WB Roofing", 13082531]),
+    fakeCall(1, ["Flying Cow Roofing", 43373], ["WB Roofing", 13082531]),
     "2026-10-17T15:31:20Z",
   ),
   fakeDelivery(
@@ -63,7 +63,7 @@ test("changing a link saves it, and the Client views follow at once", async ({ p
     {
       table: "callsling_companies",
       method: "PATCH",
-      filters: { campaign_id: "eq.13082531" },
+      filters: { company_id: "eq.43373" },
       body: { client_id: CLIENT_IDS.trake },
     },
   ]);
@@ -179,8 +179,45 @@ test("a company can be set back to not assigned", async ({ page }) => {
     {
       table: "callsling_companies",
       method: "PATCH",
-      filters: { campaign_id: "eq.13082339" },
+      filters: { company_id: "eq.43220" },
       body: { client_id: null },
+    },
+  ]);
+});
+
+// #67: CallSling's own company list adds the companies the app lacked, as Not assigned. An
+// Inactive campaign names no company, so a former company has none.
+test("a company from CallSling's list with no campaign is not assigned, and links by its company ID", async ({
+  page,
+}) => {
+  const former = {
+    company_id: "41994",
+    company_name: "Oak Point HVAC",
+    campaign_id: null,
+    campaign_name: null,
+    client_id: null,
+  };
+  const backend = await signedInWith(page, deliveries, {
+    callsling_companies: [...seededCompanies(), former],
+  });
+  await page.goto("/callsling");
+
+  const picker = pickerFor(page, "Oak Point HVAC (41994)");
+  const row = rowFor(page, "Oak Point HVAC (41994)");
+  await expect(row).toContainText("Company 41994");
+  await expect(row).toContainText("None in CallSling");
+  await expect(picker).toHaveValue("");
+  await shot(page, "7-former-company", row);
+
+  await picker.selectOption({ label: "Anderson Plumbing" });
+
+  await expect(picker).toHaveValue(CLIENT_IDS.anderson);
+  expect(backend.writes).toEqual([
+    {
+      table: "callsling_companies",
+      method: "PATCH",
+      filters: { company_id: "eq.41994" },
+      body: { client_id: CLIENT_IDS.anderson },
     },
   ]);
 });

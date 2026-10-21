@@ -21,16 +21,18 @@ export type FakeClient = {
 };
 
 export type FakeCompany = {
-  campaign_id: string;
-  campaign_name: string;
+  company_id: string;
   company_name: string;
-  company_id: string | null;
+  campaign_id: string | null;
+  campaign_name: string | null;
   client_id: string | null;
 };
 
 export type FakeNumber = {
   tracking_number_id: string;
   phone_number: string;
+  // The app doesn't read it yet (#67 records it for #68), so a test may leave it out.
+  company_id?: string | null;
   source: string | null;
 };
 
@@ -168,32 +170,46 @@ export function seededClients(): FakeClient[] {
 }
 
 export function seededCompanies(): FakeCompany[] {
+  // The 11 linked companies, keyed by company ID once *_by_company_id.sql has run. That migration
+  // also adds CallSling's unlinked former companies; a test that needs one adds its own.
   const company = (
+    companyId: string,
+    companyName: string,
     campaignId: string,
     campaignName: string,
-    companyName: string,
     clientId: string,
-    companyId: string | null = null,
   ): FakeCompany => ({
+    company_id: companyId,
+    company_name: companyName,
     campaign_id: campaignId,
     campaign_name: campaignName,
-    company_name: companyName,
-    company_id: companyId,
     client_id: clientId,
   });
   const ids = CLIENT_IDS;
   return [
-    company("13080964", "Anderson Plumbing", "Anderson Plumbing", ids.anderson),
-    company("13082737", "Art Electric & HVAC", "Art Electric & HVAC", ids.art),
-    company("13082801", "Art HVAC", "Art Electric & HVAC", ids.art),
-    company("13082853", "Drainiacz", "Drainiacz", ids.drainiacz),
-    company("13082851", "Johns Roofing", "Johns Roofing", ids.johns),
-    company("13082399", "Mobile Monkeys Garage", "Mobile Monkeys Garage", ids.mobileMonkeys),
-    company("13081252", "North Dallas Roofing Camp", "North Dallas Roofing", ids.northDallas),
-    company("13082339", "Nu Sunn", "Nu Sunn", ids.nuSunn),
-    company("13074392", "RoyalBully Agency", "RoyalBully Agency", ids.royalBully, "36147"),
-    company("13082681", "Trake Construction", "Trake Construction", ids.trake),
-    company("13082531", "WB Roofing", "Flying Cow Roofing", ids.flyingCow),
+    company("42140", "Anderson Plumbing", "13080964", "Anderson Plumbing", ids.anderson),
+    company("43545", "Art Electric & HVAC", "13082737", "Art Electric & HVAC", ids.art),
+    company("43605", "Art Electric & HVAC", "13082801", "Art HVAC", ids.art),
+    company("43639", "Drainiacz", "13082853", "Drainiacz", ids.drainiacz),
+    company("43637", "Johns Roofing", "13082851", "Johns Roofing", ids.johns),
+    company(
+      "43260",
+      "Mobile Monkeys Garage",
+      "13082399",
+      "Mobile Monkeys Garage",
+      ids.mobileMonkeys,
+    ),
+    company(
+      "42393",
+      "North Dallas Roofing",
+      "13081252",
+      "North Dallas Roofing Camp",
+      ids.northDallas,
+    ),
+    company("43220", "Nu Sunn", "13082339", "Nu Sunn", ids.nuSunn),
+    company("36147", "RoyalBully Agency", "13074392", "RoyalBully Agency", ids.royalBully),
+    company("43497", "Trake Construction", "13082681", "Trake Construction", ids.trake),
+    company("43373", "Flying Cow Roofing", "13082531", "WB Roofing", ids.flyingCow),
   ];
 }
 
