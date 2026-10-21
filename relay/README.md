@@ -30,7 +30,13 @@ since PHP's own server speaks only plain HTTP.
 ## Where it runs
 
 - `https://callsling-relay.royalbully.net`, a subdomain of the `royalbully` cPanel account on
-  `server.royalbully.net`.
+  `server.royalbully.net`. The server has two addresses: the account's sites are served on
+  **64.20.37.102**, and 173.214.169.34 serves only cPanel's default page. So the name points to
+  64.20.37.102 (InterServer record 8963523, TTL 300, 2026-10-21). Requests to CallSling still
+  leave from the address CallSling approved.
+- Its certificate is Let's Encrypt's, from AutoSSL, which renews it.
+- WHM is `https://server.royalbully.net:2087`. Its certificate names only that host, so the
+  `173-214-169-34.cprapid.com` address fails in Chrome (2026-10-21).
 - Docroot `/home/royalbully/public_html/callsling-relay.royalbully.net/` holds `index.php`,
   `.htaccess` and `.user.ini`. The server keeps subdomain docroots inside `public_html` (WHM's
   `publichtmlsubsonly` is on, seen 2026-10-21).
@@ -45,8 +51,9 @@ since PHP's own server speaks only plain HTTP.
 Sol does this, through WHM Terminal with `--act`, only with Stefan's written go-ahead. Sol
 generates the secret on the server but never prints or reads it. Stefan copies it into Lovable.
 
-1. **DNS:** add an A record `callsling-relay` to royalbully.net's zone, pointing to the server's
-   address. Where that zone is edited, and the address: `../royal-bully-ops/docs/agents/sources.md`,
+1. **DNS:** add an A record `callsling-relay` to royalbully.net's zone, pointing to the address
+   the `royalbully` account's sites are served on (64.20.37.102, above), not the server's main
+   address. Where that zone is edited: `../royal-bully-ops/docs/agents/sources.md`,
    "royalbully.net email and hosting".
 2. **Subdomain**, in WHM Terminal:
 
