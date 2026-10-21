@@ -1,0 +1,5 @@
+# The CallSling relay's docroot (ADR 0001): every path goes to index.php, which decides what to
+# refuse, plain HTTP included.
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^ index.php [L]

@@ -311,16 +311,19 @@ function apiCheck(status: ConnectionStatus | null | undefined, hints: KeyHints):
   if (message.startsWith("CallSling accepted")) {
     return { health: "ok", summary: `${message} (${when(status.api_checked_at)})` };
   }
+  // The test goes through the relay on our server (ADR 0001); a failure on our side says so.
+  const ourServer = message.startsWith("Our server");
   const ipBlocked = message.includes("IP is not authorized");
   return {
     health: "bad",
     summary: (
       <>
-        CallSling refused it {when(status.api_checked_at)}: {message}
+        {ourServer ? "Failed" : "CallSling refused it"} {when(status.api_checked_at)}: {message}
         {ipBlocked && (
           <span className="mt-1 block text-zinc-500">
-            CallSling only answers server addresses it has approved, and ours isn't one yet. Past
-            calls can't be fetched until then; new calls still arrive through the webhook.
+            CallSling only answers server addresses it has approved, and it no longer accepts our
+            server's. If our server's address has changed, CallSling must approve the new one. New
+            calls still arrive through the webhook.
           </span>
         )}
       </>
