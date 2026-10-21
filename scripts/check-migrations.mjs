@@ -9,7 +9,8 @@
 // - a CallSling delivery is always stored, whatever its payload: triggers on that table may
 //   enrich other rows but must never refuse the delivery (#30, #32);
 // - the contact config tables are read-only from the browser: `authenticated` may read them and
-//   is granted no write (#52, #53). Rows are written by Claude's data step only.
+//   is granted no write (#52, #53, #56). Rows are written by Claude's data step only;
+// - the Global settings hold one row at most (#56).
 //
 // Supabase grants every new public table to anon and authenticated by default. The stub does so
 // for authenticated, so a read-only table whose migration forgets to revoke the writes fails here
@@ -32,7 +33,7 @@ await db.exec(`
 `);
 
 // Contact config, read-only until editing exists in the app (#52).
-const READ_ONLY = ["client_contacts"];
+const READ_ONLY = ["client_contacts", "global_settings"];
 
 for (const file of readdirSync(dir)
   .filter((f) => f.endsWith(".sql"))
@@ -115,6 +116,24 @@ if (failures.length === 0) {
       );
     } catch (error) {
       fail(`a delivery with ${name} was refused: ${error.message}`);
+    }
+  }
+
+  // "Global" is one set of settings, so a second row is refused, whatever its id.
+  const globalRow = (id) =>
+    `insert into public.global_settings (id, client_contacts_version, client_contacts_date)
+     values (${id}, 43, '2026-10-18')`;
+  try {
+    await db.query(globalRow("default"));
+  } catch (error) {
+    fail(`public.global_settings refused its first row: ${error.message}`);
+  }
+  for (const id of ["default", "false"]) {
+    try {
+      await db.query(globalRow(id));
+      fail(`public.global_settings took a second row (id ${id})`);
+    } catch {
+      // refused, as it should be
     }
   }
 }

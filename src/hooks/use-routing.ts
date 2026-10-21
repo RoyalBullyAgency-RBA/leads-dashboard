@@ -10,7 +10,7 @@ import {
   listClients,
   type CallSlingNumber,
 } from "@/lib/clients";
-import { listClientContacts } from "@/lib/contacts";
+import { getGlobalSettings, listClientContacts } from "@/lib/contacts";
 import { routeMessages, type Routing } from "@/lib/routing";
 
 export const queryKeys = {
@@ -19,6 +19,7 @@ export const queryKeys = {
   callslingNumbers: ["callsling_numbers"],
   deliveries: ["callsling_deliveries"],
   clientContacts: ["client_contacts"],
+  globalSettings: ["global_settings"],
 } as const;
 
 const REFRESH_MS = 10_000;
@@ -52,6 +53,15 @@ export function useClientContacts() {
   return useQuery({
     queryKey: queryKeys.clientContacts,
     queryFn: listClientContacts,
+    retry: false,
+  });
+}
+
+// The Global settings, copied with the contacts (#56); null before they are copied.
+export function useGlobalSettings() {
+  return useQuery({
+    queryKey: queryKeys.globalSettings,
+    queryFn: getGlobalSettings,
     retry: false,
   });
 }

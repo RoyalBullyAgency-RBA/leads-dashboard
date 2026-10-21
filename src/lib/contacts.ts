@@ -1,12 +1,18 @@
 // A Client's contacts, read-only (#52, #53): its Facade emails with where each forwards today, its
-// Own email and its Own phone, each marked ours or theirs and tagged with where it came from. The
-// rows are a dated copy of the Client Contacts page in royal-bully-ops, which stays the record
-// until editing exists in the app. See supabase/migrations/*_client_contacts.sql.
+// Own email and its Own phone, each marked ours or theirs and tagged with where it came from, and
+// what it gets from Global (#56): the settings that apply to every Client. The rows are a dated
+// copy of the Client Contacts page in royal-bully-ops, which stays the record until editing exists
+// in the app. See supabase/migrations/*_client_contacts.sql and *_global_settings.sql.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
 // The generated Database types don't know this table yet; Lovable regenerates them on sync.
 const db = () => supabase as unknown as SupabaseClient;
+
+// Where a value from each origin is changed today. The Client Contacts page is private to Stefan.
+export const CHANGE_AT = {
+  "Client Contacts": "https://claude.ai/artifact/XfBHcA2MepXbJu3RLcwqKJ",
+} as const;
 
 export type ContactKind = "facade_email" | "own_email" | "own_phone";
 
@@ -37,7 +43,36 @@ export type ContactField = {
 // copied yet, for any Client.
 export type AsOf = { version: number; date: string; label: string };
 
-export type ClientContactView = { asOf: AsOf | null; fields: ContactField[] };
+// The one row of Global settings, copied from Client Contacts with the contacts.
+export type GlobalRow = {
+  forward_to: string[];
+  client_contacts_version: number;
+  client_contacts_date: string;
+};
+
+// What applies to every Client. The global forward is set on each Facade on our server today, so
+// the app shows it but doesn't send it. There is no spam check yet: no Message is filtered.
+export type GlobalSettings = {
+  // null is Global not copied yet.
+  asOf: AsOf | null;
+  // Empty is "none yet".
+  forwardTo: string[];
+  spamCheck: "not yet";
+};
+
+// What a page says about the copy it shows: "Copied from Client Contacts v43, as of 18 Oct."
+export function copiedFrom(asOf: AsOf | null): string {
+  return asOf
+    ? `Copied from Client Contacts v${asOf.version}, as of ${asOf.label}.`
+    : "Nothing copied from Client Contacts yet.";
+}
+
+export type ClientContactView = {
+  asOf: AsOf | null;
+  fields: ContactField[];
+  // The same for every Client until per-Client exceptions exist (#52).
+  fromGlobal: GlobalSettings;
+};
 
 const FIELDS: Omit<ContactField, "contacts">[] = [
   { kind: "facade_email", label: "Facade email", ownership: "ours", origin: "Client Contacts" },
@@ -45,12 +80,22 @@ const FIELDS: Omit<ContactField, "contacts">[] = [
   { kind: "own_phone", label: "Own phone", ownership: "theirs", origin: "Client Contacts" },
 ];
 
+export function globalSettings(row: GlobalRow | null): GlobalSettings {
+  return {
+    asOf: row && asOf(row),
+    forwardTo: row?.forward_to ?? [],
+    spamCheck: "not yet",
+  };
+}
+
 export function clientContacts({
   rows,
   clientId,
+  global,
 }: {
   rows: ContactRow[];
   clientId: string;
+  global: GlobalRow | null;
 }): ClientContactView {
   // The copy is its newest version, for every Client at once: a refresh replaces a version's rows
   // whole (#52, story 26), so a contact an older version had and the newest lacks was removed.
@@ -63,11 +108,7 @@ export function clientContacts({
       r.client_id === clientId && r.client_contacts_version === newest?.client_contacts_version,
   );
   return {
-    asOf: newest && {
-      version: newest.client_contacts_version,
-      date: newest.client_contacts_date,
-      label: dayMonth(newest.client_contacts_date),
-    },
+    asOf: newest && asOf(newest),
     fields: FIELDS.map((field) => ({
       ...field,
       contacts: clientRows
@@ -80,6 +121,15 @@ export function clientContacts({
           unconfirmed: r.status === "unconfirmed",
         })),
     })),
+    fromGlobal: globalSettings(global),
+  };
+}
+
+function asOf(copied: { client_contacts_version: number; client_contacts_date: string }): AsOf {
+  return {
+    version: copied.client_contacts_version,
+    date: copied.client_contacts_date,
+    label: dayMonth(copied.client_contacts_date),
   };
 }
 
@@ -99,4 +149,13 @@ export async function listClientContacts(): Promise<ContactRow[]> {
     );
   if (error) throw error;
   return (data as ContactRow[] | null) ?? [];
+}
+
+// The one row, or null before Global is copied.
+export async function getGlobalSettings(): Promise<GlobalRow | null> {
+  const { data, error } = await db()
+    .from("global_settings")
+    .select("forward_to, client_contacts_version, client_contacts_date");
+  if (error) throw error;
+  return (data as GlobalRow[] | null)?.[0] ?? null;
 }
