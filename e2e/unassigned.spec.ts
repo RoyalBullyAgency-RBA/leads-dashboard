@@ -13,12 +13,12 @@ const call = (id: number, company: [string, number], campaign: [string, number])
 // isn't in the table at all; and a text the app can't read yet (#25).
 const linked = fakeDelivery(
   "cow",
-  call(1, ["Flying Cow Roofing", 50001], ["WB Roofing", 13082531]),
+  call(1, ["Flying Cow Roofing", 43373], ["WB Roofing", 13082531]),
   "2026-10-17T15:31:20Z",
 );
 const unlinked = fakeDelivery(
   "drainiacz",
-  call(2, ["Drainiacz", 50004], ["Drainiacz", 13082853]),
+  call(2, ["Drainiacz", 43639], ["Drainiacz", 13082853]),
   "2026-10-17T14:31:20Z",
 );
 const unknown = fakeDelivery(
@@ -33,7 +33,7 @@ const unreadable = fakeDelivery(
 );
 
 const drainiaczUnlinked = () =>
-  seededCompanies().map((c) => (c.campaign_id === "13082853" ? { ...c, client_id: null } : c));
+  seededCompanies().map((c) => (c.company_id === "43639" ? { ...c, client_id: null } : c));
 
 const shot = screenshots(31);
 

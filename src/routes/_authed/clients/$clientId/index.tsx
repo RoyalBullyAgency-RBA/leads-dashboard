@@ -186,9 +186,9 @@ function Channels({ linked, routing }: { linked: CallSlingCompany[]; routing: Ro
         <div className="rounded-lg border border-zinc-200 p-3">
           <p className="text-sm font-semibold">CallSling</p>
           {linked.map((company) => {
-            const numbers = routing.numbers.filter((n) => n.campaignId === company.campaign_id);
+            const numbers = routing.numbers.filter((n) => n.companyId === company.company_id);
             return (
-              <div key={company.campaign_id} className="mt-3 border-t border-zinc-100 pt-3">
+              <div key={company.company_id} className="mt-3 border-t border-zinc-100 pt-3">
                 <p className="text-sm font-medium">{company.company_name}</p>
                 {numbers.length === 0 ? (
                   <p className="mt-2 text-xs text-zinc-400">No numbers seen yet.</p>

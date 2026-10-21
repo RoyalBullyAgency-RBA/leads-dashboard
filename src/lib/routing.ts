@@ -12,13 +12,13 @@ import {
   type UnreadDelivery,
 } from "@/lib/messages";
 
-// A campaign seen in a delivery that the companies table doesn't have yet, named as CallSling
-// named it in its newest call. The CallSling page lists it as not assigned.
+// A company seen in a delivery that the companies table doesn't have yet, named as CallSling named
+// it in its newest call. The CallSling page lists it as not assigned.
 export type UnknownCompany = {
-  campaignId: string;
-  campaignName: string;
   companyId: string;
   companyName: string;
+  campaignId: string | null;
+  campaignName: string | null;
   // The calls whose deliveries name it, each once however often CallSling sent it.
   callCount: number;
 };
@@ -28,15 +28,16 @@ export type UnknownCompany = {
 export type Source = { name: string; labelled: boolean; count: number };
 
 // A tracking number seen in a delivery, with its saved Source label if it has one. Its phone
-// number and campaign are from its newest call, and the company is named as the companies table
-// names it, or as CallSling did for a company the table doesn't have yet.
+// number and company are from its newest call, named as the companies table names them, or as
+// CallSling did for a company the table doesn't have yet.
 export type SeenNumber = {
   trackingNumberId: string;
   phoneNumber: string;
   source: string | null;
-  campaignId: string;
-  campaignName: string;
+  companyId: string;
   companyName: string;
+  campaignId: string | null;
+  campaignName: string | null;
   callCount: number;
 };
 
@@ -72,7 +73,9 @@ export function routeMessages({
   numbers?: CallSlingNumber[];
 }): Routing {
   const { messages, unread } = toMessages(deliveries);
-  const linkOf = new Map(companies.map((c) => [c.campaign_id, c]));
+  // By company, not campaign (#67): a tracking number names its company, and API calls name no
+  // campaign.
+  const linkOf = new Map(companies.map((c) => [c.company_id, c]));
   const labelOf = new Map(
     numbers.flatMap((n) => {
       const label = n.source?.trim();
@@ -84,7 +87,7 @@ export function routeMessages({
 
   // Messages arrive newest first, so each list stays newest first.
   for (const message of messages) {
-    const clientId = linkOf.get(message.campaign.id)?.client_id;
+    const clientId = linkOf.get(message.company.id)?.client_id;
     if (clientId) {
       const mine = byClient.get(clientId) ?? [];
       mine.push(message);
@@ -154,36 +157,36 @@ function discover(
 
   for (const call of calls) {
     const { campaign, company } = call;
-    if (!campaign) continue;
+    if (!company) continue;
     const callKey = call.callKey ?? `delivery:${call.delivery.id}`;
-    const link = linkOf.get(campaign.id);
-    if (!link && company) {
-      const seen = unknown.get(campaign.id) ?? {
+    const link = linkOf.get(company.id);
+    if (!link) {
+      const seen = unknown.get(company.id) ?? {
         found: {
-          campaignId: campaign.id,
-          campaignName: campaign.name,
           companyId: company.id,
           companyName: company.name,
+          campaignId: campaign?.id ?? null,
+          campaignName: campaign?.name ?? null,
           callCount: 0,
         },
         calls: new Set(),
       };
       seen.calls.add(callKey);
-      unknown.set(campaign.id, seen);
+      unknown.set(company.id, seen);
     }
     // A number is listed under its company, as the companies table names it, or as CallSling did
     // for a company the table doesn't have yet.
     const { trackingNumberId, trackingNumber } = call;
-    const companyName = link?.company_name ?? company?.name;
-    if (trackingNumberId && trackingNumber && companyName) {
+    if (trackingNumberId && trackingNumber) {
       const seen = numbers.get(trackingNumberId) ?? {
         found: {
           trackingNumberId,
           phoneNumber: trackingNumber,
           source: labelOf.get(trackingNumberId) ?? null,
-          campaignId: campaign.id,
-          campaignName: link?.campaign_name ?? campaign.name,
-          companyName,
+          companyId: company.id,
+          companyName: link?.company_name ?? company.name,
+          campaignId: link ? link.campaign_id : (campaign?.id ?? null),
+          campaignName: link ? link.campaign_name : (campaign?.name ?? null),
           callCount: 0,
         },
         calls: new Set(),

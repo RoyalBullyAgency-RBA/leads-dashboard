@@ -1,7 +1,7 @@
-// The CallSling page's companies table (#30): each CallSling company, its campaign and the Client
-// its calls go to, picked here and nowhere else (#27). A company seen in a delivery but missing
-// from the table is listed too, as not assigned, so a new one is never silently dropped; picking
-// a Client for it adds its row.
+// The CallSling page's companies table (#30): each CallSling company, keyed by its company ID (#67),
+// its campaign if CallSling names one, and the Client its calls go to, picked here and nowhere else
+// (#27). A company seen in a delivery but missing from the table is listed too, as not assigned,
+// so a new one is never silently dropped; picking a Client for it adds its row.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LoadError } from "@/components/message-list";
 import {
@@ -40,10 +40,10 @@ export function CallSlingCompanies() {
   const rows: CompanyRow[] = [
     ...(routing?.unknownCompanies ?? []).map((unknown): CompanyRow => ({
       company: {
+        company_id: unknown.companyId,
+        company_name: unknown.companyName,
         campaign_id: unknown.campaignId,
         campaign_name: unknown.campaignName,
-        company_name: unknown.companyName,
-        company_id: unknown.companyId,
         client_id: null,
       },
       known: false,
@@ -66,7 +66,7 @@ export function CallSlingCompanies() {
           </thead>
           <tbody className="divide-y divide-zinc-100">
             {rows.map((row) => (
-              <CompanyRowView key={row.company.campaign_id} row={row} clients={clients.data} />
+              <CompanyRowView key={row.company.company_id} row={row} clients={clients.data} />
             ))}
           </tbody>
         </table>
@@ -85,7 +85,7 @@ function CompanyRowView({ row, clients }: { row: CompanyRow; clients: Client[] |
   const save = useMutation({
     mutationFn: (clientId: string | null) =>
       known
-        ? linkCallSlingCompany(company.campaign_id, clientId)
+        ? linkCallSlingCompany(company.company_id, clientId)
         : addCallSlingCompany({ ...company, client_id: clientId }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.callslingCompanies }),
   });
@@ -95,13 +95,13 @@ function CompanyRowView({ row, clients }: { row: CompanyRow; clients: Client[] |
     <tr className={cn("align-top", !known && "bg-amber-50/50")}>
       <td className="px-4 py-3">
         <p className="font-medium">{company.company_name}</p>
-        {company.company_id && (
-          <p className="text-xs text-zinc-400">Company {company.company_id}</p>
-        )}
+        <p className="text-xs tabular-nums text-zinc-400">Company {company.company_id}</p>
         {/* On a phone the campaign column is hidden, so the campaign sits here. */}
-        <p className="text-xs text-zinc-500 sm:hidden">
-          Campaign {company.campaign_name} · {company.campaign_id}
-        </p>
+        {company.campaign_id && (
+          <p className="text-xs text-zinc-500 sm:hidden">
+            Campaign {company.campaign_name} · {company.campaign_id}
+          </p>
+        )}
         {!known && (
           <p className="mt-1 w-fit rounded-md bg-amber-100 px-2 py-0.5 text-xs text-amber-900">
             New: seen in {row.calls} {row.calls === 1 ? "call" : "calls"}
@@ -109,12 +109,18 @@ function CompanyRowView({ row, clients }: { row: CompanyRow; clients: Client[] |
         )}
       </td>
       <td className="hidden px-4 py-3 sm:table-cell">
-        <p>{company.campaign_name}</p>
-        <p className="text-xs tabular-nums text-zinc-400">{company.campaign_id}</p>
+        {company.campaign_id ? (
+          <>
+            <p>{company.campaign_name}</p>
+            <p className="text-xs tabular-nums text-zinc-400">{company.campaign_id}</p>
+          </>
+        ) : (
+          <p className="text-zinc-400">None in CallSling</p>
+        )}
       </td>
       <td className="px-4 py-3">
         <select
-          aria-label={`Client for ${company.campaign_name}`}
+          aria-label={`Client for ${company.campaign_name ?? `${company.company_name} (${company.company_id})`}`}
           value={clientId ?? ""}
           disabled={!clients || save.isPending}
           onChange={(event) => save.mutate(event.target.value || null)}
