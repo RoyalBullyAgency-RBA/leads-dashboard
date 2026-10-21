@@ -15,10 +15,10 @@
 //   Claude's data step only, API rows by the edge functions;
 // - the Global settings hold one row at most (#56).
 //
-// Supabase grants every new public table to anon and authenticated by default. The stub does so
-// for authenticated, so a read-only table whose migration forgets to revoke the writes fails here
-// as it would be writable live. (Not yet for anon: the two 2026-10-17 CallSling tables never
-// revoked anon's default grants, and RLS is what keeps anon out of them.)
+// Supabase grants every new public table to anon and authenticated by default, and the stub does
+// the same. So a table whose migration forgets to revoke anon's grants fails here, and a read-only
+// table whose migration forgets to revoke the writes fails as it would be writable live (#63: the
+// two 2026-10-17 CallSling tables had kept anon's grants until *_callsling_tables_revoke_anon.sql).
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -32,7 +32,7 @@ await db.exec(`
   create role anon; create role authenticated; create role service_role;
   create schema auth;
   create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
-  alter default privileges in schema public grant all on tables to authenticated, service_role;
+  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 `);
 
 // Contact config, read-only until editing exists in the app (#52), and CallSling's API rows (#68).
