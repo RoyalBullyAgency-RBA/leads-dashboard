@@ -14,28 +14,61 @@ export type Database = {
   }
   public: {
     Tables: {
+      callsling_api_rows: {
+        Row: {
+          body: string
+          callsling_id: string | null
+          feed: string
+          id: string
+          kind: string
+          payload: Json | null
+          read_at: string
+          stored_at: string
+        }
+        Insert: {
+          body: string
+          callsling_id?: string | null
+          feed: string
+          id?: string
+          kind: string
+          payload?: Json | null
+          read_at: string
+          stored_at?: string
+        }
+        Update: {
+          body?: string
+          callsling_id?: string | null
+          feed?: string
+          id?: string
+          kind?: string
+          payload?: Json | null
+          read_at?: string
+          stored_at?: string
+        }
+        Relationships: []
+      }
       callsling_companies: {
         Row: {
-          campaign_id: string
-          campaign_name: string
+          campaign_id: string | null
+          campaign_name: string | null
           client_id: string | null
-          company_id: string | null
+          company_id: string
           company_name: string
           created_at: string
         }
         Insert: {
-          campaign_id: string
-          campaign_name: string
+          campaign_id?: string | null
+          campaign_name?: string | null
           client_id?: string | null
-          company_id?: string | null
+          company_id: string
           company_name: string
           created_at?: string
         }
         Update: {
-          campaign_id?: string
-          campaign_name?: string
+          campaign_id?: string | null
+          campaign_name?: string | null
           client_id?: string | null
-          company_id?: string | null
+          company_id?: string
           company_name?: string
           created_at?: string
         }
@@ -111,24 +144,71 @@ export type Database = {
       }
       callsling_numbers: {
         Row: {
+          company_id: string | null
           created_at: string
           phone_number: string
           source: string | null
           tracking_number_id: string
         }
         Insert: {
+          company_id?: string | null
           created_at?: string
           phone_number: string
           source?: string | null
           tracking_number_id: string
         }
         Update: {
+          company_id?: string | null
           created_at?: string
           phone_number?: string
           source?: string | null
           tracking_number_id?: string
         }
         Relationships: []
+      }
+      client_contacts: {
+        Row: {
+          client_contacts_date: string
+          client_contacts_version: number
+          client_id: string
+          created_at: string
+          forwards_to: string[]
+          id: string
+          kind: string
+          status: string
+          value: string
+        }
+        Insert: {
+          client_contacts_date: string
+          client_contacts_version: number
+          client_id: string
+          created_at?: string
+          forwards_to?: string[]
+          id?: string
+          kind: string
+          status: string
+          value: string
+        }
+        Update: {
+          client_contacts_date?: string
+          client_contacts_version?: number
+          client_id?: string
+          created_at?: string
+          forwards_to?: string[]
+          id?: string
+          kind?: string
+          status?: string
+          value?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_contacts_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       clients: {
         Row: {
@@ -154,6 +234,30 @@ export type Database = {
         }
         Relationships: []
       }
+      global_settings: {
+        Row: {
+          client_contacts_date: string
+          client_contacts_version: number
+          created_at: string
+          forward_to: string[]
+          id: boolean
+        }
+        Insert: {
+          client_contacts_date: string
+          client_contacts_version: number
+          created_at?: string
+          forward_to?: string[]
+          id?: boolean
+        }
+        Update: {
+          client_contacts_date?: string
+          client_contacts_version?: number
+          created_at?: string
+          forward_to?: string[]
+          id?: boolean
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -170,6 +274,7 @@ export type Database = {
           last_refused_reason: string
         }[]
       }
+      store_callsling_api_rows: { Args: { rows: Json }; Returns: number }
     }
     Enums: {
       [_ in never]: never
