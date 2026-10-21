@@ -16,15 +16,16 @@ import { cn } from "@/lib/utils";
 // Which side of the switcher a page is on.
 export type ShellView = { kind: "agency"; page: AgencyPage } | { kind: "client"; clientId: string };
 
-type AgencyPage = "clients" | "callsling" | "unassigned";
+type AgencyPage = "clients" | "global" | "callsling" | "unassigned";
 
 // The agency view's pages, in the sidebar's order. A new page is a new entry here.
 const AGENCY_PAGES: {
   page: AgencyPage;
-  to: "/clients" | "/callsling" | "/unassigned";
+  to: "/clients" | "/global" | "/callsling" | "/unassigned";
   label: string;
 }[] = [
   { page: "clients", to: "/clients", label: "Clients" },
+  { page: "global", to: "/global", label: "Global" },
   { page: "callsling", to: "/callsling", label: "CallSling" },
   { page: "unassigned", to: "/unassigned", label: "Unassigned" },
 ];

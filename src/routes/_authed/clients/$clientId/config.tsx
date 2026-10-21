@@ -1,12 +1,14 @@
 // A Client's config page (#29), in the agency view. Only the name is changed here. Its CallSling
 // company is only shown, since links are changed on the CallSling page alone, so each link has one
 // place (#27, story 13). Its contacts are only shown too (#53): they are a dated copy of the
-// Client Contacts page, which stays the record until editing exists in the app (#52).
+// Client Contacts page, which stays the record until editing exists in the app (#52). So is what
+// it gets from Global (#56), which is changed only where the Global page says.
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useId, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ClientFlag } from "@/components/client-flag";
 import { ClientNameForm } from "@/components/client-name-form";
+import { GlobalSettingsList } from "@/components/global-settings";
 import { LoadError } from "@/components/message-list";
 import { NotAClient } from "@/components/not-a-client";
 import {
@@ -14,15 +16,17 @@ import {
   useCallSlingCompanies,
   useClientContacts,
   useClients,
+  useGlobalSettings,
 } from "@/hooks/use-routing";
 import type { CallSlingCompany } from "@/lib/clients";
-import { clientContacts, type ContactField, type ContactRow } from "@/lib/contacts";
+import {
+  CHANGE_AT,
+  clientContacts,
+  type ClientContactView,
+  type ContactField,
+  type GlobalSettings,
+} from "@/lib/contacts";
 import { cn } from "@/lib/utils";
-
-// Where a value from each origin is changed today. The Client Contacts page is private to Stefan.
-const CHANGE_AT = {
-  "Client Contacts": "https://claude.ai/artifact/XfBHcA2MepXbJu3RLcwqKJ",
-} as const;
 
 export const Route = createFileRoute("/_authed/clients/$clientId/config")({
   head: () => ({ meta: [{ title: "Client config · Leads Dashboard" }] }),
@@ -35,7 +39,14 @@ function ConfigPage() {
   const clients = useClients();
   const companies = useCallSlingCompanies();
   const contacts = useClientContacts();
+  const global = useGlobalSettings();
   const client = clients.data?.find((c) => c.id === clientId);
+  // The contacts and what the Client gets from Global are one view, shown once both have loaded.
+  const view =
+    client && contacts.data && global.data !== undefined
+      ? clientContacts({ rows: contacts.data, clientId: client.id, global: global.data })
+      : null;
+  const viewError = contacts.error ?? global.error;
 
   let body: ReactNode;
   if (clients.error) body = <LoadError message={errorMessage(clients.error)} />;
@@ -51,10 +62,10 @@ function ConfigPage() {
           companies={companies.data?.filter((c) => c.client_id === client.id) ?? null}
           error={companies.error ? errorMessage(companies.error) : null}
         />
-        <ContactsField
-          clientId={client.id}
-          rows={contacts.data ?? null}
-          error={contacts.error ? errorMessage(contacts.error) : null}
+        <ContactsField view={view} error={viewError ? errorMessage(viewError) : null} />
+        <FromGlobalField
+          settings={view?.fromGlobal ?? null}
+          error={viewError ? errorMessage(viewError) : null}
         />
       </div>
     );
@@ -138,16 +149,7 @@ function CallSlingField({
 
 // Read-only (#52, story 16): nothing here changes a contact, and the database refuses the
 // browser's writes to them anyway.
-function ContactsField({
-  clientId,
-  rows,
-  error,
-}: {
-  clientId: string;
-  rows: ContactRow[] | null;
-  error: string | null;
-}) {
-  const view = rows && clientContacts({ rows, clientId });
+function ContactsField({ view, error }: { view: ClientContactView | null; error: string | null }) {
   let hint = "Copied from Client Contacts.";
   if (view?.asOf)
     hint = `Copied from Client Contacts v${view.asOf.version}, as of ${view.asOf.label}.`;
@@ -181,6 +183,37 @@ function ContactsField({
   return (
     <Field label="Contacts" hint={hint}>
       {shown}
+    </Field>
+  );
+}
+
+// What every Client gets, shown here so its settings are in one place (#52, story 5). It is
+// changed for every Client at once, so this links to the Global page rather than saying how.
+function FromGlobalField({
+  settings,
+  error,
+}: {
+  settings: GlobalSettings | null;
+  error: string | null;
+}) {
+  let hint = "What every Client gets.";
+  if (settings?.asOf)
+    hint = `What every Client gets. Copied from Client Contacts v${settings.asOf.version}, as of ${settings.asOf.label}.`;
+  else if (settings) hint = "What every Client gets. Nothing copied from Client Contacts yet.";
+
+  let shown: ReactNode;
+  if (error) shown = <LoadError message={error} />;
+  else if (!settings) shown = <p className="text-sm text-zinc-400">Loading…</p>;
+  else shown = <GlobalSettingsList settings={settings} />;
+  return (
+    <Field label="From Global" hint={hint}>
+      {shown}
+      <Link
+        to="/global"
+        className="mt-3 inline-flex text-sm font-medium text-zinc-700 underline-offset-2 hover:underline"
+      >
+        See the Global page
+      </Link>
     </Field>
   );
 }

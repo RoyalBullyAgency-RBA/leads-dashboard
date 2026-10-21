@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clientContacts, type ContactRow } from "@/lib/contacts";
+import { clientContacts, globalSettings, type ContactRow, type GlobalRow } from "@/lib/contacts";
 
 // Made-up addresses and numbers: real ones live only in the database (#52, story 27).
 const FLYING_COW = "client-flying-cow";
@@ -23,10 +23,20 @@ function row(
   };
 }
 
+function globalRow(more: Partial<GlobalRow> = {}): GlobalRow {
+  return {
+    forward_to: [],
+    client_contacts_version: 43,
+    client_contacts_date: "2026-10-18",
+    ...more,
+  };
+}
+
 describe("clientContacts", () => {
   it("gives a Client's Facade emails with their forwards, its Own email and Own phone", () => {
     const view = clientContacts({
       clientId: FLYING_COW,
+      global: null,
       rows: [
         row(FLYING_COW, "own_phone", "214-555-0100"),
         row(FLYING_COW, "facade_email", "info@cow.example", {
@@ -71,6 +81,7 @@ describe("clientContacts", () => {
   it('gives a Client with nothing copied every field with no contacts, for "none yet"', () => {
     const view = clientContacts({
       clientId: FLYING_COW,
+      global: null,
       rows: [row(NU_SUNN, "facade_email", "info@sun.example")],
     });
 
@@ -86,6 +97,7 @@ describe("clientContacts", () => {
   it("is as of the copy's newest version, and leaves out contacts an older version had", () => {
     const view = clientContacts({
       clientId: FLYING_COW,
+      global: null,
       rows: [
         row(FLYING_COW, "own_email", "old@cow.example", {
           client_contacts_version: 42,
@@ -106,6 +118,7 @@ describe("clientContacts", () => {
   it("keeps a value Client Contacts marks unconfirmed unconfirmed, and lists several by value", () => {
     const view = clientContacts({
       clientId: FLYING_COW,
+      global: null,
       rows: [
         row(FLYING_COW, "facade_email", "sales@cow.example", { status: "unconfirmed" }),
         row(FLYING_COW, "facade_email", "info@cow.example"),
@@ -119,6 +132,45 @@ describe("clientContacts", () => {
   });
 
   it("has no as-of date when nothing has been copied for any Client", () => {
-    expect(clientContacts({ clientId: FLYING_COW, rows: [] }).asOf).toBeNull();
+    expect(clientContacts({ clientId: FLYING_COW, rows: [], global: null }).asOf).toBeNull();
+  });
+
+  it("gives every Client the Global forward and the spam check, as of the Global copy", () => {
+    const global = globalRow({
+      forward_to: ["copies@agency.example"],
+      client_contacts_version: 44,
+      client_contacts_date: "2026-10-21",
+    });
+    const rows = [row(FLYING_COW, "own_email", "owner@cow.example")];
+
+    for (const clientId of [FLYING_COW, NU_SUNN, "client-with-nothing-copied"])
+      expect(clientContacts({ clientId, rows, global }).fromGlobal).toEqual({
+        asOf: { version: 44, date: "2026-10-21", label: "21 Oct" },
+        forwardTo: ["copies@agency.example"],
+        spamCheck: "not yet",
+      });
+  });
+
+  it("gives a Client no Global forward before Global is copied, and still no spam check", () => {
+    expect(clientContacts({ clientId: FLYING_COW, rows: [], global: null }).fromGlobal).toEqual({
+      asOf: null,
+      forwardTo: [],
+      spamCheck: "not yet",
+    });
+  });
+});
+
+describe("globalSettings", () => {
+  it("is what the Global page shows, the same as each Client gets", () => {
+    const global = globalRow({ forward_to: ["copies@agency.example", "backup@agency.example"] });
+
+    expect(globalSettings(global)).toEqual({
+      asOf: { version: 43, date: "2026-10-18", label: "18 Oct" },
+      forwardTo: ["copies@agency.example", "backup@agency.example"],
+      spamCheck: "not yet",
+    });
+    expect(clientContacts({ clientId: FLYING_COW, rows: [], global }).fromGlobal).toEqual(
+      globalSettings(global),
+    );
   });
 });

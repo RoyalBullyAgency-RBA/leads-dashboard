@@ -45,6 +45,13 @@ export type FakeContact = {
   client_contacts_date: string;
 };
 
+// The one row of Global settings, copied with the contacts (*_global_settings.sql).
+export type FakeGlobalSettings = {
+  forward_to: string[];
+  client_contacts_version: number;
+  client_contacts_date: string;
+};
+
 type Row = Record<string, unknown>;
 
 // Every table the app reads, by its name in the database. A new table is a new entry here.
@@ -58,6 +65,8 @@ export type FakeTables = {
   callsling_numbers: FakeNumber[];
   // Empty unless a test gives it rows: the browser can't write to it (#53).
   client_contacts: FakeContact[];
+  // Empty unless a test gives it its row: the browser can't write to it either (#56).
+  global_settings: FakeGlobalSettings[];
 };
 
 export type FakeWrite = {
@@ -216,6 +225,7 @@ export async function signedInWith(
       callsling_companies: seededCompanies(),
       callsling_numbers: [],
       client_contacts: [],
+      global_settings: [],
       ...tables,
       callsling_deliveries: deliveries,
     },
