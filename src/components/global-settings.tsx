@@ -3,6 +3,11 @@
 import { useId, type ReactNode } from "react";
 import type { GlobalSettings } from "@/lib/contacts";
 
+// How the spam check reads, for each state it can be in. There is only "not yet" so far.
+const SPAM_CHECK: Record<GlobalSettings["spamCheck"], { shown: string; note: string }> = {
+  "not yet": { shown: "Not yet", note: "No Message is filtered today." },
+};
+
 export function GlobalSettingsList({ settings }: { settings: GlobalSettings }) {
   return (
     <div className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
@@ -23,8 +28,8 @@ export function GlobalSettingsList({ settings }: { settings: GlobalSettings }) {
           </ul>
         )}
       </Setting>
-      <Setting label="Spam check" note="No Message is filtered today.">
-        <p className="text-sm">Not yet</p>
+      <Setting label="Spam check" note={SPAM_CHECK[settings.spamCheck].note}>
+        <p className="text-sm">{SPAM_CHECK[settings.spamCheck].shown}</p>
       </Setting>
     </div>
   );

@@ -60,6 +60,13 @@ export type GlobalSettings = {
   spamCheck: "not yet";
 };
 
+// What a page says about the copy it shows: "Copied from Client Contacts v43, as of 18 Oct."
+export function copiedFrom(asOf: AsOf | null): string {
+  return asOf
+    ? `Copied from Client Contacts v${asOf.version}, as of ${asOf.label}.`
+    : "Nothing copied from Client Contacts yet.";
+}
+
 export type ClientContactView = {
   asOf: AsOf | null;
   fields: ContactField[];

@@ -119,19 +119,22 @@ if (failures.length === 0) {
     }
   }
 
-  // "Global" is one set of settings, so a second row is refused.
-  const globalRow = `insert into public.global_settings (client_contacts_version, client_contacts_date)
-    values (43, '2026-10-18')`;
+  // "Global" is one set of settings, so a second row is refused, whatever its id.
+  const globalRow = (id) =>
+    `insert into public.global_settings (id, client_contacts_version, client_contacts_date)
+     values (${id}, 43, '2026-10-18')`;
   try {
-    await db.query(globalRow);
+    await db.query(globalRow("default"));
   } catch (error) {
     fail(`public.global_settings refused its first row: ${error.message}`);
   }
-  try {
-    await db.query(globalRow);
-    fail("public.global_settings took a second row");
-  } catch {
-    // refused, as it should be
+  for (const id of ["default", "false"]) {
+    try {
+      await db.query(globalRow(id));
+      fail(`public.global_settings took a second row (id ${id})`);
+    } catch {
+      // refused, as it should be
+    }
   }
 }
 

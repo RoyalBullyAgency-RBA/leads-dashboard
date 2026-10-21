@@ -22,6 +22,7 @@ import type { CallSlingCompany } from "@/lib/clients";
 import {
   CHANGE_AT,
   clientContacts,
+  copiedFrom,
   type ClientContactView,
   type ContactField,
   type GlobalSettings,
@@ -150,10 +151,7 @@ function CallSlingField({
 // Read-only (#52, story 16): nothing here changes a contact, and the database refuses the
 // browser's writes to them anyway.
 function ContactsField({ view, error }: { view: ClientContactView | null; error: string | null }) {
-  let hint = "Copied from Client Contacts.";
-  if (view?.asOf)
-    hint = `Copied from Client Contacts v${view.asOf.version}, as of ${view.asOf.label}.`;
-  else if (view) hint = "Nothing copied from Client Contacts yet.";
+  const hint = view ? copiedFrom(view.asOf) : "Copied from Client Contacts.";
 
   let shown: ReactNode;
   if (error) shown = <LoadError message={error} />;
@@ -196,10 +194,9 @@ function FromGlobalField({
   settings: GlobalSettings | null;
   error: string | null;
 }) {
-  let hint = "What every Client gets.";
-  if (settings?.asOf)
-    hint = `What every Client gets. Copied from Client Contacts v${settings.asOf.version}, as of ${settings.asOf.label}.`;
-  else if (settings) hint = "What every Client gets. Nothing copied from Client Contacts yet.";
+  const hint = settings
+    ? `What every Client gets. ${copiedFrom(settings.asOf)}`
+    : "What every Client gets.";
 
   let shown: ReactNode;
   if (error) shown = <LoadError message={error} />;

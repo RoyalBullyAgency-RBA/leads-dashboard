@@ -7,7 +7,7 @@ import { AppShell } from "@/components/app-shell";
 import { GlobalSettingsList } from "@/components/global-settings";
 import { LoadError } from "@/components/message-list";
 import { errorMessage, useGlobalSettings } from "@/hooks/use-routing";
-import { CHANGE_AT, globalSettings } from "@/lib/contacts";
+import { CHANGE_AT, copiedFrom, globalSettings } from "@/lib/contacts";
 
 export const Route = createFileRoute("/_authed/global")({
   head: () => ({ meta: [{ title: "Global · Leads Dashboard" }] }),
@@ -29,11 +29,7 @@ function GlobalPage() {
           aria-label="Global settings"
           className="rounded-xl border border-zinc-200 bg-white p-5"
         >
-          <p className="text-sm text-zinc-500">
-            {settings.asOf
-              ? `Copied from Client Contacts v${settings.asOf.version}, as of ${settings.asOf.label}.`
-              : "Nothing copied from Client Contacts yet."}
-          </p>
+          <p className="text-sm text-zinc-500">{copiedFrom(settings.asOf)}</p>
           <div className="mt-3">
             <GlobalSettingsList settings={settings} />
           </div>
