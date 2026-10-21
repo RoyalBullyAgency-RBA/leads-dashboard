@@ -29,6 +29,21 @@ export type StoredDelivery = {
   payload: unknown;
 };
 
+// A row read from CallSling's API, kept as received (#68,
+// supabase/migrations/*_callsling_api_rows.sql). Each version of a row is its own record.
+export type StoredApiRow = {
+  id: string;
+  kind: "call" | "text" | "tracking_number" | "company" | "campaign";
+  // CallSling's own ID for the row; null for a row that carried none.
+  callsling_id: string | null;
+  // The history copy of 2026-10-20, or the 15-minute sync (#69).
+  feed: "history" | "sync";
+  read_at: string;
+  stored_at: string;
+  body: string;
+  payload: unknown;
+};
+
 export type KeyHints = {
   signatureKeyHint: string | null;
   apiKeyHint: string | null;
@@ -111,6 +126,27 @@ export async function allDeliveries(): Promise<StoredDelivery[]> {
       .range(from, from + page - 1);
     if (error) throw error;
     const rows = (data as StoredDelivery[] | null) ?? [];
+    for (const row of rows) all.set(row.id, row);
+    if (rows.length < page) return [...all.values()];
+  }
+}
+
+// The API rows Messages are read from, a page at a time like the deliveries: calls, and the
+// tracking numbers and campaigns that give a call its campaign and time zone. Texts and companies
+// are kept but not read here yet (#70).
+export async function allApiRows(): Promise<StoredApiRow[]> {
+  const page = 1000;
+  const all = new Map<string, StoredApiRow>();
+  for (let from = 0; ; from += page) {
+    const { data, error } = await db()
+      .from("callsling_api_rows")
+      .select("id, kind, callsling_id, feed, read_at, stored_at, body, payload")
+      .in("kind", ["call", "tracking_number", "campaign"])
+      .order("stored_at", { ascending: false })
+      .order("id")
+      .range(from, from + page - 1);
+    if (error) throw error;
+    const rows = (data as StoredApiRow[] | null) ?? [];
     for (const row of rows) all.set(row.id, row);
     if (rows.length < page) return [...all.values()];
   }

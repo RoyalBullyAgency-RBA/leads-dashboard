@@ -1,8 +1,8 @@
 // Which Client each Message belongs to (#27, "Routing"). A pure function over what is stored: the
-// deliveries, read into Messages as before, the CallSling companies with their links, and the
-// tracking numbers' Source labels. Nothing is routed by names in code, and nothing is dropped: a
+// deliveries and API rows, read into Messages (#68), the CallSling companies with their links, and
+// the tracking numbers with their companies and Source labels. Nothing is routed by names in code, and nothing is dropped: a
 // Message no link claims waits in Unassigned (Stefan, 2026-10-18, #26).
-import type { StoredDelivery } from "@/lib/callsling";
+import type { StoredApiRow, StoredDelivery } from "@/lib/callsling";
 import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
 import {
   newerFirst,
@@ -65,17 +65,28 @@ const NO_NUMBER = "No tracking number";
 
 export function routeMessages({
   deliveries,
+  apiRows = [],
   companies,
   numbers = [],
 }: {
   deliveries: StoredDelivery[];
+  apiRows?: StoredApiRow[];
   companies: CallSlingCompany[];
   numbers?: CallSlingNumber[];
 }): Routing {
-  const { messages, unread } = toMessages(deliveries);
-  // By company, not campaign (#67): a tracking number names its company, and API calls name no
-  // campaign.
+  // By company, not campaign (#67): API calls name neither, so theirs is their tracking number's.
+  // A number with no company (an Inactive one, say) leaves its calls in Unassigned.
   const linkOf = new Map(companies.map((c) => [c.company_id, c]));
+  const companyOfNumber = new Map(
+    numbers.flatMap((n) => (n.company_id ? [[n.tracking_number_id, n.company_id] as const] : [])),
+  );
+  const { messages, unread } = toMessages(deliveries, apiRows, {
+    companyOfNumber: (trackingNumberId) => {
+      const id = companyOfNumber.get(trackingNumberId);
+      if (!id) return null;
+      return { id, name: linkOf.get(id)?.company_name ?? `Company ${id}` };
+    },
+  });
   const labelOf = new Map(
     numbers.flatMap((n) => {
       const label = n.source?.trim();
@@ -87,7 +98,7 @@ export function routeMessages({
 
   // Messages arrive newest first, so each list stays newest first.
   for (const message of messages) {
-    const clientId = linkOf.get(message.company.id)?.client_id;
+    const clientId = message.company ? linkOf.get(message.company.id)?.client_id : undefined;
     if (clientId) {
       const mine = byClient.get(clientId) ?? [];
       mine.push(message);
@@ -97,7 +108,7 @@ export function routeMessages({
     }
   }
 
-  const { unknownCompanies, seenNumbers } = discover(deliveries, linkOf, labelOf);
+  const { unknownCompanies, seenNumbers } = discover(deliveries, messages, linkOf, labelOf);
 
   const labelFor = (message: Message) =>
     message.trackingNumberId ? labelOf.get(message.trackingNumberId) : undefined;
@@ -134,31 +145,43 @@ export function routeMessages({
   };
 }
 
-// Unknown companies and tracking numbers, from every call delivery that names them. A call is
-// counted once however many deliveries CallSling sent of it; a delivery with no call ID counts as
-// a call of its own. Each is named from its newest delivery.
+// Unknown companies and tracking numbers, from every call delivery that names them, and every
+// call only the API has, through its tracking number's company. A call is counted once however
+// many versions CallSling sent of it; a delivery with no call ID counts as a call of its own. Each
+// is named from its newest call.
 function discover(
   deliveries: StoredDelivery[],
+  messages: Message[],
   linkOf: Map<string, CallSlingCompany>,
   labelOf: Map<string, string>,
 ) {
-  const calls = deliveries
-    .flatMap((delivery) => {
-      const fields = readCallFields(delivery);
-      return fields ? [{ ...fields, delivery }] : [];
-    })
-    .sort(
-      (a, b) =>
-        b.at.getTime() - a.at.getTime() ||
-        newerFirst(a.delivery.received_at, b.delivery.received_at),
-    );
+  const delivered = deliveries.flatMap((delivery) => {
+    const fields = readCallFields(delivery);
+    return fields ? [{ ...fields, receivedAt: delivery.received_at, deliveryId: delivery.id }] : [];
+  });
+  const webhookCalls = new Set(delivered.map((call) => call.callKey));
+  const apiOnly = messages
+    .filter((message) => !webhookCalls.has(message.key))
+    .map((message) => ({
+      callKey: message.key,
+      at: message.at,
+      company: message.company,
+      campaign: message.campaign,
+      trackingNumberId: message.trackingNumberId,
+      trackingNumber: message.trackingNumber,
+      receivedAt: "",
+      deliveryId: message.shown.recordId,
+    }));
+  const calls = [...delivered, ...apiOnly].sort(
+    (a, b) => b.at.getTime() - a.at.getTime() || newerFirst(a.receivedAt, b.receivedAt),
+  );
   const unknown = new Map<string, { found: UnknownCompany; calls: Set<string> }>();
   const numbers = new Map<string, { found: SeenNumber; calls: Set<string> }>();
 
   for (const call of calls) {
     const { campaign, company } = call;
     if (!company) continue;
-    const callKey = call.callKey ?? `delivery:${call.delivery.id}`;
+    const callKey = call.callKey ?? `delivery:${call.deliveryId}`;
     const link = linkOf.get(company.id);
     if (!link) {
       const seen = unknown.get(company.id) ?? {

@@ -13,7 +13,7 @@ import { NotAClient } from "@/components/not-a-client";
 import { errorMessage, useCallSlingCompanies, useClients, useRouting } from "@/hooks/use-routing";
 import type { CallSlingCompany } from "@/lib/clients";
 import { PERIOD_DAYS, clientLeads } from "@/lib/leads";
-import type { Message } from "@/lib/messages";
+import { FEEDS, feedCounts, type Feed, type Message } from "@/lib/messages";
 import type { Routing } from "@/lib/routing";
 
 type ClientSearch = { source?: string; tab?: LeadsTab; lead?: string };
@@ -149,8 +149,8 @@ function useNow(): Date {
   return now;
 }
 
-// Where the calls come from: how many came in through each feed (only CallSling's webhook today;
-// the API relay adds its own line), and what feeds the Client.
+// Where the calls come from: how many came in through each feed (#68), and what feeds the Client.
+// The webhook's line always shows; an API feed's once it has a call.
 function WhereFrom({
   messages,
   linked,
@@ -160,18 +160,35 @@ function WhereFrom({
   linked: CallSlingCompany[];
   routing: Routing;
 }) {
+  const counts = feedCounts(messages);
+  const shown = FEEDS.filter((feed) => feed === "webhook" || counts[feed] > 0);
   return (
     <Panel title="Where this comes from" note="What feeds this Client">
-      <p className="text-sm">
-        <span className="font-medium tabular-nums">{messages.length}</span>{" "}
-        {messages.length === 1 ? "call" : "calls"} came in through CallSling's webhook.
-      </p>
+      <ul className="space-y-1 text-sm">
+        {shown.map((feed) => (
+          <li key={feed}>
+            <span className="font-medium tabular-nums">{counts[feed]}</span>{" "}
+            {counts[feed] === 1 ? "call" : "calls"} {FEED_SENTENCE[feed]}
+          </li>
+        ))}
+      </ul>
+      {shown.length > 1 && (
+        <p className="mt-1 text-xs text-zinc-500">
+          A call that came through more than one is counted in each.
+        </p>
+      )}
       <div className="mt-4 max-w-xl">
         <Channels linked={linked} routing={routing} />
       </div>
     </Panel>
   );
 }
+
+const FEED_SENTENCE: Record<Feed, string> = {
+  webhook: "came in through CallSling's webhook.",
+  history: "were read from CallSling's API for the history copy.",
+  sync: "were read from CallSling's API by the 15-minute sync.",
+};
 
 // What feeds the Client, read-only (#27, story 29): each linked CallSling company with the numbers
 // seen in its calls, with their Sources. Links change on the CallSling page only.

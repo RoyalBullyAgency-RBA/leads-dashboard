@@ -8,8 +8,11 @@
 // - every public table has row-level security, and the anon role is granted nothing on it;
 // - a CallSling delivery is always stored, whatever its payload: triggers on that table may
 //   enrich other rows but must never refuse the delivery (#30, #32);
-// - the contact config tables are read-only from the browser: `authenticated` may read them and
-//   is granted no write (#52, #53, #56). Rows are written by Claude's data step only;
+// - a CallSling API row is always stored, whatever its payload, and storing the same rows again
+//   stores nothing; a stored one is never changed or removed (#68);
+// - the contact config tables and the API rows are read-only from the browser: `authenticated`
+//   may read them and is granted no write (#52, #53, #56, #68). Contact rows are written by
+//   Claude's data step only, API rows by the edge functions;
 // - the Global settings hold one row at most (#56).
 //
 // Supabase grants every new public table to anon and authenticated by default. The stub does so
@@ -32,8 +35,8 @@ await db.exec(`
   alter default privileges in schema public grant all on tables to authenticated, service_role;
 `);
 
-// Contact config, read-only until editing exists in the app (#52).
-const READ_ONLY = ["client_contacts", "global_settings"];
+// Contact config, read-only until editing exists in the app (#52), and CallSling's API rows (#68).
+const READ_ONLY = ["client_contacts", "global_settings", "callsling_api_rows"];
 
 for (const file of readdirSync(dir)
   .filter((f) => f.endsWith(".sql"))
@@ -116,6 +119,50 @@ if (failures.length === 0) {
       );
     } catch (error) {
       fail(`a delivery with ${name} was refused: ${error.message}`);
+    }
+  }
+
+  // Every API row is stored, however odd; the same rows a second time store nothing (#68).
+  const apiRows = [
+    ["call", "1", { call_id: 1, call_status: "completed" }],
+    ["call", "1", { call_id: 1, call_status: "Missed" }],
+    ["text", "7", "just text"],
+    ["company", null, { company_name: "No id" }],
+    ["campaign", "", []],
+    ["tracking_number", "9", null],
+  ].map(([kind, callsling_id, payload]) => ({
+    kind,
+    callsling_id,
+    feed: "history",
+    read_at: "2026-10-20T18:08:49Z",
+    body: JSON.stringify(payload),
+    payload,
+  }));
+  const storeApiRows = async () =>
+    (
+      await db.query(`select public.store_callsling_api_rows($1::jsonb) as stored`, [
+        JSON.stringify(apiRows),
+      ])
+    ).rows[0].stored;
+  try {
+    const first = await storeApiRows();
+    if (first !== apiRows.length)
+      fail(`store_callsling_api_rows stored ${first} of ${apiRows.length} API rows`);
+    const again = await storeApiRows();
+    if (again !== 0) fail(`storing the same API rows again stored ${again}`);
+  } catch (error) {
+    fail(`an API row was refused: ${error.message}`);
+  }
+  for (const change of [
+    "update public.callsling_api_rows set feed = 'sync'",
+    "delete from public.callsling_api_rows",
+    "truncate public.callsling_api_rows",
+  ]) {
+    try {
+      await db.query(change);
+      fail(`a stored API row was changed: ${change}`);
+    } catch {
+      // refused, as it should be
     }
   }
 

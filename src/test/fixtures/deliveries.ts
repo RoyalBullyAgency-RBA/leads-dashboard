@@ -1,6 +1,6 @@
 // Stored CallSling deliveries for unit tests, in the shape of the real `user.call` delivery of
 // 2026-10-17, with made-up numbers and ids.
-import type { StoredDelivery } from "@/lib/callsling";
+import type { StoredApiRow, StoredDelivery } from "@/lib/callsling";
 
 export function callPayload(overrides: Record<string, unknown> = {}, timestamp = 1792254678) {
   return {
@@ -38,4 +38,87 @@ export function delivery(
     body: JSON.stringify(payload),
     payload,
   };
+}
+
+// Stored API rows (#68), in the shape of the history copy's pages of 2026-10-20 (#65), with made-up
+// numbers and ids.
+export function apiRow(
+  id: string,
+  kind: StoredApiRow["kind"],
+  payload: unknown,
+  {
+    feed = "history",
+    readAt = "2026-10-20T18:08:49Z",
+    storedAt = "2026-10-22T12:00:00Z",
+  }: {
+    feed?: StoredApiRow["feed"];
+    readAt?: string;
+    storedAt?: string;
+  } = {},
+): StoredApiRow {
+  const idField = {
+    call: "call_id",
+    text: "text_id",
+    tracking_number: "tracking_number_id",
+    company: "company_id",
+    campaign: "campaign_id",
+  }[kind];
+  const callslingId =
+    typeof payload === "object" && payload !== null
+      ? (payload as Record<string, unknown>)[idField]
+      : null;
+  return {
+    id,
+    kind,
+    callsling_id: callslingId === null || callslingId === undefined ? null : String(callslingId),
+    feed,
+    read_at: readAt,
+    stored_at: storedAt,
+    body: JSON.stringify(payload),
+    payload,
+  };
+}
+
+// A row of `all-calls`: no direction, company or campaign, and `call_date` with no time zone.
+export function apiCallPayload(overrides: Record<string, unknown> = {}) {
+  return {
+    call_id: 111,
+    caller_phone_number: "+15550000001",
+    call_duration: 25,
+    call_date: "2026-10-17 11:30:44",
+    call_status: "Missed",
+    caller_city: "Dallas",
+    caller_country: "US",
+    caller_state: "TX",
+    recording_url: "",
+    tracking_phone_number: "+15550000002",
+    tracking_number_id: 222,
+    ...overrides,
+  };
+}
+
+// A tracking number on a campaign, and the campaign with its time zone, as `tracking-numbers` and
+// `all-campaigns` list them.
+export function numberAndCampaign(
+  trackingNumberId: string,
+  campaignId: string,
+  timeZone: string,
+  companyId: string | null = "1",
+): StoredApiRow[] {
+  return [
+    apiRow(`tn-${trackingNumberId}`, "tracking_number", {
+      campaign_id: campaignId,
+      company_id: companyId,
+      tracking_number_id: trackingNumberId,
+      tracking_phone_number: "+15550000002",
+      number_status: companyId ? "Active" : "Inactive",
+    }),
+    apiRow(`camp-${campaignId}`, "campaign", {
+      campaign_id: campaignId,
+      company_id: companyId ?? "0",
+      campaign_name: `Campaign ${campaignId}`,
+      status: "active",
+      time_zone: timeZone,
+    }),
+  ];
 }

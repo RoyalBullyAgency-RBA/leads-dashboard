@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
 import { routeMessages } from "@/lib/routing";
-import { callPayload, delivery } from "./fixtures/deliveries";
+import type { Message } from "@/lib/messages";
+import { apiCallPayload, apiRow, callPayload, delivery } from "./fixtures/deliveries";
 
 const FLYING_COW = "client-flying-cow";
 const ART = "client-art";
@@ -36,7 +37,7 @@ function call(id: number, companyId: number, campaignId = companyId + 1000) {
   );
 }
 
-const keys = (messages: { deliveryId: string }[]) => messages.map((m) => m.deliveryId);
+const keys = (messages: Message[]) => messages.map((m) => m.shown.recordId);
 
 describe("routeMessages", () => {
   it("sends a linked company's Messages to its Client", () => {
@@ -359,5 +360,78 @@ describe("discovery from every delivery", () => {
       ["503", "40", 1],
       ["501", "20", 1],
     ]);
+  });
+});
+
+describe("routeMessages with API calls (#68)", () => {
+  // An API call names only its tracking number; the number's company finds the Client.
+  const apiCall = (id: number, numberId: number) =>
+    apiRow(
+      `a${id}`,
+      "call",
+      apiCallPayload({
+        call_id: id,
+        tracking_number_id: numberId,
+        tracking_phone_number: `+1555019${numberId}`,
+      }),
+    );
+  const numberOf = (id: number, companyId: string | null): CallSlingNumber => ({
+    tracking_number_id: String(id),
+    phone_number: `+1555019${id}`,
+    company_id: companyId,
+    source: null,
+  });
+
+  it("sends an API call to its Client through its tracking number's company", () => {
+    const routed = routeMessages({
+      deliveries: [],
+      apiRows: [apiCall(1, 601)],
+      companies: [company("20", FLYING_COW)],
+      numbers: [numberOf(601, "20")],
+    });
+
+    expect(keys(routed.messagesFor(FLYING_COW))).toEqual(["a1"]);
+    expect(routed.messagesFor(FLYING_COW)[0]!.company).toEqual({ id: "20", name: "Company 20" });
+    expect(routed.unassigned.messages).toEqual([]);
+  });
+
+  it("leaves an API call on an Inactive number, or an unlinked company's, in Unassigned", () => {
+    const routed = routeMessages({
+      deliveries: [],
+      // 602 is Inactive: CallSling names no company for it. 603's company is linked to no Client.
+      apiRows: [apiCall(1, 602), apiCall(2, 603), apiCall(3, 604)],
+      companies: [company("20", FLYING_COW), company("30", null)],
+      numbers: [numberOf(602, null), numberOf(603, "30")],
+    });
+
+    expect(routed.messagesFor(FLYING_COW)).toEqual([]);
+    expect(keys(routed.unassigned.messages).sort()).toEqual(["a1", "a2", "a3"]);
+  });
+
+  it("keeps routing a call the webhook delivered by the webhook's company", () => {
+    const routed = routeMessages({
+      deliveries: [call(1, 20)],
+      apiRows: [apiCall(1, 601)],
+      companies: [company("20", FLYING_COW), company("30", ART)],
+      // The number says 30, but the delivery names 20, as it always has.
+      numbers: [numberOf(601, "30")],
+    });
+
+    expect(keys(routed.messagesFor(FLYING_COW))).toEqual(["a1"]);
+    expect(routed.messagesFor(ART)).toEqual([]);
+  });
+
+  it("lists a number only the API's calls name, under its company", () => {
+    const routed = routeMessages({
+      deliveries: [],
+      apiRows: [apiCall(1, 601), apiCall(2, 601)],
+      companies: [company("20", FLYING_COW)],
+      numbers: [numberOf(601, "20")],
+    });
+
+    expect(routed.numbers.map((n) => [n.trackingNumberId, n.companyId, n.callCount])).toEqual([
+      ["601", "20", 2],
+    ]);
+    expect(routed.unknownCompanies).toEqual([]);
   });
 });
