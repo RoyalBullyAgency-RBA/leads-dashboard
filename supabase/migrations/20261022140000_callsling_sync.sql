@@ -3,16 +3,17 @@
 -- (*_callsling_api_rows.sql). Its logic is in supabase/functions/_shared/callsling-sync.ts; the
 -- timer is in *_callsling_sync_timer.sql.
 --
--- One row keeps what a run leaves for the next (the reads not yet finished, so a run cut short
--- resumes where it stopped; the last request, so the pace holds across runs; CallSling's
+-- One row keeps what a run leaves for the next (the daily read's progress, so a run cut short
+-- resumes it where it stopped; the last request, so the pace holds across runs; CallSling's
 -- rate-limit pause) and the last run's result, which the CallSling page shows. Anyone signed in
 -- reads it; only the function writes it, with the service role. The anon role gets nothing.
 
 create table public.callsling_sync (
   id boolean primary key default true check (id),
-  -- The reads a run stopped part way through, and the page next due (SyncState.cycle).
-  cycle jsonb,
-  -- When the last daily read (the last 30 days, tracking numbers, companies, campaigns) was planned.
+  -- The daily read, if a run stopped part way through it, and its page next due (SyncState.daily).
+  daily_cycle jsonb,
+  -- When the last finished daily read (the last 30 days, tracking numbers, companies, campaigns)
+  -- was planned.
   daily_read_at timestamptz,
   last_request_at timestamptz,
   -- After a rate-limit answer, when the sync may ask CallSling again.

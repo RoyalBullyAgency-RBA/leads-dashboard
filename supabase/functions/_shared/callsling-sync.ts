@@ -19,20 +19,21 @@ const RATE_LIMIT_CODES = [1013, 1014];
 export const RATE_LIMIT_PAUSE_MS = 10 * 60_000;
 
 // A run starts no request after this long. An edge function may run 150 s (Supabase's lowest
-// plan), which leaves the last request and its page's storing time to finish.
+// plan), which leaves the last request (30 s at most, callsling-sync/index.ts) and its page's
+// storing time to finish.
 export const RUN_BUDGET_MS = 90_000;
 
 // One read of an endpoint, page after page.
 export type Read = { endpoint: Endpoint; body: Record<string, unknown> };
 
-// The reads a run works through, and how far it has got: the read and the page next due.
-export type Cycle = { plannedAt: string; daily: boolean; reads: Read[]; next: { read: number; page: number } };
+// Reads worked through in order, and how far they have got: the read and the page next due.
+export type Cycle = { plannedAt: string; reads: Read[]; next: { read: number; page: number } };
 
 // What a run leaves for the next, kept between runs (public.callsling_sync).
 export type SyncState = {
-  // The reads not yet finished, if a run stopped part way.
-  cycle: Cycle | null;
-  // When the last daily read was planned; it is due again on a later UTC day.
+  // The daily read, if a run stopped part way through it; the next run resumes it there.
+  daily: Cycle | null;
+  // When the last finished daily read was planned; it is due again on a later UTC day.
   dailyReadAt: string | null;
   // When the last request was made, so the next run keeps the pace too.
   lastRequestAt: string | null;
@@ -41,7 +42,7 @@ export type SyncState = {
 };
 
 export function emptySyncState(): SyncState {
-  return { cycle: null, dailyReadAt: null, lastRequestAt: null, pausedUntil: null };
+  return { daily: null, dailyReadAt: null, lastRequestAt: null, pausedUntil: null };
 }
 
 export type SyncDeps = {
@@ -55,9 +56,10 @@ export type SyncDeps = {
   sleep: (ms: number) => Promise<void>;
 };
 
-// done: every read finished. out-of-time: the run reached its time limit; the next resumes. waiting: still inside CallSling's rate-limit pause, so nothing was
-// asked. rate-limited: CallSling paused the sync part way; it resumes after the pause.
-// failed: a request or storing failed; the next run tries the same page again.
+// done: every read finished. out-of-time: the run reached its time limit; the next resumes.
+// waiting: still inside CallSling's rate-limit pause, so nothing was asked. rate-limited: CallSling
+// paused the sync part way; it resumes after the pause. failed: a request or storing failed; the
+// next run tries the same page again.
 export type SyncOutcome = "done" | "out-of-time" | "waiting" | "rate-limited" | "failed";
 
 export type SyncRun = {
@@ -69,6 +71,7 @@ export type SyncRun = {
   state: SyncState;
 };
 
+// Every run, from the first page: they are short, and re-reading them is how a run catches up.
 const RECENT: Read[] = [
   { endpoint: "all-calls", body: { date_range: "today" } },
   { endpoint: "all-calls", body: { date_range: "yesterday" } },
@@ -76,9 +79,11 @@ const RECENT: Read[] = [
   { endpoint: "all-text", body: { date_range: "yesterday" } },
 ];
 
-// Once a day: a call CallSling changes after the day after (a recording copied, a status
-// corrected) is caught, and a new tracking number, company or campaign (whose time zone a call's
-// `call_date` is written in, #65) becomes known.
+// Once a day, after the recent reads: a call CallSling changes after the day after (a recording
+// copied, a status corrected) is caught, and a new tracking number, company or campaign (whose time
+// zone a call's `call_date` is written in, #65) becomes known. A run that stops part way leaves it
+// for the next run to resume at the same page. CallSling pages newest first (#24), so a day's new
+// rows push the later pages down: a resumed page repeats rows already read, and skips none.
 const DAILY: Read[] = [
   { endpoint: "all-calls", body: { date_range: "last_30_days" } },
   { endpoint: "all-text", body: { date_range: "last_30_days" } },
@@ -87,11 +92,11 @@ const DAILY: Read[] = [
   { endpoint: "all-campaigns", body: {} },
 ];
 
-function plan(state: SyncState, now: number): Cycle {
-  const plannedAt = new Date(now).toISOString();
-  const daily = !state.dailyReadAt || state.dailyReadAt.slice(0, 10) < plannedAt.slice(0, 10);
-  return { plannedAt, daily, reads: daily ? [...RECENT, ...DAILY] : RECENT, next: { read: 0, page: 1 } };
-}
+const cycleOf = (reads: Read[], now: number): Cycle => ({
+  plannedAt: new Date(now).toISOString(),
+  reads,
+  next: { read: 0, page: 1 },
+});
 
 export async function runSync(
   start: SyncState,
@@ -108,60 +113,63 @@ export async function runSync(
   }
   state.pausedUntil = null;
 
-  // A run first finishes the reads a run before it left, then reads anew once.
-  let planned = false;
-  for (;;) {
-    if (!state.cycle) {
-      if (planned) break;
-      state.cycle = plan(state, deps.now());
-      planned = true;
-    }
-    const cycle = state.cycle;
-    const read = cycle.reads[cycle.next.read];
-    if (!read) {
-      if (cycle.daily) state.dailyReadAt = cycle.plannedAt;
-      state.cycle = null;
-      await deps.save(state);
-      continue;
-    }
+  // Works through a cycle's reads page by page; why it stopped, if it didn't finish.
+  async function work(cycle: Cycle): Promise<SyncRun | null> {
+    for (let read = cycle.reads[cycle.next.read]; read; read = cycle.reads[cycle.next.read]) {
+      const page = cycle.next.page;
+      const due = state.lastRequestAt ? Date.parse(state.lastRequestAt) + REQUEST_GAP_MS : 0;
+      if (Math.max(due, deps.now()) - startedAt >= budgetMs) {
+        return end("out-of-time", `Stopped at the run's time limit after ${describeRun(run)} The next run resumes there.`);
+      }
+      if (due > deps.now()) await deps.sleep(due - deps.now());
+      state.lastRequestAt = new Date(deps.now()).toISOString();
+      const answer = await deps.call(read.endpoint, { ...read.body, page, per_page: PER_PAGE });
+      run.requests++;
+      const readAt = new Date(deps.now()).toISOString();
 
-    const page = cycle.next.page;
-    const due = state.lastRequestAt ? Date.parse(state.lastRequestAt) + REQUEST_GAP_MS : 0;
-    if (Math.max(due, deps.now()) - startedAt >= budgetMs) {
-      return end("out-of-time", `Stopped at the run's time limit after ${describeRun(run)} The next run resumes there.`);
+      if (answer.kind !== "answered") {
+        await deps.save(state);
+        return end("failed", ourSideOf(answer));
+      }
+      const parsed = parse(answer.body);
+      const limited = rateLimitIn(parsed);
+      if (limited) {
+        state.pausedUntil = new Date(deps.now() + RATE_LIMIT_PAUSE_MS).toISOString();
+        await deps.save(state);
+        return end("rate-limited", `CallSling's rate limit: ${limited} The sync resumes after ${state.pausedUntil}.`);
+      }
+      const where = [read.endpoint, read.body["date_range"], "page", page].filter(Boolean).join(" ");
+      const rows = rowsOfPage({ endpoint: read.endpoint, body: answer.body, readAt, feed: "sync" });
+      if ("problem" in rows) {
+        await deps.save(state);
+        const said = messageIn(parsed);
+        return end("failed", `CallSling answered ${answer.status}${said ? `: ${said}` : `, but ${where} ${rows.problem}`}`);
+      }
+      run.rows += rows.rows.length;
+      try {
+        if (rows.rows.length) run.stored += await deps.store(rows.rows);
+      } catch (cause) {
+        await deps.save(state);
+        return end("failed", `${where} wasn't stored: ${reasonOf(cause)}`);
+      }
+      const more = page < totalPages(parsed) && rows.rows.length > 0;
+      cycle.next = more ? { read: cycle.next.read, page: page + 1 } : { read: cycle.next.read + 1, page: 1 };
+      await deps.save(state);
     }
-    if (due > deps.now()) await deps.sleep(due - deps.now());
-    state.lastRequestAt = new Date(deps.now()).toISOString();
-    const answer = await deps.call(read.endpoint, { ...read.body, page, per_page: PER_PAGE });
-    run.requests++;
-    const readAt = new Date(deps.now()).toISOString();
+    return null;
+  }
 
-    if (answer.kind !== "answered") {
-      await deps.save(state);
-      return end("failed", ourSideOf(answer));
-    }
-    const limited = rateLimitIn(answer.body);
-    if (limited) {
-      state.pausedUntil = new Date(deps.now() + RATE_LIMIT_PAUSE_MS).toISOString();
-      await deps.save(state);
-      return end("rate-limited", `CallSling's rate limit: ${limited} The sync resumes after ${state.pausedUntil}.`);
-    }
-    const where = `${read.endpoint} page ${page}`;
-    const rows = rowsOfPage({ endpoint: read.endpoint, body: answer.body, readAt, feed: "sync" });
-    if ("problem" in rows) {
-      await deps.save(state);
-      const said = messageIn(answer.body);
-      return end("failed", `CallSling answered ${answer.status}${said ? `: ${said}` : `, but ${where} ${rows.problem}`}`);
-    }
-    run.rows += rows.rows.length;
-    try {
-      if (rows.rows.length) run.stored += await deps.store(rows.rows);
-    } catch (cause) {
-      await deps.save(state);
-      return end("failed", `${where} wasn't stored: ${reasonOf(cause)}`);
-    }
-    const more = page < totalPages(answer.body) && rows.rows.length > 0;
-    cycle.next = more ? { read: cycle.next.read, page: page + 1 } : { read: cycle.next.read + 1, page: 1 };
+  // Today and yesterday first, every run, so a daily read that keeps failing never holds them up.
+  const recent = await work(cycleOf(RECENT, deps.now()));
+  if (recent) return recent;
+
+  const due = !state.dailyReadAt || state.dailyReadAt.slice(0, 10) < new Date(deps.now()).toISOString().slice(0, 10);
+  if (!state.daily && due) state.daily = cycleOf(DAILY, deps.now());
+  if (state.daily) {
+    const daily = await work(state.daily);
+    if (daily) return daily;
+    state.dailyReadAt = state.daily.plannedAt;
+    state.daily = null;
     await deps.save(state);
   }
   return end("done", `Read ${describeRun(run)}`);
@@ -243,14 +251,17 @@ function ourSideOf(answer: Exclude<CallSlingAnswer, { kind: "answered" }>): stri
   }
 }
 
-// CallSling's own message, as `message`, `error`, or `error.message`.
-function messageIn(body: string): string | null {
-  let parsed: unknown;
+// CallSling's answer as JSON, a byte-order mark allowed as rowsOfPage allows it; null if it isn't.
+function parse(body: string): unknown {
   try {
-    parsed = JSON.parse(body);
+    return JSON.parse(body.charCodeAt(0) === 0xfeff ? body.slice(1) : body);
   } catch {
     return null;
   }
+}
+
+// CallSling's own message, as `message`, `error`, or `error.message`.
+function messageIn(parsed: unknown): string | null {
   if (!isObject(parsed)) return null;
   const error = parsed["error"];
   for (const said of [parsed["message"], error, isObject(error) ? error["message"] : null]) {
@@ -267,21 +278,16 @@ function reasonOf(cause: unknown): string {
 
 // CallSling's rate-limit codes (2026-10-20, #24), under `error` or at the top of its answer; its
 // message if it is one.
-function rateLimitIn(body: string): string | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(body);
-  } catch {
-    return null;
-  }
+function rateLimitIn(parsed: unknown): string | null {
   if (!isObject(parsed)) return null;
   const said = isObject(parsed["error"]) ? parsed["error"] : parsed;
   if (!RATE_LIMIT_CODES.includes(Number(said["code"]))) return null;
   return typeof said["message"] === "string" ? said["message"] : `code ${String(said["code"])}.`;
 }
 
-function totalPages(body: string): number {
-  const pages = (JSON.parse(body) as { data?: { total_pages?: unknown } }).data?.total_pages;
+function totalPages(parsed: unknown): number {
+  const data = isObject(parsed) ? parsed["data"] : null;
+  const pages = isObject(data) ? data["total_pages"] : null;
   return typeof pages === "number" ? pages : 1;
 }
 

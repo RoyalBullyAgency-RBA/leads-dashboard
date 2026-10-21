@@ -11,19 +11,20 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
-// Longer than a run, which starts no request after 90 s; a run the platform cuts off lets go
-// when it passes.
+// Longer than a run, which starts no request after 90 s and gives each one 30 s; a run the
+// platform cuts off lets go when it passes.
 const LEASE_SECONDS = 300;
+const REQUEST_TIMEOUT_MS = 30_000;
 
 type SyncRow = {
-  cycle: SyncState["cycle"];
+  daily_cycle: SyncState["daily"];
   daily_read_at: string | null;
   last_request_at: string | null;
   paused_until: string | null;
 };
 
 const columnsOf = (state: SyncState) => ({
-  cycle: state.cycle,
+  daily_cycle: state.daily,
   daily_read_at: state.dailyReadAt,
   last_request_at: state.lastRequestAt,
   paused_until: state.pausedUntil,
@@ -47,7 +48,7 @@ Deno.serve((request) =>
       const row = (data as SyncRow[] | null)?.[0];
       if (!row) return null;
       return {
-        cycle: row.cycle,
+        daily: row.daily_cycle,
         dailyReadAt: row.daily_read_at,
         lastRequestAt: row.last_request_at,
         pausedUntil: row.paused_until,
@@ -60,7 +61,13 @@ Deno.serve((request) =>
       const relay = readRelay(read);
       if ("missing" in relay) return relay;
       return {
-        call: (endpoint, body) => callCallSling(endpoint, body, { relay, apiKey }),
+        // A request that hangs ends as our server not answering, inside the run's time.
+        call: (endpoint, body) =>
+          callCallSling(endpoint, body, {
+            relay,
+            apiKey,
+            fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
+          }),
         secrets: [apiKey, relay.secret],
       };
     },
