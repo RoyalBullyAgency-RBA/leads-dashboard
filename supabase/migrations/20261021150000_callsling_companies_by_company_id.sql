@@ -134,9 +134,11 @@ on conflict (tracking_number_id) do update
   set company_id = excluded.company_id
   where public.callsling_numbers.company_id is null;
 
--- A number's first delivery now records its company too. Otherwise as before
--- (*_callsling_numbers.sql): a number already in the table is left alone, without taking a lock,
--- and a failure is only logged, never refusing the delivery.
+-- A number's delivery now records its company too: a new number's row gets it, and a row without
+-- one (added when its Source label was saved, say) is given it, as the company-ID trigger did for
+-- companies (*_callsling_company_id_never_waits.sql). A company already recorded is never
+-- overwritten. Otherwise as before (*_callsling_numbers.sql): only a row it can lock at once is
+-- changed, and a failure is only logged, never refusing the delivery.
 create or replace function public.record_callsling_number()
 returns trigger
 language plpgsql security definer
@@ -159,6 +161,17 @@ begin
     insert into public.callsling_numbers (tracking_number_id, phone_number, company_id)
       values (seen_number_id, seen_phone_number, seen_company_id)
       on conflict (tracking_number_id) do nothing;
+  elsif seen_number_id is not null and seen_company_id is not null then
+    update public.callsling_numbers n
+      set company_id = seen_company_id
+      where n.tracking_number_id in (
+          select l.tracking_number_id
+          from public.callsling_numbers l
+          where l.tracking_number_id = seen_number_id
+            and l.company_id is null
+          for update skip locked
+        )
+        and n.company_id is null;
   end if;
   return null;
 -- A delivery is the record and must never be refused over this, so a failure is only logged.
