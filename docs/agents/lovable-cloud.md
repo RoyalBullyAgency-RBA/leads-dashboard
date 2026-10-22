@@ -66,13 +66,17 @@ Report the merge as done only once it passes. Until then, report it as merged bu
 
 ## Migrations
 
-- `npm run check:migrations` applies every migration to a throwaway Postgres and checks three
-  rules:
+- `npm run check:migrations` applies every migration to a throwaway Postgres and checks the rules
+  listed at the top of `scripts/check-migrations.mjs`, among them:
   - every public table has row-level security;
   - the anon role is granted nothing;
+  - `authenticated` may TRUNCATE or DELETE no public table (#84);
   - a CallSling delivery is always stored, whatever its payload.
 
   CI runs it on every push.
+- Supabase grants every new public table to anon and authenticated, TRUNCATE included, and
+  row-level security doesn't cover TRUNCATE. So a new table's migration revokes all from
+  `public, anon, authenticated`, then grants `authenticated` only what the browser uses.
 - A migration that has reached `main` is never edited, because Lovable may have applied it. Change
   it with a new migration. A migration that exists only on an unmerged branch may still be edited in
   place.
