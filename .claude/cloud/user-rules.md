@@ -65,6 +65,9 @@ No message means Stefan's PC is off or asleep: the PR waits, and so does this se
   "mine") means Royal Bully or Stefan; third person ("the client", "they", "theirs") means Royal
   Bully's client, such as Flying Cow Roofing.
 - **A branch stays unmerged until Stefan authorizes the merge.**
+- **Close a ticket when its work lands.** When a merge, a passing live check or a replacement
+  settles a ticket, close it in that session with a comment naming what settled it, rather than
+  leaving it for a later tidy-up. A parent spec closes with its last child (Stefan, 2026-10-22).
 - **Working notes.** Facts about a project go in its `AGENTS.md`, `GLOSSARY.md`, `docs/agents/`
   or `.scratch/`, never in agent memory files. `.scratch/` is tracked; customer data such as
   recordings and spreadsheets goes in a subfolder whose `.gitignore` is `*`.

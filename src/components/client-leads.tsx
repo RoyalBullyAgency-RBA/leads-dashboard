@@ -7,12 +7,12 @@ import {
   ChevronDown,
   CircleCheck,
   CircleHelp,
-  ExternalLink,
   MessageSquareText,
   PhoneMissed,
   X,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { CallRecording } from "@/components/call-recording";
 import { TextBody, VersionList } from "@/components/message-list";
 import {
   PERIOD_DAYS,
@@ -542,17 +542,7 @@ function CallCard({ call, source }: { call: Message; source: string }) {
           {formatCentral(call.at)} · {source}
         </span>
       </div>
-      {/* Where the inline player goes once the app keeps its own copy of each recording. */}
-      {kind === "answered" && call.recordingUrl && (
-        <a
-          href={call.recordingUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-sky-700 hover:underline"
-        >
-          Open recording in CallSling <ExternalLink className="size-3.5" aria-hidden />
-        </a>
-      )}
+      {kind === "answered" && <CallRecording call={call} />}
       <details className="mt-2">
         <summary className="cursor-pointer text-xs font-medium text-zinc-500">
           Everything CallSling sent

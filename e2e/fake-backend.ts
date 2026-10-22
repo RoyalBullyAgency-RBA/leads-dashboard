@@ -78,6 +78,46 @@ export type FakeSync = {
   last_run_message: string | null;
 };
 
+// A call's recording as the app keeps it (supabase/migrations/*_callsling_recordings.sql, #71).
+export type FakeRecording = {
+  call_id: string;
+  stored_at: string | null;
+  last_error: string | null;
+  attempts: number;
+  last_tried_at: string | null;
+};
+
+// A kept recording: its copy plays from the fake bucket.
+export function keptRecording(callId: string): FakeRecording {
+  return {
+    call_id: callId,
+    stored_at: "2026-10-22T20:05:00Z",
+    last_error: null,
+    attempts: 1,
+    last_tried_at: "2026-10-22T20:05:00Z",
+  };
+}
+
+// One second of silence as an 8 kHz 16-bit mono WAV, the format of CallSling's recordings (#65).
+function silentWav(seconds = 1): Buffer {
+  const rate = 8000;
+  const data = rate * 2 * seconds;
+  const wav = Buffer.alloc(44 + data);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + data, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(data, 40);
+  return wav;
+}
+
 // A Client's contact, copied from Client Contacts (supabase/migrations/*_client_contacts.sql).
 export type FakeContact = {
   client_id: string;
@@ -115,6 +155,8 @@ export type FakeTables = {
   callsling_api_rows: FakeApiRow[];
   // Empty unless a test gives it its row, as when the browser can't read it yet. Read-only (#69).
   callsling_sync: FakeSync[];
+  // Empty unless a test gives it rows, as before any recording is queued. Read-only (#71).
+  callsling_recordings: FakeRecording[];
 };
 
 export type FakeWrite = {
@@ -290,6 +332,7 @@ export async function signedInWith(
       global_settings: [],
       callsling_api_rows: [],
       callsling_sync: [],
+      callsling_recordings: [],
       ...tables,
       callsling_deliveries: deliveries,
     },
@@ -316,6 +359,7 @@ export async function signedInWith(
     const table = /^\/rest\/v1\/([a-z_]+)$/.exec(url.pathname)?.[1];
     if (held && !["GET", "HEAD"].includes(route.request().method())) await held;
     if (table && table in backend.tables) return answerTable(route, backend, table, url);
+    if (url.pathname.startsWith("/storage/v1/")) return answerStorage(route, backend, url);
     if (url.pathname === "/auth/v1/user") return route.fulfill({ json: user });
     return route.fulfill({ json: {} });
   });
@@ -339,6 +383,28 @@ export async function signedInWith(
     JSON.stringify(session),
   ] as const);
   return backend;
+}
+
+// Enough of Supabase Storage for playing a kept recording (#71): a signed address for a copy the
+// recordings table says is kept, and the copy itself at that address. A copy that isn't kept is
+// "not found", as the private bucket would answer.
+const RECORDING_SIGN = /^\/storage\/v1\/object\/sign\/callsling-recordings\/([^/]+)$/;
+
+function answerStorage(route: Route, backend: FakeBackend, url: URL) {
+  const callId = RECORDING_SIGN.exec(url.pathname)?.[1];
+  const kept = backend.tables.callsling_recordings.some((r) => r.call_id === callId && r.stored_at);
+  if (!callId || !kept) {
+    return route.fulfill({
+      status: 400,
+      json: { statusCode: "404", error: "not_found", message: "Object not found" },
+    });
+  }
+  if (route.request().method() === "POST") {
+    return route.fulfill({
+      json: { signedURL: `/object/sign/callsling-recordings/${callId}?token=fake-${callId}` },
+    });
+  }
+  return route.fulfill({ status: 200, contentType: "audio/x-wav", body: silentWav() });
 }
 
 // Enough of PostgREST for what the app sends: `col=eq.value` and `col=in.(a,b)` filters, offset
