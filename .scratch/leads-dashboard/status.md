@@ -56,6 +56,14 @@ Unknown: whether CallSling sends only completed calls, or nothing inbound; a que
 
 ## Parked (decided for now; revisit)
 
+- **CallSling's 1-second webhook timeout vs our cold start** (Stefan, 2026-10-22): CallSling
+  gives up after 1 s and never retries; our receiver takes ~2.5 s from cold. Nothing lost so far,
+  and the 15-minute sync is the backstop. Don't raise it otherwise. Dig in only when it
+  resurfaces: a delivery goes missing, Brandon answers question 5 of our 2026-10-22 reply
+  (Zendesk 14046), or the webhook's speed comes up. Then start from keeping the function warm.
+  **Not** a receiver on our own server: Stefan wants no extra dependency. Facts:
+  `research/callsling-webhook-truth-2026-10-22.md` §3.
+
 - **Reading deliveries:** any signed-in account may read them for now (Stefan, 2026-10-18, #16);
   in future it may be clients, each seeing their own. Changing the CallSling keys moves to
   Lovable Cloud secrets (Stefan, 2026-10-18; change built, not yet pushed).

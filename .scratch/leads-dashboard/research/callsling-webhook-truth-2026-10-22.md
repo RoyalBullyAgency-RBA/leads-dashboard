@@ -67,6 +67,8 @@ against our deliveries (DB):
   so several finished after CallSling's 1 s, and were stored anyway (DB). So far a timeout hasn't
   lost a delivery we know of, but CallSling's own log will record those as failures, and with no
   retry a request that never reaches us is lost.
+- **Parked** (Stefan, 2026-10-22): see `../status.md`, "Parked". Revisit only if it resurfaces;
+  first option is keeping the function warm; no receiver on our own server (no extra dependency).
 
 ## 4. API access: working through our relay
 
