@@ -41,6 +41,11 @@ The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready
 
 Single-context. See `docs/agents/domain.md`.
 
+## Cloud sessions
+
+In a Claude Code cloud session, or when changing what one loads (`.claude/`, the SessionStart
+hook): read `docs/agents/cloud-sessions.md`.
+
 ## Secrets
 
 The pre-commit hook in `scripts/hooks/` refuses staged lines that look like keys. Enable it per

@@ -19,6 +19,23 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
+## In a cloud session
+
+`gh issue` and `gh pr` fail in a Claude Code cloud session: its GitHub proxy refuses GraphQL.
+Every operation above has a REST form through `gh api`; set `R=repos/RoyalBullyAgency-RBA/leads-dashboard`
+and write multi-line bodies to a file first (`-F body=@file` reads it).
+
+- **Create**: `gh api $R/issues -f title="..." -F body=@body.md -f 'labels[]=needs-triage'`
+- **Read**: `gh api $R/issues/<n> --jq '{number, title, body, labels: [.labels[].name]}'`, then `gh api $R/issues/<n>/comments --jq '[.[].body]'`
+- **List**: `gh api --paginate "$R/issues?state=open&labels=<label>" --jq '[.[] | select(.pull_request | not) | {number, title, labels: [.labels[].name]}]'` (the endpoint returns PRs too; the `select` drops them)
+- **Sub-issue**: `gh api --method POST $R/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>`
+- **Comment**: `gh api $R/issues/<n>/comments -F body=@comment.md`
+- **Labels**: `gh api $R/issues/<n>/labels -f 'labels[]=<label>'` / `gh api --method DELETE $R/issues/<n>/labels/<label>`
+- **Close**: comment first, then `gh api --method PATCH $R/issues/<n> -f state=closed`
+- **Claim**: `gh api $R/issues/<n>/assignees -f "assignees[]=$(gh api user --jq .login)"`
+- **Open a PR**: `gh api $R/pulls -f title="..." -f head=<branch> -f base=main -F body=@pr.md`
+- **Read a PR**: `gh api $R/pulls/<n>`; its diff is `gh api $R/pulls/<n> -H 'Accept: application/vnd.github.diff'`
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
