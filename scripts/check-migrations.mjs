@@ -10,9 +10,14 @@
 //   enrich other rows but must never refuse the delivery (#30, #32);
 // - a CallSling API row is always stored, whatever its payload, and storing the same rows again
 //   stores nothing; a stored one is never changed or removed (#68);
-// - the contact config tables and the API rows are read-only from the browser: `authenticated`
-//   may read them and is granted no write (#52, #53, #56, #68). Contact rows are written by
-//   Claude's data step only, API rows by the edge functions;
+// - the contact config tables, the API rows and the webhook deliveries are read-only from the
+//   browser: `authenticated` may read them and is granted no write (#52, #53, #56, #68, #84).
+//   Contact rows are written by Claude's data step only, API rows and deliveries by the edge
+//   functions;
+// - the CallSling connection row isn't readable at all: the browser reads its status through
+//   callsling_connection_status() (#84);
+// - `authenticated` may TRUNCATE or DELETE no public table: the browser removes nothing, and
+//   row-level security doesn't cover TRUNCATE (#84);
 // - the Global settings hold one row at most (#56);
 // - the sync's state is read-only from the browser, and its tickets aren't readable at all; a
 //   ticket is good once (#69);
@@ -40,10 +45,16 @@ await db.exec(`
 `);
 
 // Contact config, read-only until editing exists in the app (#52), and CallSling's API rows (#68).
-// The sync's state (#69) is written by the edge function alone.
-const READ_ONLY = ["client_contacts", "global_settings", "callsling_api_rows", "callsling_sync"];
+// The sync's state (#69) and the webhook deliveries (#84) are written by the edge functions alone.
+const READ_ONLY = [
+  "client_contacts",
+  "global_settings",
+  "callsling_api_rows",
+  "callsling_sync",
+  "callsling_deliveries",
+];
 // No browser reads these.
-const HIDDEN = ["callsling_sync_tickets"];
+const HIDDEN = ["callsling_sync_tickets", "callsling_connection"];
 
 for (const file of readdirSync(dir)
   .filter((f) => f.endsWith(".sql"))
@@ -71,6 +82,15 @@ if (failures.length === 0) {
   );
   for (const { table_name, privilege_type } of anon.rows)
     fail(`anon is granted ${privilege_type} on public.${table_name}`);
+
+  for (const { name } of tables.rows)
+    for (const privilege of ["TRUNCATE", "DELETE"]) {
+      const { rows } = await db.query(
+        `select has_table_privilege('authenticated', $1, $2) as allowed`,
+        [`public.${name}`, privilege],
+      );
+      if (rows[0].allowed) fail(`authenticated can ${privilege} public.${name}`);
+    }
 
   const names = new Set(tables.rows.map((t) => t.name));
   for (const table of READ_ONLY) {
