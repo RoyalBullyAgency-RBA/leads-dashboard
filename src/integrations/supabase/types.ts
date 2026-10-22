@@ -166,6 +166,45 @@ export type Database = {
         }
         Relationships: []
       }
+      callsling_recordings: {
+        Row: {
+          attempts: number
+          bytes: number | null
+          call_id: string
+          claimed_until: string | null
+          content_type: string | null
+          last_error: string | null
+          last_tried_at: string | null
+          queued_at: string
+          recording_url: string
+          stored_at: string | null
+        }
+        Insert: {
+          attempts?: number
+          bytes?: number | null
+          call_id: string
+          claimed_until?: string | null
+          content_type?: string | null
+          last_error?: string | null
+          last_tried_at?: string | null
+          queued_at?: string
+          recording_url: string
+          stored_at?: string | null
+        }
+        Update: {
+          attempts?: number
+          bytes?: number | null
+          call_id?: string
+          claimed_until?: string | null
+          content_type?: string | null
+          last_error?: string | null
+          last_tried_at?: string | null
+          queued_at?: string
+          recording_url?: string
+          stored_at?: string | null
+        }
+        Relationships: []
+      }
       callsling_sync: {
         Row: {
           daily_cycle: Json | null
@@ -335,6 +374,13 @@ export type Database = {
           api_checked_key_fingerprint: string
           last_refused_at: string
           last_refused_reason: string
+        }[]
+      }
+      claim_callsling_recording: {
+        Args: { lease_seconds: number }
+        Returns: {
+          call_id: string
+          recording_url: string
         }[]
       }
       claim_callsling_sync: {
