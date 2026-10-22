@@ -1,0 +1,13 @@
+Status: needs a decision.
+
+- **(a) Missing exception workflow.** #67 says: “Any that don't match are flagged on the CallSling page and listed in a `needs-info` issue.” The [migration instead aborts](C:/Users/Anon/Code/Work/leads-dashboard/supabase/migrations/20261021150000_callsling_companies_by_company_id.sql:54). The campaign-ID backfill meets the intent for the supplied data: it accurately distinguishes Art’s companies `43545` and `43605`, and preserves all 11 seeded Client links. Aborting protects those links but replaces the requested escalation workflow. **Decision:** accept deployment blocking for unmatched rows? I recommend accepting the campaign-based mapping and explicitly recording approval of the changed failure policy.
+
+- **(c) Partial tracking-number enrichment.** #67 says: “Each tracking number records its company.” The [new trigger skips every existing number](C:/Users/Anon/Code/Work/leads-dashboard/supabase/migrations/20261021150000_callsling_companies_by_company_id.sql:155), including rows with a null company ID. Consequently, a later webhook naming the company cannot fill that missing value. The [Source-saving path](C:/Users/Anon/Code/Work/leads-dashboard/src/lib/clients.ts:129) can also create a number without its company. This is a static implementation gap; no affected live row was established. Proposed fix: allow missing company IDs to be enriched while preserving Source labels and Client links.
+
+**(b) Scope creep:** none found across the 15 changed files; the related UI and fixture changes support the company-ID transition.
+
+Read-only comparisons found **zero discrepancies** across all 23 company IDs/names, 11 campaign→company mappings, and 43 tracking-number/phone→company mappings against the three supplied `server/.../page-001.json` files. Each endpoint has one complete page. All 21 null number-company values match the source.
+
+All eight saved webhook rows produce the same expected Clients using the old seed mappings and saved tracking-number campaigns versus the new company lookup. **Limitation:** the webhook snapshot omits original campaign IDs, so this supports routing preservation without establishing an exact payload replay.
+
+Examined `git diff main...HEAD` at `2c59227`; the saved diff matches. Tests and the migration check were **not run**, as requested. Live database state remains unverified. No files changed or browser tabs opened. Next step: settle the exception policy and address the enrichment gap; a missing-company→known-company regression check is proposed, not run.

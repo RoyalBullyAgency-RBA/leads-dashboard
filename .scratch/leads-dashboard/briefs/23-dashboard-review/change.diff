@@ -1,0 +1,1278 @@
+diff --git a/.gitignore b/.gitignore
+index c25d924..258683f 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -35,3 +35,7 @@ dist-ssr
+ .env
+ .env.*
+ /.claude/
++
++# Playwright
++/test-results/
++/playwright-report/
+diff --git a/e2e/dashboard.spec.ts b/e2e/dashboard.spec.ts
+new file mode 100644
+index 0000000..5b5850e
+--- /dev/null
++++ b/e2e/dashboard.spec.ts
+@@ -0,0 +1,133 @@
++// #23: stored CallSling calls in the dashboard, by client and campaign, with details alongside.
++// Screenshots go to test-results/screens/ for the ticket.
++import { expect, test, type Page } from "@playwright/test";
++import { fakeDelivery, signedInWith } from "./fake-backend";
++
++// The real `user.call` delivery of 2026-10-17 as stored, with the other party's number replaced.
++const realCall = {
++  event: "user.call",
++  timestamp: 1792254678,
++  call: {
++    call_id: 43335931,
++    call_duration: null,
++    caller_phone_number: "+15550100148",
++    call_date: "2026-10-17 12:31:09",
++    call_status: "completed",
++    caller_city: null,
++    caller_country: null,
++    caller_state: null,
++    direction: "Outbound",
++    tracking_phone_number: "+19728469992",
++    recording_url: "https://callsling.com/recording-43335931",
++    tracking_number_id: 20165050,
++    company: { company_name: "RoyalBully Agency", company_id: 36147 },
++    campaign: { campaign_name: "RoyalBully Agency", campaign_id: 13074392 },
++  },
++};
++
++const realDelivery = fakeDelivery("real", realCall, "2026-10-17T16:31:19.916Z");
++
++function madeUpCall(id: number, company: [string, number], campaign: [string, number], extra = {}) {
++  return {
++    ...realCall,
++    timestamp: realCall.timestamp - id * 3600,
++    call: {
++      ...realCall.call,
++      call_id: id,
++      direction: "Inbound",
++      caller_phone_number: `+1555010020${id}`,
++      tracking_phone_number: `+1555010090${id}`,
++      company: { company_name: company[0], company_id: company[1] },
++      campaign: { campaign_name: campaign[0], campaign_id: campaign[1] },
++      ...extra,
++    },
++  };
++}
++
++async function shot(page: Page, name: string) {
++  await page.screenshot({ path: `test-results/screens/${name}.png` });
++}
++
++test("the real call shows once under its client and campaign, with its details", async ({
++  page,
++}) => {
++  // CallSling sending the same call twice still shows it once.
++  await signedInWith(page, [realDelivery, { ...realDelivery, id: "again" }]);
++  await page.goto("/dashboard");
++
++  const rows = page.locator("tbody tr");
++  await expect(rows).toHaveCount(1);
++  await expect(rows.first()).toContainText("Call · Outbound");
++  await expect(rows.first()).toContainText("+15550100148");
++  await expect(rows.first()).toContainText("+19728469992");
++  await expect(rows.first()).toContainText("Oct 17, 11:31 AM");
++  const sidebar = page.locator("nav");
++  await expect(sidebar.getByRole("button", { name: /RoyalBully Agency/ })).toHaveCount(2);
++  await shot(page, "1-real-call-list");
++
++  await rows.first().click();
++  const details = page.locator("aside");
++  await expect(details).toContainText("Everything CallSling sent");
++  await expect(details).toContainText("call.tracking_number_id");
++  await expect(details.getByRole("link", { name: /Open recording/ })).toHaveAttribute(
++    "href",
++    "https://callsling.com/recording-43335931",
++  );
++  await shot(page, "2-real-call-details");
++});
++
++test("calls group by client, and a delivery it can't read is listed and marked", async ({
++  page,
++}) => {
++  await signedInWith(page, [
++    realDelivery,
++    fakeDelivery(
++      "a",
++      madeUpCall(1, ["Flying Cow Roofing", 2], ["WB Roofing", 20], { call_duration: 184 }),
++      "2026-10-17T15:31:20Z",
++    ),
++    fakeDelivery(
++      "b",
++      madeUpCall(2, ["Flying Cow Roofing", 2], ["Flying Cow Google Ads", 21], {
++        call_status: "no-answer",
++        call_duration: 0,
++      }),
++      "2026-10-17T14:31:20Z",
++    ),
++    fakeDelivery(
++      "text",
++      { event: "user.sms", timestamp: 1792200000, sms: { body: "Made-up text" } },
++      "2026-10-17T01:20:00Z",
++    ),
++  ]);
++  await page.goto("/dashboard");
++
++  await expect(page.locator("tbody tr")).toHaveCount(4);
++  await expect(page.locator("tbody")).toContainText("Couldn't read: Not a call");
++  await shot(page, "3-all-messages");
++
++  await page
++    .locator("nav")
++    .getByRole("button", { name: /Flying Cow Roofing/ })
++    .click();
++  await expect(page.locator("tbody tr")).toHaveCount(2);
++  await expect(page.locator("h1")).toHaveText("Flying Cow Roofing");
++  await shot(page, "4-one-client");
++
++  await page
++    .locator("nav")
++    .getByRole("button", { name: /Couldn't read/ })
++    .click();
++  await page.locator("tbody tr").first().click();
++  await expect(page.locator("aside")).toContainText("sms.body");
++  // The row spans the same columns as the header, so its time sits under "When".
++  const widths = await page.locator("table").evaluate((table) => ({
++    header: table.querySelectorAll("thead th").length,
++    row: [...table.querySelectorAll("tbody tr:first-child td")].reduce(
++      (sum, cell) => sum + (cell as HTMLTableCellElement).colSpan,
++      0,
++    ),
++  }));
++  expect(widths.row).toBe(widths.header);
++  await shot(page, "5-unread-delivery");
++});
+diff --git a/e2e/fake-backend.ts b/e2e/fake-backend.ts
+new file mode 100644
+index 0000000..94895ef
+--- /dev/null
++++ b/e2e/fake-backend.ts
+@@ -0,0 +1,52 @@
++// A signed-in browser with canned CallSling deliveries. Every request to the Supabase project is
++// answered here, so a test needs no account and nothing reaches the live backend.
++import type { Page } from "@playwright/test";
++
++const PROJECT_REF = "qvlbxkbnzshkpoogcdil";
++
++export type FakeDelivery = {
++  id: string;
++  received_at: string;
++  content_type: string;
++  body: string;
++  payload: unknown;
++};
++
++export function fakeDelivery(id: string, payload: unknown, receivedAt: string): FakeDelivery {
++  return {
++    id,
++    received_at: receivedAt,
++    content_type: "application/json",
++    body: JSON.stringify(payload),
++    payload,
++  };
++}
++
++export async function signedInWith(page: Page, deliveries: FakeDelivery[]): Promise<void> {
++  const user = {
++    id: "00000000-0000-4000-8000-000000000001",
++    aud: "authenticated",
++    role: "authenticated",
++    email: "stefan@example.com",
++    user_metadata: { full_name: "Stefan" },
++    app_metadata: {},
++  };
++  await page.route(`https://${PROJECT_REF}.supabase.co/**`, (route) => {
++    const url = route.request().url();
++    if (url.includes("/rest/v1/callsling_deliveries")) return route.fulfill({ json: deliveries });
++    if (url.includes("/auth/v1/user")) return route.fulfill({ json: user });
++    return route.fulfill({ json: {} });
++  });
++  const session = {
++    access_token: "fake",
++    token_type: "bearer",
++    expires_in: 3600,
++    expires_at: Math.floor(Date.now() / 1000) + 3600,
++    refresh_token: "fake",
++    user,
++  };
++  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [
++    `sb-${PROJECT_REF}-auth-token`,
++    JSON.stringify(session),
++  ] as const);
++}
+diff --git a/package.json b/package.json
+index 6dbe973..ccfdfca 100644
+--- a/package.json
++++ b/package.json
+@@ -11,7 +11,9 @@
+     "lint": "eslint .",
+     "format": "prettier --write .",
+     "test": "vitest run",
+-    "test:watch": "vitest"
++    "test:watch": "vitest",
++    "test:e2e": "playwright test",
++    "typecheck": "tsc --noEmit -p ."
+   },
+   "overrides": {
+     "rolldown": "1.2.1"
+@@ -74,6 +76,7 @@
+   "devDependencies": {
+     "@eslint/js": "^9.32.0",
+     "@lovable.dev/vite-tanstack-config": "2.26.5",
++    "@playwright/test": "1.64.1",
+     "@testing-library/jest-dom": "^6.6.0",
+     "@testing-library/react": "^16.0.0",
+     "@types/node": "^22.16.5",
+@@ -89,7 +92,7 @@
+     "jsdom": "^20.0.3",
+     "nitro": "3.0.260603-beta",
+     "prettier": "^3.7.3",
+-    "typescript": "^5.8.3",
++    "typescript": "^5.9.3",
+     "typescript-eslint": "^8.56.1",
+     "vite": "8.1.5",
+     "vitest": "^4.1.10"
+diff --git a/playwright.config.ts b/playwright.config.ts
+new file mode 100644
+index 0000000..fc096bb
+--- /dev/null
++++ b/playwright.config.ts
+@@ -0,0 +1,24 @@
++// Browser tests of what a rep sees. They run against the local dev server with every Supabase
++// request answered in the test (see e2e/fake-backend.ts), so they need no account and never touch
++// the live backend.
++import { defineConfig, devices } from "@playwright/test";
++
++const PORT = 5318;
++
++export default defineConfig({
++  testDir: "./e2e",
++  outputDir: "./test-results",
++  // The first page of a cold dev server waits on Vite pre-bundling dependencies.
++  expect: { timeout: 30_000 },
++  use: {
++    baseURL: `http://localhost:${PORT}`,
++    ...devices["Desktop Chrome"],
++    viewport: { width: 1440, height: 860 },
++  },
++  webServer: {
++    command: `vite dev --port ${PORT} --strictPort`,
++    url: `http://localhost:${PORT}`,
++    reuseExistingServer: !process.env["CI"],
++    timeout: 120_000,
++  },
++});
+diff --git a/src/components/app-shell.tsx b/src/components/app-shell.tsx
+index ff9232d..f89db23 100644
+--- a/src/components/app-shell.tsx
++++ b/src/components/app-shell.tsx
+@@ -45,7 +45,7 @@ export function AppShell({
+           <SideLink to="/dashboard" active={page === "messages"} label="All messages" />
+           <SideLink to="/callsling" active={page === "callsling"} label="CallSling health" />
+         </div>
+-        <div className="flex-1">{sidebar}</div>
++        <div className="min-h-0 flex-1 overflow-y-auto">{sidebar}</div>
+         <div className="flex items-center gap-3 border-t border-zinc-200 p-4">
+           <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-semibold text-white">
+             {name.slice(0, 1)}
+diff --git a/src/lib/callsling.ts b/src/lib/callsling.ts
+index 6586bcb..27450e2 100644
+--- a/src/lib/callsling.ts
++++ b/src/lib/callsling.ts
+@@ -96,6 +96,24 @@ async function functionError(name: string, error: unknown): Promise<Error> {
+   return error instanceof Error ? error : new Error(String(error));
+ }
+ 
++// Every stored delivery, a page at a time (the database returns at most 1000 rows per request).
++export async function allDeliveries(): Promise<StoredDelivery[]> {
++  const page = 1000;
++  const all: StoredDelivery[] = [];
++  for (let from = 0; ; from += page) {
++    const { data, error } = await db()
++      .from("callsling_deliveries")
++      .select("id, received_at, content_type, body, payload")
++      .order("received_at", { ascending: false })
++      .order("id")
++      .range(from, from + page - 1);
++    if (error) throw error;
++    const rows = (data as StoredDelivery[] | null) ?? [];
++    all.push(...rows);
++    if (rows.length < page) return all;
++  }
++}
++
+ export async function recentDeliveries(limit = 50): Promise<StoredDelivery[]> {
+   const { data, error } = await db()
+     .from("callsling_deliveries")
+diff --git a/src/lib/messages.ts b/src/lib/messages.ts
+new file mode 100644
+index 0000000..c627d6b
+--- /dev/null
++++ b/src/lib/messages.ts
+@@ -0,0 +1,186 @@
++// CallSling deliveries read as Messages (#23), worked out when the page reads them: the stored
++// delivery stays the record, exactly as received. Written against the real `user.call` delivery of
++// 2026-10-17; nothing about other events is guessed, so anything that isn't a call is listed as
++// unread rather than dropped (texts get read in #25, against their first real delivery).
++import type { StoredDelivery } from "@/lib/callsling";
++
++export type Field = [path: string, value: unknown];
++
++export type Message = {
++  // One per CallSling call: CallSling may send the same call more than once.
++  key: string;
++  channel: "call";
++  direction: string | null;
++  callerNumber: string | null;
++  trackingNumber: string | null;
++  // CallSling's Unix `timestamp`. Its `call_date` has no timezone, so it is only shown as sent.
++  at: Date;
++  status: string | null;
++  durationSec: number | null;
++  recordingUrl: string | null;
++  company: { id: string; name: string };
++  campaign: { id: string; name: string };
++  deliveryId: string;
++  fields: Field[];
++};
++
++export type UnreadDelivery = {
++  deliveryId: string;
++  receivedAt: Date;
++  event: string | null;
++  reason: string;
++  fields: Field[];
++};
++
++export function toMessages(deliveries: StoredDelivery[]): {
++  messages: Message[];
++  unread: UnreadDelivery[];
++} {
++  const latest = new Map<string, { message: Message; receivedAt: number }>();
++  const unread: UnreadDelivery[] = [];
++
++  for (const delivery of deliveries) {
++    const read = readDelivery(delivery);
++    if ("reason" in read) {
++      unread.push(read);
++      continue;
++    }
++    const receivedAt = Date.parse(delivery.received_at);
++    const seen = latest.get(read.key);
++    if (!seen || receivedAt >= seen.receivedAt) latest.set(read.key, { message: read, receivedAt });
++  }
++
++  const messages = [...latest.values()]
++    .map(({ message }) => message)
++    .sort((a, b) => b.at.getTime() - a.at.getTime());
++  unread.sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
++  return { messages, unread };
++}
++
++function readDelivery(delivery: StoredDelivery): Message | UnreadDelivery {
++  const payload = delivery.payload;
++  const unread = (reason: string, event: string | null = null): UnreadDelivery => ({
++    deliveryId: delivery.id,
++    receivedAt: new Date(delivery.received_at),
++    event,
++    reason,
++    fields: isObject(payload) ? flatten(payload) : [["body", delivery.body]],
++  });
++
++  if (!isObject(payload)) return unread("Not JSON");
++  const event = text(payload["event"]);
++  const call = payload["call"];
++  if (!isObject(call)) return unread("Not a call", event);
++
++  const callId = idOf(call["call_id"]);
++  const company = named(call["company"], "company");
++  const campaign = named(call["campaign"], "campaign");
++  if (!callId) return unread("No call id", event);
++  if (!company || !campaign) return unread("No company or campaign", event);
++
++  const timestamp = Number(payload["timestamp"]);
++  const at =
++    Number.isFinite(timestamp) && timestamp > 0
++      ? new Date(timestamp * 1000)
++      : new Date(delivery.received_at);
++
++  return {
++    key: `call:${callId}`,
++    channel: "call",
++    direction: text(call["direction"]),
++    callerNumber: text(call["caller_phone_number"]),
++    trackingNumber: text(call["tracking_phone_number"]),
++    at,
++    status: text(call["call_status"]),
++    durationSec: seconds(call["call_duration"]),
++    recordingUrl: text(call["recording_url"]),
++    company,
++    campaign,
++    deliveryId: delivery.id,
++    fields: flatten(payload),
++  };
++}
++
++export type CompanyGroup = {
++  id: string;
++  name: string;
++  count: number;
++  campaigns: { id: string; name: string; count: number }[];
++};
++
++// The sidebar: each CallSling company with its campaigns under it ("the view is like per
++// client", Stefan, 2026-10-17), alphabetical.
++export function byCompany(messages: Message[]): CompanyGroup[] {
++  const companies = new Map<string, CompanyGroup>();
++  for (const { company, campaign } of messages) {
++    let group = companies.get(company.id);
++    if (!group) {
++      group = { id: company.id, name: company.name, count: 0, campaigns: [] };
++      companies.set(company.id, group);
++    }
++    group.count++;
++    let entry = group.campaigns.find((c) => c.id === campaign.id);
++    if (!entry) {
++      entry = { id: campaign.id, name: campaign.name, count: 0 };
++      group.campaigns.push(entry);
++    }
++    entry.count++;
++  }
++  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
++  const groups = [...companies.values()].sort(byName);
++  for (const group of groups) group.campaigns.sort(byName);
++  return groups;
++}
++
++// Central, matching the Clients' Texas hours (#14, story 21).
++const central = new Intl.DateTimeFormat("en-US", {
++  timeZone: "America/Chicago",
++  month: "short",
++  day: "numeric",
++  hour: "numeric",
++  minute: "2-digit",
++});
++
++export function formatCentral(date: Date): string {
++  return central.format(date);
++}
++
++export function formatDuration(seconds: number | null): string {
++  if (seconds === null) return "";
++  const m = Math.floor(seconds / 60);
++  const s = seconds % 60;
++  return `${m}:${String(s).padStart(2, "0")}`;
++}
++
++function flatten(value: Record<string, unknown>, prefix = ""): Field[] {
++  return Object.entries(value).flatMap(([key, inner]): Field[] => {
++    const path = prefix ? `${prefix}.${key}` : key;
++    return isObject(inner) ? flatten(inner, path) : [[path, inner]];
++  });
++}
++
++function named(value: unknown, kind: "company" | "campaign"): { id: string; name: string } | null {
++  if (!isObject(value)) return null;
++  const id = idOf(value[`${kind}_id`]);
++  const name = text(value[`${kind}_name`]);
++  return id && name ? { id, name } : null;
++}
++
++function idOf(value: unknown): string | null {
++  return typeof value === "number" || (typeof value === "string" && value.trim())
++    ? String(value).trim()
++    : null;
++}
++
++function text(value: unknown): string | null {
++  return typeof value === "string" && value.trim() ? value.trim() : null;
++}
++
++function seconds(value: unknown): number | null {
++  const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
++  return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
++}
++
++function isObject(value: unknown): value is Record<string, unknown> {
++  return typeof value === "object" && value !== null && !Array.isArray(value);
++}
+diff --git a/src/routes/_authed/dashboard.tsx b/src/routes/_authed/dashboard.tsx
+index 56e161a..a6a8890 100644
+--- a/src/routes/_authed/dashboard.tsx
++++ b/src/routes/_authed/dashboard.tsx
+@@ -1,38 +1,569 @@
+-// The signed-in view: client sidebar, then the Messages of the chosen campaign. Until data comes
+-// in, it says how data gets in: CallSling, set up on the connection page (#14, Stefan 2026-10-17).
++// The signed-in view (#23): every CallSling call as a Message, grouped by client (the CallSling
++// company) with its campaigns under it ("the view is like per client", Stefan, 2026-10-17), newest
++// first, with the selected one's details alongside. Layout from the accepted prototype (round 3
++// of A). Deliveries the app can't read are listed and marked, never dropped.
+ import { Link, createFileRoute } from "@tanstack/react-router";
+-import { History, Radio } from "lucide-react";
+-import type { ReactNode } from "react";
++import {
++  ExternalLink,
++  FileQuestion,
++  History,
++  PhoneIncoming,
++  PhoneOutgoing,
++  Radio,
++  X,
++} from "lucide-react";
++import { useEffect, useMemo, useState, type ReactNode } from "react";
+ import { AppShell } from "@/components/app-shell";
++import { allDeliveries, type StoredDelivery } from "@/lib/callsling";
++import {
++  byCompany,
++  formatCentral,
++  formatDuration,
++  toMessages,
++  type CompanyGroup,
++  type Field,
++  type Message,
++  type UnreadDelivery,
++} from "@/lib/messages";
++import { cn } from "@/lib/utils";
+ 
+ export const Route = createFileRoute("/_authed/dashboard")({
+   head: () => ({ meta: [{ title: "Leads Dashboard" }] }),
+   component: Dashboard,
+ });
+ 
++const REFRESH_MS = 10_000;
++
++type Filter =
++  | { kind: "all" }
++  | { kind: "company"; companyId: string }
++  | { kind: "campaign"; companyId: string; campaignId: string }
++  | { kind: "unread" };
++
++type Row =
++  | { kind: "message"; id: string; at: Date; message: Message }
++  | { kind: "unread"; id: string; at: Date; delivery: UnreadDelivery };
++
+ function Dashboard() {
+   const { session } = Route.useRouteContext();
++  const [deliveries, setDeliveries] = useState<StoredDelivery[] | null>(null);
++  const [error, setError] = useState<string | null>(null);
++  const [filter, setFilter] = useState<Filter>({ kind: "all" });
++  const [selectedId, setSelectedId] = useState<string | null>(null);
++
++  useEffect(() => {
++    let live = true;
++    const refresh = () =>
++      allDeliveries().then(
++        (rows) => {
++          if (!live) return;
++          setDeliveries(rows);
++          setError(null);
++        },
++        (e: unknown) => live && setError(e instanceof Error ? e.message : String(e)),
++      );
++    void refresh();
++    const timer = setInterval(() => void refresh(), REFRESH_MS);
++    return () => {
++      live = false;
++      clearInterval(timer);
++    };
++  }, []);
++
++  const { messages, unread } = useMemo(() => toMessages(deliveries ?? []), [deliveries]);
++  const companies = useMemo(() => byCompany(messages), [messages]);
++  const rows = useMemo(() => rowsFor(filter, messages, unread), [filter, messages, unread]);
++  const selected = rows.find((row) => row.id === selectedId) ?? null;
++  const callCount = rows.filter((row) => row.kind === "message").length;
++  const heading = headingFor(filter, companies, callCount, unread.length);
++
++  const sidebar = (
++    <ClientList
++      companies={companies}
++      unreadCount={unread.length}
++      filter={filter}
++      onFilter={(next) => {
++        setFilter(next);
++        setSelectedId(null);
++      }}
++    />
++  );
++
++  let body: ReactNode;
++  if (deliveries === null && !error) body = <p className="text-sm text-zinc-500">Loading…</p>;
++  else if (deliveries === null) body = <LoadError message={error} />;
++  else if (deliveries.length === 0) body = <EmptyState />;
++  else
++    body = (
++      <div className="flex items-start gap-6">
++        <div className="min-w-0 flex-1 space-y-4">
++          {error && <LoadError message={error} stale />}
++          <MobileFilter
++            companies={companies}
++            unreadCount={unread.length}
++            filter={filter}
++            onFilter={setFilter}
++          />
++          <MessageTable
++            rows={rows}
++            // With the details open, the columns the details repeat make way for it.
++            showCampaign={filter.kind !== "campaign" && !selected}
++            showTracking={!selected}
++            selectedId={selected?.id ?? null}
++            onSelect={setSelectedId}
++          />
++        </div>
++        {selected && <Details row={selected} onClose={() => setSelectedId(null)} />}
++      </div>
++    );
+ 
+   return (
+     <AppShell
+       session={session}
+       page="messages"
+-      title="All messages"
+-      subtitle="No calls or texts yet"
+-      sidebar={
+-        <>
+-          <p className="px-5 pb-1 pt-6 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+-            Clients
+-          </p>
+-          <p className="px-5 text-sm text-zinc-400">None yet</p>
+-        </>
+-      }
++      title={heading.title}
++      subtitle={heading.subtitle}
++      sidebar={sidebar}
+     >
+-      <EmptyState />
++      {body}
+     </AppShell>
+   );
+ }
+ 
++function rowsFor(filter: Filter, messages: Message[], unread: UnreadDelivery[]): Row[] {
++  const messageRows: Row[] = messages
++    .filter((m) => {
++      if (filter.kind === "company") return m.company.id === filter.companyId;
++      if (filter.kind === "campaign")
++        return m.company.id === filter.companyId && m.campaign.id === filter.campaignId;
++      return filter.kind === "all";
++    })
++    .map((message) => ({ kind: "message", id: message.key, at: message.at, message }));
++  const unreadRows: Row[] =
++    filter.kind === "all" || filter.kind === "unread"
++      ? unread.map((delivery) => ({
++          kind: "unread",
++          id: `delivery:${delivery.deliveryId}`,
++          at: delivery.receivedAt,
++          delivery,
++        }))
++      : [];
++  return [...messageRows, ...unreadRows].sort((a, b) => b.at.getTime() - a.at.getTime());
++}
++
++function headingFor(
++  filter: Filter,
++  companies: CompanyGroup[],
++  count: number,
++  unreadCount: number,
++): { title: string; subtitle: string } {
++  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
++  const messages = plural(count, "call", "calls");
++  if (filter.kind === "unread")
++    return {
++      title: "Couldn't read",
++      subtitle: `${plural(unreadCount, "delivery", "deliveries")} kept as received, not shown as calls yet`,
++    };
++  const company = filter.kind === "all" ? null : companies.find((c) => c.id === filter.companyId);
++  if (filter.kind === "campaign") {
++    const campaign = company?.campaigns.find((c) => c.id === filter.campaignId);
++    return {
++      title: campaign?.name ?? "Campaign",
++      subtitle: `${company?.name ?? ""} · ${messages}`,
++    };
++  }
++  if (company) {
++    const campaigns = `${company.campaigns.length} ${company.campaigns.length === 1 ? "campaign" : "campaigns"}`;
++    return { title: company.name, subtitle: `${campaigns} · ${messages}` };
++  }
++  const clients = `${companies.length} ${companies.length === 1 ? "client" : "clients"}`;
++  const unread = unreadCount ? ` · ${unreadCount} couldn't be read` : "";
++  return { title: "All messages", subtitle: `${clients} · ${messages}, newest first${unread}` };
++}
++
++function ClientList({
++  companies,
++  unreadCount,
++  filter,
++  onFilter,
++}: {
++  companies: CompanyGroup[];
++  unreadCount: number;
++  filter: Filter;
++  onFilter: (filter: Filter) => void;
++}) {
++  return (
++    <div className="pb-4">
++      <p className="px-5 pb-1 pt-6 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
++        Clients
++      </p>
++      {companies.length === 0 && <p className="px-5 text-sm text-zinc-400">None yet</p>}
++      <div className="space-y-2 px-3">
++        {companies.map((company) => (
++          <div key={company.id}>
++            <SideItem
++              label={company.name}
++              count={company.count}
++              active={filter.kind === "company" && filter.companyId === company.id}
++              onClick={() => onFilter({ kind: "company", companyId: company.id })}
++            />
++            <div className="ml-3 mt-0.5 space-y-0.5 border-l border-zinc-200 pl-2">
++              {company.campaigns.map((campaign) => (
++                <SideItem
++                  key={campaign.id}
++                  label={campaign.name}
++                  count={campaign.count}
++                  small
++                  active={
++                    filter.kind === "campaign" &&
++                    filter.companyId === company.id &&
++                    filter.campaignId === campaign.id
++                  }
++                  onClick={() =>
++                    onFilter({ kind: "campaign", companyId: company.id, campaignId: campaign.id })
++                  }
++                />
++              ))}
++            </div>
++          </div>
++        ))}
++        {unreadCount > 0 && (
++          <SideItem
++            label="Couldn't read"
++            count={unreadCount}
++            active={filter.kind === "unread"}
++            onClick={() => onFilter({ kind: "unread" })}
++          />
++        )}
++      </div>
++    </div>
++  );
++}
++
++function SideItem({
++  label,
++  count,
++  active,
++  small,
++  onClick,
++}: {
++  label: string;
++  count: number;
++  active: boolean;
++  small?: boolean;
++  onClick: () => void;
++}) {
++  return (
++    <button
++      type="button"
++      onClick={onClick}
++      className={cn(
++        "flex w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm transition",
++        small ? "py-1.5" : "py-2 font-medium",
++        active ? "bg-zinc-900 text-white" : "text-zinc-700 hover:bg-zinc-100",
++      )}
++    >
++      <span className="min-w-0 flex-1 truncate">{label}</span>
++      <span
++        className={cn(
++          "rounded-full px-2 py-0.5 text-xs tabular-nums",
++          active ? "bg-white/15" : "bg-zinc-100 text-zinc-500",
++        )}
++      >
++        {count}
++      </span>
++    </button>
++  );
++}
++
++// The sidebar is hidden on small screens, so the same choice is a dropdown there.
++function MobileFilter({
++  companies,
++  unreadCount,
++  filter,
++  onFilter,
++}: {
++  companies: CompanyGroup[];
++  unreadCount: number;
++  filter: Filter;
++  onFilter: (filter: Filter) => void;
++}) {
++  const value =
++    filter.kind === "company"
++      ? `company:${filter.companyId}`
++      : filter.kind === "campaign"
++        ? `campaign:${filter.companyId}:${filter.campaignId}`
++        : filter.kind;
++  return (
++    <select
++      aria-label="Client or campaign"
++      value={value}
++      onChange={(e) => {
++        const [kind, companyId = "", campaignId = ""] = e.target.value.split(":");
++        if (kind === "company") onFilter({ kind, companyId });
++        else if (kind === "campaign") onFilter({ kind, companyId, campaignId });
++        else onFilter({ kind: kind === "unread" ? "unread" : "all" });
++      }}
++      className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm md:hidden"
++    >
++      <option value="all">All messages</option>
++      {companies.map((company) => [
++        <option key={company.id} value={`company:${company.id}`}>
++          {company.name} ({company.count})
++        </option>,
++        ...company.campaigns.map((campaign) => (
++          <option
++            key={`${company.id}:${campaign.id}`}
++            value={`campaign:${company.id}:${campaign.id}`}
++          >
++            {"  "}
++            {campaign.name} ({campaign.count})
++          </option>
++        )),
++      ])}
++      {unreadCount > 0 && <option value="unread">Couldn't read ({unreadCount})</option>}
++    </select>
++  );
++}
++
++function MessageTable({
++  rows,
++  showCampaign,
++  showTracking,
++  selectedId,
++  onSelect,
++}: {
++  rows: Row[];
++  showCampaign: boolean;
++  showTracking: boolean;
++  selectedId: string | null;
++  onSelect: (id: string) => void;
++}) {
++  return (
++    <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white">
++      <table className="w-full text-sm">
++        <thead className="bg-zinc-50 text-left text-xs text-zinc-500">
++          <tr>
++            <th className="px-4 py-3 font-medium">What</th>
++            <th className="px-4 py-3 font-medium">Caller</th>
++            {showTracking && <th className="px-4 py-3 font-medium">Tracking number</th>}
++            {showCampaign && <th className="px-4 py-3 font-medium">Campaign</th>}
++            <th className="px-4 py-3 font-medium">Status</th>
++            <th className="px-4 py-3 text-right font-medium">Length</th>
++            <th className="px-4 py-3 text-right font-medium">When (Central)</th>
++          </tr>
++        </thead>
++        <tbody className="divide-y divide-zinc-100">
++          {rows.map((row) => (
++            <tr
++              key={row.id}
++              onClick={() => onSelect(row.id)}
++              className={cn(
++                "cursor-pointer transition hover:bg-zinc-50",
++                row.id === selectedId && "bg-zinc-100 hover:bg-zinc-100",
++              )}
++            >
++              {row.kind === "message" ? (
++                <MessageCells
++                  message={row.message}
++                  showCampaign={showCampaign}
++                  showTracking={showTracking}
++                />
++              ) : (
++                <UnreadCells
++                  delivery={row.delivery}
++                  span={3 + Number(showCampaign) + Number(showTracking)}
++                />
++              )}
++              <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-zinc-500">
++                {formatCentral(row.at)}
++              </td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
++      {rows.length === 0 && <p className="p-10 text-center text-sm text-zinc-500">Nothing here.</p>}
++    </div>
++  );
++}
++
++function MessageCells({
++  message,
++  showCampaign,
++  showTracking,
++}: {
++  message: Message;
++  showCampaign: boolean;
++  showTracking: boolean;
++}) {
++  return (
++    <>
++      <td className="whitespace-nowrap px-4 py-3">
++        <span className="flex items-center gap-2">
++          <DirectionIcon direction={message.direction} />
++          Call{message.direction ? ` · ${message.direction}` : ""}
++        </span>
++      </td>
++      <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums">
++        {message.callerNumber ?? "Unknown"}
++      </td>
++      {showTracking && (
++        <td className="whitespace-nowrap px-4 py-3 tabular-nums text-zinc-600">
++          {message.trackingNumber ?? ""}
++        </td>
++      )}
++      {showCampaign && (
++        <td className="px-4 py-3">
++          <p>{message.campaign.name}</p>
++          <p className="text-xs text-zinc-500">{message.company.name}</p>
++        </td>
++      )}
++      <td className="whitespace-nowrap px-4 py-3 text-zinc-700">{statusLabel(message.status)}</td>
++      <td className="px-4 py-3 text-right tabular-nums text-zinc-500">
++        {formatDuration(message.durationSec)}
++      </td>
++    </>
++  );
++}
++
++function UnreadCells({ delivery, span }: { delivery: UnreadDelivery; span: number }) {
++  return (
++    <>
++      <td className="whitespace-nowrap px-4 py-3">
++        <span className="flex items-center gap-2 text-zinc-500">
++          <FileQuestion className="size-4" />
++          {delivery.event ?? "Unknown"}
++        </span>
++      </td>
++      <td colSpan={span} className="px-4 py-3">
++        <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-amber-100">
++          Couldn't read: {delivery.reason}
++        </span>
++      </td>
++    </>
++  );
++}
++
++function DirectionIcon({ direction }: { direction: string | null }) {
++  return direction?.toLowerCase() === "outbound" ? (
++    <PhoneOutgoing className="size-4 text-zinc-500" />
++  ) : (
++    <PhoneIncoming className="size-4 text-zinc-500" />
++  );
++}
++
++function Details({ row, onClose }: { row: Row; onClose: () => void }) {
++  const fields = row.kind === "message" ? row.message.fields : row.delivery.fields;
++  return (
++    <aside className="fixed inset-0 z-20 overflow-y-auto bg-white p-6 lg:sticky lg:inset-auto lg:top-0 lg:z-auto lg:max-h-[calc(100vh-10rem)] lg:w-[400px] lg:shrink-0 lg:rounded-xl lg:border lg:border-zinc-200">
++      <div className="flex items-start justify-between gap-4">
++        {row.kind === "message" ? (
++          <div>
++            <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">
++              Call{row.message.direction ? ` · ${row.message.direction}` : ""}
++            </p>
++            <h2 className="mt-1 text-lg font-semibold tabular-nums">
++              {row.message.callerNumber ?? "Unknown caller"}
++            </h2>
++            <p className="text-sm text-zinc-500">
++              {row.message.campaign.name} · {row.message.company.name}
++            </p>
++          </div>
++        ) : (
++          <div>
++            <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">
++              {row.delivery.event ?? "Unknown event"}
++            </p>
++            <h2 className="mt-1 text-lg font-semibold">Couldn't read this delivery</h2>
++            <p className="text-sm text-zinc-500">{row.delivery.reason}. It is kept as received.</p>
++          </div>
++        )}
++        <button
++          type="button"
++          onClick={onClose}
++          className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100"
++          aria-label="Close"
++        >
++          <X className="size-4" />
++        </button>
++      </div>
++
++      {row.kind === "message" && (
++        <>
++          <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-4 text-sm">
++            <Fact label="When (Central)" value={formatCentral(row.message.at)} />
++            <Fact label="Status" value={statusLabel(row.message.status) || "—"} />
++            <Fact label="Length" value={formatDuration(row.message.durationSec) || "—"} />
++            <Fact label="Tracking number" value={row.message.trackingNumber ?? "—"} />
++          </dl>
++          {row.message.recordingUrl && (
++            <a
++              href={row.message.recordingUrl}
++              target="_blank"
++              rel="noreferrer"
++              className="mt-6 inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-zinc-800"
++            >
++              Open recording in CallSling <ExternalLink className="size-3.5" />
++            </a>
++          )}
++        </>
++      )}
++
++      <p className="mt-8 text-xs font-semibold uppercase tracking-wider text-zinc-400">
++        Everything CallSling sent
++      </p>
++      <FieldList fields={fields} />
++    </aside>
++  );
++}
++
++function Fact({ label, value }: { label: string; value: string }) {
++  return (
++    <div>
++      <dt className="text-xs text-zinc-400">{label}</dt>
++      <dd className="mt-0.5 font-medium tabular-nums text-zinc-800">{value}</dd>
++    </div>
++  );
++}
++
++function FieldList({ fields }: { fields: Field[] }) {
++  return (
++    <dl className="mt-2 divide-y divide-zinc-100 text-xs">
++      {fields.map(([path, value]) => (
++        <div key={path} className="py-1.5">
++          <dt className="font-mono text-zinc-500 [overflow-wrap:anywhere]">{path}</dt>
++          <dd
++            className={cn(
++              "mt-0.5 font-mono [overflow-wrap:anywhere]",
++              value === null || value === undefined ? "text-zinc-400" : "text-zinc-800",
++            )}
++          >
++            {value === null || value === undefined
++              ? "none"
++              : typeof value === "string"
++                ? value
++                : JSON.stringify(value)}
++          </dd>
++        </div>
++      ))}
++    </dl>
++  );
++}
++
++// CallSling's own word, as a sentence: "no-answer" reads "No-answer".
++function statusLabel(status: string | null): string {
++  return status ? status.charAt(0).toUpperCase() + status.slice(1) : "";
++}
++
++function LoadError({ message, stale }: { message: string | null; stale?: boolean }) {
++  return (
++    <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-100">
++      {stale ? "Couldn't refresh; showing what was loaded before. " : "Couldn't load messages. "}
++      {message}
++    </p>
++  );
++}
++
+ function EmptyState() {
+   return (
+     <div className="mx-auto max-w-xl rounded-xl border border-zinc-200 bg-white p-8">
+diff --git a/src/test/messages.test.ts b/src/test/messages.test.ts
+new file mode 100644
+index 0000000..5bd3265
+--- /dev/null
++++ b/src/test/messages.test.ts
+@@ -0,0 +1,163 @@
++import { describe, expect, it } from "vitest";
++import type { StoredDelivery } from "@/lib/callsling";
++import { byCompany, formatCentral, toMessages } from "@/lib/messages";
++
++// The shape of the real `user.call` delivery of 2026-10-17, with made-up numbers and ids.
++function callPayload(overrides: Record<string, unknown> = {}, timestamp = 1792254678) {
++  return {
++    event: "user.call",
++    timestamp,
++    call: {
++      call_id: 111,
++      call_duration: null,
++      caller_phone_number: "+15550000001",
++      call_date: "2026-10-17 12:31:09",
++      call_status: "completed",
++      caller_city: null,
++      caller_country: null,
++      caller_state: null,
++      direction: "Outbound",
++      tracking_phone_number: "+15550000002",
++      recording_url: "https://callsling.com/recording-111",
++      tracking_number_id: 222,
++      company: { company_name: "RoyalBully Agency", company_id: 1 },
++      campaign: { campaign_name: "RoyalBully Agency", campaign_id: 10 },
++      ...overrides,
++    },
++  };
++}
++
++function delivery(
++  id: string,
++  payload: unknown,
++  receivedAt = "2026-10-17T16:31:19Z",
++): StoredDelivery {
++  return {
++    id,
++    received_at: receivedAt,
++    content_type: "application/json",
++    body: JSON.stringify(payload),
++    payload,
++  };
++}
++
++describe("toMessages", () => {
++  it("reads a call delivery into a Message", () => {
++    const { messages, unread } = toMessages([delivery("d1", callPayload())]);
++
++    expect(unread).toEqual([]);
++    expect(messages).toHaveLength(1);
++    expect(messages[0]!).toMatchObject({
++      key: "call:111",
++      channel: "call",
++      direction: "Outbound",
++      callerNumber: "+15550000001",
++      trackingNumber: "+15550000002",
++      status: "completed",
++      durationSec: null,
++      recordingUrl: "https://callsling.com/recording-111",
++      company: { id: "1", name: "RoyalBully Agency" },
++      campaign: { id: "10", name: "RoyalBully Agency" },
++      deliveryId: "d1",
++    });
++    expect(messages[0]!.at.toISOString()).toBe("2026-10-17T16:31:18.000Z");
++  });
++
++  it("lists every field CallSling sent, nested ones included", () => {
++    const message = toMessages([delivery("d1", callPayload())]).messages[0]!;
++
++    expect(message.fields).toContainEqual(["event", "user.call"]);
++    expect(message.fields).toContainEqual(["call.call_duration", null]);
++    expect(message.fields).toContainEqual(["call.company.company_name", "RoyalBully Agency"]);
++    expect(message.fields).toHaveLength(18);
++  });
++
++  it("shows a call CallSling sent more than once only once, as its latest delivery", () => {
++    const { messages } = toMessages([
++      delivery("first", callPayload({ call_status: "in-progress" }), "2026-10-17T16:31:19Z"),
++      delivery("later", callPayload({ call_duration: 42 }, 1792254700), "2026-10-17T16:31:40Z"),
++    ]);
++
++    expect(messages).toHaveLength(1);
++    expect(messages[0]!).toMatchObject({
++      deliveryId: "later",
++      durationSec: 42,
++      status: "completed",
++    });
++  });
++
++  it("puts the newest Messages first", () => {
++    const { messages } = toMessages([
++      delivery("old", callPayload({ call_id: 1 }, 1792000000)),
++      delivery("new", callPayload({ call_id: 2 }, 1792300000)),
++    ]);
++
++    expect(messages.map((m) => m.deliveryId)).toEqual(["new", "old"]);
++  });
++
++  it("keeps a delivery it can't read as a Message, marked, instead of dropping it", () => {
++    const { messages, unread } = toMessages([
++      delivery("text", { event: "user.sms", timestamp: 1792254678, sms: { body: "hi" } }),
++      delivery("junk", null),
++      delivery("call", callPayload()),
++    ]);
++
++    expect(messages.map((m) => m.deliveryId)).toEqual(["call"]);
++    expect(unread).toEqual([
++      expect.objectContaining({ deliveryId: "text", event: "user.sms", reason: "Not a call" }),
++      expect.objectContaining({ deliveryId: "junk", event: null, reason: "Not JSON" }),
++    ]);
++    expect(unread[0]!.fields).toContainEqual(["sms.body", "hi"]);
++  });
++
++  it("keeps a call missing its company or campaign as unread", () => {
++    const { messages, unread } = toMessages([delivery("d1", callPayload({ company: null }))]);
++
++    expect(messages).toEqual([]);
++    expect(unread[0]!.reason).toBe("No company or campaign");
++  });
++
++  it("reads a duration CallSling sends as text", () => {
++    const message = toMessages([delivery("d1", callPayload({ call_duration: "75" }))]).messages[0]!;
++
++    expect(message.durationSec).toBe(75);
++  });
++});
++
++describe("byCompany", () => {
++  it("groups Messages by company, then campaign, with counts", () => {
++    const { messages } = toMessages([
++      delivery("a", callPayload({ call_id: 1 })),
++      delivery("b", callPayload({ call_id: 2 })),
++      delivery(
++        "c",
++        callPayload({
++          call_id: 3,
++          company: { company_name: "Flying Cow Roofing", company_id: 2 },
++          campaign: { campaign_name: "WB Roofing", campaign_id: 20 },
++        }),
++      ),
++    ]);
++
++    expect(byCompany(messages)).toEqual([
++      {
++        id: "2",
++        name: "Flying Cow Roofing",
++        count: 1,
++        campaigns: [{ id: "20", name: "WB Roofing", count: 1 }],
++      },
++      {
++        id: "1",
++        name: "RoyalBully Agency",
++        count: 2,
++        campaigns: [{ id: "10", name: "RoyalBully Agency", count: 2 }],
++      },
++    ]);
++  });
++});
++
++describe("formatCentral", () => {
++  it("shows a time in Central", () => {
++    expect(formatCentral(new Date("2026-10-17T16:31:18Z"))).toBe("Oct 17, 11:31 AM");
++  });
++});
+diff --git a/tsconfig.json b/tsconfig.json
+index 6b10c71..d41de75 100644
+--- a/tsconfig.json
++++ b/tsconfig.json
+@@ -4,7 +4,9 @@
+     "src/**/*.tsx",
+     "vite.config.ts",
+     "vitest.config.ts",
+-    "eslint.config.js"
++    "eslint.config.js",
++    "playwright.config.ts",
++    "e2e/**/*.ts"
+   ],
+   "compilerOptions": {
+     "target": "ES2022",

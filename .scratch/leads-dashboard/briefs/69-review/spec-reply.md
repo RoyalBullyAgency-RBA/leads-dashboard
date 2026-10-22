@@ -1,0 +1,15 @@
+Status: complete — spec gaps found.
+
+- **P1 — Daily work can block recent reads indefinitely.** #69: “Each run reads calls and texts for today and yesterday.” [sync:111](C:/Users/Anon/Code/Work/leads-dashboard/supabase/functions/_shared/callsling-sync.ts:111) finishes the previous cycle first. A persistent failure on a daily endpoint is retried before any fresh reads; a large backlog also consumes subsequent runs. Recent reads need independent progress.
+
+- **P1 — Resume can switch datasets.** #69: “resumes where it stopped.” The saved cursor retains relative `today`, `yesterday` and `last_30_days` requests ([sync:72](C:/Users/Anon/Code/Work/leads-dashboard/supabase/functions/_shared/callsling-sync.ts:72)). Across CallSling’s date boundary, page 2 can belong to a different window from page 1, skipping rows. The supplied API documentation supports fixed `start_date`/`end_date`.
+
+- **P1 — The budget does not bound execution.** #69: “A run fits within an edge function’s time limit.” The [guard](C:/Users/Anon/Code/Work/leads-dashboard/supabase/functions/_shared/callsling-sync.ts:130) only limits request starts; [relay fetch](C:/Users/Anon/Code/Work/leads-dashboard/supabase/functions/_shared/callsling-api.ts:47), storage and checkpoints have no deadline. A platform kill preserves only earlier checkpoints and leaves the previous run’s displayed result. Conditional lease risk: if execution survives 300 seconds, [writes](C:/Users/Anon/Code/Work/leads-dashboard/supabase/functions/callsling-sync/index.ts:32) have no ownership check and could overwrite another run’s state. The live execution limit is unverified.
+
+- **P2 — Metadata enrichment is partial and cannot recover reliably.** #64: “Companies that `all-companies` or a tracking number names but the app lacks are added as Not assigned.” The [tracking-number branch](C:/Users/Anon/Code/Work/leads-dashboard/supabase/migrations/20261022140000_callsling_sync.sql:120) never adds its missing company. Also, enrichment errors are swallowed; unchanged API rows are subsequently deduplicated, so the insert trigger never retries that failed enrichment.
+
+Scope: the Cloud timer, one-use tickets, campaign refresh and enrichment fit the intent. UTC daily boundaries are reasonable. Keep the additional [45-minute warning](C:/Users/Anon/Code/Work/leads-dashboard/src/routes/_authed/callsling.tsx:214)? #69 asks only for “last run time and result”; I recommend keeping it.
+
+Coverage/checks: inspected all 12 changed files against `e7d7e6f`, supplied specs/research, and shared relay/storage/routing code. These are static findings; failure scenarios were not observed live. No tests, live checks, changes or browser tabs. Recordings and Health are excluded; busy-call acceptance remains pending deployment.
+
+Recommend fixing these paths and adding rollover, stalled-daily-read, deadline and enrichment-retry tests before deployment.

@@ -1,0 +1,783 @@
+diff --git a/docs/agents/ops-dependencies.md b/docs/agents/ops-dependencies.md
+index 200cc46..88ead8c 100644
+--- a/docs/agents/ops-dependencies.md
++++ b/docs/agents/ops-dependencies.md
+@@ -27,4 +27,5 @@ where each one lives (Stefan, 2026-10-17: "a tree pointing to stuff", because co
+ | Signing in to a system: InterServer DNS, WHM and cPanel, Resend, Lovable, GHL, GitHub, ClickUp | `../royal-bully-ops/docs/agents/sources.md`, the system's section |
+ | Finding what Michael or the team said or sent: ClickUp chats, DMs, SyncUp threads, files | `../royal-bully-ops/docs/agents/sources.md`, "ClickUp (connector)": channel and member IDs |
+ | A Client's business details (name, address, phone on the site) | The Client's own Lovable project; how to find them: the "Client facts" section of `../royal-bully-ops/docs/agents/sources.md` |
++| The CallSling relay (ADR 0001): it runs on our server `server.royalbully.net`, whose outgoing address CallSling approved on 2026-10-20 (Zendesk 14046). Sol installs and changes it through WHM Terminal with `--act` and Stefan's written go-ahead. | Where it runs and how to install it: `relay/README.md`. The server and its outgoing address: `../royal-bully-ops/docs/agents/sources.md`, "royalbully.net email and hosting" |
+ | Where this effort came from (history only, not current) | `../royal-bully-ops/.scratch/leads-dashboard/issues/01-leads-dashboard.md` |
+diff --git a/relay/.htaccess b/relay/.htaccess
+new file mode 100644
+index 0000000..430c888
+--- /dev/null
++++ b/relay/.htaccess
+@@ -0,0 +1,7 @@
++# The CallSling relay's docroot (ADR 0001): every path goes to index.php, which decides what to
++# refuse. Plain HTTP is refused outright, since requests carry the API key and the relay secret.
++RewriteEngine On
++RewriteCond %{HTTPS} !=on
++RewriteRule ^ - [F]
++RewriteCond %{REQUEST_FILENAME} !-f
++RewriteRule ^ index.php [L]
+diff --git a/relay/README.md b/relay/README.md
+new file mode 100644
+index 0000000..8864e88
+--- /dev/null
++++ b/relay/README.md
+@@ -0,0 +1,80 @@
++# The CallSling relay
++
++CallSling answers its API only from addresses it has approved, and Lovable Cloud has no fixed
++address, so the app's API requests go through this relay on `server.royalbully.net` (ADR 0001).
++CallSling approved the server's outgoing address on 2026-10-20 (Zendesk 14046). If the server's
++address changes, CallSling must approve the new one.
++
++`index.php` passes on only a POST to `/<endpoint>` (one CallSling API endpoint name) that
++carries the relay secret in `X-CallSling-Relay-Secret`. It forwards the body, `AuthorizationToken`
++(the API key) and `Content-Type` to `https://callsling.com/api/<endpoint>`, and nothing else, so
++the secret is stripped. CallSling's status and body come back unchanged.
++
++Every answer says where it came from in `X-CallSling-Relay`:
++
++| Value | Meaning | Body |
++|---|---|---|
++| `forwarded` | CallSling's own answer | CallSling's, unchanged |
++| `refused` | The relay refused: 401 missing or wrong secret, 404 not one endpoint, 405 not POST, 500 no secret on the server | `{"relay":"refused","reason":…}` |
++| `unreachable` | 502: CallSling didn't answer the relay | `{"relay":"unreachable","reason":…}` |
++
++The app reads these in `supabase/functions/_shared/callsling-api.ts`. The relay writes nothing.
++Apache's access log for the subdomain records each request's endpoint, status and time, never a
++body or header. Its tests are `src/test/callsling-relay.test.ts`, which run it with `php -S` in
++front of a fake CallSling.
++
++## Where it runs
++
++- `https://callsling-relay.royalbully.net`, a subdomain of the `royalbully` cPanel account on
++  `server.royalbully.net`.
++- Docroot `/home/royalbully/callsling-relay.royalbully.net/` holds `index.php` and `.htaccess`.
++- The secret is in `/home/royalbully/callsling-relay.secret`, beside the docroot so it is never
++  served. It is owned by `royalbully` with mode 600.
++- In Lovable Cloud's secrets: `CALLSLING_RELAY_URL` (the address above) and
++  `CALLSLING_RELAY_SECRET`. The API key stays only in `CALLSLING_API_KEY`.
++
++## Installing or changing it
++
++Sol does this, through WHM Terminal with `--act`, only with Stefan's written go-ahead. Sol
++generates the secret on the server but never prints or reads it. Stefan copies it into Lovable.
++
++1. **DNS:** in InterServer's DNS Manager, royalbully.net's zone, add an A record `callsling-relay`
++   pointing to the server's address (royalbully.net's DNS is there, not on the server). How to
++   reach the editor: `../royal-bully-ops/docs/agents/sources.md`, "royalbully.net email and
++   hosting".
++2. **Subdomain**, in WHM Terminal:
++
++   ```sh
++   uapi --user=royalbully SubDomain addsubdomain domain=callsling-relay rootdomain=royalbully.net dir=callsling-relay.royalbully.net
++   ```
++
++3. **Files:** write `index.php` and `.htaccess` from this folder into the docroot, owned by
++   `royalbully`, mode 644. Then compare `sha256sum` of each with the repo's.
++4. **Secret**, generated and never printed:
++
++   ```sh
++   (umask 077; openssl rand -hex 32 > /home/royalbully/callsling-relay.secret) && chown royalbully:royalbully /home/royalbully/callsling-relay.secret
++   ```
++
++5. **HTTPS:** run `/usr/local/cpanel/bin/autossl_check --user=royalbully`. Wait until
++   `curl -sS -o /dev/null -w '%{http_code}\n' https://callsling-relay.royalbully.net/` prints
++   `401` with no certificate error.
++6. **Checks**, which need no API key:
++
++   ```sh
++   R=https://callsling-relay.royalbully.net
++   curl -sS -i -X POST $R/all-calls | grep -i -e '^HTTP' -e '^x-callsling-relay'      # 401, refused
++   curl -sS -o /dev/null -w '%{http_code}\n' -X POST http://callsling-relay.royalbully.net/all-calls   # 403
++   curl -sS -i -X POST -H @<(printf 'X-CallSling-Relay-Secret: %s' "$(cat /home/royalbully/callsling-relay.secret)") \
++     -H 'Content-Type: application/json' -d '{"page":1,"per_page":1,"date_range":"today"}' $R/all-calls \
++     | grep -i -e '^HTTP' -e '^x-callsling-relay' -e 'message'                         # forwarded, CallSling's no-key answer
++   ```
++
++   The third check sends no API key, so CallSling refuses it. A `forwarded` answer still shows
++   that the relay reaches CallSling. A `500` with `refused` means PHP can't read the secret
++   file, for example when it runs as `nobody` rather than `royalbully`.
++7. **Stefan** runs `cat /home/royalbully/callsling-relay.secret` himself, copies the secret into
++   Lovable as `CALLSLING_RELAY_SECRET`, sets `CALLSLING_RELAY_URL`, then runs `clear`.
++8. **The app's check:** on the CallSling page, "Test now" says "CallSling accepted the key".
++
++To change the secret, repeat steps 4 and 7.
+diff --git a/relay/index.php b/relay/index.php
+new file mode 100644
+index 0000000..483352d
+--- /dev/null
++++ b/relay/index.php
+@@ -0,0 +1,69 @@
++<?php
++// The CallSling relay (ADR 0001). CallSling answers its API only from addresses it has approved,
++// and Lovable Cloud has none, so the app's API requests come here, to our server, and go on to
++// CallSling unchanged. It keeps nothing and decides nothing: all logic lives in the app.
++
++// The tests point it at a fake CallSling; on our server nothing sets this.
++$upstream = getenv('CALLSLING_RELAY_UPSTREAM') ?: 'https://callsling.com/api/';
++
++// The relay's own refusals carry its marker, so the app can tell "our server refused" from
++// anything CallSling says.
++function refuse(int $status, string $reason): void
++{
++    http_response_code($status);
++    header('X-CallSling-Relay: refused');
++    header('Content-Type: application/json');
++    echo json_encode(['relay' => 'refused', 'reason' => $reason]);
++    exit;
++}
++
++// The secret was generated on the server, in a file beside the docroot, so it is never served.
++$secret = trim((string) @file_get_contents(dirname(__DIR__) . '/callsling-relay.secret'));
++if ($secret === '') {
++    refuse(500, 'The relay has no secret set on the server');
++}
++if (!hash_equals($secret, (string) ($_SERVER['HTTP_X_CALLSLING_RELAY_SECRET'] ?? ''))) {
++    refuse(401, 'Missing or wrong relay secret');
++}
++
++if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
++    refuse(405, 'Only POST is relayed');
++}
++// One endpoint name and nothing else (no further path, no query), so only CallSling's API is
++// reachable through it.
++if (!preg_match('~^/([a-z0-9]+(?:-[a-z0-9]+)*)$~', $_SERVER['REQUEST_URI'], $match)) {
++    refuse(404, 'Not a CallSling API endpoint');
++}
++$endpoint = $match[1];
++
++$curl = curl_init($upstream . $endpoint);
++curl_setopt_array($curl, [
++    CURLOPT_POST => true,
++    CURLOPT_POSTFIELDS => file_get_contents('php://input'),
++    // Only the API key and the body's type go on: never the relay secret or anything else sent here.
++    CURLOPT_HTTPHEADER => [
++        'AuthorizationToken: ' . ($_SERVER['HTTP_AUTHORIZATIONTOKEN'] ?? ''),
++        'Content-Type: ' . ($_SERVER['CONTENT_TYPE'] ?? ''),
++    ],
++    CURLOPT_RETURNTRANSFER => true,
++    CURLOPT_FOLLOWLOCATION => false,
++    CURLOPT_CONNECTTIMEOUT => 10,
++    CURLOPT_TIMEOUT => 50,
++]);
++$body = curl_exec($curl);
++if ($body === false) {
++    http_response_code(502);
++    header('X-CallSling-Relay: unreachable');
++    header('Content-Type: application/json');
++    echo json_encode(['relay' => 'unreachable', 'reason' => 'CallSling did not answer: ' . curl_error($curl)]);
++    exit;
++}
++
++// CallSling's status and body, unchanged.
++http_response_code(curl_getinfo($curl, CURLINFO_RESPONSE_CODE));
++header('X-CallSling-Relay: forwarded');
++$type = curl_getinfo($curl, CURLINFO_CONTENT_TYPE);
++if ($type) {
++    header('Content-Type: ' . $type);
++}
++echo $body;
+diff --git a/src/routes/_authed/callsling.tsx b/src/routes/_authed/callsling.tsx
+index 1d39c3d..c620e0a 100644
+--- a/src/routes/_authed/callsling.tsx
++++ b/src/routes/_authed/callsling.tsx
+@@ -311,16 +311,19 @@ function apiCheck(status: ConnectionStatus | null | undefined, hints: KeyHints):
+   if (message.startsWith("CallSling accepted")) {
+     return { health: "ok", summary: `${message} (${when(status.api_checked_at)})` };
+   }
++  // The test goes through the relay on our server (ADR 0001); a failure on our side says so.
++  const ourServer = message.startsWith("Our server");
+   const ipBlocked = message.includes("IP is not authorized");
+   return {
+     health: "bad",
+     summary: (
+       <>
+-        CallSling refused it {when(status.api_checked_at)}: {message}
++        {ourServer ? "Failed" : "CallSling refused it"} {when(status.api_checked_at)}: {message}
+         {ipBlocked && (
+           <span className="mt-1 block text-zinc-500">
+-            CallSling only answers server addresses it has approved, and ours isn't one yet. Past
+-            calls can't be fetched until then; new calls still arrive through the webhook.
++            CallSling only answers server addresses it has approved, and it no longer accepts our
++            server's. If our server's address has changed, CallSling must approve the new one. New
++            calls still arrive through the webhook.
+           </span>
+         )}
+       </>
+diff --git a/src/test/callsling-api.test.ts b/src/test/callsling-api.test.ts
+new file mode 100644
+index 0000000..1a9f992
+--- /dev/null
++++ b/src/test/callsling-api.test.ts
+@@ -0,0 +1,132 @@
++// @vitest-environment node
++import { describe, expect, it } from "vitest";
++
++import { callCallSling, readRelay } from "../../supabase/functions/_shared/callsling-api";
++
++const relay = { url: "https://relay.example.net", secret: "relay-secret-0123456789abcdef" };
++const apiKey = "CS-ABCDEFGHIJKLMNOP12";
++
++type Sent = { url: string; init: RequestInit };
++
++// A fake relay: records what the app sent, answers as told.
++function fakeRelay(answer: () => Response | Promise<Response>) {
++  const sent: Sent[] = [];
++  const fetch = async (url: string | URL | Request, init?: RequestInit) => {
++    sent.push({ url: String(url), init: init ?? {} });
++    return answer();
++  };
++  return { sent, fetch: fetch as typeof globalThis.fetch };
++}
++
++function marked(marker: string, status: number, body: unknown) {
++  return new Response(JSON.stringify(body), {
++    status,
++    headers: { "x-callsling-relay": marker, "content-type": "application/json" },
++  });
++}
++
++describe("calling CallSling through the relay", () => {
++  it("posts the body to the endpoint on the relay, with the relay secret and the API key", async () => {
++    const { sent, fetch } = fakeRelay(() => marked("forwarded", 200, { status: "success" }));
++    await callCallSling("all-calls", { page: 1, per_page: 1 }, { relay, apiKey, fetch });
++
++    expect(sent).toHaveLength(1);
++    const headers = new Headers(sent[0]?.init.headers);
++    expect(sent[0]?.url).toBe("https://relay.example.net/all-calls");
++    expect(sent[0]?.init.method).toBe("POST");
++    expect(sent[0]?.init.body).toBe('{"page":1,"per_page":1}');
++    expect(headers.get("x-callsling-relay-secret")).toBe(relay.secret);
++    expect(headers.get("authorizationtoken")).toBe(`Token api_key=${apiKey}`);
++    expect(headers.get("content-type")).toBe("application/json");
++  });
++
++  it("gives CallSling's own status and body", async () => {
++    const said = { status: "error", message: "Your server IP is not authorized" };
++    const { fetch } = fakeRelay(() => marked("forwarded", 403, said));
++
++    expect(await callCallSling("all-calls", {}, { relay, apiKey, fetch })).toEqual({
++      kind: "answered",
++      status: 403,
++      body: JSON.stringify(said),
++    });
++  });
++
++  it("tells our server's refusal apart from CallSling's", async () => {
++    const { fetch } = fakeRelay(() =>
++      marked("refused", 401, { relay: "refused", reason: "Missing or wrong relay secret" }),
++    );
++
++    expect(await callCallSling("all-calls", {}, { relay, apiKey, fetch })).toEqual({
++      kind: "refused",
++      status: 401,
++      reason: "Missing or wrong relay secret",
++    });
++  });
++
++  it("says when our server couldn't reach CallSling", async () => {
++    const { fetch } = fakeRelay(() =>
++      marked("unreachable", 502, {
++        relay: "unreachable",
++        reason: "CallSling did not answer: timed out",
++      }),
++    );
++
++    expect(await callCallSling("all-calls", {}, { relay, apiKey, fetch })).toEqual({
++      kind: "unreachable",
++      reason: "CallSling did not answer: timed out",
++    });
++  });
++
++  it("says when something other than the relay answered on our server", async () => {
++    const { fetch } = fakeRelay(() => new Response("<h1>Not Found</h1>", { status: 404 }));
++
++    expect(await callCallSling("all-calls", {}, { relay, apiKey, fetch })).toEqual({
++      kind: "no-relay",
++      reason: "Our server answered HTTP 404, but not from the relay",
++    });
++  });
++
++  it("says when our server didn't answer at all", async () => {
++    const { fetch } = fakeRelay(() => Promise.reject(new TypeError("connection refused")));
++
++    expect(await callCallSling("all-calls", {}, { relay, apiKey, fetch })).toEqual({
++      kind: "no-relay",
++      reason: "Our server didn't answer: connection refused",
++    });
++  });
++});
++
++describe("reading the relay's settings", () => {
++  const env = (values: Record<string, string>) => (name: string) => values[name];
++
++  it("reads its address and secret from Lovable's secrets", () => {
++    expect(
++      readRelay(
++        env({
++          CALLSLING_RELAY_URL: " https://relay.example.net/ ",
++          CALLSLING_RELAY_SECRET: " s3cret ",
++        }),
++      ),
++    ).toEqual({ url: "https://relay.example.net", secret: "s3cret" });
++  });
++
++  it("names the secrets that aren't set", () => {
++    expect(readRelay(env({}))).toEqual({
++      missing:
++        "No relay set up in Lovable yet (secrets CALLSLING_RELAY_URL, CALLSLING_RELAY_SECRET)",
++    });
++    expect(readRelay(env({ CALLSLING_RELAY_URL: "https://relay.example.net" }))).toEqual({
++      missing: "No relay set up in Lovable yet (secret CALLSLING_RELAY_SECRET)",
++    });
++  });
++
++  it("won't send the key and secret to an address that isn't HTTPS", () => {
++    expect(
++      readRelay(
++        env({ CALLSLING_RELAY_URL: "http://relay.example.net", CALLSLING_RELAY_SECRET: "s" }),
++      ),
++    ).toEqual({
++      missing: "The relay's address in Lovable (CALLSLING_RELAY_URL) must start with https://",
++    });
++  });
++});
+diff --git a/src/test/callsling-relay.test.ts b/src/test/callsling-relay.test.ts
+new file mode 100644
+index 0000000..d397a87
+--- /dev/null
++++ b/src/test/callsling-relay.test.ts
+@@ -0,0 +1,266 @@
++// @vitest-environment node
++// The relay (ADR 0001), black box: relay/index.php served by PHP's own web server, in front of a
++// fake CallSling. Needs `php` with curl on the PATH, as on our server.
++import { spawn, type ChildProcess } from "node:child_process";
++import {
++  copyFileSync,
++  mkdirSync,
++  mkdtempSync,
++  readdirSync,
++  rmSync,
++  statSync,
++  writeFileSync,
++} from "node:fs";
++import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
++import type { AddressInfo } from "node:net";
++import { tmpdir } from "node:os";
++import path from "node:path";
++import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
++
++const SECRET = "relay-secret-0123456789abcdef";
++const KEY_HEADER = "Token api_key=CS-ABCDEFGHIJKLMNOP12";
++
++type Received = { method: string; url: string; headers: IncomingHttpHeaders; body: string };
++// `drop` closes the connection without answering, as an unreachable CallSling would.
++type Answer = { status: number; contentType: string; body: string; drop?: boolean };
++type Relay = { url: string; home: string; log: () => string; stop: () => Promise<void> };
++
++let fake: Server;
++let upstream: string;
++let received: Received[] = [];
++let answer: Answer = goodAnswer();
++let relay: Relay;
++
++beforeAll(async () => {
++  fake = createServer((request, response) => {
++    let body = "";
++    request.on("data", (chunk) => (body += chunk));
++    request.on("end", () => {
++      received.push({
++        method: request.method ?? "",
++        url: request.url ?? "",
++        headers: request.headers,
++        body,
++      });
++      if (answer.drop) return void request.socket.destroy();
++      response.writeHead(answer.status, { "content-type": answer.contentType });
++      response.end(answer.body);
++    });
++  });
++  await new Promise<void>((resolve) => fake.listen(0, "127.0.0.1", resolve));
++  upstream = `http://127.0.0.1:${(fake.address() as AddressInfo).port}/api/`;
++  relay = await startRelay(`${SECRET}\n`);
++}, 20_000);
++
++afterAll(async () => {
++  await relay?.stop();
++  fake?.closeAllConnections();
++  await new Promise((resolve) => fake?.close(resolve));
++});
++
++beforeEach(() => {
++  received = [];
++  answer = goodAnswer();
++});
++
++describe("a good request", () => {
++  it("reaches CallSling's endpoint with its body and API key header unchanged, and no relay secret", async () => {
++    const body = '{"page":1,"per_page":1,"date_range":"today"}';
++    await send(relay, "/all-calls", { body });
++
++    expect(received).toHaveLength(1);
++    const [request] = received;
++    expect(request?.method).toBe("POST");
++    expect(request?.url).toBe("/api/all-calls");
++    expect(request?.body).toBe(body);
++    expect(request?.headers["authorizationtoken"]).toBe(KEY_HEADER);
++    expect(request?.headers["content-type"]).toBe("application/json");
++    expect(JSON.stringify(request?.headers)).not.toContain(SECRET);
++  });
++
++  it("gets CallSling's status and body back unchanged", async () => {
++    answer = {
++      status: 403,
++      contentType: "application/json",
++      body: '{"status":"error","message":"Your server IP is not authorized"}',
++    };
++    const response = await send(relay, "/all-calls", { body: "{}" });
++
++    expect(response.status).toBe(403);
++    expect(response.headers.get("content-type")).toContain("application/json");
++    expect(await response.text()).toBe(answer.body);
++  });
++
++  it("marks the answer as passed on from CallSling", async () => {
++    const response = await send(relay, "/all-calls", { body: "{}" });
++    expect(response.headers.get("x-callsling-relay")).toBe("forwarded");
++  });
++
++  it("says so in its own marked answer when CallSling can't be reached", async () => {
++    answer = { ...goodAnswer(), drop: true };
++    const response = await send(relay, "/all-calls", { body: "{}" });
++
++    expect(response.status).toBe(502);
++    expect(response.headers.get("x-callsling-relay")).toBe("unreachable");
++    expect(await response.json()).toMatchObject({
++      relay: "unreachable",
++      reason: expect.any(String),
++    });
++  });
++});
++
++describe("what the relay refuses", () => {
++  // The relay's own answer, which the app tells apart from anything CallSling says.
++  async function expectRefused(response: Response, status: number) {
++    expect(response.status).toBe(status);
++    expect(response.headers.get("x-callsling-relay")).toBe("refused");
++    expect(await response.json()).toMatchObject({ relay: "refused", reason: expect.any(String) });
++    expect(received).toHaveLength(0);
++  }
++
++  it("refuses a request without the relay secret", async () => {
++    const { "x-callsling-relay-secret": _, ...noSecret } = goodHeaders();
++    await expectRefused(await send(relay, "/all-calls", { headers: noSecret, body: "{}" }), 401);
++  });
++
++  it("refuses a request with the wrong relay secret", async () => {
++    const headers = { ...goodHeaders(), "x-callsling-relay-secret": `${SECRET}x` };
++    await expectRefused(await send(relay, "/all-calls", { headers, body: "{}" }), 401);
++  });
++
++  it("refuses everything while the server has no secret set, even a request with an empty one", async () => {
++    const unset = await startRelay("  \n");
++    try {
++      const headers = { ...goodHeaders(), "x-callsling-relay-secret": "" };
++      await expectRefused(await send(unset, "/all-calls", { headers, body: "{}" }), 500);
++      await expectRefused(await send(unset, "/all-calls", { body: "{}" }), 500);
++    } finally {
++      await unset.stop();
++    }
++  }, 20_000);
++
++  it.each(["GET", "PUT", "DELETE"])("refuses %s, even with the secret", async (method) => {
++    await expectRefused(await send(relay, "/all-calls", { method }), 405);
++  });
++
++  it.each([
++    "/",
++    "/all-calls/extra",
++    "/api/all-calls",
++    "/all-calls%2Fx",
++    "/all%20calls",
++    "/all-calls?page=2",
++    "/All-Calls",
++  ])("refuses %s, which doesn't name one CallSling endpoint", async (pathname) => {
++    await expectRefused(await send(relay, pathname, { body: "{}" }), 404);
++  });
++});
++
++describe("what the relay keeps", () => {
++  // The request log is the web server's (on our server, Apache's access log: endpoint, status,
++  // time); the relay writes nothing itself.
++  it("writes nothing to disk and prints no body, key or secret", async () => {
++    const before = filesUnder(relay.home);
++    const body = '{"page":1,"per_page":100,"date_range":"all_time","marker":"body-7f3a"}';
++    answer = {
++      ...goodAnswer(),
++      body: '{"status":"success","data":{"calls":[{"caller":"+15550001111"}]}}',
++    };
++    await send(relay, "/all-calls", { body });
++    await send(relay, "/all-calls", {
++      body,
++      headers: { ...goodHeaders(), "x-callsling-relay-secret": "wrong" },
++    });
++
++    expect(filesUnder(relay.home)).toEqual(before);
++    for (const kept of [SECRET, "wrong", KEY_HEADER, "CS-ABCD", "body-7f3a", "+15550001111"]) {
++      expect(relay.log()).not.toContain(kept);
++    }
++  });
++});
++
++function send(
++  to: Relay,
++  pathname: string,
++  init: { method?: string; headers?: Record<string, string>; body?: string } = {},
++) {
++  return fetch(`${to.url}${pathname}`, {
++    method: init.method ?? "POST",
++    headers: init.headers ?? goodHeaders(),
++    ...(init.body === undefined ? {} : { body: init.body }),
++  });
++}
++
++function goodHeaders(): Record<string, string> {
++  return {
++    "x-callsling-relay-secret": SECRET,
++    authorizationtoken: KEY_HEADER,
++    "content-type": "application/json",
++  };
++}
++
++function goodAnswer(): Answer {
++  return { status: 200, contentType: "application/json", body: '{"status":"success","data":{}}' };
++}
++
++// As installed: the relay is the docroot's index.php, its secret in a file beside the docroot.
++async function startRelay(secretFile: string): Promise<Relay> {
++  const home = mkdtempSync(path.join(tmpdir(), "callsling-relay-"));
++  mkdirSync(path.join(home, "public"));
++  copyFileSync(path.resolve("relay/index.php"), path.join(home, "public", "index.php"));
++  writeFileSync(path.join(home, "callsling-relay.secret"), secretFile);
++
++  const port = await freePort();
++  const php: ChildProcess = spawn(
++    "php",
++    ["-S", `127.0.0.1:${port}`, "-t", "public", "public/index.php"],
++    {
++      cwd: home,
++      env: { ...process.env, CALLSLING_RELAY_UPSTREAM: upstream },
++    },
++  );
++  let log = "";
++  php.stdout?.on("data", (chunk) => (log += chunk));
++  php.stderr?.on("data", (chunk) => (log += chunk));
++  const url = `http://127.0.0.1:${port}`;
++
++  const stop = async () => {
++    // PHP must have exited before its folder can go (Windows holds a running process's folder).
++    if (php.exitCode === null) {
++      const exited = new Promise((resolve) => php.once("exit", resolve));
++      php.kill();
++      await exited;
++    }
++    rmSync(home, { recursive: true, force: true });
++  };
++
++  for (let tries = 0; tries < 100; tries++) {
++    if (php.exitCode !== null) break;
++    try {
++      await fetch(url, { method: "HEAD" });
++      return { url, home, log: () => log, stop };
++    } catch {
++      await new Promise((resolve) => setTimeout(resolve, 100));
++    }
++  }
++  await stop();
++  throw new Error(`The relay never answered. Is php (with curl) on the PATH? ${log}`);
++}
++
++async function freePort(): Promise<number> {
++  const probe = createServer();
++  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
++  const { port } = probe.address() as AddressInfo;
++  await new Promise((resolve) => probe.close(resolve));
++  return port;
++}
++
++// Every file under the relay's home, with its size and time, to show nothing was written.
++function filesUnder(dir: string): Record<string, string> {
++  const files: Record<string, string> = {};
++  for (const name of readdirSync(dir, { recursive: true }) as string[]) {
++    const stat = statSync(path.join(dir, name));
++    files[name] = `${stat.size}:${stat.mtimeMs}`;
++  }
++  return files;
++}
+diff --git a/supabase/functions/_shared/callsling-api.ts b/supabase/functions/_shared/callsling-api.ts
+new file mode 100644
+index 0000000..453c2aa
+--- /dev/null
++++ b/supabase/functions/_shared/callsling-api.ts
+@@ -0,0 +1,80 @@
++// CallSling's API, reached through the relay on our server (ADR 0001): CallSling answers only
++// addresses it has approved, and Lovable Cloud has none. The relay passes requests on unchanged
++// and marks its own answers (relay/index.php), so a caller can tell our server's problems from
++// CallSling's. Plain Web APIs only, so the edge functions and the tests share it.
++
++export const RELAY_URL_SECRET = "CALLSLING_RELAY_URL";
++export const RELAY_SECRET_SECRET = "CALLSLING_RELAY_SECRET";
++
++export type Relay = { url: string; secret: string };
++
++export type CallSlingAnswer =
++  // CallSling's own status and body, as it sent them.
++  | { kind: "answered"; status: number; body: string }
++  // The relay refused the app (e.g. Lovable's copy of the relay secret doesn't match).
++  | { kind: "refused"; status: number; reason: string }
++  // The relay answered, but couldn't reach CallSling.
++  | { kind: "unreachable"; reason: string }
++  // Our server didn't answer, or something other than the relay did.
++  | { kind: "no-relay"; reason: string };
++
++// The relay's address and secret are Lovable Cloud secrets, set by Stefan after the install.
++export function readRelay(read: (name: string) => string | undefined): Relay | { missing: string } {
++  const url = read(RELAY_URL_SECRET)?.trim().replace(/\/+$/, "") || null;
++  const secret = read(RELAY_SECRET_SECRET)?.trim() || null;
++  if (!url || !secret) {
++    const unset = [url ? null : RELAY_URL_SECRET, secret ? null : RELAY_SECRET_SECRET].filter(Boolean);
++    return {
++      missing: `No relay set up in Lovable yet (${unset.length > 1 ? "secrets" : "secret"} ${unset.join(", ")})`,
++    };
++  }
++  // The request carries the API key and the relay secret.
++  if (!url.startsWith("https://")) {
++    return { missing: `The relay's address in Lovable (${RELAY_URL_SECRET}) must start with https://` };
++  }
++  return { url, secret };
++}
++
++export async function callCallSling(
++  endpoint: string,
++  body: unknown,
++  { relay, apiKey, fetch = globalThis.fetch }: { relay: Relay; apiKey: string; fetch?: typeof globalThis.fetch },
++): Promise<CallSlingAnswer> {
++  let response: Response;
++  try {
++    // Header and body as the reports app's working calls used them (#1).
++    response = await fetch(`${relay.url}/${endpoint}`, {
++      method: "POST",
++      headers: {
++        "x-callsling-relay-secret": relay.secret,
++        AuthorizationToken: `Token api_key=${apiKey}`,
++        "content-type": "application/json",
++      },
++      body: JSON.stringify(body),
++    });
++  } catch (cause) {
++    return { kind: "no-relay", reason: `Our server didn't answer: ${cause instanceof Error ? cause.message : String(cause)}` };
++  }
++
++  const text = await response.text();
++  switch (response.headers.get("x-callsling-relay")) {
++    case "forwarded":
++      return { kind: "answered", status: response.status, body: text };
++    case "refused":
++      return { kind: "refused", status: response.status, reason: reasonIn(text) };
++    case "unreachable":
++      return { kind: "unreachable", reason: reasonIn(text) };
++    default:
++      return { kind: "no-relay", reason: `Our server answered HTTP ${response.status}, but not from the relay` };
++  }
++}
++
++function reasonIn(text: string): string {
++  try {
++    const reason = (JSON.parse(text) as { reason?: unknown }).reason;
++    if (typeof reason === "string") return reason;
++  } catch {
++    // not JSON
++  }
++  return "the relay gave no reason";
++}
+diff --git a/supabase/functions/callsling-api-check/index.ts b/supabase/functions/callsling-api-check/index.ts
+index cdab03c..cbda0eb 100644
+--- a/supabase/functions/callsling-api-check/index.ts
++++ b/supabase/functions/callsling-api-check/index.ts
+@@ -1,9 +1,10 @@
+-// Tries the CallSling API key (a Lovable Cloud secret) against /api/all-calls and records
+-// CallSling's own answer, so the dashboard shows why a key fails (in 2026-10, an IP allowlist: #1)
+-// rather than a guess.
++// Tries the CallSling API key (a Lovable Cloud secret) against /api/all-calls, through the relay
++// on our server (ADR 0001), and records the answer, so the dashboard shows why a request fails
++// (our server, or CallSling's own message) rather than a guess.
+ // Only signed-in users can call it: the gateway's JWT check also passes the project's public key,
+ // so the handler checks for a real user itself. No call data is kept.
+ import { createClient } from "npm:@supabase/supabase-js@2";
++import { callCallSling, readRelay, type CallSlingAnswer } from "../_shared/callsling-api.ts";
+ import { API_KEY_SECRET, keyFingerprint, readSecret, redactKey } from "../_shared/callsling-keys.ts";
+ 
+ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+@@ -22,23 +23,19 @@ Deno.serve(async (request) => {
+   const { data: user } = token ? await db.auth.getUser(token) : { data: { user: null } };
+   if (!user.user) return json(401, { error: "Sign in first" });
+ 
+-  const apiKey = readSecret((name) => Deno.env.get(name), API_KEY_SECRET);
++  const read = (name: string) => Deno.env.get(name);
++  const apiKey = readSecret(read, API_KEY_SECRET);
+   if (!apiKey) return json(400, { error: `No API key set in Lovable yet (secret ${API_KEY_SECRET})` });
++  const relay = readRelay(read);
++  if ("missing" in relay) return json(400, { error: relay.missing });
+ 
+-  let status = 0;
+-  let message: string;
+-  try {
+-    // Header and body as the reports app's working calls used them (#1).
+-    const response = await fetch("https://callsling.com/api/all-calls", {
+-      method: "POST",
+-      headers: { AuthorizationToken: `Token api_key=${apiKey}`, "content-type": "application/json" },
+-      body: JSON.stringify({ page: 1, per_page: 1, date_range: "today" }),
+-    });
+-    status = response.status;
+-    message = redactKey(describe(status, await response.text()), apiKey);
+-  } catch (cause) {
+-    message = `Could not reach CallSling: ${cause instanceof Error ? cause.message : String(cause)}`;
+-  }
++  const answer = await callCallSling(
++    "all-calls",
++    { page: 1, per_page: 1, date_range: "today" },
++    { relay, apiKey },
++  );
++  const status = answer.kind === "answered" || answer.kind === "refused" ? answer.status : 0;
++  const message = redactKey(redactKey(describe(answer), apiKey), relay.secret);
+ 
+   // Recorded with the tested key's fingerprint, so the page can tell when the secret has changed since.
+   const { error: saveError } = await db
+@@ -54,8 +51,20 @@ Deno.serve(async (request) => {
+   return json(200, { status, message });
+ });
+ 
+-// CallSling's own message when it gives one; never the call data.
+-function describe(status: number, body: string): string {
++// CallSling's own message when it gives one; never the call data. A failure on our side of the
++// relay starts "Our server", so the page doesn't put it down to CallSling.
++function describe(answer: CallSlingAnswer): string {
++  switch (answer.kind) {
++    case "refused":
++      return `Our server's relay refused the app (HTTP ${answer.status}): ${answer.reason}`;
++    case "unreachable":
++      return `Our server couldn't reach CallSling: ${answer.reason}`;
++    case "no-relay":
++      return answer.reason;
++    case "answered":
++      break;
++  }
++  const { status, body } = answer;
+   let parsed: { message?: unknown; error?: unknown; status?: unknown } | null = null;
+   try {
+     parsed = JSON.parse(body);

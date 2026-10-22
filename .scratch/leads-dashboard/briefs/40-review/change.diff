@@ -1,0 +1,3223 @@
+diff --git a/.scratch/leads-dashboard/screens/42/1-import-section.png b/.scratch/leads-dashboard/screens/42/1-import-section.png
+new file mode 100644
+index 0000000..a1ac17d
+Binary files /dev/null and b/.scratch/leads-dashboard/screens/42/1-import-section.png differ
+diff --git a/.scratch/leads-dashboard/screens/42/2-summary.png b/.scratch/leads-dashboard/screens/42/2-summary.png
+new file mode 100644
+index 0000000..67432db
+Binary files /dev/null and b/.scratch/leads-dashboard/screens/42/2-summary.png differ
+diff --git a/.scratch/leads-dashboard/screens/42/3-same-file-again.png b/.scratch/leads-dashboard/screens/42/3-same-file-again.png
+new file mode 100644
+index 0000000..7c096d5
+Binary files /dev/null and b/.scratch/leads-dashboard/screens/42/3-same-file-again.png differ
+diff --git a/.scratch/leads-dashboard/screens/42/4-unreadable-rows.png b/.scratch/leads-dashboard/screens/42/4-unreadable-rows.png
+new file mode 100644
+index 0000000..afc7430
+Binary files /dev/null and b/.scratch/leads-dashboard/screens/42/4-unreadable-rows.png differ
+diff --git a/.scratch/leads-dashboard/screens/42/5-wrong-file.png b/.scratch/leads-dashboard/screens/42/5-wrong-file.png
+new file mode 100644
+index 0000000..9c54006
+Binary files /dev/null and b/.scratch/leads-dashboard/screens/42/5-wrong-file.png differ
+diff --git a/.scratch/leads-dashboard/screens/43/1-client-view-imported-calls.png b/.scratch/leads-dashboard/screens/43/1-client-view-imported-calls.png
+new file mode 100644
+index 0000000..b14c432
+Binary files /dev/null and b/.scratch/leads-dashboard/screens/43/1-client-view-imported-calls.png differ
+diff --git a/.scratch/leads-dashboard/screens/43/2-call-details-origins.png b/.scratch/leads-dashboard/screens/43/2-call-details-origins.png
+new file mode 100644
+index 0000000..731a628
+Binary files /dev/null and b/.scratch/leads-dashboard/screens/43/2-call-details-origins.png differ
+diff --git a/.scratch/leads-dashboard/screens/43/3-call-details-webhook-version.png b/.scratch/leads-dashboard/screens/43/3-call-details-webhook-version.png
+new file mode 100644
+index 0000000..1f0cbab
+Binary files /dev/null and b/.scratch/leads-dashboard/screens/43/3-call-details-webhook-version.png differ
+diff --git a/.scratch/leads-dashboard/screens/43/4-unassigned-imported-call.png b/.scratch/leads-dashboard/screens/43/4-unassigned-imported-call.png
+new file mode 100644
+index 0000000..71cb603
+Binary files /dev/null and b/.scratch/leads-dashboard/screens/43/4-unassigned-imported-call.png differ
+diff --git a/.scratch/leads-dashboard/screens/44/1-past-imports.png b/.scratch/leads-dashboard/screens/44/1-past-imports.png
+new file mode 100644
+index 0000000..ef268bc
+Binary files /dev/null and b/.scratch/leads-dashboard/screens/44/1-past-imports.png differ
+diff --git a/.scratch/leads-dashboard/screens/44/2-client-view-before-removal.png b/.scratch/leads-dashboard/screens/44/2-client-view-before-removal.png
+new file mode 100644
+index 0000000..308a386
+Binary files /dev/null and b/.scratch/leads-dashboard/screens/44/2-client-view-before-removal.png differ
+diff --git a/.scratch/leads-dashboard/screens/44/3-confirm-removal.png b/.scratch/leads-dashboard/screens/44/3-confirm-removal.png
+new file mode 100644
+index 0000000..81c2344
+Binary files /dev/null and b/.scratch/leads-dashboard/screens/44/3-confirm-removal.png differ
+diff --git a/.scratch/leads-dashboard/screens/44/4-import-removed.png b/.scratch/leads-dashboard/screens/44/4-import-removed.png
+new file mode 100644
+index 0000000..1aa6713
+Binary files /dev/null and b/.scratch/leads-dashboard/screens/44/4-import-removed.png differ
+diff --git a/.scratch/leads-dashboard/screens/44/5-client-view-after-removal.png b/.scratch/leads-dashboard/screens/44/5-client-view-after-removal.png
+new file mode 100644
+index 0000000..1a1b50b
+Binary files /dev/null and b/.scratch/leads-dashboard/screens/44/5-client-view-after-removal.png differ
+diff --git a/.scratch/leads-dashboard/screens/44/6-unassigned-after-removal.png b/.scratch/leads-dashboard/screens/44/6-unassigned-after-removal.png
+new file mode 100644
+index 0000000..dd7cc77
+Binary files /dev/null and b/.scratch/leads-dashboard/screens/44/6-unassigned-after-removal.png differ
+diff --git a/e2e/callsling-import.spec.ts b/e2e/callsling-import.spec.ts
+new file mode 100644
+index 0000000..1f80a6d
+--- /dev/null
++++ b/e2e/callsling-import.spec.ts
+@@ -0,0 +1,117 @@
++// #42: a Call Reports export uploaded on the CallSling page, and what the import did. The upload
++// goes to the real import handler over an in-memory store, so the counts are the handler's own.
++// Made-up fixture data only (src/test/fixtures/call-reports.ts).
++import { expect, test, type Page } from "@playwright/test";
++import { handleCallSlingImport } from "../supabase/functions/_shared/callsling-import";
++import {
++  FIXTURE_ROWS,
++  callReportsCsv,
++  callRow,
++  memoryImportStore,
++} from "../src/test/fixtures/call-reports";
++import { signedInWith } from "./fake-backend";
++import { screenshots } from "./helpers";
++
++const shot = screenshots(42);
++
++async function withImport(page: Page) {
++  const backend = await signedInWith(page, []);
++  // The fake session's token is "fake".
++  const store = memoryImportStore({
++    tokens: { fake: { id: "00000000-0000-4000-8000-000000000001", email: "stefan@example.com" } },
++  });
++  backend.functions["callsling-import"] = (request) => handleCallSlingImport(request, store.deps);
++  return store;
++}
++
++const section = (page: Page) => page.getByRole("region", { name: "Import a Call Reports export" });
++const picker = (page: Page) => page.getByLabel("Choose a Call Reports CSV");
++const file = (name: string, csv: string) => ({
++  name,
++  mimeType: "text/csv",
++  buffer: Buffer.from(csv, "utf8"),
++});
++const countsRow = (page: Page, company: string) =>
++  page
++    .getByRole("table", { name: "Import counts by company" })
++    .getByRole("row")
++    .filter({ has: page.getByRole("cell", { name: company, exact: true }) });
++
++test("uploading a Call Reports export shows what it did per company", async ({ page }) => {
++  await page.setViewportSize({ width: 1440, height: 1100 });
++  const store = await withImport(page);
++  await page.goto("/callsling");
++
++  await expect(section(page)).toContainText("Temporary");
++  await expect(section(page)).toContainText("All Campaigns");
++  await expect(section(page)).toContainText("Check All");
++  await shot(page, "1-import-section", section(page));
++
++  await picker(page).setInputFiles(file("call-reports-fixture.csv", callReportsCsv(FIXTURE_ROWS)));
++
++  const result = page.getByRole("region", { name: "Import result" });
++  await expect(result).toContainText("call-reports-fixture.csv: imported.");
++  await expect(result).toContainText("5 rows read");
++  await expect(countsRow(page, "Flying Cow Roofing")).toHaveText(/2\s*0\s*0\s*0$/);
++  await expect(countsRow(page, "Anderson Plumbing")).toHaveText(/2\s*0\s*0\s*0$/);
++  await expect(countsRow(page, "RoyalBully Agency")).toHaveText(/1\s*0\s*0\s*0$/);
++  await expect(page.getByRole("table", { name: "Import counts by company" })).toContainText(
++    /Total\s*5\s*0\s*0\s*0/,
++  );
++  expect(store.imports).toHaveLength(1);
++  expect(store.imports[0]?.uploadedBy.email).toBe("stefan@example.com");
++  await shot(page, "2-summary", section(page));
++
++  // The same file again adds nothing.
++  await picker(page).setInputFiles(file("call-reports-fixture.csv", callReportsCsv(FIXTURE_ROWS)));
++  await expect(page.getByRole("table", { name: "Import counts by company" })).toContainText(
++    /Total\s*0\s*0\s*5\s*0/,
++  );
++  expect(store.imports).toHaveLength(2);
++  await shot(page, "3-same-file-again", section(page));
++});
++
++test("unreadable rows are listed with their line and reason, and the rest imported", async ({
++  page,
++}) => {
++  await withImport(page);
++  await page.goto("/callsling");
++
++  await picker(page).setInputFiles(
++    file(
++      "call-reports-odd-rows.csv",
++      callReportsCsv([
++        callRow(90000201),
++        callRow(90000202, { Recording: "" }),
++        callRow(90000203, { Company: "Anderson Plumbing", "Date & Time": "31-Feb-2026 10:00" }),
++      ]),
++    ),
++  );
++
++  await expect(page.getByRole("region", { name: "Import result" })).toContainText("3 rows read");
++  await expect(countsRow(page, "Flying Cow Roofing")).toHaveText(/1\s*0\s*0\s*1$/);
++  const unreadable = page.getByRole("list", { name: "Unreadable rows" }).getByRole("listitem");
++  await expect(unreadable).toHaveText([
++    /Line 3 · Flying Cow Roofing: No recording link, so no call ID/,
++    /Line 4 · Anderson Plumbing: Date & Time "31-Feb-2026 10:00" isn't a date/,
++  ]);
++  await shot(page, "4-unreadable-rows", section(page));
++});
++
++test("a file that isn't a Call Reports export is refused with a plain message", async ({
++  page,
++}) => {
++  const store = await withImport(page);
++  await page.goto("/callsling");
++
++  await picker(page).setInputFiles(
++    file("contacts.csv", '"Name","Phone"\n"Made-up Person","(555) 010-0399"\n'),
++  );
++
++  await expect(page.getByRole("alert")).toContainText(
++    "contacts.csv: This isn't a CallSling Call Reports export",
++  );
++  await expect(page.getByRole("alert")).toContainText("Nothing was imported.");
++  expect(store.imports).toEqual([]);
++  await shot(page, "5-wrong-file", section(page));
++});
+diff --git a/e2e/dashboard.spec.ts b/e2e/dashboard.spec.ts
+index eb55a6a..9fcfc7c 100644
+--- a/e2e/dashboard.spec.ts
++++ b/e2e/dashboard.spec.ts
+@@ -199,8 +199,12 @@ test("Art Electric & HVAC's two companies show as one Client, with its flag", as
+   );
+   const rows = page.locator("tbody tr");
+   await expect(rows).toHaveCount(2);
+-  await expect(rows.nth(0)).toContainText("Art Electric & HVAC");
+-  await expect(rows.nth(1)).toContainText("Art HVAC");
++  await expect(rows.nth(0)).toContainText("+15550100202");
++  await expect(rows.nth(1)).toContainText("+15550100203");
++  // Named by company, not campaign (#40, Q15): both companies are "Art Electric & HVAC", named
++  // once in the header, and the campaign "Art HVAC" isn't shown.
++  await expect(page.locator("header")).toContainText("CallSling: Art Electric & HVAC");
++  await expect(page.locator("tbody")).not.toContainText("Art HVAC");
+   await shot(page, "5-art-flag");
+ });
+ 
+diff --git a/e2e/fake-backend.ts b/e2e/fake-backend.ts
+index c072315..3b87951 100644
+--- a/e2e/fake-backend.ts
++++ b/e2e/fake-backend.ts
+@@ -2,6 +2,7 @@
+ // a test needs no account and nothing reaches the live backend. Tables are held in memory: reads
+ // see the rows, and inserts and updates change them and are recorded in `writes` for the test.
+ import type { Page, Route } from "@playwright/test";
++import type { ImportSummary } from "../src/lib/callsling";
+ 
+ const PROJECT_REF = "qvlbxkbnzshkpoogcdil";
+ 
+@@ -46,6 +47,27 @@ export type FakeTables = {
+   // delivery names (supabase/migrations/*_callsling_numbers.sql); the app doesn't rely on it, so
+   // an empty table here also stands for a number seen only in the browser.
+   callsling_numbers: FakeNumber[];
++  // Call Reports imports (#42) and their rows, empty unless a test gives or uploads some.
++  callsling_imports: FakeImport[];
++  callsling_import_rows: FakeImportRow[];
++};
++
++export type FakeImport = {
++  id: string;
++  uploaded_at: string;
++  uploaded_by_email: string | null;
++  file_name: string;
++  summary: ImportSummary;
++  removed_at: string | null;
++  removed_by_email: string | null;
++};
++
++export type FakeImportRow = {
++  import_id: string;
++  line: number;
++  call_id: string;
++  called_at: string;
++  row: Record<string, string>;
+ };
+ 
+ export type FakeWrite = {
+@@ -62,6 +84,9 @@ export type FakeBackend = {
+   // Holds every write's answer until the returned function is called, so a test can look at the
+   // page while a save is pending. Reads are still answered.
+   holdWrites: () => () => void;
++  // Edge functions a test answers itself, by name, e.g. with the real handler over an in-memory
++  // store. Any other function answers `{}`.
++  functions: Record<string, (request: Request) => Promise<Response>>;
+ };
+ 
+ export function fakeDelivery(id: string, payload: unknown, receivedAt: string): FakeDelivery {
+@@ -189,10 +214,13 @@ export async function signedInWith(
+       clients: seededClients(),
+       callsling_companies: seededCompanies(),
+       callsling_numbers: [],
++      callsling_imports: [],
++      callsling_import_rows: [],
+       ...tables,
+       callsling_deliveries: deliveries,
+     },
+     writes: [],
++    functions: {},
+     holdWrites: () => {
+       let release = () => {};
+       held = new Promise((resolve) => (release = resolve));
+@@ -216,6 +244,9 @@ export async function signedInWith(
+     if (held && !["GET", "HEAD"].includes(route.request().method())) await held;
+     if (table && table in backend.tables) return answerTable(route, backend, table, url);
+     if (url.pathname === "/auth/v1/user") return route.fulfill({ json: user });
++    const fn = /^\/functions\/v1\/([a-z-]+)$/.exec(url.pathname)?.[1];
++    const handler = fn ? backend.functions[fn] : undefined;
++    if (handler) return answerFunction(route, handler);
+     return route.fulfill({ json: {} });
+   });
+   // Anything else leaving the browser is refused, except the dev server and the app's web font.
+@@ -240,6 +271,28 @@ export async function signedInWith(
+   return backend;
+ }
+ 
++// Hands the browser's request to the test's handler, and its answer back to the browser.
++async function answerFunction(route: Route, handler: (request: Request) => Promise<Response>) {
++  const request = route.request();
++  const cors = {
++    "access-control-allow-origin": "*",
++    "access-control-allow-headers": "authorization, x-client-info, apikey, content-type",
++  };
++  if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
++  const response = await handler(
++    new Request(request.url(), {
++      method: request.method(),
++      headers: await request.allHeaders(),
++      body: request.postData() ?? null,
++    }),
++  );
++  return route.fulfill({
++    status: response.status,
++    headers: { ...Object.fromEntries(response.headers), ...cors },
++    body: await response.text(),
++  });
++}
++
+ // Enough of PostgREST for what the app sends: `col=eq.value` filters, offset and limit paging,
+ // inserts, upserts (`on_conflict` with merge-duplicates) and updates. Ordering is left to the
+ // app, which sorts what it shows.
+diff --git a/e2e/import-store.ts b/e2e/import-store.ts
+new file mode 100644
+index 0000000..7ac4c44
+--- /dev/null
++++ b/e2e/import-store.ts
+@@ -0,0 +1,86 @@
++// The callsling-import function for the browser tests: the real handler over an in-memory store,
++// whose uploads and removals also land in the fake tables the pages read, as the database would
++// hold them. The fake session's token is "fake".
++import { handleCallSlingImport } from "../supabase/functions/_shared/callsling-import";
++import { callRow, memoryImportStore } from "../src/test/fixtures/call-reports";
++import { fakeCall, fakeDelivery, type FakeBackend, type FakeImport } from "./fake-backend";
++
++// The outbound test call of 2026-10-17 as the webhook delivered it, with made-up numbers.
++export const webhookTestCall = fakeDelivery(
++  "webhook-test-call",
++  {
++    ...fakeCall(43335931, ["RoyalBully Agency", 36147], ["RoyalBully Agency", 13074392], {
++      direction: "Outbound",
++      call_duration: null,
++      caller_phone_number: "+15550100148",
++      tracking_phone_number: "+15550100802",
++      recording_url: "https://callsling.com/recording-43335931",
++    }),
++    timestamp: 1792254678,
++  },
++  "2026-10-17T16:31:19Z",
++);
++
++// The same call as a row of the export.
++export const testCallRow = callRow(43335931, {
++  Company: "RoyalBully Agency",
++  "Caller Number": "(555) 010-0148",
++  "Tracking Number": "(555) 010-0802",
++  "Call Status": "completed",
++  Duration: "",
++});
++
++// An import already in the tables, with no counts.
++export function storedImport(id: string, removedAt: string | null = null): FakeImport {
++  return {
++    id,
++    uploaded_at: "2026-10-19T12:00:00Z",
++    uploaded_by_email: "stefan@example.com",
++    file_name: `${id}.csv`,
++    summary: { rowsRead: 0, companies: [], unreadable: [] },
++    removed_at: removedAt,
++    removed_by_email: removedAt ? "stefan@example.com" : null,
++  };
++}
++
++export function importsInto(backend: FakeBackend, { webhookCallIds = [] as string[] } = {}) {
++  const store = memoryImportStore({
++    webhookCallIds,
++    tokens: { fake: { id: "00000000-0000-4000-8000-000000000001", email: "stefan@example.com" } },
++  });
++  const { save, remove } = store.deps;
++  store.deps.save = async (upload) => {
++    const id = await save(upload);
++    const saved = store.imports.find((i) => i.id === id)!;
++    backend.tables.callsling_imports.push({
++      id,
++      uploaded_at: saved.uploadedAt,
++      uploaded_by_email: upload.uploadedBy.email,
++      file_name: upload.fileName,
++      summary: upload.summary,
++      removed_at: null,
++      removed_by_email: null,
++    });
++    backend.tables.callsling_import_rows.push(
++      ...upload.rows.map((row) => ({
++        import_id: id,
++        line: row.line,
++        call_id: row.callId,
++        called_at: row.calledAt,
++        row: row.row,
++      })),
++    );
++    return id;
++  };
++  store.deps.remove = async (importId, by) => {
++    const removal = await remove(importId, by);
++    const stored = backend.tables.callsling_imports.find((i) => i.id === importId);
++    if (removal && stored) {
++      stored.removed_at = removal.removedAt;
++      stored.removed_by_email = removal.removedBy.email;
++    }
++    return removal;
++  };
++  backend.functions["callsling-import"] = (request) => handleCallSlingImport(request, store.deps);
++  return store;
++}
+diff --git a/e2e/imported-calls.spec.ts b/e2e/imported-calls.spec.ts
+new file mode 100644
+index 0000000..edad283
+--- /dev/null
++++ b/e2e/imported-calls.spec.ts
+@@ -0,0 +1,119 @@
++// #43: the calls of live Call Reports imports show as Messages wherever calls show, merged with the
++// webhook's by call ID. The upload goes to the real import handler over an in-memory store, whose
++// saves land in the fake tables the views read. Made-up fixture data only
++// (src/test/fixtures/call-reports.ts).
++import { expect, test, type Page } from "@playwright/test";
++import { FIXTURE_ROWS, callReportsCsv, callRow } from "../src/test/fixtures/call-reports";
++import { CLIENT_IDS, signedInWith, type FakeImportRow } from "./fake-backend";
++import { screenshots } from "./helpers";
++import {
++  importsInto,
++  storedImport as anImport,
++  testCallRow,
++  webhookTestCall as testCall,
++} from "./import-store";
++
++const shot = screenshots(43);
++
++const navLink = (page: Page, name: string) =>
++  page.locator("nav").getByRole("link", { name: new RegExp(`^${name}`) });
++
++test("an uploaded export's calls show in each Client's view, and a call's details name its origins", async ({
++  page,
++}) => {
++  await page.setViewportSize({ width: 1440, height: 1000 });
++  const backend = await signedInWith(page, [testCall]);
++  importsInto(backend, { webhookCallIds: ["43335931"] });
++
++  await page.goto("/callsling");
++  await page.getByLabel("Choose a Call Reports CSV").setInputFiles({
++    name: "call-reports-fixture.csv",
++    mimeType: "text/csv",
++    buffer: Buffer.from(callReportsCsv([...FIXTURE_ROWS, testCallRow]), "utf8"),
++  });
++  await expect(page.getByRole("region", { name: "Import result" })).toContainText("6 rows read");
++
++  // Flying Cow Roofing gets WB Roofing's two calls, named by company, newest first, in Central.
++  await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
++  await expect(page.locator("header")).toContainText("2 calls, newest first");
++  await expect(page.locator("header")).toContainText("CallSling: Flying Cow Roofing");
++  const rows = page.locator("tbody tr");
++  await expect(rows).toHaveCount(2);
++  await expect(rows.nth(0)).toContainText("+15550100301");
++  await expect(rows.nth(0)).toContainText("Oct 18, 10:37 AM");
++  await expect(rows.nth(0)).toContainText("1:35");
++  await expect(rows.nth(1)).toContainText("+15550100302");
++  // The tracking number is the Source; the CSV's Source column isn't used.
++  const sources = page.getByRole("group", { name: "Sources" });
++  await expect(sources).toContainText("+15550100801");
++  await expect(sources).not.toContainText("Google Organic");
++  await shot(page, "1-client-view-imported-calls");
++
++  // The test call is one Message: the imported row is newest, the webhook's delivery is kept.
++  await page.goto(`/clients/${CLIENT_IDS.royalBully}`);
++  await expect(page.locator("header")).toContainText("2 calls, newest first");
++  const call = page.locator("tbody tr").filter({ hasText: "+15550100148" });
++  await expect(call).toHaveCount(1);
++  await call.click();
++  const details = page.locator("aside");
++  const origins = details.getByRole("list", { name: "Came from" });
++  await expect(origins.nth(0)).toHaveText(
++    "From call-reports-fixture.csv, line 7, uploaded Oct 19, 7:01 AM",
++  );
++  await expect(details).toContainText("Sent earlier for this call");
++  await expect(origins.nth(1)).toHaveText("From the webhook, received Oct 17, 11:31 AM");
++  await expect(details).toContainText("Date & Time");
++  await expect(details).toContainText("call.call_id");
++  await expect(details.getByRole("link", { name: /Open recording/ })).toHaveAttribute(
++    "href",
++    "https://callsling.com/recording-43335931",
++  );
++  await shot(page, "2-call-details-origins");
++  await shot(page, "3-call-details-webhook-version", origins.nth(1));
++});
++
++const anImportRow = (
++  importId: string,
++  line: number,
++  callId: number,
++  company: string,
++): FakeImportRow => ({
++  import_id: importId,
++  line,
++  call_id: String(callId),
++  called_at: "2026-10-17T16:31:00Z",
++  row: callRow(callId, { Company: company }),
++});
++
++test("an imported call whose campaign isn't known waits in Unassigned, and counts there", async ({
++  page,
++}) => {
++  await signedInWith(page, [], {
++    callsling_imports: [anImport("live"), anImport("removed", "2026-10-19T13:00:00Z")],
++    callsling_import_rows: [
++      anImportRow("live", 2, 90000401, "Fresh Paint Spring"),
++      anImportRow("removed", 2, 90000402, "Fresh Paint Spring"),
++    ],
++  });
++  await page.goto("/unassigned");
++
++  await expect(navLink(page, "Unassigned").locator("span").last()).toHaveText("1");
++  const rows = page.locator("tbody tr");
++  await expect(rows).toHaveCount(1);
++  await expect(rows.first()).toContainText("+15550100301");
++  await expect(rows.first()).toContainText("Fresh Paint Spring");
++  await shot(page, "4-unassigned-imported-call");
++});
++
++test("every row of a large import is read, past the 1,000-row page", async ({ page }) => {
++  const rows = Array.from({ length: 1005 }, (_, i) =>
++    anImportRow("big", i + 2, 90010000 + i, "WB Roofing"),
++  );
++  await signedInWith(page, [], {
++    callsling_imports: [anImport("big")],
++    callsling_import_rows: rows,
++  });
++  await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
++
++  await expect(page.locator("header")).toContainText("1005 calls, newest first");
++});
+diff --git a/e2e/remove-import.spec.ts b/e2e/remove-import.spec.ts
+new file mode 100644
+index 0000000..2cc1266
+--- /dev/null
++++ b/e2e/remove-import.spec.ts
+@@ -0,0 +1,146 @@
++// #44: past Call Reports imports listed on the CallSling page, and removing one. Removal is a soft
++// remove: the import stays listed, marked with who removed it and when, and its calls leave every
++// view unless another live import or the webhook also has them. The uploads and the removal go to
++// the real import handler over an in-memory store, whose writes land in the fake tables the views
++// read. Made-up fixture data only (src/test/fixtures/call-reports.ts).
++import { expect, test, type Page } from "@playwright/test";
++import { FIXTURE_ROWS, callReportsCsv, callRow } from "../src/test/fixtures/call-reports";
++import { CLIENT_IDS, signedInWith } from "./fake-backend";
++import { screenshots } from "./helpers";
++import { importsInto, storedImport, testCallRow, webhookTestCall } from "./import-store";
++
++const shot = screenshots(44);
++
++const picker = (page: Page) => page.getByLabel("Choose a Call Reports CSV");
++const csvFile = (name: string, csv: string) => ({
++  name,
++  mimeType: "text/csv",
++  buffer: Buffer.from(csv, "utf8"),
++});
++const pastImports = (page: Page) => page.getByRole("list", { name: "Past imports" });
++const pastImport = (page: Page, fileName: string) =>
++  pastImports(page).getByRole("listitem").filter({ hasText: fileName });
++const unassignedCount = (page: Page) =>
++  page
++    .locator("nav")
++    .getByRole("link", { name: /^Unassigned/ })
++    .locator("span")
++    .last();
++
++// A call whose campaign the companies table doesn't know, so it waits in Unassigned.
++const unknownCampaignRow = callRow(90000106, { Company: "Fresh Paint Spring" });
++
++test("an import is removed after confirming on the page, and its calls leave every view unless another source has them", async ({
++  page,
++}) => {
++  await page.setViewportSize({ width: 1440, height: 1100 });
++  const backend = await signedInWith(page, [webhookTestCall]);
++  const store = importsInto(backend, { webhookCallIds: ["43335931"] });
++
++  // The fixture, with the webhook's test call and a call on an unknown campaign; then an
++  // overlapping file that also has one of its Flying Cow calls.
++  await page.goto("/callsling");
++  await picker(page).setInputFiles(
++    csvFile(
++      "call-reports-fixture.csv",
++      callReportsCsv([...FIXTURE_ROWS, testCallRow, unknownCampaignRow]),
++    ),
++  );
++  await expect(page.getByRole("region", { name: "Import result" })).toContainText("7 rows read");
++  await picker(page).setInputFiles(
++    csvFile("call-reports-overlap.csv", callReportsCsv([FIXTURE_ROWS[0]!])),
++  );
++  await expect(page.getByRole("region", { name: "Import result" })).toContainText("1 row read");
++
++  // Both listed, newest first, with when, who, the file name and its counts.
++  await expect(pastImports(page).getByRole("listitem")).toHaveCount(2);
++  await expect(pastImports(page).getByRole("listitem").first()).toContainText(
++    "call-reports-overlap.csv",
++  );
++  const fixture = pastImport(page, "call-reports-fixture.csv");
++  await expect(fixture).toContainText("Uploaded Oct 19, 7:01 AM by stefan@example.com");
++  await expect(fixture).toContainText(
++    "7 rows read · 6 added · 0 updated · 1 already here · 0 unreadable",
++  );
++  await expect(pastImport(page, "call-reports-overlap.csv")).toContainText(
++    "1 row read · 0 added · 0 updated · 1 already here · 0 unreadable",
++  );
++  await expect(unassignedCount(page)).toHaveText("1");
++  await shot(page, "1-past-imports", pastImports(page));
++
++  await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
++  await expect(page.locator("header")).toContainText("2 calls, newest first");
++  await shot(page, "2-client-view-before-removal");
++
++  // Remove asks on the page first; keeping it changes nothing.
++  await page.goto("/callsling");
++  await fixture.getByRole("button", { name: "Remove" }).click();
++  const confirm = fixture.getByRole("group", { name: "Confirm removal" });
++  await expect(confirm).toContainText("Remove call-reports-fixture.csv?");
++  await confirm.getByRole("button", { name: "Keep it" }).click();
++  await expect(confirm).toHaveCount(0);
++  expect(store.imports.every((i) => i.removedAt === null)).toBe(true);
++
++  await fixture.getByRole("button", { name: "Remove" }).click();
++  await shot(page, "3-confirm-removal", pastImports(page));
++  await confirm.getByRole("button", { name: "Remove import" }).click();
++
++  // Still listed, marked removed, with who and when; its counts stay.
++  await expect(fixture).toContainText("Removed Oct 19, 7:03 AM by stefan@example.com");
++  await expect(fixture.getByRole("button", { name: "Remove" })).toHaveCount(0);
++  await expect(fixture).toContainText("7 rows read");
++  await expect(pastImports(page).getByRole("listitem")).toHaveCount(2);
++  expect(store.imports[0]).toMatchObject({
++    removedBy: { email: "stefan@example.com" },
++  });
++  // The Unassigned count follows at once.
++  await expect(unassignedCount(page)).toHaveText("0");
++  await shot(page, "4-import-removed", pastImports(page));
++
++  // Flying Cow keeps the call the other import also has; Anderson's are gone; Royal Bully keeps
++  // the test call the webhook delivered.
++  await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
++  await expect(page.locator("header")).toContainText("1 call, newest first");
++  await expect(page.locator("tbody tr")).toContainText("+15550100301");
++  await shot(page, "5-client-view-after-removal");
++  await page.goto(`/clients/${CLIENT_IDS.anderson}`);
++  await expect(page.locator("tbody tr")).toHaveCount(0);
++  await page.goto(`/clients/${CLIENT_IDS.royalBully}`);
++  await expect(page.locator("tbody tr")).toHaveCount(1);
++  await expect(page.locator("tbody tr")).toContainText("+15550100148");
++  await page.goto("/unassigned");
++  await expect(page.locator("tbody tr")).toHaveCount(0);
++  await shot(page, "6-unassigned-after-removal");
++});
++
++test("an import removed elsewhere shows as removed, with no Remove button", async ({ page }) => {
++  await signedInWith(page, [], {
++    callsling_imports: [storedImport("earlier", "2026-10-19T13:00:00Z")],
++  });
++  await page.goto("/callsling");
++
++  const item = pastImport(page, "earlier.csv");
++  await expect(item).toContainText("Removed Oct 19, 8:00 AM by stefan@example.com");
++  await expect(item.getByRole("button", { name: "Remove" })).toHaveCount(0);
++});
++
++test("a removal the function refuses is shown on the page, and the import stays", async ({
++  page,
++}) => {
++  const backend = await signedInWith(page, [], {
++    callsling_imports: [storedImport("live")],
++  });
++  backend.functions["callsling-import"] = async () =>
++    new Response(JSON.stringify({ error: "Sign in first" }), {
++      status: 401,
++      headers: { "content-type": "application/json" },
++    });
++  await page.goto("/callsling");
++
++  const item = pastImport(page, "live.csv");
++  await item.getByRole("button", { name: "Remove" }).click();
++  await item.getByRole("button", { name: "Remove import" }).click();
++
++  await expect(item.getByRole("alert")).toContainText("Sign in first");
++  await expect(item).not.toContainText("Removed");
++});
+diff --git a/e2e/unassigned.spec.ts b/e2e/unassigned.spec.ts
+index 41bbcc6..30cd339 100644
+--- a/e2e/unassigned.spec.ts
++++ b/e2e/unassigned.spec.ts
+@@ -67,7 +67,8 @@ test("Unassigned lists unlinked and unknown companies' Messages and unread deliv
+   await expect(rows.nth(0)).toContainText("+15550100302");
+   await expect(rows.nth(0)).toContainText("Drainiacz");
+   await expect(rows.nth(1)).toContainText("+15550100303");
+-  await expect(rows.nth(1)).toContainText("New campaign");
++  // Named by its company, not its campaign (#40, Q15).
++  await expect(rows.nth(1)).toContainText("Someone new");
+   await expect(rows.nth(2)).toContainText("Couldn't read: Not a call");
+   await expect(page.locator("tbody")).not.toContainText("+15550100301");
+   // Highlighted, on the Clients list and on its own page alike.
+diff --git a/src/components/callsling-import.tsx b/src/components/callsling-import.tsx
+new file mode 100644
+index 0000000..98a1cd3
+--- /dev/null
++++ b/src/components/callsling-import.tsx
+@@ -0,0 +1,294 @@
++// The CallSling page's temporary import (#40, #42): a Call Reports export (CSV) is picked here and
++// sent to the callsling-import function, which checks, reads and stores it. The page then shows
++// what the import did per CallSling company. Imported calls show as Messages wherever calls show
++// (#43). Past imports are listed below, and any can be removed after confirming here (#44).
++import { useQueryClient } from "@tanstack/react-query";
++import { FileUp } from "lucide-react";
++import { useRef, useState } from "react";
++import { errorMessage, queryKeys, useCallSlingImports } from "@/hooks/use-routing";
++import {
++  importCallReports,
++  removeImport,
++  type CallSlingImport,
++  type ImportSummary,
++} from "@/lib/callsling";
++import { formatCentral } from "@/lib/messages";
++import { cn } from "@/lib/utils";
++
++type State =
++  | { kind: "idle" }
++  | { kind: "importing"; fileName: string }
++  | { kind: "done"; fileName: string; summary: ImportSummary }
++  | { kind: "failed"; fileName: string; message: string };
++
++export function CallSlingImport() {
++  const [state, setState] = useState<State>({ kind: "idle" });
++  const input = useRef<HTMLInputElement>(null);
++  const queryClient = useQueryClient();
++
++  async function upload(file: File) {
++    setState({ kind: "importing", fileName: file.name });
++    try {
++      const summary = await importCallReports(file.name, await file.text());
++      setState({ kind: "done", fileName: file.name, summary });
++      // Its calls join the views now rather than at the next refresh.
++      void queryClient.invalidateQueries({ queryKey: queryKeys.callslingImports });
++    } catch (error) {
++      setState({
++        kind: "failed",
++        fileName: file.name,
++        message: error instanceof Error ? error.message : String(error),
++      });
++    } finally {
++      // So the same file can be picked again.
++      if (input.current) input.current.value = "";
++    }
++  }
++
++  const importing = state.kind === "importing";
++  return (
++    <div className="space-y-4">
++      <ol className="list-decimal space-y-1 pl-5 text-sm text-zinc-600">
++        <li>In CallSling's portal, open Call Reports and choose All Campaigns.</li>
++        <li>Tick every tracking number (Check All), then download the CSV.</li>
++        <li>Pick that file here. Calls already in the dashboard aren't added twice.</li>
++      </ol>
++      <label
++        className={cn(
++          "inline-flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50",
++          importing && "pointer-events-none opacity-40",
++        )}
++      >
++        <FileUp className="size-4" aria-hidden />
++        {importing ? `Importing ${state.fileName}…` : "Choose a Call Reports CSV"}
++        <input
++          ref={input}
++          type="file"
++          accept=".csv,text/csv"
++          className="sr-only"
++          disabled={importing}
++          onChange={(event) => {
++            const file = event.target.files?.[0];
++            if (file) void upload(file);
++          }}
++        />
++      </label>
++      {state.kind === "failed" && (
++        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
++          {state.fileName}: {state.message}
++        </p>
++      )}
++      {state.kind === "done" && <ImportResult fileName={state.fileName} summary={state.summary} />}
++      <PastImports />
++    </div>
++  );
++}
++
++// Every import, newest first, live or removed (#44). A removed one stays, marked with who removed
++// it and when; its calls have left the views unless another live import or the webhook has them.
++function PastImports() {
++  const imports = useCallSlingImports();
++  if (imports.error) {
++    return (
++      <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
++        Couldn't load the past imports: {errorMessage(imports.error)}
++      </p>
++    );
++  }
++  if (!imports.data?.length) return null;
++  const newestFirst = [...imports.data].sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at));
++  return (
++    <div>
++      <h3 className="text-sm font-medium">Past imports</h3>
++      <ul
++        aria-label="Past imports"
++        className="mt-2 divide-y divide-zinc-100 rounded-lg border border-zinc-200 text-sm"
++      >
++        {newestFirst.map((upload) => (
++          <PastImport key={upload.id} upload={upload} />
++        ))}
++      </ul>
++    </div>
++  );
++}
++
++function PastImport({ upload }: { upload: CallSlingImport }) {
++  const [confirming, setConfirming] = useState(false);
++  const [removing, setRemoving] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const queryClient = useQueryClient();
++  const removed = upload.removed_at !== null;
++
++  async function remove() {
++    setRemoving(true);
++    setError(null);
++    try {
++      await removeImport(upload.id);
++      setConfirming(false);
++    } catch (cause) {
++      setError(errorMessage(cause));
++    } finally {
++      // Its calls leave the views now rather than at the next refresh; a refusal may also mean
++      // someone else removed it first.
++      await queryClient.invalidateQueries({ queryKey: queryKeys.callslingImports });
++      setRemoving(false);
++    }
++  }
++
++  return (
++    <li className={cn("space-y-2 px-3 py-2", removed && "bg-zinc-50 text-zinc-500")}>
++      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
++        <div className="min-w-0">
++          <p className="flex flex-wrap items-center gap-2">
++            <span className={cn("font-medium", removed ? "line-through" : "text-zinc-900")}>
++              {upload.file_name}
++            </span>
++            {removed && (
++              <span className="rounded-full bg-zinc-200 px-2 py-0.5 text-xs font-medium text-zinc-700">
++                Removed
++              </span>
++            )}
++          </p>
++          <p className="text-zinc-500">
++            Uploaded {formatCentral(new Date(upload.uploaded_at))} by{" "}
++            {upload.uploaded_by_email ?? "an unknown user"}
++          </p>
++          <p className="text-zinc-500 tabular-nums">{countsLine(upload.summary)}</p>
++          {removed && upload.removed_at && (
++            <p className="text-zinc-700">
++              Removed {formatCentral(new Date(upload.removed_at))} by{" "}
++              {upload.removed_by_email ?? "an unknown user"}
++            </p>
++          )}
++        </div>
++        {!removed && !confirming && (
++          <button
++            type="button"
++            onClick={() => setConfirming(true)}
++            className="shrink-0 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50"
++          >
++            Remove
++          </button>
++        )}
++      </div>
++      {!removed && confirming && (
++        <div
++          role="group"
++          aria-label="Confirm removal"
++          className="space-y-2 rounded-lg bg-amber-50 px-3 py-2 text-amber-900 ring-1 ring-amber-200"
++        >
++          <p>
++            <span className="font-medium">Remove {upload.file_name}?</span> Its calls leave every
++            view, except calls another import or the webhook also has. The import stays listed here
++            as removed.
++          </p>
++          <div className="flex gap-2">
++            <button
++              type="button"
++              onClick={() => void remove()}
++              disabled={removing}
++              className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-40"
++            >
++              {removing ? "Removing…" : "Remove import"}
++            </button>
++            <button
++              type="button"
++              onClick={() => setConfirming(false)}
++              disabled={removing}
++              className="rounded-lg border border-amber-200 bg-white px-3 py-1.5 text-sm font-medium hover:bg-amber-100 disabled:opacity-40"
++            >
++              Keep it
++            </button>
++          </div>
++        </div>
++      )}
++      {error && (
++        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-red-800">
++          {error}
++        </p>
++      )}
++    </li>
++  );
++}
++
++function countsLine(summary: ImportSummary): string {
++  const total = (key: "added" | "updated" | "alreadyHere" | "unreadable") =>
++    summary.companies.reduce((sum, c) => sum + c[key], 0);
++  return [
++    `${summary.rowsRead} ${summary.rowsRead === 1 ? "row" : "rows"} read`,
++    `${total("added")} added`,
++    `${total("updated")} updated`,
++    `${total("alreadyHere")} already here`,
++    `${total("unreadable")} unreadable`,
++  ].join(" · ");
++}
++
++function ImportResult({ fileName, summary }: { fileName: string; summary: ImportSummary }) {
++  const companies = [...summary.companies].sort((a, b) => a.company.localeCompare(b.company));
++  const total = (key: "added" | "updated" | "alreadyHere" | "unreadable") =>
++    companies.reduce((sum, c) => sum + c[key], 0);
++  return (
++    <section aria-label="Import result" className="space-y-3">
++      <p className="text-sm">
++        <span className="font-medium">{fileName}</span>: imported.{" "}
++        <span className="text-zinc-600">
++          {summary.rowsRead} {summary.rowsRead === 1 ? "row" : "rows"} read; compare with the
++          portal's "calls" count.
++        </span>
++      </p>
++      <div className="overflow-x-auto rounded-lg border border-zinc-200">
++        <table aria-label="Import counts by company" className="w-full text-sm">
++          <thead className="bg-zinc-50 text-left text-xs text-zinc-500">
++            <tr>
++              <th className="px-3 py-2 font-medium">Company</th>
++              <th className="px-3 py-2 text-right font-medium">Added</th>
++              <th className="px-3 py-2 text-right font-medium">Updated</th>
++              <th className="px-3 py-2 text-right font-medium">Already here</th>
++              <th className="px-3 py-2 text-right font-medium">Unreadable</th>
++            </tr>
++          </thead>
++          <tbody className="divide-y divide-zinc-100 tabular-nums">
++            {companies.map((c) => (
++              <tr key={c.company}>
++                <td className="px-3 py-2">{c.company || "(no company)"}</td>
++                <td className="px-3 py-2 text-right">{c.added}</td>
++                <td className="px-3 py-2 text-right">{c.updated}</td>
++                <td className="px-3 py-2 text-right">{c.alreadyHere}</td>
++                <td className={cn("px-3 py-2 text-right", c.unreadable > 0 && "text-red-700")}>
++                  {c.unreadable}
++                </td>
++              </tr>
++            ))}
++          </tbody>
++          <tfoot className="border-t border-zinc-200 font-medium tabular-nums">
++            <tr>
++              <td className="px-3 py-2">Total</td>
++              <td className="px-3 py-2 text-right">{total("added")}</td>
++              <td className="px-3 py-2 text-right">{total("updated")}</td>
++              <td className="px-3 py-2 text-right">{total("alreadyHere")}</td>
++              <td className="px-3 py-2 text-right">{total("unreadable")}</td>
++            </tr>
++          </tfoot>
++        </table>
++      </div>
++      {summary.unreadable.length > 0 && (
++        <div>
++          <h3 className="text-sm font-medium">Rows that couldn't be read</h3>
++          <p className="text-sm text-zinc-500">These were left out; the rest were imported.</p>
++          <ul
++            aria-label="Unreadable rows"
++            className="mt-2 divide-y divide-zinc-100 rounded-lg border border-zinc-200 text-sm"
++          >
++            {summary.unreadable.map((row) => (
++              <li key={row.line} className="px-3 py-2">
++                <span className="font-medium tabular-nums">Line {row.line}</span>
++                <span className="text-zinc-500"> · {row.company || "(no company)"}: </span>
++                {row.reason}
++              </li>
++            ))}
++          </ul>
++        </div>
++      )}
++    </section>
++  );
++}
+diff --git a/src/components/message-list.tsx b/src/components/message-list.tsx
+index 9bedeba..3e23ba2 100644
+--- a/src/components/message-list.tsx
++++ b/src/components/message-list.tsx
+@@ -1,13 +1,14 @@
+ // Messages newest first, with the chosen one's details alongside (#23): everything CallSling sent,
+ // and every earlier delivery of the same call. Layout from the accepted prototype (round 3 of A).
+ // A delivery the app couldn't read is listed and marked, never dropped.
+-import { ExternalLink, FileQuestion, PhoneIncoming, PhoneOutgoing, X } from "lucide-react";
++import { ExternalLink, FileQuestion, Phone, PhoneIncoming, PhoneOutgoing, X } from "lucide-react";
+ import { useMemo, useState, type ReactNode } from "react";
+ import {
+   formatCentral,
+   formatDuration,
+   type Field,
+   type Message,
++  type Origin,
+   type UnreadDelivery,
+ } from "@/lib/messages";
+ import { cn } from "@/lib/utils";
+@@ -41,20 +42,20 @@ const NO_UNREAD: UnreadDelivery[] = [];
+ // `sourceOf`, each Message's Source takes the tracking number's column (#32): a number with no
+ // Source label shows as itself, and the details still give the number. `aside` sits where the
+ // details go, below the list on a small screen, and gives way while a Message is open, so the
+-// list keeps its width. `campaigns` false drops the Campaign column where the page names the one
+-// campaign already.
++// list keeps its width. `companies` false drops the Company column where the page names the one
++// company already. A Message names its CallSling company, not the campaign (#40, Q15).
+ export function MessageList({
+   messages,
+   unread = NO_UNREAD,
+   sourceOf,
+   aside,
+-  campaigns = true,
++  companies = true,
+ }: {
+   messages: Message[];
+   unread?: UnreadDelivery[];
+   sourceOf?: (message: Message) => string;
+   aside?: ReactNode;
+-  campaigns?: boolean;
++  companies?: boolean;
+ }) {
+   const rows = useMemo(() => rowsFor(messages, unread), [messages, unread]);
+   const [selectedId, setSelectedId] = useState<string | null>(null);
+@@ -65,7 +66,7 @@ export function MessageList({
+         <MessageTable
+           rows={rows}
+           // With the details open, the columns the details repeat make way for it.
+-          showCampaign={campaigns && !selected}
++          showCompany={companies && !selected}
+           showTracking={!selected && !sourceOf}
+           sourceOf={sourceOf}
+           selectedId={selected?.id ?? null}
+@@ -83,14 +84,14 @@ export function MessageList({
+ 
+ function MessageTable({
+   rows,
+-  showCampaign,
++  showCompany,
+   showTracking,
+   sourceOf,
+   selectedId,
+   onSelect,
+ }: {
+   rows: Row[];
+-  showCampaign: boolean;
++  showCompany: boolean;
+   showTracking: boolean;
+   sourceOf: ((message: Message) => string) | undefined;
+   selectedId: string | null;
+@@ -105,7 +106,7 @@ function MessageTable({
+             <th className="px-4 py-3 font-medium">Caller</th>
+             {sourceOf && <th className="px-4 py-3 font-medium">Source</th>}
+             {showTracking && <th className="px-4 py-3 font-medium">Tracking number</th>}
+-            {showCampaign && <th className="px-4 py-3 font-medium">Campaign</th>}
++            {showCompany && <th className="px-4 py-3 font-medium">Company</th>}
+             <th className="px-4 py-3 font-medium">Status</th>
+             <th className="px-4 py-3 text-right font-medium">Length</th>
+             <th className="px-4 py-3 text-right font-medium">When (Central)</th>
+@@ -124,14 +125,14 @@ function MessageTable({
+               {row.kind === "message" ? (
+                 <MessageCells
+                   message={row.message}
+-                  showCampaign={showCampaign}
++                  showCompany={showCompany}
+                   showTracking={showTracking}
+                   source={sourceOf?.(row.message)}
+                 />
+               ) : (
+                 <UnreadCells
+                   delivery={row.delivery}
+-                  span={3 + Number(showCampaign) + Number(showTracking) + Number(Boolean(sourceOf))}
++                  span={3 + Number(showCompany) + Number(showTracking) + Number(Boolean(sourceOf))}
+                 />
+               )}
+               <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-zinc-500">
+@@ -148,12 +149,12 @@ function MessageTable({
+ 
+ function MessageCells({
+   message,
+-  showCampaign,
++  showCompany,
+   showTracking,
+   source,
+ }: {
+   message: Message;
+-  showCampaign: boolean;
++  showCompany: boolean;
+   showTracking: boolean;
+   source: string | undefined;
+ }) {
+@@ -174,12 +175,7 @@ function MessageCells({
+           {message.trackingNumber ?? ""}
+         </td>
+       )}
+-      {showCampaign && (
+-        <td className="px-4 py-3">
+-          <p>{message.campaign.name}</p>
+-          <p className="text-xs text-zinc-500">{message.company.name}</p>
+-        </td>
+-      )}
++      {showCompany && <td className="px-4 py-3">{message.company.name}</td>}
+       <td className="whitespace-nowrap px-4 py-3 text-zinc-700">{statusLabel(message.status)}</td>
+       <td className="px-4 py-3 text-right tabular-nums text-zinc-500">
+         {formatDuration(message.durationSec)}
+@@ -206,8 +202,10 @@ function UnreadCells({ delivery, span }: { delivery: UnreadDelivery; span: numbe
+   );
+ }
+ 
++// An imported call has no direction (the CSV gives none), so it gets a plain phone.
+ function DirectionIcon({ direction }: { direction: string | null }) {
+-  return direction?.toLowerCase() === "outbound" ? (
++  if (!direction) return <Phone className="size-4 text-zinc-500" />;
++  return direction.toLowerCase() === "outbound" ? (
+     <PhoneOutgoing className="size-4 text-zinc-500" />
+   ) : (
+     <PhoneIncoming className="size-4 text-zinc-500" />
+@@ -227,9 +225,7 @@ function Details({ row, onClose }: { row: Row; onClose: () => void }) {
+             <h2 className="mt-1 text-lg font-semibold tabular-nums">
+               {row.message.callerNumber ?? "Unknown caller"}
+             </h2>
+-            <p className="text-sm text-zinc-500">
+-              {row.message.campaign.name} · {row.message.company.name}
+-            </p>
++            <p className="text-sm text-zinc-500">{row.message.company.name}</p>
+           </div>
+         ) : (
+           <div>
+@@ -274,14 +270,16 @@ function Details({ row, onClose }: { row: Row; onClose: () => void }) {
+       <p className="mt-8 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+         Everything CallSling sent
+       </p>
++      {row.kind === "message" && <Origins origins={row.message.origins} />}
+       <FieldList fields={fields} />
+ 
+       {row.kind === "message" &&
+-        row.message.earlier.map((earlier) => (
+-          <section key={earlier.deliveryId} className="mt-8">
++        row.message.earlier.map((earlier, i) => (
++          <section key={i} className="mt-8">
+             <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+-              Sent earlier for this call · {formatCentral(earlier.receivedAt)}
++              Sent earlier for this call
+             </p>
++            <Origins origins={earlier.origins} />
+             <FieldList fields={earlier.fields} />
+           </section>
+         ))}
+@@ -289,6 +287,29 @@ function Details({ row, onClose }: { row: Row; onClose: () => void }) {
+   );
+ }
+ 
++// Where a version came from: the webhook, or each import that had it (#43, story 23).
++function Origins({ origins }: { origins: Origin[] }) {
++  return (
++    <ul aria-label="Came from" className="mt-2 space-y-1 text-xs text-zinc-600">
++      {origins.map((origin) => (
++        <li
++          key={origin.kind === "webhook" ? origin.deliveryId : `${origin.importId}:${origin.line}`}
++          className="rounded-md bg-zinc-50 px-2 py-1 [overflow-wrap:anywhere]"
++        >
++          {origin.kind === "webhook" ? (
++            <>From the webhook, received {formatCentral(origin.receivedAt)}</>
++          ) : (
++            <>
++              From <span className="font-medium text-zinc-800">{origin.fileName}</span>, line{" "}
++              {origin.line}, uploaded {formatCentral(origin.uploadedAt)}
++            </>
++          )}
++        </li>
++      ))}
++    </ul>
++  );
++}
++
+ function Fact({ label, value }: { label: string; value: string }) {
+   return (
+     <div>
+diff --git a/src/hooks/use-routing.ts b/src/hooks/use-routing.ts
+index 9385521..5604092 100644
+--- a/src/hooks/use-routing.ts
++++ b/src/hooks/use-routing.ts
+@@ -1,9 +1,15 @@
+ // The stored data every signed-in page shares, read once through React Query so the shell and the
+ // page don't each fetch it. Pages that show Messages refresh every 10 seconds, as before (#23);
+ // Clients and links reload when a change made in the app invalidates their key (#27, "Refresh").
+-import { useQuery } from "@tanstack/react-query";
+-import { useMemo } from "react";
+-import { allDeliveries } from "@/lib/callsling";
++import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
++import { useMemo, useRef } from "react";
++import {
++  allDeliveries,
++  listImportRows,
++  listImports,
++  type CallSlingImport,
++  type CallSlingImportRow,
++} from "@/lib/callsling";
+ import {
+   listCallSlingCompanies,
+   listCallSlingNumbers,
+@@ -17,11 +23,15 @@ export const queryKeys = {
+   callslingCompanies: ["callsling_companies"],
+   callslingNumbers: ["callsling_numbers"],
+   deliveries: ["callsling_deliveries"],
++  callslingImports: ["callsling_imports"],
++  callslingImportRows: ["callsling_import_rows"],
+ } as const;
+ 
+ const REFRESH_MS = 10_000;
+ 
+ const NO_NUMBERS: CallSlingNumber[] = [];
++const NO_IMPORTS: CallSlingImport[] = [];
++const NO_ROWS: CallSlingImportRow[] = [];
+ 
+ // A failed read isn't retried at once: the next refresh is the retry, and the page says it
+ // couldn't load or refresh in the meantime.
+@@ -54,23 +64,74 @@ export function useDeliveries() {
+   });
+ }
+ 
++// The Call Reports imports (#43), checked as often as the deliveries, so an upload or a removal
++// made elsewhere shows up too. An upload on this page refreshes them at once.
++export function useCallSlingImports() {
++  return useQuery({
++    queryKey: queryKeys.callslingImports,
++    queryFn: listImports,
++    refetchInterval: REFRESH_MS,
++    retry: false,
++  });
++}
++
++// The rows of every live import, each import read once: its rows never change.
++function useLiveImportRows(imports: CallSlingImport[] | undefined) {
++  return useQueries({
++    queries: (imports ?? NO_IMPORTS)
++      .filter((upload) => !upload.removed_at)
++      .map((upload) => ({
++        queryKey: [...queryKeys.callslingImportRows, upload.id],
++        queryFn: () => listImportRows(upload.id),
++        staleTime: Infinity,
++        retry: false,
++      })),
++    combine: combineRows,
++  });
++}
++
++// Outside the component, so React Query keeps the combined rows while no import's rows change.
++function combineRows(results: UseQueryResult<CallSlingImportRow[]>[]) {
++  return {
++    rows: results.flatMap((r) => r.data ?? NO_ROWS),
++    loading: results.some((r) => r.isPending && !r.error),
++    error: results.find((r) => r.error)?.error ?? null,
++  };
++}
++
+ // Every Message routed to its Client. `routing` is null until the deliveries and the links have
+ // both loaded once; `error` is the latest failure, shown over whatever was loaded before. Source
+ // labels don't hold routing up: if they can't be read, every number stands for itself and the
+-// error is shown.
++// error is shown. Imports don't either: if they can't be read, the webhook's calls are shown
++// without them, with the error.
+ export function useRouting(): { routing: Routing | null; error: string | null } {
+   const deliveries = useDeliveries();
+   const companies = useCallSlingCompanies();
+   const numbers = useCallSlingNumbers();
++  const imports = useCallSlingImports();
++  const importRows = useLiveImportRows(imports.data);
+   const labels = numbers.data ?? (numbers.error ? NO_NUMBERS : undefined);
++  const importsRead = imports.data ?? (imports.error ? NO_IMPORTS : undefined);
++  // The first time, the imported calls are waited for, so counts don't jump. After that a new
++  // import's rows join the views once they have loaded.
++  const rowsLoaded = useRef(false);
++  if (importsRead && !importRows.loading) rowsLoaded.current = true;
++  const rowsRead = rowsLoaded.current ? importRows.rows : undefined;
+   const routing = useMemo(
+     () =>
+-      deliveries.data && companies.data && labels
+-        ? routeMessages({ deliveries: deliveries.data, companies: companies.data, numbers: labels })
++      deliveries.data && companies.data && labels && importsRead && rowsRead
++        ? routeMessages({
++            deliveries: deliveries.data,
++            companies: companies.data,
++            numbers: labels,
++            imports: importsRead,
++            importRows: rowsRead,
++          })
+         : null,
+-    [deliveries.data, companies.data, labels],
++    [deliveries.data, companies.data, labels, importsRead, rowsRead],
+   );
+-  const error = deliveries.error ?? companies.error ?? numbers.error;
++  const error =
++    deliveries.error ?? companies.error ?? numbers.error ?? imports.error ?? importRows.error;
+   return { routing, error: error ? errorMessage(error) : null };
+ }
+ 
+diff --git a/src/lib/callsling.ts b/src/lib/callsling.ts
+index 1023dfb..861b2c8 100644
+--- a/src/lib/callsling.ts
++++ b/src/lib/callsling.ts
+@@ -29,6 +29,46 @@ export type StoredDelivery = {
+   payload: unknown;
+ };
+ 
++// A Call Reports import (#42), as the views read it: its file's text stays in the database.
++// removed_at is null while it is live; a removed import stays listed (#44).
++export type CallSlingImport = {
++  id: string;
++  uploaded_at: string;
++  uploaded_by_email: string | null;
++  file_name: string;
++  // What the upload answered, kept for the list of past imports.
++  summary: ImportSummary;
++  removed_at: string | null;
++  removed_by_email: string | null;
++};
++
++// One readable row of an import, with every column as the CSV gave it.
++export type CallSlingImportRow = {
++  import_id: string;
++  // The file's line the row starts on; the header is line 1.
++  line: number;
++  call_id: string;
++  // Date & Time, read from US Eastern into an instant by the import function.
++  called_at: string;
++  row: Record<string, string>;
++};
++
++// The Call Reports columns, in the export's order, as the import function checks them
++// (supabase/functions/_shared/callsling-import.ts).
++export const CALL_REPORTS_COLUMNS = [
++  "Company",
++  "Source",
++  "Date & Time",
++  "Caller Number",
++  "Tracking Number",
++  "Location",
++  "Call Status",
++  "Duration",
++  "Tag",
++  "Recording",
++  "Notes",
++] as const;
++
+ export type KeyHints = {
+   signatureKeyHint: string | null;
+   apiKeyHint: string | null;
+@@ -71,6 +111,44 @@ export async function checkApiKey(): Promise<{ status: number; message: string }
+   return data;
+ }
+ 
++// What a Call Reports import did, as the callsling-import function answers it
++// (supabase/functions/_shared/callsling-import.ts).
++export type ImportCounts = {
++  company: string;
++  added: number;
++  updated: number;
++  alreadyHere: number;
++  unreadable: number;
++};
++
++export type ImportSummary = {
++  rowsRead: number;
++  companies: ImportCounts[];
++  unreadable: { line: number; company: string; reason: string }[];
++};
++
++// Sends the file's text as it is; the function checks and reads it. A refused file throws with
++// the function's own plain message.
++export async function importCallReports(fileName: string, csv: string): Promise<ImportSummary> {
++  const { data, error } = await db().functions.invoke<{ importId: string; summary: ImportSummary }>(
++    "callsling-import",
++    { method: "POST", body: { fileName, csv } },
++  );
++  if (error) throw await functionError("callsling-import", error);
++  if (!data?.summary) throw new Error("The callsling-import function answered with nothing");
++  return data.summary;
++}
++
++// Removes an import (#44): the function marks it removed with who and when, and its calls stop
++// counting. A refusal throws with the function's own plain message.
++export async function removeImport(importId: string): Promise<void> {
++  const { error } = await db().functions.invoke("callsling-import", {
++    method: "POST",
++    body: { remove: importId },
++  });
++  if (error) throw await functionError("callsling-import", error);
++}
++
+ // Says which function failed and how. A non-2xx answer carries the function's own reason in its
+ // body. A function that isn't deployed fails the browser's CORS preflight with a 404, which reaches
+ // us only as a failed request with no body.
+@@ -116,6 +194,35 @@ export async function allDeliveries(): Promise<StoredDelivery[]> {
+   }
+ }
+ 
++// Every Call Reports import, live and removed, without its file's text.
++export async function listImports(): Promise<CallSlingImport[]> {
++  const { data, error } = await db()
++    .from("callsling_imports")
++    .select("id, uploaded_at, uploaded_by_email, file_name, summary, removed_at, removed_by_email")
++    .order("uploaded_at", { ascending: false });
++  if (error) throw error;
++  return (data as CallSlingImport[] | null) ?? [];
++}
++
++// One import's rows, a page at a time: one export is about 1,600 rows, and the database returns
++// at most 1000 per request. An import's rows never change once stored.
++export async function listImportRows(importId: string): Promise<CallSlingImportRow[]> {
++  const page = 1000;
++  const all: CallSlingImportRow[] = [];
++  for (let from = 0; ; from += page) {
++    const { data, error } = await db()
++      .from("callsling_import_rows")
++      .select("import_id, line, call_id, called_at, row")
++      .eq("import_id", importId)
++      .order("line")
++      .range(from, from + page - 1);
++    if (error) throw error;
++    const rows = (data as CallSlingImportRow[] | null) ?? [];
++    all.push(...rows);
++    if (rows.length < page) return all;
++  }
++}
++
+ export async function recentDeliveries(limit = 50): Promise<StoredDelivery[]> {
+   const { data, error } = await db()
+     .from("callsling_deliveries")
+diff --git a/src/lib/messages.ts b/src/lib/messages.ts
+index 92c6108..fdbf7a1 100644
+--- a/src/lib/messages.ts
++++ b/src/lib/messages.ts
+@@ -2,12 +2,46 @@
+ // delivery stays the record, exactly as received. Written against the real `user.call` delivery of
+ // 2026-10-17; nothing about other events is guessed, so anything that isn't a call is listed as
+ // unread rather than dropped (texts get read in #25, against their first real delivery).
+-import type { StoredDelivery } from "@/lib/callsling";
++//
++// A call also comes from the rows of Call Reports imports (#40, #43), keyed by the same call ID, so
++// a call the webhook delivered and a CSV listed is one Message. Each source is a version of the
++// call: a delivery, dated when it was received, or an imported row, dated when its import was
++// uploaded. The newest is shown and the rest stay in its details.
++import {
++  CALL_REPORTS_COLUMNS,
++  type CallSlingImport,
++  type CallSlingImportRow,
++  type StoredDelivery,
++} from "@/lib/callsling";
++import type { CallSlingCompany } from "@/lib/clients";
+ 
+ export type Field = [path: string, value: unknown];
+ 
++// Where a version of a call came from.
++export type Origin =
++  | { kind: "webhook"; deliveryId: string; receivedAt: Date }
++  | { kind: "import"; importId: string; fileName: string; uploadedAt: Date; line: number };
++
++// One account of a call. Identical rows from several imports are one version, naming each import
++// that had it, the newest first.
++export type Version = {
++  // The delivery, for a version from the webhook.
++  deliveryId: string | null;
++  origins: Origin[];
++  fields: Field[];
++};
++
++// What the imports add: every import, live or removed, and their rows. A removed import's rows
++// don't count. The companies table finds each row's campaign by its name.
++export type Imported = {
++  imports: CallSlingImport[];
++  rows: CallSlingImportRow[];
++  companies: CallSlingCompany[];
++};
++
+ export type Message = {
+-  // One per CallSling call: CallSling may send the same call more than once.
++  // One per CallSling call: CallSling may send the same call more than once, and an import may
++  // hold it too.
+   key: string;
+   channel: "call";
+   direction: string | null;
+@@ -22,10 +56,13 @@ export type Message = {
+   recordingUrl: string | null;
+   company: { id: string; name: string };
+   campaign: { id: string; name: string };
+-  deliveryId: string;
++  // The shown version's delivery; null when an imported row is shown.
++  deliveryId: string | null;
++  // Where the shown version came from.
++  origins: Origin[];
+   fields: Field[];
+-  // The call's other deliveries, newest first, so none is hidden by showing the call once.
+-  earlier: { deliveryId: string; receivedAt: Date; fields: Field[] }[];
++  // The call's other versions, newest first, so none is hidden by showing the call once.
++  earlier: Version[];
+ };
+ 
+ export type UnreadDelivery = {
+@@ -36,33 +73,44 @@ export type UnreadDelivery = {
+   fields: Field[];
+ };
+ 
+-export function toMessages(deliveries: StoredDelivery[]): {
++// A version of a call, read as the Message it would show. `stamp` is when it came: the delivery's
++// arrival, or its newest import's upload; `line` breaks a tie within one upload, the later row
++// winning as in the import's own count.
++type Candidate = { message: Message; stamp: string; line: number };
++
++export function toMessages(
++  deliveries: StoredDelivery[],
++  imported?: Imported,
++): {
+   messages: Message[];
+   unread: UnreadDelivery[];
+ } {
+-  const byCall = new Map<string, { message: Message; receivedAt: string }[]>();
++  const byCall = new Map<string, Candidate[]>();
+   const unread: UnreadDelivery[] = [];
++  const add = (candidate: Candidate) => {
++    const versions = byCall.get(candidate.message.key) ?? [];
++    versions.push(candidate);
++    byCall.set(candidate.message.key, versions);
++  };
+ 
+   for (const delivery of deliveries) {
+     const read = readDelivery(delivery);
+-    if ("reason" in read) {
+-      unread.push(read);
+-      continue;
+-    }
+-    const sent = byCall.get(read.key) ?? [];
+-    sent.push({ message: read, receivedAt: delivery.received_at });
+-    byCall.set(read.key, sent);
++    if ("reason" in read) unread.push(read);
++    else add({ message: read, stamp: delivery.received_at, line: 0 });
+   }
++  if (imported) importedVersions(imported).forEach(add);
+ 
+-  // The latest delivery of each call is the one shown; the rest stay in its details.
++  // The newest version of each call is the one shown; the rest stay in its details.
+   const messages = [...byCall.values()]
+-    .map((sent) => {
+-      const [latest, ...rest] = sent.sort((a, b) => newerFirst(a.receivedAt, b.receivedAt));
++    .map((versions) => {
++      const [latest, ...rest] = versions.sort(
++        (a, b) => newerFirst(a.stamp, b.stamp) || b.line - a.line,
++      );
+       return {
+         ...latest!.message,
+-        earlier: rest.map(({ message, receivedAt }) => ({
++        earlier: rest.map(({ message }): Version => ({
+           deliveryId: message.deliveryId,
+-          receivedAt: new Date(receivedAt),
++          origins: message.origins,
+           fields: message.fields,
+         })),
+       };
+@@ -145,11 +193,105 @@ function readDelivery(delivery: StoredDelivery): Message | UnreadDelivery {
+     company,
+     campaign,
+     deliveryId: delivery.id,
++    origins: [
++      { kind: "webhook", deliveryId: delivery.id, receivedAt: new Date(delivery.received_at) },
++    ],
+     fields: flatten(payload),
+     earlier: [],
+   };
+ }
+ 
++// Each live import's rows as versions of their calls. Rows of one call that agree in every column
++// are one version, dated by the newest upload that had it and naming each upload, newest first.
++function importedVersions({ imports, rows, companies }: Imported): Candidate[] {
++  const live = new Map(imports.filter((i) => !i.removed_at).map((i) => [i.id, i]));
++  const byCampaignName = new Map(companies.map((c) => [c.campaign_name, c]));
++  const versions = new Map<string, Candidate>();
++  for (const stored of rows) {
++    const upload = live.get(stored.import_id);
++    if (!upload) continue;
++    const origin: Origin = {
++      kind: "import",
++      importId: upload.id,
++      fileName: upload.file_name,
++      uploadedAt: new Date(upload.uploaded_at),
++      line: stored.line,
++    };
++    const candidate = { stamp: upload.uploaded_at, line: stored.line };
++    const same = `${stored.call_id}\n${JSON.stringify(columnsOf(stored.row))}`;
++    const held = versions.get(same);
++    if (!held) {
++      versions.set(same, {
++        ...candidate,
++        message: readImportedRow(stored, origin, byCampaignName),
++      });
++      continue;
++    }
++    held.message.origins.push(origin);
++    if ((newerFirst(candidate.stamp, held.stamp) || held.line - candidate.line) < 0) {
++      Object.assign(held, candidate);
++    }
++  }
++  const newestOrigin = (a: Origin, b: Origin) =>
++    a.kind === "import" && b.kind === "import"
++      ? b.uploadedAt.getTime() - a.uploadedAt.getTime() || b.line - a.line
++      : 0;
++  for (const { message } of versions.values()) message.origins.sort(newestOrigin);
++  return [...versions.values()];
++}
++
++// A Call Reports row as a Message. The CSV has no direction and no tracking number ID, so the
++// number stands for its own Source; its Source column is kept in the fields but not used (Stefan,
++// #40). Its "Company" is the campaign's name: a name the companies table doesn't have waits in
++// Unassigned under that name.
++function readImportedRow(
++  stored: CallSlingImportRow,
++  origin: Origin,
++  byCampaignName: Map<string, CallSlingCompany>,
++): Message {
++  const column = (name: string) => text(stored.row[name]);
++  const campaignName = column("Company") ?? "";
++  const link = byCampaignName.get(campaignName);
++  const unknown = { id: `campaign-name:${campaignName}`, name: campaignName };
++  return {
++    key: `call:${stored.call_id}`,
++    channel: "call",
++    direction: null,
++    callerNumber: e164(column("Caller Number")),
++    trackingNumber: e164(column("Tracking Number")),
++    trackingNumberId: null,
++    at: new Date(stored.called_at),
++    status: column("Call Status"),
++    durationSec: seconds(stored.row["Duration"]),
++    recordingUrl: column("Recording"),
++    company: link ? { id: link.company_id ?? "", name: link.company_name } : unknown,
++    campaign: link ? { id: link.campaign_id, name: link.campaign_name } : unknown,
++    deliveryId: null,
++    origins: [origin],
++    fields: columnsOf(stored.row),
++    earlier: [],
++  };
++}
++
++// The row's columns in the export's order, then any others it holds.
++function columnsOf(row: Record<string, string>): Field[] {
++  const known: readonly string[] = CALL_REPORTS_COLUMNS;
++  return [
++    ...CALL_REPORTS_COLUMNS.filter((c) => c in row).map((c): Field => [c, row[c]]),
++    ...Object.entries(row).filter(([c]) => !known.includes(c)),
++  ];
++}
++
++// A US number as the webhook gives it, +1 and ten digits: the CSV writes (555) 010-0301, a few
++// with a leading 1. Anything else is kept as given.
++function e164(number: string | null): string | null {
++  if (!number) return null;
++  const digits = number.replace(/\D/g, "");
++  if (digits.length === 10) return `+1${digits}`;
++  if (digits.length === 11 && digits.startsWith("1")) return `+${digits}`;
++  return number;
++}
++
+ // Central, matching the Clients' Texas hours (#14, story 21).
+ const central = new Intl.DateTimeFormat("en-US", {
+   timeZone: "America/Chicago",
+diff --git a/src/lib/routing.ts b/src/lib/routing.ts
+index d82fa9b..1459f42 100644
+--- a/src/lib/routing.ts
++++ b/src/lib/routing.ts
+@@ -2,7 +2,7 @@
+ // deliveries, read into Messages as before, the CallSling companies with their links, and the
+ // tracking numbers' Source labels. Nothing is routed by names in code, and nothing is dropped: a
+ // Message no link claims waits in Unassigned (Stefan, 2026-10-18, #26).
+-import type { StoredDelivery } from "@/lib/callsling";
++import type { CallSlingImport, CallSlingImportRow, StoredDelivery } from "@/lib/callsling";
+ import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
+ import {
+   newerFirst,
+@@ -66,12 +66,18 @@ export function routeMessages({
+   deliveries,
+   companies,
+   numbers = [],
++  imports = [],
++  importRows = [],
+ }: {
+   deliveries: StoredDelivery[];
+   companies: CallSlingCompany[];
+   numbers?: CallSlingNumber[];
++  // Call Reports imports (#43), live and removed, and their rows: a live import's calls are
++  // Messages like the webhook's.
++  imports?: CallSlingImport[];
++  importRows?: CallSlingImportRow[];
+ }): Routing {
+-  const { messages, unread } = toMessages(deliveries);
++  const { messages, unread } = toMessages(deliveries, { imports, rows: importRows, companies });
+   const linkOf = new Map(companies.map((c) => [c.campaign_id, c]));
+   const labelOf = new Map(
+     numbers.flatMap((n) => {
+diff --git a/src/routes/_authed/callsling.tsx b/src/routes/_authed/callsling.tsx
+index 1d39c3d..7711f16 100644
+--- a/src/routes/_authed/callsling.tsx
++++ b/src/routes/_authed/callsling.tsx
+@@ -3,13 +3,15 @@
+ // key is set in Lovable Cloud's secrets (masked), whether CallSling accepts the API key, and every
+ // delivery as it arrives. The keys themselves are set in Lovable, never here. What is set here is
+ // which Client each CallSling company's calls go to (#30), and each tracking number's Source
+-// label (#32).
++// label (#32). Until CallSling's API works, its calls also come in here from a Call Reports export
++// (#40, temporary).
+ import { createFileRoute } from "@tanstack/react-router";
+ import { format } from "date-fns";
+ import { Check, CircleCheck, CircleDashed, CircleX, Copy, TriangleAlert } from "lucide-react";
+ import { useCallback, useEffect, useState, type ReactNode } from "react";
+ import { AppShell } from "@/components/app-shell";
+ import { CallSlingCompanies } from "@/components/callsling-companies";
++import { CallSlingImport } from "@/components/callsling-import";
+ import { CallSlingNumbers } from "@/components/callsling-numbers";
+ import {
+   SECRET_NAMES,
+@@ -92,6 +94,28 @@ function CallSlingPage() {
+           )}
+         </section>
+ 
++        <section
++          aria-labelledby="callsling-import"
++          className="rounded-xl border border-zinc-200 bg-white p-6"
++        >
++          <div className="flex flex-wrap items-center gap-2">
++            <h2 id="callsling-import" className="font-semibold tracking-tight">
++              Import a Call Reports export
++            </h2>
++            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-amber-200">
++              Temporary
++            </span>
++          </div>
++          <p className="mt-1 text-sm text-zinc-500">
++            CallSling doesn't send inbound calls to the webhook or let the dashboard use its API
++            yet, so its calls come in from the Call Reports export instead. Once the API works, it
++            replaces these imports.
++          </p>
++          <div className="mt-4">
++            <CallSlingImport />
++          </div>
++        </section>
++
+         <section className="rounded-xl border border-zinc-200 bg-white p-6">
+           <h2 className="font-semibold tracking-tight">Companies</h2>
+           <p className="mt-1 text-sm text-zinc-500">
+diff --git a/src/routes/_authed/clients/$clientId/index.tsx b/src/routes/_authed/clients/$clientId/index.tsx
+index 164c929..02783dc 100644
+--- a/src/routes/_authed/clients/$clientId/index.tsx
++++ b/src/routes/_authed/clients/$clientId/index.tsx
+@@ -38,6 +38,8 @@ function ClientView() {
+   const { routing, error } = useRouting();
+   const client = clients.data?.find((c) => c.id === clientId);
+   const linked = (companies.data ?? []).filter((c) => c.client_id === clientId);
++  // Named by company, not campaign (#40, Q15): Art's two campaigns are one company name.
++  const companyNames = [...new Set(linked.map((c) => c.company_name))];
+   const sources = routing?.sourcesFor(clientId) ?? [];
+   // A Source the Client doesn't have (relabelled since the link was made, say) shows everything.
+   const source = sources.some((s) => s.name === search.source) ? search.source : undefined;
+@@ -71,7 +73,7 @@ function ClientView() {
+               key={clientId}
+               messages={messages}
+               sourceOf={routing.sourceOf}
+-              campaigns={linked.length > 1}
++              companies={companyNames.length > 1}
+               aside={<Channels linked={linked} routing={routing} />}
+             />
+           </>
+@@ -80,7 +82,7 @@ function ClientView() {
+     );
+ 
+   const calls = `${all.length} ${all.length === 1 ? "call" : "calls"}`;
+-  const campaigns = linked.map((c) => c.campaign_name).join(" + ");
++  const named = companyNames.join(" + ");
+   return (
+     <AppShell
+       session={session}
+@@ -89,7 +91,7 @@ function ClientView() {
+       subtitle={
+         <>
+           {routing && client
+-            ? `${calls}, newest first${campaigns ? ` · CallSling: ${campaigns}` : ""}`
++            ? `${calls}, newest first${named ? ` · CallSling: ${named}` : ""}`
+             : "Its Messages, newest first"}
+           {client?.flag && <ClientFlag flag={client.flag} />}
+         </>
+diff --git a/src/test/callsling-import.test.ts b/src/test/callsling-import.test.ts
+new file mode 100644
+index 0000000..9247f4a
+--- /dev/null
++++ b/src/test/callsling-import.test.ts
+@@ -0,0 +1,392 @@
++// @vitest-environment node
++import { describe, expect, it } from "vitest";
++
++import {
++  type ImportSummary,
++  handleCallSlingImport,
++} from "../../supabase/functions/_shared/callsling-import";
++import {
++  CALL_REPORTS_HEADER,
++  FIXTURE_ROWS,
++  callReportsCsv,
++  callRow,
++  memoryImportStore,
++} from "./fixtures/call-reports";
++
++type Store = ReturnType<typeof memoryImportStore>;
++
++function upload(
++  store: Store,
++  csv: string,
++  { fileName = "call-reports.csv", token = "good-token" as string | null } = {},
++) {
++  const headers: Record<string, string> = { "content-type": "application/json" };
++  if (token) headers["authorization"] = `Bearer ${token}`;
++  return handleCallSlingImport(
++    new Request("https://example.test/functions/v1/callsling-import", {
++      method: "POST",
++      headers,
++      body: JSON.stringify({ fileName, csv }),
++    }),
++    store.deps,
++  );
++}
++
++async function summaryOf(response: Response): Promise<ImportSummary> {
++  expect(response.status).toBe(200);
++  return ((await response.json()) as { summary: ImportSummary }).summary;
++}
++
++// The counts per company, without the order they come in.
++function counts(summary: ImportSummary) {
++  return Object.fromEntries(
++    summary.companies.map(({ company, added, updated, alreadyHere, unreadable }) => [
++      company,
++      { added, updated, alreadyHere, unreadable },
++    ]),
++  );
++}
++
++describe("CallSling Call Reports import", () => {
++  it("imports every call of a fresh export as added, per company", async () => {
++    const store = memoryImportStore();
++
++    const summary = await summaryOf(await upload(store, callReportsCsv(FIXTURE_ROWS)));
++
++    expect(summary.rowsRead).toBe(5);
++    expect(counts(summary)).toEqual({
++      "Flying Cow Roofing": { added: 2, updated: 0, alreadyHere: 0, unreadable: 0 },
++      "Anderson Plumbing": { added: 2, updated: 0, alreadyHere: 0, unreadable: 0 },
++      "RoyalBully Agency": { added: 1, updated: 0, alreadyHere: 0, unreadable: 0 },
++    });
++    expect(summary.unreadable).toEqual([]);
++    expect(store.imports).toHaveLength(1);
++    expect(store.imports[0]?.rows).toHaveLength(5);
++  });
++
++  it("adds nothing from the same file again, and still stores its rows under the new import", async () => {
++    const store = memoryImportStore();
++    const csv = callReportsCsv(FIXTURE_ROWS);
++    await upload(store, csv);
++
++    const summary = await summaryOf(await upload(store, csv));
++
++    expect(summary.rowsRead).toBe(5);
++    expect(counts(summary)).toEqual({
++      "Flying Cow Roofing": { added: 0, updated: 0, alreadyHere: 2, unreadable: 0 },
++      "Anderson Plumbing": { added: 0, updated: 0, alreadyHere: 2, unreadable: 0 },
++      "RoyalBully Agency": { added: 0, updated: 0, alreadyHere: 1, unreadable: 0 },
++    });
++    expect(store.imports).toHaveLength(2);
++    expect(store.imports[1]?.rows.map((row) => row.callId)).toEqual([
++      "90000101",
++      "90000102",
++      "90000103",
++      "90000104",
++      "90000105",
++    ]);
++  });
++
++  it("adds only the calls an overlapping export doesn't share with an earlier one", async () => {
++    const store = memoryImportStore();
++    await upload(store, callReportsCsv([callRow(1), callRow(2), callRow(3)]));
++
++    const summary = await summaryOf(
++      await upload(store, callReportsCsv([callRow(2), callRow(3), callRow(4), callRow(5)])),
++    );
++
++    expect(counts(summary)).toEqual({
++      "Flying Cow Roofing": { added: 2, updated: 0, alreadyHere: 2, unreadable: 0 },
++    });
++  });
++
++  it("counts a call whose Tag or Note changed since its newest imported version as updated", async () => {
++    const store = memoryImportStore();
++    await upload(store, callReportsCsv([callRow(1), callRow(2), callRow(3)]));
++    await upload(store, callReportsCsv([callRow(1, { Tag: "Existing customer" })]));
++
++    const summary = await summaryOf(
++      await upload(
++        store,
++        callReportsCsv([
++          // The same as the second upload, its newest version, though the first had "All".
++          callRow(1, { Tag: "Existing customer" }),
++          callRow(2, { Notes: "Wants a roof inspection" }),
++          callRow(3),
++        ]),
++      ),
++    );
++
++    expect(counts(summary)).toEqual({
++      "Flying Cow Roofing": { added: 0, updated: 1, alreadyHere: 2, unreadable: 0 },
++    });
++  });
++
++  it("counts a call known only from a webhook delivery as already here", async () => {
++    const store = memoryImportStore({ webhookCallIds: ["7"] });
++
++    const summary = await summaryOf(await upload(store, callReportsCsv([callRow(7), callRow(8)])));
++
++    expect(counts(summary)).toEqual({
++      "Flying Cow Roofing": { added: 1, updated: 0, alreadyHere: 1, unreadable: 0 },
++    });
++    expect(store.imports[0]?.rows).toHaveLength(2);
++  });
++
++  it("reports a row without a recording link, or with a bad date, by line and reason, and stores the rest", async () => {
++    const store = memoryImportStore();
++    const csv = callReportsCsv([
++      callRow(1),
++      callRow(2, { Recording: "" }),
++      // A Note over two lines, so the rows after it start a line later.
++      callRow(3, { Notes: "Called twice\nleft a voicemail" }),
++      callRow(4, { Company: "Anderson Plumbing", "Date & Time": "31-Feb-2026 10:00" }),
++      callRow(5, { "Date & Time": "yesterday" }),
++      callRow(6),
++    ]);
++
++    const summary = await summaryOf(await upload(store, csv));
++
++    expect(summary.rowsRead).toBe(6);
++    expect(counts(summary)).toEqual({
++      "Flying Cow Roofing": { added: 3, updated: 0, alreadyHere: 0, unreadable: 2 },
++      "Anderson Plumbing": { added: 0, updated: 0, alreadyHere: 0, unreadable: 1 },
++    });
++    expect(summary.unreadable).toEqual([
++      { line: 3, company: "Flying Cow Roofing", reason: "No recording link, so no call ID" },
++      {
++        line: 6,
++        company: "Anderson Plumbing",
++        reason: 'Date & Time "31-Feb-2026 10:00" isn\'t a date',
++      },
++      { line: 7, company: "Flying Cow Roofing", reason: 'Date & Time "yesterday" isn\'t a date' },
++    ]);
++    expect(store.imports[0]?.rows.map((row) => [row.line, row.callId])).toEqual([
++      [2, "1"],
++      [4, "3"],
++      [8, "6"],
++    ]);
++    expect(store.imports[0]?.rows[1]?.row["Notes"]).toBe("Called twice\nleft a voicemail");
++  });
++
++  it.each([
++    ["another report's header", callReportsCsv([callRow(1)], ["Company", "Date", "Caller"])],
++    ["a column missing", callReportsCsv([callRow(1)], CALL_REPORTS_HEADER.slice(0, 10))],
++    [
++      "the columns in another order",
++      callReportsCsv([callRow(1)], [...CALL_REPORTS_HEADER].reverse()),
++    ],
++    ["no file at all", ""],
++    ["a header and no rows", callReportsCsv([])],
++  ])("refuses a file with %s with a plain message, and stores nothing", async (_, csv) => {
++    const store = memoryImportStore();
++
++    const response = await upload(store, csv);
++
++    expect(response.status).toBe(400);
++    const { error } = (await response.json()) as { error: string };
++    expect(error).toMatch(/Call Reports/);
++    expect(store.imports).toEqual([]);
++  });
++
++  it.each([
++    ["no sign-in", null],
++    ["a token that isn't a signed-in user's", "the-public-key"],
++  ])("refuses a request with %s, and stores nothing", async (_, token) => {
++    const store = memoryImportStore();
++
++    const response = await upload(store, callReportsCsv(FIXTURE_ROWS), { token });
++
++    expect(response.status).toBe(401);
++    expect(store.imports).toEqual([]);
++  });
++
++  it("reads US Eastern times as the right UTC instant on both sides of a daylight-saving change", async () => {
++    const store = memoryImportStore();
++    const times = [
++      // The webhook's test call of 2026-10-17 came at 16:31 UTC and shows as 12:31 in the export.
++      ["17-Oct-2026 12:31", "2026-10-17T16:31:00.000Z"],
++      ["15-Jan-2026 09:42", "2026-01-15T14:42:00.000Z"],
++      // Clocks went forward at 02:00 on 8 Mar 2026.
++      ["08-Mar-2026 01:59", "2026-03-08T06:59:00.000Z"],
++      ["08-Mar-2026 03:00", "2026-03-08T07:00:00.000Z"],
++      // And back at 02:00 on 1 Nov 2026; 01:00 to 01:59 happens twice and reads as the first.
++      ["01-Nov-2026 00:59", "2026-11-01T04:59:00.000Z"],
++      ["01-Nov-2026 01:30", "2026-11-01T05:30:00.000Z"],
++      ["01-Nov-2026 02:00", "2026-11-01T07:00:00.000Z"],
++      ["02-Nov-2025 09:15", "2025-11-02T14:15:00.000Z"],
++    ];
++
++    await upload(
++      store,
++      callReportsCsv(times.map(([text], i) => callRow(i + 1, { "Date & Time": text! }))),
++    );
++
++    expect(store.imports[0]?.rows.map((row) => row.calledAt)).toEqual(times.map(([, utc]) => utc));
++  });
++
++  it("reads the call ID from the recording link, and only from CallSling's", async () => {
++    const store = memoryImportStore();
++
++    const summary = await summaryOf(
++      await upload(
++        store,
++        callReportsCsv([
++          callRow(1, { Recording: "https://callsling.com/recording-90000777" }),
++          callRow(2, { Recording: "https://example.com/recording-90000778" }),
++          callRow(3, { Recording: "https://callsling.com/recordings" }),
++        ]),
++      ),
++    );
++
++    expect(store.imports[0]?.rows.map((row) => row.callId)).toEqual(["90000777"]);
++    expect(summary.unreadable.map((row) => [row.line, row.reason])).toEqual([
++      [3, "No recording link, so no call ID"],
++      [4, "No recording link, so no call ID"],
++    ]);
++  });
++
++  it("names a campaign the companies table doesn't have by itself, and reads a short row as unreadable", async () => {
++    const store = memoryImportStore();
++    const csv =
++      callReportsCsv([callRow(1, { Company: "Fresh Paint Spring" })]) +
++      '"WB Roofing","Google Organic","17-Oct-2026 12:31"\n';
++
++    const summary = await summaryOf(await upload(store, csv));
++
++    expect(summary.rowsRead).toBe(2);
++    expect(counts(summary)).toEqual({
++      "Fresh Paint Spring": { added: 1, updated: 0, alreadyHere: 0, unreadable: 0 },
++      "Flying Cow Roofing": { added: 0, updated: 0, alreadyHere: 0, unreadable: 1 },
++    });
++    expect(summary.unreadable).toEqual([
++      { line: 3, company: "Flying Cow Roofing", reason: "Has 3 columns, not 11" },
++    ]);
++  });
++
++  it("records who uploaded which file, and the file exactly as uploaded", async () => {
++    const store = memoryImportStore();
++    const csv = callReportsCsv(FIXTURE_ROWS).replace(/\n/g, "\r\n");
++
++    await upload(store, csv, { fileName: "call-reports-10-18-2026.csv" });
++
++    expect(store.imports[0]).toMatchObject({
++      uploadedBy: { id: "u-1", email: "stefan@example.com" },
++      fileName: "call-reports-10-18-2026.csv",
++      fileText: csv,
++    });
++    expect(store.imports[0]?.rows[3]?.row).toEqual({
++      Company: "Anderson Plumbing",
++      Source: "Google Organic",
++      "Date & Time": "17-Oct-2026 12:31",
++      "Caller Number": "(555) 010-0304",
++      "Tracking Number": "(555) 010-0801",
++      Location: "DALLAS, TX",
++      "Call Status": "completed",
++      Duration: "95",
++      Tag: "All",
++      Recording: "https://callsling.com/recording-90000104",
++      Notes: 'Asked for a "quote", call back',
++    });
++  });
++});
++
++function remove(store: Store, importId: string, { token = "good-token" as string | null } = {}) {
++  const headers: Record<string, string> = { "content-type": "application/json" };
++  if (token) headers["authorization"] = `Bearer ${token}`;
++  return handleCallSlingImport(
++    new Request("https://example.test/functions/v1/callsling-import", {
++      method: "POST",
++      headers,
++      body: JSON.stringify({ remove: importId }),
++    }),
++    store.deps,
++  );
++}
++
++describe("Removing a CallSling Call Reports import", () => {
++  it("marks the import removed, with who removed it and when, and keeps its record", async () => {
++    const store = memoryImportStore({
++      tokens: {
++        "good-token": { id: "u-1", email: "stefan@example.com" },
++        "other-token": { id: "u-2", email: "michael@example.com" },
++      },
++    });
++    await upload(store, callReportsCsv(FIXTURE_ROWS));
++    const importId = store.imports[0]!.id;
++
++    const response = await remove(store, importId, { token: "other-token" });
++
++    expect(response.status).toBe(200);
++    const { removed } = (await response.json()) as {
++      removed: { importId: string; removedAt: string; removedBy: { email: string | null } };
++    };
++    expect(removed.importId).toBe(importId);
++    expect(removed.removedBy.email).toBe("michael@example.com");
++    expect(store.imports).toHaveLength(1);
++    expect(store.imports[0]).toMatchObject({
++      removedBy: { id: "u-2", email: "michael@example.com" },
++      removedAt: removed.removedAt,
++    });
++    expect(store.imports[0]?.rows).toHaveLength(5);
++  });
++
++  it("keeps the first removal's who and when, and says so, when an import is removed twice", async () => {
++    const store = memoryImportStore({
++      tokens: {
++        "good-token": { id: "u-1", email: "stefan@example.com" },
++        "other-token": { id: "u-2", email: "michael@example.com" },
++      },
++    });
++    await upload(store, callReportsCsv(FIXTURE_ROWS));
++    const importId = store.imports[0]!.id;
++    await remove(store, importId);
++    const first = { ...store.imports[0] };
++
++    const response = await remove(store, importId, { token: "other-token" });
++
++    expect(response.status).toBe(409);
++    const { error } = (await response.json()) as { error: string };
++    expect(error).toMatch(/already removed .*by stefan@example\.com/);
++    expect(store.imports[0]).toMatchObject({
++      removedAt: first.removedAt,
++      removedBy: { id: "u-1", email: "stefan@example.com" },
++    });
++  });
++
++  it("answers 404 for an import that doesn't exist", async () => {
++    const store = memoryImportStore();
++
++    const response = await remove(store, "no-such-import");
++
++    expect(response.status).toBe(404);
++  });
++
++  it.each([
++    ["no sign-in", null],
++    ["a token that isn't a signed-in user's", "the-public-key"],
++  ])("refuses a removal with %s, and removes nothing", async (_, token) => {
++    const store = memoryImportStore();
++    await upload(store, callReportsCsv(FIXTURE_ROWS));
++
++    const response = await remove(store, store.imports[0]!.id, { token });
++
++    expect(response.status).toBe(401);
++    expect(store.imports[0]?.removedAt).toBeNull();
++  });
++
++  it("stops counting a removed import's rows at once, while another live import's still count", async () => {
++    const store = memoryImportStore();
++    await upload(store, callReportsCsv([callRow(1), callRow(2)]));
++    await upload(store, callReportsCsv([callRow(2), callRow(3)]));
++    await remove(store, store.imports[0]!.id);
++
++    const summary = await summaryOf(
++      await upload(store, callReportsCsv([callRow(1), callRow(2), callRow(3)])),
++    );
++
++    expect(counts(summary)).toEqual({
++      "Flying Cow Roofing": { added: 1, updated: 0, alreadyHere: 2, unreadable: 0 },
++    });
++  });
++});
+diff --git a/src/test/fixtures/call-reports.ts b/src/test/fixtures/call-reports.ts
+new file mode 100644
+index 0000000..4f9ce8a
+--- /dev/null
++++ b/src/test/fixtures/call-reports.ts
+@@ -0,0 +1,165 @@
++// Made-up CallSling Call Reports exports, in the real file's shape (research
++// callsling-2026-10-19.md): the real 11-column header, every field quoted, LF line endings. The
++// numbers are 555-01xx and the call IDs are invented; no row is real data. Also an in-memory store
++// for the import handler, shared by the unit tests and the browser tests.
++import type {
++  ImportDeps,
++  ImportedVersion,
++  ImportUser,
++  NewImport,
++} from "../../../supabase/functions/_shared/callsling-import";
++import type { CallSlingImport, CallSlingImportRow } from "@/lib/callsling";
++
++export const CALL_REPORTS_HEADER = [
++  "Company",
++  "Source",
++  "Date & Time",
++  "Caller Number",
++  "Tracking Number",
++  "Location",
++  "Call Status",
++  "Duration",
++  "Tag",
++  "Recording",
++  "Notes",
++] as const;
++
++export type CallReportsRow = Record<(typeof CALL_REPORTS_HEADER)[number], string>;
++
++// Call `id`, on WB Roofing's campaign unless `overrides` says otherwise.
++export function callRow(id: number, overrides: Partial<CallReportsRow> = {}): CallReportsRow {
++  const n = String(id % 100).padStart(2, "0");
++  return {
++    Company: "WB Roofing",
++    Source: "Google Organic",
++    "Date & Time": "17-Oct-2026 12:31",
++    "Caller Number": `(555) 010-03${n}`,
++    "Tracking Number": "(555) 010-0801",
++    Location: "DALLAS, TX",
++    "Call Status": "completed",
++    Duration: "95",
++    Tag: "All",
++    Recording: `https://callsling.com/recording-${id}`,
++    Notes: "",
++    ...overrides,
++  };
++}
++
++const quote = (value: string) => `"${value.replace(/"/g, '""')}"`;
++
++export function callReportsCsv(
++  rows: CallReportsRow[],
++  header: readonly string[] = CALL_REPORTS_HEADER,
++): string {
++  const lines = [header, ...rows.map((row) => CALL_REPORTS_HEADER.map((column) => row[column]))];
++  return lines.map((fields) => fields.map(quote).join(",")).join("\n") + "\n";
++}
++
++// Five calls across three companies' campaigns, the Playwright run's upload.
++export const FIXTURE_ROWS: CallReportsRow[] = [
++  callRow(90000101, { "Date & Time": "18-Oct-2026 11:37" }),
++  callRow(90000102, { "Date & Time": "02-Nov-2025 09:15", Tag: "New Customer" }),
++  callRow(90000103, {
++    Company: "Anderson Plumbing",
++    "Date & Time": "15-Mar-2026 08:05",
++    "Call Status": "Missed",
++    Duration: "",
++  }),
++  callRow(90000104, { Company: "Anderson Plumbing", Notes: 'Asked for a "quote", call back' }),
++  callRow(90000105, { Company: "RoyalBully Agency", Location: "", "Call Status": "" }),
++];
++
++export type StoredImport = NewImport & {
++  id: string;
++  uploadedAt: string;
++  // Null while the import is live.
++  removedAt: string | null;
++  removedBy: ImportUser | null;
++};
++
++// The two tables as plain arrays, behind the handler's dependencies. Users are signed in by
++// token: `tokens` maps each accepted token to its user.
++export function memoryImportStore({
++  webhookCallIds = [] as string[],
++  companies = [
++    { campaignName: "WB Roofing", companyName: "Flying Cow Roofing" },
++    { campaignName: "Anderson Plumbing", companyName: "Anderson Plumbing" },
++    { campaignName: "RoyalBully Agency", companyName: "RoyalBully Agency" },
++  ],
++  tokens = { "good-token": { id: "u-1", email: "stefan@example.com" } } as Record<
++    string,
++    { id: string; email: string | null }
++  >,
++} = {}) {
++  const imports: StoredImport[] = [];
++  let clock = Date.parse("2026-10-19T12:00:00Z");
++  const deps: ImportDeps = {
++    signedInUser: async (token) => tokens[token] ?? null,
++    companies: async () => companies,
++    webhookCallIds: async () => webhookCallIds,
++    importedVersions: async () =>
++      imports
++        .filter((upload) => !upload.removedAt)
++        .flatMap((upload) =>
++          upload.rows.map((row): ImportedVersion => ({
++            callId: row.callId,
++            line: row.line,
++            row: row.row,
++            uploadedAt: upload.uploadedAt,
++          })),
++        ),
++    save: async (upload) => {
++      const id = `import-${imports.length + 1}`;
++      clock += 60_000;
++      imports.push({
++        ...upload,
++        id,
++        uploadedAt: new Date(clock).toISOString(),
++        removedAt: null,
++        removedBy: null,
++      });
++      return id;
++    },
++    remove: async (importId, by) => {
++      const upload = imports.find((i) => i.id === importId);
++      if (!upload) return null;
++      if (upload.removedAt && upload.removedBy) {
++        return { already: true, removedAt: upload.removedAt, removedBy: upload.removedBy };
++      }
++      clock += 60_000;
++      upload.removedAt = new Date(clock).toISOString();
++      upload.removedBy = by;
++      return { already: false, removedAt: upload.removedAt, removedBy: by };
++    },
++  };
++  return { imports, deps };
++}
++
++// An import and its rows as the read side gets them from the two tables, for the routing tests.
++export function storedImport(
++  id: string,
++  uploadedAt: string,
++  fileName = `${id}.csv`,
++  removedAt: string | null = null,
++): CallSlingImport {
++  return {
++    id,
++    uploaded_at: uploadedAt,
++    uploaded_by_email: "stefan@example.com",
++    file_name: fileName,
++    summary: { rowsRead: 0, companies: [], unreadable: [] },
++    removed_at: removedAt,
++    removed_by_email: removedAt ? "stefan@example.com" : null,
++  };
++}
++
++// `calledAt` is the row's Date & Time as the import function stored it, in UTC.
++export function storedRow(
++  importId: string,
++  line: number,
++  row: CallReportsRow,
++  calledAt = "2026-10-17T16:31:00Z",
++): CallSlingImportRow {
++  const callId = /recording-(\d+)$/.exec(row.Recording)?.[1] ?? "";
++  return { import_id: importId, line, call_id: callId, called_at: calledAt, row };
++}
+diff --git a/src/test/routing.test.ts b/src/test/routing.test.ts
+index 97f4ffd..b9ec52d 100644
+--- a/src/test/routing.test.ts
++++ b/src/test/routing.test.ts
+@@ -1,6 +1,7 @@
+ import { describe, expect, it } from "vitest";
+ import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
+ import { routeMessages } from "@/lib/routing";
++import { callRow, storedImport, storedRow } from "./fixtures/call-reports";
+ import { callPayload, delivery } from "./fixtures/deliveries";
+ 
+ const FLYING_COW = "client-flying-cow";
+@@ -35,7 +36,7 @@ function call(id: number, campaignId: number, companyId = campaignId + 1000) {
+   );
+ }
+ 
+-const keys = (messages: { deliveryId: string }[]) => messages.map((m) => m.deliveryId);
++const keys = (messages: { deliveryId: string | null }[]) => messages.map((m) => m.deliveryId);
+ 
+ describe("routeMessages", () => {
+   it("sends a linked company's Messages to its Client", () => {
+@@ -345,3 +346,215 @@ describe("discovery from every delivery", () => {
+     ]);
+   });
+ });
++
++// #43: the rows of live Call Reports imports become Messages beside the webhook's deliveries.
++describe("imported calls", () => {
++  const ROYAL = "client-royal-bully";
++  const royalBully = company("10", ROYAL, {
++    campaign_name: "RoyalBully Agency",
++    company_name: "RoyalBully Agency",
++  });
++  // The outbound test call of 2026-10-17, from the webhook and as a CSV row.
++  const testCall = delivery("d1", callPayload({ call_id: 43335931 }), "2026-10-17T16:31:19Z");
++  const testCallRow = callRow(43335931, { Company: "RoyalBully Agency" });
++
++  it("makes the webhook's test call and its CSV row one Message holding both versions", () => {
++    const routed = routeMessages({
++      deliveries: [testCall],
++      companies: [royalBully],
++      imports: [storedImport("i1", "2026-10-19T12:00:00Z", "calls.csv")],
++      importRows: [storedRow("i1", 2, testCallRow)],
++    });
++
++    const messages = routed.messagesFor(ROYAL);
++    expect(messages).toHaveLength(1);
++    expect(messages[0]!.key).toBe("call:43335931");
++    expect(messages[0]!.origins).toEqual([
++      {
++        kind: "import",
++        importId: "i1",
++        fileName: "calls.csv",
++        uploadedAt: new Date("2026-10-19T12:00:00Z"),
++        line: 2,
++      },
++    ]);
++    expect(messages[0]!.earlier.map((v) => v.origins)).toEqual([
++      [{ kind: "webhook", deliveryId: "d1", receivedAt: new Date("2026-10-17T16:31:19Z") }],
++    ]);
++    expect(routed.unassigned.messages).toEqual([]);
++  });
++
++  it("shows the newest version, and keeps the others in the details, newest first", () => {
++    const tagged = { ...testCallRow, Tag: "New Customer", Notes: "Called back" };
++    const imports = [
++      storedImport("i1", "2026-10-18T12:00:00Z", "first.csv"),
++      storedImport("i2", "2026-10-19T12:00:00Z", "second.csv"),
++    ];
++    const importRows = [storedRow("i1", 2, testCallRow), storedRow("i2", 5, tagged)];
++
++    const routed = routeMessages({
++      deliveries: [testCall],
++      companies: [royalBully],
++      imports,
++      importRows,
++    });
++
++    const message = routed.messagesFor(ROYAL)[0]!;
++    expect(message.origins.map((o) => o.kind === "import" && o.fileName)).toEqual(["second.csv"]);
++    expect(message.fields).toContainEqual(["Tag", "New Customer"]);
++    expect(message.fields).toContainEqual(["Notes", "Called back"]);
++    expect(message.earlier.map((v) => v.origins[0]!.kind)).toEqual(["import", "webhook"]);
++    expect(message.earlier[0]!.fields).toContainEqual(["Tag", "All"]);
++
++    // A delivery received after the newest upload is the newest version.
++    const later = delivery("d2", callPayload({ call_id: 43335931 }), "2026-10-20T09:00:00Z");
++    const after = routeMessages({
++      deliveries: [testCall, later],
++      companies: [royalBully],
++      imports,
++      importRows,
++    });
++    expect(after.messagesFor(ROYAL)[0]!.deliveryId).toBe("d2");
++    expect(after.messagesFor(ROYAL)[0]!.earlier).toHaveLength(3);
++  });
++
++  it("collapses identical rows from several imports into one version naming each import", () => {
++    const routed = routeMessages({
++      deliveries: [],
++      companies: [royalBully],
++      imports: [
++        storedImport("i1", "2026-10-18T12:00:00Z", "first.csv"),
++        storedImport("i2", "2026-10-19T12:00:00Z", "second.csv"),
++      ],
++      importRows: [storedRow("i1", 2, testCallRow), storedRow("i2", 7, testCallRow)],
++    });
++
++    const message = routed.messagesFor(ROYAL)[0]!;
++    expect(message.earlier).toEqual([]);
++    expect(message.origins.map((o) => o.kind === "import" && [o.fileName, o.line])).toEqual([
++      ["second.csv", 7],
++      ["first.csv", 2],
++    ]);
++  });
++
++  it("drops a removed import's calls, unless another import or the webhook has them", () => {
++    const routed = routeMessages({
++      deliveries: [testCall],
++      companies: [royalBully],
++      imports: [
++        storedImport("removed", "2026-10-19T12:00:00Z", "edited.csv", "2026-10-19T13:00:00Z"),
++        storedImport("live", "2026-10-18T12:00:00Z", "kept.csv"),
++      ],
++      importRows: [
++        storedRow("removed", 2, testCallRow),
++        storedRow("removed", 3, callRow(90000301, { Company: "RoyalBully Agency" })),
++        storedRow("removed", 4, callRow(90000302, { Company: "RoyalBully Agency" })),
++        storedRow("live", 2, callRow(90000302, { Company: "RoyalBully Agency" })),
++      ],
++    });
++
++    const messages = routed.messagesFor(ROYAL);
++    expect(messages.map((m) => m.key).sort()).toEqual(["call:43335931", "call:90000302"]);
++    const kept = messages.find((m) => m.key === "call:90000302")!;
++    expect(kept.origins.map((o) => o.kind === "import" && o.fileName)).toEqual(["kept.csv"]);
++    const webhook = messages.find((m) => m.key === "call:43335931")!;
++    expect(webhook.deliveryId).toBe("d1");
++    expect(webhook.earlier).toEqual([]);
++  });
++
++  const wbRoofing = company("20", FLYING_COW, {
++    campaign_name: "WB Roofing",
++    company_name: "Flying Cow Roofing",
++  });
++
++  it("sends an imported call to its Client through its campaign name, naming the company", () => {
++    const routed = routeMessages({
++      deliveries: [],
++      companies: [wbRoofing, royalBully],
++      imports: [storedImport("i1", "2026-10-19T12:00:00Z")],
++      importRows: [storedRow("i1", 2, callRow(90000101, { Company: "WB Roofing" }))],
++    });
++
++    expect(routed.messagesFor(FLYING_COW).map((m) => m.key)).toEqual(["call:90000101"]);
++    expect(routed.messagesFor(FLYING_COW)[0]!.company.name).toBe("Flying Cow Roofing");
++    expect(routed.messagesFor(ROYAL)).toEqual([]);
++    expect(routed.unassigned.messages).toEqual([]);
++  });
++
++  it("keeps an imported call whose campaign name the table doesn't know in Unassigned, under that name", () => {
++    const routed = routeMessages({
++      deliveries: [],
++      companies: [wbRoofing],
++      imports: [storedImport("i1", "2026-10-19T12:00:00Z")],
++      importRows: [storedRow("i1", 2, callRow(90000102, { Company: "Fresh Paint Spring" }))],
++    });
++
++    expect(routed.unassigned.messages.map((m) => [m.key, m.company.name])).toEqual([
++      ["call:90000102", "Fresh Paint Spring"],
++    ]);
++    expect(routed.messagesFor(FLYING_COW)).toEqual([]);
++    // Without a campaign ID it can't be linked from here, so the CallSling page doesn't list it.
++    expect(routed.unknownCompanies).toEqual([]);
++  });
++
++  it("reads an imported row as a call: numbers in E.164, Central-ready time, status and length as given", () => {
++    const row = callRow(90000103, {
++      Company: "WB Roofing",
++      "Caller Number": "1(555) 010-0377",
++      "Tracking Number": "(555) 010-0801",
++      "Call Status": "no-answer",
++      Duration: "95",
++      Source: "Google Organic",
++    });
++    const routed = routeMessages({
++      deliveries: [],
++      companies: [wbRoofing],
++      imports: [storedImport("i1", "2026-10-19T12:00:00Z")],
++      importRows: [storedRow("i1", 2, row, "2026-03-15T13:05:00Z")],
++    });
++
++    const message = routed.messagesFor(FLYING_COW)[0]!;
++    expect(message).toMatchObject({
++      channel: "call",
++      direction: null,
++      callerNumber: "+15550100377",
++      trackingNumber: "+15550100801",
++      trackingNumberId: null,
++      status: "no-answer",
++      durationSec: 95,
++      recordingUrl: "https://callsling.com/recording-90000103",
++      deliveryId: null,
++    });
++    expect(message.at.toISOString()).toBe("2026-03-15T13:05:00.000Z");
++    expect(message.fields).toContainEqual(["Source", "Google Organic"]);
++    expect(message.fields.map(([column]) => column)).toEqual([
++      "Company",
++      "Source",
++      "Date & Time",
++      "Caller Number",
++      "Tracking Number",
++      "Location",
++      "Call Status",
++      "Duration",
++      "Tag",
++      "Recording",
++      "Notes",
++    ]);
++  });
++
++  it("gives an imported call its tracking number as its Source, not the CSV's Source column", () => {
++    const routed = routeMessages({
++      deliveries: [],
++      companies: [wbRoofing],
++      numbers: [number(501, "AI Agent - FB", "+15550100801")],
++      imports: [storedImport("i1", "2026-10-19T12:00:00Z")],
++      importRows: [
++        storedRow("i1", 2, callRow(90000104, { Company: "WB Roofing", Source: "Google GBP" })),
++      ],
++    });
++
++    expect(routed.sourcesFor(FLYING_COW)).toEqual([
++      { name: "+15550100801", labelled: false, count: 1 },
++    ]);
++  });
++});
+diff --git a/supabase/functions/_shared/callsling-import.ts b/supabase/functions/_shared/callsling-import.ts
+new file mode 100644
+index 0000000..a5b4304
+--- /dev/null
++++ b/supabase/functions/_shared/callsling-import.ts
+@@ -0,0 +1,347 @@
++// The temporary CallSling Call Reports import (#40, #42). A signed-in user uploads a Call Reports
++// export (CSV); this checks it, reads every row and stores the import: who, when, the file name,
++// the file exactly as uploaded, and each readable row with all its columns. It answers with what
++// the import did per CallSling company. Every readable row is stored, even one identical to an
++// earlier import's: duplicates are resolved when reading, so removing one import never takes a call
++// away from another that also had it. The same function removes an import (#44), as a soft remove
++// that keeps the record. Plain Web APIs only, so the edge function and the tests share
++// it, as with the webhook handler.
++
++export type ImportUser = { id: string; email: string | null };
++
++// A stored row of a live (not removed) import, as earlier uploads left it.
++export type ImportedVersion = {
++  callId: string;
++  line: number;
++  row: Record<string, string>;
++  uploadedAt: string;
++};
++
++export type ImportRow = {
++  // The file's line the row starts on; the header is line 1.
++  line: number;
++  callId: string;
++  // An ISO instant in UTC.
++  calledAt: string;
++  // Every column, exactly as given.
++  row: Record<string, string>;
++};
++
++export type CompanyCounts = {
++  company: string;
++  added: number;
++  updated: number;
++  alreadyHere: number;
++  unreadable: number;
++};
++
++export type ImportSummary = {
++  // Every row after the header, readable or not, to compare with the portal's "N calls".
++  rowsRead: number;
++  companies: CompanyCounts[];
++  unreadable: { line: number; company: string; reason: string }[];
++};
++
++export type NewImport = {
++  uploadedBy: ImportUser;
++  fileName: string;
++  fileText: string;
++  summary: ImportSummary;
++  rows: ImportRow[];
++};
++
++export type ImportDeps = {
++  signedInUser: (token: string) => Promise<ImportUser | null>;
++  // The companies table's campaign names, each with its company's name.
++  companies: () => Promise<{ campaignName: string; companyName: string }[]>;
++  importedVersions: () => Promise<ImportedVersion[]>;
++  // The call IDs of the stored webhook deliveries.
++  webhookCallIds: () => Promise<string[]>;
++  // Stores the import and its rows together, and gives the import's ID.
++  save: (upload: NewImport) => Promise<string>;
++  // Marks a live import removed by `by`, now. Gives when and by whom it was removed: now, or, for
++  // an import already removed, the first time. Null when there is no such import.
++  remove: (importId: string, by: ImportUser) => Promise<Removal | null>;
++};
++
++export type Removal = {
++  // Whether this request removed it, or an earlier one had.
++  already: boolean;
++  removedAt: string;
++  removedBy: ImportUser;
++};
++
++// The export's header, in order (research callsling-2026-10-19.md).
++export const CALL_REPORTS_COLUMNS = [
++  "Company",
++  "Source",
++  "Date & Time",
++  "Caller Number",
++  "Tracking Number",
++  "Location",
++  "Call Status",
++  "Duration",
++  "Tag",
++  "Recording",
++  "Notes",
++] as const;
++
++// Well above one export (the real one of 2026-10-19 is 260 KB), and below the edge function's
++// own request limit.
++const MAX_FILE_CHARS = 20_000_000;
++
++export async function handleCallSlingImport(request: Request, deps: ImportDeps): Promise<Response> {
++  if (request.method !== "POST") return refuse(405, "Only POST is accepted");
++
++  // The gateway's JWT check also passes the project's public key, so the user is checked here.
++  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim() ?? "";
++  const user = token ? await deps.signedInUser(token) : null;
++  if (!user) return refuse(401, "Sign in first");
++
++  let sent: unknown;
++  try {
++    sent = await request.json();
++  } catch {
++    sent = null;
++  }
++  const removing = (sent as { remove?: unknown } | null)?.remove;
++  if (removing !== undefined) return removeImport(removing, user, deps);
++
++  const upload = readUpload(sent);
++  if (typeof upload === "string") return refuse(400, upload);
++  const { fileName, csv } = upload;
++
++  const [header, ...body] = parseCsv(csv);
++  if (!header || !sameColumns(header.fields)) {
++    return refuse(
++      400,
++      "This isn't a CallSling Call Reports export: its first line should be the 11 Call Reports " +
++        `columns (${CALL_REPORTS_COLUMNS.join(", ")}). Nothing was imported.`,
++    );
++  }
++  if (body.length === 0) {
++    return refuse(400, "This Call Reports export has no calls in it. Nothing was imported.");
++  }
++
++  const companyOf = new Map((await deps.companies()).map((c) => [c.campaignName, c.companyName]));
++  const newest = newestVersions(await deps.importedVersions());
++  const fromWebhook = new Set((await deps.webhookCallIds()).map(String));
++
++  // A campaign the companies table doesn't have is counted under its own name.
++  const perCompany = new Map<string, CompanyCounts>();
++  const countsFor = (campaign: string) => {
++    const company = companyOf.get(campaign) ?? campaign;
++    let counts = perCompany.get(company);
++    if (!counts) {
++      counts = { company, added: 0, updated: 0, alreadyHere: 0, unreadable: 0 };
++      perCompany.set(company, counts);
++    }
++    return counts;
++  };
++
++  const rows: ImportRow[] = [];
++  const unreadable: ImportSummary["unreadable"] = [];
++  for (const { line, fields } of body) {
++    const row = Object.fromEntries(
++      CALL_REPORTS_COLUMNS.map((column, i) => [column, fields[i] ?? ""]),
++    );
++    const counts = countsFor(row["Company"] ?? "");
++    const read = readRow(fields.length, row);
++    if (typeof read === "string") {
++      counts.unreadable++;
++      unreadable.push({ line, company: counts.company, reason: read });
++      continue;
++    }
++    const { callId, calledAt } = read;
++    const known = newest.get(callId);
++    if (known) counts[sameRow(known, row) ? "alreadyHere" : "updated"]++;
++    else if (fromWebhook.has(callId)) counts.alreadyHere++;
++    else counts.added++;
++    // A call the file lists twice is compared with its earlier row the second time.
++    newest.set(callId, row);
++    rows.push({ line, callId, calledAt, row });
++  }
++
++  const summary: ImportSummary = {
++    rowsRead: body.length,
++    companies: [...perCompany.values()],
++    unreadable,
++  };
++  const importId = await deps.save({ uploadedBy: user, fileName, fileText: csv, summary, rows });
++  return json(200, { importId, summary });
++}
++
++// Removal (#44) is a soft remove: the import stays, marked with who removed it and when, and its
++// rows stop counting at once, here and in the views.
++async function removeImport(importId: unknown, user: ImportUser, deps: ImportDeps) {
++  if (typeof importId !== "string" || !importId) {
++    return refuse(400, "Say which import to remove: { remove: <import ID> }.");
++  }
++  const removal = await deps.remove(importId, user);
++  if (!removal) return refuse(404, "There's no such import. Nothing was removed.");
++  const { already, removedAt, removedBy } = removal;
++  if (already) {
++    return refuse(
++      409,
++      `This import was already removed ${removedAt} by ${removedBy.email ?? removedBy.id}.`,
++    );
++  }
++  return json(200, { removed: { importId, removedAt, removedBy } });
++}
++
++function readUpload(body: unknown): { fileName: string; csv: string } | string {
++  const shape = "Send the file as JSON: { fileName, csv }.";
++  const { fileName, csv } = (body ?? {}) as { fileName?: unknown; csv?: unknown };
++  if (typeof csv !== "string") return shape;
++  if (csv.length > MAX_FILE_CHARS) return "This file is too large for a Call Reports export.";
++  return { fileName: typeof fileName === "string" && fileName ? fileName : "(no name)", csv };
++}
++
++// The row's call ID and instant, or why it can't be read.
++function readRow(
++  width: number,
++  row: Record<string, string>,
++): { callId: string; calledAt: string } | string {
++  if (width !== CALL_REPORTS_COLUMNS.length) {
++    return `Has ${width} columns, not ${CALL_REPORTS_COLUMNS.length}`;
++  }
++  const callId = callIdOf(row["Recording"] ?? "");
++  if (!callId) return "No recording link, so no call ID";
++  const calledAt = easternToUtc(row["Date & Time"] ?? "");
++  if (!calledAt) return `Date & Time "${row["Date & Time"]}" isn't a date`;
++  return { callId, calledAt };
++}
++
++function sameColumns(fields: string[]): boolean {
++  return (
++    fields.length === CALL_REPORTS_COLUMNS.length &&
++    CALL_REPORTS_COLUMNS.every((column, i) => fields[i] === column)
++  );
++}
++
++// Each call's newest imported row: from the latest upload, and within one upload its last row.
++function newestVersions(versions: ImportedVersion[]): Map<string, Record<string, string>> {
++  const newest = new Map<string, ImportedVersion>();
++  for (const version of versions) {
++    const held = newest.get(version.callId);
++    if (
++      !held ||
++      version.uploadedAt > held.uploadedAt ||
++      (version.uploadedAt === held.uploadedAt && version.line > held.line)
++    ) {
++      newest.set(version.callId, version);
++    }
++  }
++  return new Map([...newest].map(([callId, version]) => [callId, version.row]));
++}
++
++function sameRow(a: Record<string, string>, b: Record<string, string>): boolean {
++  return CALL_REPORTS_COLUMNS.every((column) => (a[column] ?? "") === (b[column] ?? ""));
++}
++
++// CallSling's call ID, from the recording link `https://callsling.com/recording-<call_id>`.
++export function callIdOf(recording: string): string | null {
++  return /^https?:\/\/(?:www\.)?callsling\.com\/recording-(\d+)\/?$/i.exec(recording.trim())?.[1] ?? null;
++}
++
++const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
++
++// `DD-Mon-YYYY HH:MM` in US Eastern, as an ISO instant in UTC; null when it isn't one.
++export function easternToUtc(text: string): string | null {
++  const match = /^(\d{1,2})-([A-Za-z]{3})-(\d{4}) (\d{1,2}):(\d{2})$/.exec(text.trim());
++  if (!match) return null;
++  const [, dd, mon, yyyy, hh, mm] = match;
++  const month = MONTHS.findIndex((m) => m.toLowerCase() === mon!.toLowerCase());
++  const [day, year, hour, minute] = [Number(dd), Number(yyyy), Number(hh), Number(mm)];
++  const wall = Date.UTC(year, month, day, hour, minute);
++  const check = new Date(wall);
++  if (month < 0 || hour > 23 || minute > 59 || check.getUTCDate() !== day) return null;
++  // Eastern is UTC-5 or UTC-4. Try the earlier instant first, so an hour that happens twice in
++  // November reads as its first (daylight) occurrence.
++  for (const offsetHours of [4, 5]) {
++    const instant = wall + offsetHours * 3_600_000;
++    if (easternWallClock(instant) === wall) return new Date(instant).toISOString();
++  }
++  // A time skipped in March, when clocks jump from 02:00 to 03:00: read as standard time.
++  return new Date(wall + 5 * 3_600_000).toISOString();
++}
++
++const eastern = new Intl.DateTimeFormat("en-US", {
++  timeZone: "America/New_York",
++  hourCycle: "h23",
++  year: "numeric",
++  month: "numeric",
++  day: "numeric",
++  hour: "numeric",
++  minute: "numeric",
++});
++
++// The Eastern wall-clock time of an instant, as if that wall clock were UTC.
++function easternWallClock(instant: number): number {
++  const part = (type: string) =>
++    Number(eastern.formatToParts(instant).find((p) => p.type === type)?.value);
++  return Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"));
++}
++
++// RFC 4180: quoted fields may hold commas, doubled quotes and line breaks. Each record keeps the
++// line it starts on. A byte-order mark is skipped, and blank lines are not records.
++function parseCsv(text: string): { line: number; fields: string[] }[] {
++  const records: { line: number; fields: string[] }[] = [];
++  let fields: string[] = [];
++  let field = "";
++  let quoted = false;
++  let line = 1;
++  let start = 1;
++  let blank = true;
++  const endRecord = () => {
++    fields.push(field);
++    if (!blank) records.push({ line: start, fields });
++    fields = [];
++    field = "";
++    blank = true;
++  };
++  for (let i = text.charCodeAt(0) === 0xfeff ? 1 : 0; i < text.length; i++) {
++    const char = text[i]!;
++    if (quoted) {
++      if (char === '"' && text[i + 1] === '"') {
++        field += '"';
++        i++;
++      } else if (char === '"') {
++        quoted = false;
++      } else {
++        if (char === "\n") line++;
++        field += char;
++      }
++      continue;
++    }
++    if (char === '"') {
++      quoted = true;
++      blank = false;
++    } else if (char === ",") {
++      fields.push(field);
++      field = "";
++      blank = false;
++    } else if (char === "\n" || char === "\r") {
++      if (char === "\r" && text[i + 1] === "\n") i++;
++      endRecord();
++      line++;
++      start = line;
++    } else {
++      field += char;
++      blank = false;
++    }
++  }
++  if (!blank || field) endRecord();
++  return records;
++}
++
++function refuse(status: number, error: string): Response {
++  return json(status, { error });
++}
++
++function json(status: number, body: unknown): Response {
++  return new Response(JSON.stringify(body), {
++    status,
++    headers: { "content-type": "application/json" },
++  });
++}
+diff --git a/supabase/functions/callsling-import/index.ts b/supabase/functions/callsling-import/index.ts
+new file mode 100644
+index 0000000..49cd5b4
+--- /dev/null
++++ b/supabase/functions/callsling-import/index.ts
+@@ -0,0 +1,134 @@
++// The temporary CallSling Call Reports import (#40, #42): a signed-in user posts
++// { fileName, csv }, and gets back what the import did; or posts { remove: <import ID> } to remove
++// an import (#44). The rules are in
++// ../_shared/callsling-import.ts; this only wires them to the database with the service role.
++// Signed-in users only: the gateway's JWT check also passes the project's public key, so the
++// handler checks for a real user itself.
++import { createClient } from "npm:@supabase/supabase-js@2";
++import { handleCallSlingImport, type ImportedVersion } from "../_shared/callsling-import.ts";
++
++const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
++  auth: { persistSession: false, autoRefreshToken: false },
++});
++
++const cors = {
++  "access-control-allow-origin": "*",
++  "access-control-allow-headers": "authorization, x-client-info, apikey, content-type",
++};
++
++// The API returns at most 1000 rows per request, and one export is 1,626.
++const PAGE = 1000;
++
++async function allPages<T>(
++  read: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
++): Promise<T[]> {
++  const all: T[] = [];
++  for (let from = 0; ; from += PAGE) {
++    const { data, error } = await read(from, from + PAGE - 1);
++    if (error) throw error;
++    all.push(...(data ?? []));
++    if ((data ?? []).length < PAGE) return all;
++  }
++}
++
++Deno.serve(async (request) => {
++  if (request.method === "OPTIONS") return new Response(null, { headers: cors });
++
++  const response = await handleCallSlingImport(request, {
++    signedInUser: async (token) => {
++      const { data } = await db.auth.getUser(token);
++      return data.user ? { id: data.user.id, email: data.user.email ?? null } : null;
++    },
++    companies: async () => {
++      const { data, error } = await db.from("callsling_companies").select("campaign_name, company_name");
++      if (error) throw error;
++      return (data ?? []).map((c) => ({ campaignName: c.campaign_name, companyName: c.company_name }));
++    },
++    // Every row of the imports not removed.
++    importedVersions: async () => {
++      type Stored = {
++        call_id: string;
++        line: number;
++        row: Record<string, string>;
++        callsling_imports: { uploaded_at: string };
++      };
++      const rows = await allPages<Stored>((from, to) =>
++        db
++          .from("callsling_import_rows")
++          .select("call_id, line, row, callsling_imports!inner(uploaded_at)")
++          .is("callsling_imports.removed_at", null)
++          .order("import_id")
++          .order("line")
++          .range(from, to)
++          .returns<Stored[]>(),
++      );
++      return rows.map(
++        (r): ImportedVersion => ({
++          callId: r.call_id,
++          line: r.line,
++          row: r.row,
++          uploadedAt: r.callsling_imports.uploaded_at,
++        }),
++      );
++    },
++    webhookCallIds: async () => {
++      const rows = await allPages<{ call_id: string | null }>((from, to) =>
++        db
++          .from("callsling_deliveries")
++          .select("call_id:payload->call->>call_id")
++          .order("id")
++          .range(from, to)
++          .returns<{ call_id: string | null }[]>(),
++      );
++      return rows.flatMap((r) => (r.call_id ? [r.call_id] : []));
++    },
++    save: async (upload) => {
++      const { data, error } = await db.rpc("record_callsling_import", {
++        uploaded_by: upload.uploadedBy.id,
++        uploaded_by_email: upload.uploadedBy.email,
++        file_name: upload.fileName,
++        file_text: upload.fileText,
++        summary: upload.summary,
++        rows: upload.rows.map((r) => ({
++          line: r.line,
++          call_id: r.callId,
++          called_at: r.calledAt,
++          row: r.row,
++        })),
++      });
++      if (error) throw error;
++      return data as string;
++    },
++    // A soft remove, through remove_callsling_import (#44): who and when are recorded, and an
++    // import already removed keeps its first removal's.
++    remove: async (importId, by) => {
++      // Import IDs are UUIDs; anything else names no import.
++      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(importId)) return null;
++      type Removed = {
++        already: boolean;
++        removed_at: string;
++        removed_by: string;
++        removed_by_email: string | null;
++      };
++      const { data, error } = await db
++        .rpc("remove_callsling_import", {
++          target_import: importId,
++          remover: by.id,
++          remover_email: by.email,
++        })
++        .returns<Removed[]>();
++      if (error) throw error;
++      const removed = data?.[0];
++      if (!removed) return null;
++      return {
++        already: removed.already,
++        removedAt: removed.removed_at,
++        removedBy: { id: removed.removed_by, email: removed.removed_by_email },
++      };
++    },
++  });
++
++  const headers = new Headers(response.headers);
++  for (const [name, value] of Object.entries(cors)) headers.set(name, value);
++  return new Response(response.body, { status: response.status, headers });
++});
+diff --git a/supabase/migrations/20261019120000_callsling_imports.sql b/supabase/migrations/20261019120000_callsling_imports.sql
+new file mode 100644
+index 0000000..8d14c23
+--- /dev/null
++++ b/supabase/migrations/20261019120000_callsling_imports.sql
+@@ -0,0 +1,85 @@
++-- The temporary CallSling Call Reports import (#40, #42). CallSling doesn't deliver inbound calls
++-- to the webhook and refuses our servers at its API (#24), so its calls come in as the CSV export
++-- of its Call Reports, uploaded on the CallSling page. Every upload is kept: who, when, the file as
++-- uploaded, the summary it answered with, and each readable row with every column as given. Rows
++-- identical to an earlier import's are stored too: duplicates are resolved when reading, by call
++-- ID, so removing one import never takes away a call another import also holds.
++--
++-- Signed-in users read both tables. Nobody writes from the browser: the callsling-import edge
++-- function records an upload with the service role, through record_callsling_import below, so an
++-- import and its rows are stored together or not at all. Removal (#44) is a soft remove that keeps
++-- the record. The anon role gets nothing.
++
++create table public.callsling_imports (
++  id uuid primary key default gen_random_uuid(),
++  uploaded_at timestamptz not null default now(),
++  uploaded_by uuid not null,
++  uploaded_by_email text,
++  file_name text not null,
++  -- The file's text exactly as uploaded.
++  file_text text not null,
++  -- What the upload answered: rows read, per company added / updated / already here / unreadable,
++  -- and each unreadable row's line and reason.
++  summary jsonb not null,
++  -- Null while the import is live.
++  removed_at timestamptz,
++  removed_by uuid,
++  removed_by_email text
++);
++alter table public.callsling_imports enable row level security;
++create policy "Signed-in users read CallSling imports" on public.callsling_imports
++  for select to authenticated using (true);
++create index callsling_imports_uploaded_at on public.callsling_imports (uploaded_at desc);
++
++create table public.callsling_import_rows (
++  import_id uuid not null references public.callsling_imports (id),
++  -- The file's line the row starts on; the header is line 1.
++  line integer not null,
++  -- CallSling's call ID, from the row's recording link; the same ID the webhook and the API use.
++  call_id text not null,
++  -- Date & Time, given in US Eastern without seconds, as an instant.
++  called_at timestamptz not null,
++  -- Every column of the row, exactly as given, keyed by the header's names.
++  "row" jsonb not null,
++  primary key (import_id, line)
++);
++alter table public.callsling_import_rows enable row level security;
++create policy "Signed-in users read CallSling import rows" on public.callsling_import_rows
++  for select to authenticated using (true);
++create index callsling_import_rows_call_id on public.callsling_import_rows (call_id);
++
++revoke all on public.callsling_imports, public.callsling_import_rows
++  from public, anon, authenticated;
++grant select on public.callsling_imports, public.callsling_import_rows to authenticated;
++
++-- One upload and its rows, in one transaction. rows is a JSON array of
++-- { line, call_id, called_at, row }. For the import function only.
++create function public.record_callsling_import(
++  uploaded_by uuid,
++  uploaded_by_email text,
++  file_name text,
++  file_text text,
++  summary jsonb,
++  rows jsonb
++)
++returns uuid
++language plpgsql volatile set search_path = ''
++as $$
++declare
++  new_id uuid;
++begin
++  insert into public.callsling_imports
++    (uploaded_by, uploaded_by_email, file_name, file_text, summary)
++    values (uploaded_by, uploaded_by_email, file_name, file_text, summary)
++    returning id into new_id;
++  insert into public.callsling_import_rows (import_id, line, call_id, called_at, "row")
++    select new_id, r.line, r.call_id, r.called_at, r."row"
++    from jsonb_to_recordset(coalesce(rows, '[]'::jsonb))
++      as r (line integer, call_id text, called_at timestamptz, "row" jsonb);
++  return new_id;
++end;
++$$;
++revoke all on function public.record_callsling_import(uuid, text, text, text, jsonb, jsonb)
++  from public, anon, authenticated;
++grant execute on function public.record_callsling_import(uuid, text, text, text, jsonb, jsonb)
++  to service_role;
+diff --git a/supabase/migrations/20261019130000_callsling_import_removal.sql b/supabase/migrations/20261019130000_callsling_import_removal.sql
+new file mode 100644
+index 0000000..be00ceb
+--- /dev/null
++++ b/supabase/migrations/20261019130000_callsling_import_removal.sql
+@@ -0,0 +1,31 @@
++-- Removing a CallSling Call Reports import (#40, #44). A soft remove: the import and its rows stay,
++-- marked with who removed it and when, and the views stop counting its rows at once (they read
++-- only imports whose removed_at is null). The callsling-import edge function calls this with the
++-- service role once it has checked the user's token, so the browser can't write either table.
++--
++-- One row back: whether an earlier removal had already done it (then its who and when are kept),
++-- and when and by whom it was removed. No row when there is no such import.
++create function public.remove_callsling_import(
++  target_import uuid,
++  remover uuid,
++  remover_email text
++)
++returns table (already boolean, removed_at timestamptz, removed_by uuid, removed_by_email text)
++language plpgsql volatile set search_path = ''
++as $$
++begin
++  return query
++    update public.callsling_imports i
++      set removed_at = now(), removed_by = remover, removed_by_email = remover_email
++      where i.id = target_import and i.removed_at is null
++      returning false, i.removed_at, i.removed_by, i.removed_by_email;
++  if found then return; end if;
++  return query
++    select true, i.removed_at, i.removed_by, i.removed_by_email
++      from public.callsling_imports i
++      where i.id = target_import;
++end;
++$$;
++revoke all on function public.remove_callsling_import(uuid, uuid, text)
++  from public, anon, authenticated;
++grant execute on function public.remove_callsling_import(uuid, uuid, text) to service_role;

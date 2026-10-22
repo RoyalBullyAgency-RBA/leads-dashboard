@@ -1,0 +1,631 @@
+diff --git a/src/lib/callsling.ts b/src/lib/callsling.ts
+index c87c358..b8e4dab 100644
+--- a/src/lib/callsling.ts
++++ b/src/lib/callsling.ts
+@@ -1,17 +1,15 @@
+-// The browser's side of the CallSling connection. Keys go in through set_callsling_key and are
+-// never read back; status and deliveries come out. See supabase/migrations/*_callsling_connection.sql.
++// The browser's side of the CallSling connection. The two keys are Lovable Cloud secrets; the
++// browser only sees their masked hints. Status and deliveries come out of the database. See
++// supabase/migrations/*_callsling_*.sql and supabase/functions/_shared/callsling-keys.ts.
+ import type { SupabaseClient } from "@supabase/supabase-js";
+ import { supabase } from "@/integrations/supabase/client";
+ 
+ // The generated Database types don't know these tables yet; Lovable regenerates them on sync.
+ const db = () => supabase as unknown as SupabaseClient;
+ 
+-export type KeyKind = "signature" | "api";
+-
+ export type ConnectionStatus = {
+-  signature_key_set_at: string | null;
+-  api_key_set_at: string | null;
+   api_checked_at: string | null;
++  api_checked_key_hint: string | null;
+   api_check_status: number | null;
+   api_check_message: string | null;
+   last_refused_at: string | null;
+@@ -26,6 +24,14 @@ export type StoredDelivery = {
+   payload: unknown;
+ };
+ 
++export type KeyHints = { signatureKeyHint: string | null; apiKeyHint: string | null };
++
++// The Lovable Cloud secret each key lives in, for the page's instructions.
++export const SECRET_NAMES = {
++  signature: "CALLSLING_SIGNATURE_KEY",
++  api: "CALLSLING_API_KEY",
++} as const;
++
+ export function webhookAddress(): string {
+   const base = String(import.meta.env["VITE_SUPABASE_URL"] ?? "").replace(/\/+$/, "");
+   return `${base}/functions/v1/callsling-webhook`;
+@@ -37,9 +43,13 @@ export async function connectionStatus(): Promise<ConnectionStatus | null> {
+   return ((data as ConnectionStatus[] | null) ?? [])[0] ?? null;
+ }
+ 
+-export async function saveKey(kind: KeyKind, value: string): Promise<void> {
+-  const { error } = await db().rpc("set_callsling_key", { kind, value });
+-  if (error) throw error;
++export async function keyHints(): Promise<KeyHints> {
++  const { data, error } = await db().functions.invoke<KeyHints>("callsling-keys", {
++    method: "GET",
++  });
++  if (error) throw await functionError(error);
++  if (!data) throw new Error("No answer from the key check");
++  return data;
+ }
+ 
+ export async function checkApiKey(): Promise<{ status: number; message: string }> {
+@@ -47,16 +57,18 @@ export async function checkApiKey(): Promise<{ status: number; message: string }
+     "callsling-api-check",
+     { method: "POST" },
+   );
+-  if (error) {
+-    // A non-2xx answer carries the function's own reason in its body.
+-    const body: unknown = await (error as { context?: Response }).context?.json().catch(() => null);
+-    const reason = (body as { error?: unknown } | null)?.error;
+-    throw typeof reason === "string" ? new Error(reason) : error;
+-  }
++  if (error) throw await functionError(error);
+   if (!data) throw new Error("No answer from the API check");
+   return data;
+ }
+ 
++// A non-2xx answer carries the function's own reason in its body.
++async function functionError(error: unknown): Promise<unknown> {
++  const body: unknown = await (error as { context?: Response }).context?.json().catch(() => null);
++  const reason = (body as { error?: unknown } | null)?.error;
++  return typeof reason === "string" ? new Error(reason) : error;
++}
++
+ export async function recentDeliveries(limit = 50): Promise<StoredDelivery[]> {
+   const { data, error } = await db()
+     .from("callsling_deliveries")
+diff --git a/src/routes/_authed/callsling.tsx b/src/routes/_authed/callsling.tsx
+index 52a17cf..4e06e5e 100644
+--- a/src/routes/_authed/callsling.tsx
++++ b/src/routes/_authed/callsling.tsx
+@@ -1,19 +1,21 @@
+ // CallSling connection (#14, Stefan 2026-10-17: "the dashboard where you ask me the API key and
+-// the webhook URL"). The webhook address to paste into CallSling, the two keys (saved, never shown
+-// back), an API key test that shows CallSling's own answer, and every delivery as it arrives.
++// the webhook URL"). The webhook address to paste into CallSling and whether CallSling has reached
++// it, the two keys (Lovable Cloud secrets since Stefan, 2026-10-18; shown here masked), an API key
++// test that shows CallSling's own answer, and every delivery as it arrives.
+ import { createFileRoute } from "@tanstack/react-router";
+ import { format } from "date-fns";
+ import { Check, Copy } from "lucide-react";
+-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
++import { useCallback, useEffect, useState, type ReactNode } from "react";
+ import { AppShell } from "@/components/app-shell";
+ import {
++  SECRET_NAMES,
+   checkApiKey,
+   connectionStatus,
++  keyHints,
+   recentDeliveries,
+-  saveKey,
+   webhookAddress,
+   type ConnectionStatus,
+-  type KeyKind,
++  type KeyHints,
+   type StoredDelivery,
+ } from "@/lib/callsling";
+ import { cn } from "@/lib/utils";
+@@ -28,16 +30,19 @@ const REFRESH_MS = 10_000;
+ function CallSlingPage() {
+   const { session } = Route.useRouteContext();
+   const [status, setStatus] = useState<ConnectionStatus | null>(null);
++  const [hints, setHints] = useState<KeyHints | null>(null);
+   const [deliveries, setDeliveries] = useState<StoredDelivery[] | null>(null);
+   const [loadError, setLoadError] = useState<string | null>(null);
+ 
+   const refresh = useCallback(async () => {
+     try {
+-      const [nextStatus, nextDeliveries] = await Promise.all([
++      const [nextStatus, nextHints, nextDeliveries] = await Promise.all([
+         connectionStatus(),
++        keyHints(),
+         recentDeliveries(),
+       ]);
+       setStatus(nextStatus);
++      setHints(nextHints);
+       setDeliveries(nextDeliveries);
+       setLoadError(null);
+     } catch (error) {
+@@ -51,6 +56,8 @@ function CallSlingPage() {
+     return () => clearInterval(timer);
+   }, [refresh]);
+ 
++  const lastDelivery = deliveries?.[0]?.received_at ?? null;
++
+   return (
+     <AppShell
+       session={session}
+@@ -64,39 +71,40 @@ function CallSlingPage() {
+         <Section
+           step={1}
+           title="Webhook address"
+-          done={deliveries !== null && deliveries.length > 0}
++          done={lastDelivery !== null}
+           intro="Paste this into CallSling's webhook settings, so CallSling sends each new call and text here."
+         >
+           <CopyField value={webhookAddress()} />
++          <Reached deliveries={deliveries} />
+         </Section>
+ 
+         <Section
+           step={2}
+           title="Signature key"
+-          done={Boolean(status?.signature_key_set_at)}
+-          intro="In CallSling: Account → API Integration → Generate Signature Key. Paste it here. The dashboard uses it to accept only deliveries CallSling signed."
++          done={Boolean(hints?.signatureKeyHint)}
++          intro="In CallSling: Integrations → Generate Signature Key. The dashboard uses it to accept only deliveries CallSling signed."
+         >
+-          <KeyForm
+-            kind="signature"
+-            label="Signature key"
+-            savedAt={status?.signature_key_set_at ?? null}
+-            onSaved={refresh}
++          <SecretStatus
++            hint={hints?.signatureKeyHint}
++            secret={SECRET_NAMES.signature}
++            loaded={hints !== null}
+           />
+         </Section>
+ 
+         <Section
+           step={3}
+           title="API key"
+-          done={status?.api_check_message?.startsWith("CallSling accepted") ?? false}
+-          intro="For fetching past calls. Paste the API key from CallSling, then test it."
++          done={apiAccepted(status, hints)}
++          intro="For fetching past calls. In CallSling: Integrations → API Key."
+         >
+-          <KeyForm
+-            kind="api"
+-            label="API key"
+-            savedAt={status?.api_key_set_at ?? null}
+-            onSaved={refresh}
++          <SecretStatus
++            hint={hints?.apiKeyHint}
++            secret={SECRET_NAMES.api}
++            loaded={hints !== null}
+           />
+-          {status?.api_key_set_at && <ApiCheck status={status} onChecked={refresh} />}
++          {hints?.apiKeyHint && (
++            <ApiCheck status={status} currentHint={hints.apiKeyHint} onChecked={refresh} />
++          )}
+         </Section>
+ 
+         <Section
+@@ -179,76 +187,63 @@ function CopyField({ value }: { value: string }) {
+   );
+ }
+ 
+-function KeyForm({
+-  kind,
+-  label,
+-  savedAt,
+-  onSaved,
++// We can't read CallSling's settings, so a delivery is the proof the address is pasted there.
++function Reached({ deliveries }: { deliveries: StoredDelivery[] | null }) {
++  if (deliveries === null) return null;
++  const last = deliveries[0]?.received_at;
++  return last ? (
++    <Notice tone="good">CallSling has reached this address. Last delivery {when(last)}.</Notice>
++  ) : (
++    <Notice tone="warn">
++      CallSling hasn't reached this address yet. Once it's pasted and saved in CallSling, make a
++      test call to a CallSling number; this turns green when the first delivery arrives.
++    </Notice>
++  );
++}
++
++function SecretStatus({
++  hint,
++  secret,
++  loaded,
+ }: {
+-  kind: KeyKind;
+-  label: string;
+-  savedAt: string | null;
+-  onSaved: () => Promise<void>;
++  hint: string | null | undefined;
++  secret: string;
++  loaded: boolean;
+ }) {
+-  const [value, setValue] = useState("");
+-  const [saving, setSaving] = useState(false);
+-  const [error, setError] = useState<string | null>(null);
+-
+-  async function submit(event: FormEvent) {
+-    event.preventDefault();
+-    if (!value.trim()) return;
+-    setSaving(true);
+-    setError(null);
+-    try {
+-      await saveKey(kind, value);
+-      setValue("");
+-      await onSaved();
+-    } catch (cause) {
+-      setError(messageOf(cause));
+-    } finally {
+-      setSaving(false);
+-    }
++  if (!loaded) return <p className="text-sm text-zinc-400">Loading…</p>;
++  if (hint) {
++    return (
++      <p className="flex flex-wrap items-center gap-2 text-sm">
++        <span className="text-emerald-700">Set in Lovable:</span>
++        <code className="rounded bg-zinc-100 px-2 py-0.5 font-mono text-xs text-zinc-700">
++          {hint}
++        </code>
++      </p>
++    );
+   }
+-
+   return (
+-    <form onSubmit={(event) => void submit(event)} className="space-y-2">
+-      <p className="text-sm">
+-        {savedAt ? (
+-          <span className="text-emerald-700">
+-            Saved {when(savedAt)}. It isn't shown again; paste a new one to replace it.
+-          </span>
+-        ) : (
+-          <span className="text-zinc-500">Not saved yet.</span>
+-        )}
+-      </p>
+-      <div className="flex gap-2">
+-        <input
+-          type="password"
+-          autoComplete="off"
+-          value={value}
+-          onChange={(event) => setValue(event.target.value)}
+-          placeholder={savedAt ? `New ${label.toLowerCase()}` : label}
+-          aria-label={label}
+-          className="min-w-0 flex-1 rounded-lg border border-zinc-200 px-3 py-2 text-sm focus:border-zinc-400 focus:outline-none"
+-        />
+-        <button
+-          type="submit"
+-          disabled={saving || !value.trim()}
+-          className="shrink-0 rounded-lg bg-zinc-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-40"
+-        >
+-          {saving ? "Saving…" : "Save"}
+-        </button>
+-      </div>
+-      {error && <Notice tone="bad">{error}</Notice>}
+-    </form>
++    <Notice tone="warn">
++      Not set. In Lovable: Cloud → Secrets, add <code className="font-mono">{secret}</code> with the
++      key from CallSling.
++    </Notice>
++  );
++}
++
++function apiAccepted(status: ConnectionStatus | null, hints: KeyHints | null): boolean {
++  return Boolean(
++    hints?.apiKeyHint &&
++    status?.api_checked_key_hint === hints.apiKeyHint &&
++    status.api_check_message?.startsWith("CallSling accepted"),
+   );
+ }
+ 
+ function ApiCheck({
+   status,
++  currentHint,
+   onChecked,
+ }: {
+-  status: ConnectionStatus;
++  status: ConnectionStatus | null;
++  currentHint: string;
+   onChecked: () => Promise<void>;
+ }) {
+   const [checking, setChecking] = useState(false);
+@@ -267,8 +262,9 @@ function ApiCheck({
+     }
+   }
+ 
+-  const ipBlocked = status.api_check_message?.includes("IP is not authorized") ?? false;
+-  const accepted = status.api_check_message?.startsWith("CallSling accepted") ?? false;
++  const ipBlocked = status?.api_check_message?.includes("IP is not authorized") ?? false;
++  const accepted = status?.api_check_message?.startsWith("CallSling accepted") ?? false;
++  const olderKey = status?.api_checked_key_hint !== currentHint;
+ 
+   return (
+     <div className="space-y-2 border-t border-zinc-100 pt-3">
+@@ -280,7 +276,12 @@ function ApiCheck({
+       >
+         {checking ? "Testing…" : "Test the API key"}
+       </button>
+-      {status.api_checked_at && status.api_check_message && (
++      {status?.api_checked_at && status.api_check_message && olderKey && (
++        <p className="text-sm text-zinc-500">
++          The last test was of a different key. Test this one.
++        </p>
++      )}
++      {status?.api_checked_at && status.api_check_message && !olderKey && (
+         <Notice tone={accepted ? "good" : "bad"}>
+           <span className="font-medium">CallSling's answer {when(status.api_checked_at)}:</span>{" "}
+           {status.api_check_message}
+diff --git a/src/test/callsling-keys.test.ts b/src/test/callsling-keys.test.ts
+new file mode 100644
+index 0000000..b0cdd0a
+--- /dev/null
++++ b/src/test/callsling-keys.test.ts
+@@ -0,0 +1,32 @@
++// @vitest-environment node
++import { describe, expect, it } from "vitest";
++
++import { keyHint, readSecret } from "../../supabase/functions/_shared/callsling-keys";
++
++describe("CallSling key hints", () => {
++  it("shows the first and last four characters of a long key", () => {
++    expect(keyHint("CS-ABCDEFGHIJKLMNOP12")).toBe("CS-A••••••••OP12");
++  });
++
++  it("shows only the last two characters of a short key", () => {
++    expect(keyHint("short-key")).toBe("••••••••ey");
++  });
++
++  it("gives nothing for a key that isn't set", () => {
++    expect(keyHint(null)).toBeNull();
++  });
++});
++
++describe("reading a secret", () => {
++  const env: Record<string, string> = { SET: "  value  ", BLANK: "   " };
++  const read = (name: string) => env[name];
++
++  it("trims it", () => {
++    expect(readSecret(read, "SET")).toBe("value");
++  });
++
++  it("treats a blank or missing secret as not set", () => {
++    expect(readSecret(read, "BLANK")).toBeNull();
++    expect(readSecret(read, "MISSING")).toBeNull();
++  });
++});
+diff --git a/src/test/callsling-webhook.test.ts b/src/test/callsling-webhook.test.ts
+index 9527bc1..a82b005 100644
+--- a/src/test/callsling-webhook.test.ts
++++ b/src/test/callsling-webhook.test.ts
+@@ -147,14 +147,14 @@ describe("CallSling webhook", () => {
+     expect(stored).toEqual([]);
+   });
+ 
+-  it("refuses everything while no signature key is saved", async () => {
++  it("refuses everything while no signature key is set", async () => {
+     const { stored, refusals, send } = setup(null);
+ 
+     const response = await send(post('{"a":1}'));
+ 
+     expect(response.status).toBe(503);
+     expect(stored).toEqual([]);
+-    expect(refusals).toEqual(["No signature key saved in the dashboard yet"]);
++    expect(refusals).toEqual(["No signature key set in Lovable yet"]);
+   });
+ 
+   it("answers a GET without storing anything", async () => {
+diff --git a/supabase/functions/_shared/callsling-keys.ts b/supabase/functions/_shared/callsling-keys.ts
+new file mode 100644
+index 0000000..2dc6186
+--- /dev/null
++++ b/supabase/functions/_shared/callsling-keys.ts
+@@ -0,0 +1,18 @@
++// The two CallSling keys are Lovable Cloud secrets (Stefan, 2026-10-18: app-wide, so they live in
++// Lovable, not in the app). The functions read them from the environment; the browser only ever
++// sees a hint. Plain TypeScript, so the edge functions and the tests share it.
++
++export const SIGNATURE_KEY_SECRET = "CALLSLING_SIGNATURE_KEY";
++export const API_KEY_SECRET = "CALLSLING_API_KEY";
++
++export function readSecret(read: (name: string) => string | undefined, name: string): string | null {
++  return read(name)?.trim() || null;
++}
++
++// The usual masked shape (Stefan, 2026-10-18: "shows like the shape and censors some of it"):
++// first and last four characters of a long key, only the last two of a short one.
++export function keyHint(key: string | null): string | null {
++  if (!key) return null;
++  const hidden = "•".repeat(8);
++  return key.length >= 12 ? `${key.slice(0, 4)}${hidden}${key.slice(-4)}` : `${hidden}${key.slice(-2)}`;
++}
+diff --git a/supabase/functions/_shared/callsling-webhook.ts b/supabase/functions/_shared/callsling-webhook.ts
+index 82b47da..ecb705a 100644
+--- a/supabase/functions/_shared/callsling-webhook.ts
++++ b/supabase/functions/_shared/callsling-webhook.ts
+@@ -1,7 +1,8 @@
+ // CallSling webhook intake. CallSling signs each delivery with HMAC-SHA256 over the raw body,
+ // hex in the X-Signature header, keyed with the signature key from Account → API Integration
+-// (https://callsling.com/webhook-document). A signed delivery is kept exactly as received; any
+-// other request stores nothing. Plain Web APIs only, so the edge function and the tests share it.
++// (https://callsling.com/webhook-document), set as a Lovable Cloud secret. A signed delivery is
++// kept exactly as received; any other request stores nothing. Plain Web APIs only, so the edge
++// function and the tests share it.
+ 
+ export type Delivery = {
+   contentType: string | null;
+@@ -28,12 +29,12 @@ export async function handleCallSlingWebhook(request: Request, deps: WebhookDeps
+   if (raw.byteLength > MAX_BODY_BYTES) return refuse(deps, 413, "Body too large");
+ 
+   const key = await deps.signatureKey();
+-  if (!key) return refuse(deps, 503, "No signature key saved in the dashboard yet");
++  if (!key) return refuse(deps, 503, "No signature key set in Lovable yet");
+ 
+   const received = request.headers.get("x-signature")?.trim().toLowerCase() ?? "";
+   if (!received) return refuse(deps, 401, "No X-Signature header");
+   if (!timingSafeEqual(received, await hmacHex(key, raw))) {
+-    return refuse(deps, 401, "Signature does not match the saved key");
++    return refuse(deps, 401, "Signature does not match the key set in Lovable");
+   }
+ 
+   const { body, bodyBase64 } = decodeBody(raw);
+diff --git a/supabase/functions/callsling-api-check/index.ts b/supabase/functions/callsling-api-check/index.ts
+index ddde9f3..0b3987a 100644
+--- a/supabase/functions/callsling-api-check/index.ts
++++ b/supabase/functions/callsling-api-check/index.ts
+@@ -1,8 +1,10 @@
+-// Tries the saved CallSling API key against /api/all-calls and records CallSling's own answer, so
+-// the dashboard shows why a key fails (in 2026-10, an IP allowlist: #1) rather than a guess.
++// Tries the CallSling API key (a Lovable Cloud secret) against /api/all-calls and records
++// CallSling's own answer, so the dashboard shows why a key fails (in 2026-10, an IP allowlist: #1)
++// rather than a guess.
+ // Only signed-in users can call it: the gateway's JWT check also passes the project's public key,
+ // so the handler checks for a real user itself. No call data is kept.
+ import { createClient } from "npm:@supabase/supabase-js@2";
++import { API_KEY_SECRET, keyHint, readSecret } from "../_shared/callsling-keys.ts";
+ 
+ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+   auth: { persistSession: false, autoRefreshToken: false },
+@@ -20,9 +22,8 @@ Deno.serve(async (request) => {
+   const { data: user } = token ? await db.auth.getUser(token) : { data: { user: null } };
+   if (!user.user) return json(401, { error: "Sign in first" });
+ 
+-  const { data, error } = await db.from("callsling_connection").select("api_key, api_key_set_at").single();
+-  if (error) return json(500, { error: error.message });
+-  if (!data.api_key) return json(400, { error: "No API key saved yet" });
++  const apiKey = readSecret((name) => Deno.env.get(name), API_KEY_SECRET);
++  if (!apiKey) return json(400, { error: `No API key set in Lovable yet (secret ${API_KEY_SECRET})` });
+ 
+   let status = 0;
+   let message: string;
+@@ -30,7 +31,7 @@ Deno.serve(async (request) => {
+     // Header and body as the reports app's working calls used them (#1).
+     const response = await fetch("https://callsling.com/api/all-calls", {
+       method: "POST",
+-      headers: { AuthorizationToken: `Token api_key=${data.api_key}`, "content-type": "application/json" },
++      headers: { AuthorizationToken: `Token api_key=${apiKey}`, "content-type": "application/json" },
+       body: JSON.stringify({ page: 1, per_page: 1, date_range: "today" }),
+     });
+     status = response.status;
+@@ -39,15 +40,17 @@ Deno.serve(async (request) => {
+     message = `Could not reach CallSling: ${cause instanceof Error ? cause.message : String(cause)}`;
+   }
+ 
+-  // Only for the key that was tested: if a new key was saved meanwhile, this answer isn't its.
+-  const { data: saved, error: saveError } = await db
++  // Recorded with the hint of the key tested, so the page can tell when the secret has changed since.
++  const { error: saveError } = await db
+     .from("callsling_connection")
+-    .update({ api_checked_at: new Date().toISOString(), api_check_status: status, api_check_message: message })
+-    .eq("id", true)
+-    .eq("api_key_set_at", data.api_key_set_at)
+-    .select("id");
++    .update({
++      api_checked_at: new Date().toISOString(),
++      api_checked_key_hint: keyHint(apiKey),
++      api_check_status: status,
++      api_check_message: message,
++    })
++    .eq("id", true);
+   if (saveError) return json(500, { error: `CallSling answered, but the result wasn't saved: ${saveError.message}` });
+-  if (!saved?.length) return json(409, { error: "The API key changed while it was being tested. Test it again." });
+   return json(200, { status, message });
+ });
+ 
+diff --git a/supabase/functions/callsling-keys/index.ts b/supabase/functions/callsling-keys/index.ts
+new file mode 100644
+index 0000000..872a8fa
+--- /dev/null
++++ b/supabase/functions/callsling-keys/index.ts
+@@ -0,0 +1,32 @@
++// Whether each CallSling key is set in Lovable Cloud's secrets, as a masked hint only. Signed-in
++// users only: the gateway's JWT check also passes the project's public key, so the handler checks
++// for a real user itself.
++import { createClient } from "npm:@supabase/supabase-js@2";
++import { API_KEY_SECRET, SIGNATURE_KEY_SECRET, keyHint, readSecret } from "../_shared/callsling-keys.ts";
++
++const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
++  auth: { persistSession: false, autoRefreshToken: false },
++});
++
++const cors = {
++  "access-control-allow-origin": "*",
++  "access-control-allow-headers": "authorization, x-client-info, apikey, content-type",
++};
++
++Deno.serve(async (request) => {
++  if (request.method === "OPTIONS") return new Response(null, { headers: cors });
++
++  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
++  const { data: user } = token ? await db.auth.getUser(token) : { data: { user: null } };
++  if (!user.user) return json(401, { error: "Sign in first" });
++
++  const read = (name: string) => Deno.env.get(name);
++  return json(200, {
++    signatureKeyHint: keyHint(readSecret(read, SIGNATURE_KEY_SECRET)),
++    apiKeyHint: keyHint(readSecret(read, API_KEY_SECRET)),
++  });
++});
++
++function json(status: number, body: unknown): Response {
++  return new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json" } });
++}
+diff --git a/supabase/functions/callsling-webhook/index.ts b/supabase/functions/callsling-webhook/index.ts
+index dc46103..5b2c4b1 100644
+--- a/supabase/functions/callsling-webhook/index.ts
++++ b/supabase/functions/callsling-webhook/index.ts
+@@ -1,6 +1,7 @@
+ // Public webhook address for CallSling. Its credential is CallSling's signature, not a user
+ // sign-in, so JWT checking is off for it in supabase/config.toml.
+ import { createClient } from "npm:@supabase/supabase-js@2";
++import { SIGNATURE_KEY_SECRET, readSecret } from "../_shared/callsling-keys.ts";
+ import { handleCallSlingWebhook } from "../_shared/callsling-webhook.ts";
+ 
+ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+@@ -9,11 +10,7 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
+ 
+ Deno.serve((request) =>
+   handleCallSlingWebhook(request, {
+-    signatureKey: async () => {
+-      const { data, error } = await db.from("callsling_connection").select("signature_key").single();
+-      if (error) throw error;
+-      return data.signature_key;
+-    },
++    signatureKey: async () => readSecret((name) => Deno.env.get(name), SIGNATURE_KEY_SECRET),
+     store: async (delivery) => {
+       const { error } = await db.from("callsling_deliveries").insert({
+         content_type: delivery.contentType,
+diff --git a/supabase/migrations/20261018040000_callsling_keys_to_secrets.sql b/supabase/migrations/20261018040000_callsling_keys_to_secrets.sql
+new file mode 100644
+index 0000000..af7221f
+--- /dev/null
++++ b/supabase/migrations/20261018040000_callsling_keys_to_secrets.sql
+@@ -0,0 +1,36 @@
++-- The CallSling keys move to Lovable Cloud secrets, CALLSLING_SIGNATURE_KEY and CALLSLING_API_KEY
++-- (Stefan, 2026-10-18: "since this is app-wide, the environment variable should live inside
++-- Lovable"). Nobody signed in to the app can change them any more, which closes Sol's P1 on the
++-- key setter. The row keeps only the API check's result and the last refused delivery.
++
++drop function public.set_callsling_key(text, text);
++
++alter table public.callsling_connection
++  drop column signature_key,
++  drop column signature_key_set_at,
++  drop column api_key,
++  drop column api_key_set_at,
++  -- Which key the last check tested, as its masked hint, so a check of an older key shows as such.
++  add column api_checked_key_hint text;
++
++-- The return type changes, so the function is replaced whole.
++drop function public.callsling_connection_status();
++create function public.callsling_connection_status()
++returns table (
++  api_checked_at timestamptz,
++  api_checked_key_hint text,
++  api_check_status integer,
++  api_check_message text,
++  last_refused_at timestamptz,
++  last_refused_reason text
++)
++language sql stable security definer set search_path = ''
++as $$
++  select
++    c.api_checked_at, c.api_checked_key_hint, c.api_check_status, c.api_check_message,
++    c.last_refused_at, c.last_refused_reason
++  from public.callsling_connection c
++  where auth.uid() is not null;
++$$;
++revoke all on function public.callsling_connection_status() from public, anon;
++grant execute on function public.callsling_connection_status() to authenticated;

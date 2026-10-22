@@ -1,0 +1,13 @@
+Status: complete — spec review. Implementation is partial.
+
+1. **Multipart handling breaks body preservation and permits unauthenticated disk writes.** Spec: “body … unchanged” and “It stores nothing.” [index.php:42](C:/Users/Anon/Code/Work/leads-dashboard/relay/index.php:42) reads `php://input`, but installation supplies no PHP setting disabling automatic POST parsing. Under [documented PHP defaults](https://www.php.net/manual/en/ini.core.php), multipart bodies are parsed before authentication, uploaded files enter temporary storage, and [`php://input` is unavailable](https://www.php.net/manual/en/wrappers.php.php). Thus someone without the secret can cause temporary writes; someone with it cannot relay multipart bodies unchanged. These consequences depend on production settings, which remain uninspected.
+
+2. **The logging restriction is asserted, not implemented.** Spec: “logs only the endpoint, status and time, never a body, key or secret.” [README.md:22](C:/Users/Anon/Code/Work/leads-dashboard/relay/README.md:22) relies on Apache’s access log, but the installation provides no restricted log configuration. Standard Apache logging retains request targets, including rejected query strings, and additional fields. Even unauthenticated callers can therefore cause arbitrary query content to be retained under that configuration. The actual server configuration is unknown.
+
+3. **HTTP refusals lack the relay marker.** Spec: “Anything else is refused with the relay’s own marker.” [.htaccess:5](C:/Users/Anon/Code/Work/leads-dashboard/relay/.htaccess:5) returns Apache’s forbidden response before PHP, without configuring the marker. The documented HTTP check accepts plain `403`. The tests launch [`php -S`](C:/Users/Anon/Code/Work/leads-dashboard/src/test/callsling-relay.test.ts:216), bypassing `.htaccess`, so they cannot catch this gap.
+
+Coverage/checks: examined all nine changed files, relevant surrounding code, ticket #66, the parent’s later comments, and ADR 0001. PHP syntax validation passed; local default-setting inspection confirmed automatic POST parsing and uploads enabled. No scope creep or concrete host/path escape found in the reviewed diff.
+
+Black-box suites were not run because they write temporary files. Production configuration, installation and the live API test remain unverified; the latter steps are accepted follow-ups. Nothing changed; no browser tabs opened.
+
+Recommended next step: fix these gaps before installation, then test the actual Apache/PHP configuration against fake CallSling, including multipart uploads, logging and refusal markers.
