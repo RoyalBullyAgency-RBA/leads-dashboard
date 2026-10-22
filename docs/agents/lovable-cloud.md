@@ -7,6 +7,9 @@ How a change on `main` reaches the live app, and when a merge counts as done.
 Project `d10e05ce-5eff-497f-84fb-1f769383d290`, workspace `23vdM7OWJJYhVySdJ0VB`. The connector's
 tools need the full project ID; `d10e05ce` alone returns `project_not_found`.
 
+The published app is at `https://royal-bully-lead-hub.lovable.app` (2026-10-22, #69).
+`leads-dashboard.lovable.app` and `royal-bully-leads.lovable.app` are not it.
+
 ## Code and database changes ship separately
 
 - **Code** syncs on its own: a push to `main` reaches Lovable's project `d10e05ce`, which rebuilds.
@@ -24,6 +27,10 @@ tools need the full project ID; `d10e05ce` alone returns `project_not_found`.
   its chat to deploy the named functions unchanged and edit nothing (0.7 credits, Stefan's
   go-ahead). Check a new or changed function after merging: without a signed-in user, a deployed
   one answers its own 401 "Sign in first", and a missing one answers 404 `NOT_FOUND`.
+- **The published app doesn't update on merge either** (#69, 2026-10-22): after the merge it still
+  served the build before it. The connector's `deploy_project`, with `name:
+  "royal-bully-lead-hub"` so the address stays, published the latest build (no credits). The
+  response's `x-deployment-id` header names the deployment serving.
 - **A fix to live rows** goes straight through the connector's `query_database` (2026-10-18:
   clearing Art Electric & HVAC's flag once Stefan answered it). Seed migrations stay as they are,
   since the browser tests build their database from them.
@@ -53,8 +60,9 @@ Report the merge as done only once it passes. Until then, report it as merged bu
   quarter hour, `select status, return_message, start_time from cron.job_run_details order by
   start_time desc limit 5` and `select status_code, content from net._http_response order by
   created desc limit 5`. The CallSling page's "15-minute sync" row shows each run's result.
-- If Lovable Cloud refuses the extensions, spec #64's fallback is a cron on our server that calls
-  the function with a secret of its own. That isn't built: the function takes only tickets.
+- Lovable Cloud allowed both extensions when the file was applied on 2026-10-22, and the first
+  run (11:30 UTC) succeeded. Spec #64's fallback, a cron on our server calling the function with
+  a secret of its own, wasn't needed and isn't built.
 
 ## Migrations
 
