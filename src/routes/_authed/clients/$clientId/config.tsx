@@ -1,8 +1,9 @@
 // A Client's config page (#29), in the agency view. Only the name is changed here. Its CallSling
 // company is only shown, since links are changed on the CallSling page alone, so each link has one
 // place (#27, story 13). Its contacts are only shown too (#53): they are a dated copy of the
-// Client Contacts page, which stays the record until editing exists in the app (#52). So is what
-// it gets from Global (#56), which is changed only where the Global page says.
+// Client Contacts page, which stays the record until editing exists in the app (#52). Its Facade
+// phones are the numbers its CallSling companies' calls came in on (#55), so they mirror CallSling.
+// So is what it gets from Global (#56), which is changed only where the Global page says.
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useId, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
@@ -17,6 +18,7 @@ import {
   useClientContacts,
   useClients,
   useGlobalSettings,
+  useRouting,
 } from "@/hooks/use-routing";
 import type { CallSlingCompany } from "@/lib/clients";
 import {
@@ -41,13 +43,22 @@ function ConfigPage() {
   const companies = useCallSlingCompanies();
   const contacts = useClientContacts();
   const global = useGlobalSettings();
+  const { routing, error: routingError } = useRouting();
   const client = clients.data?.find((c) => c.id === clientId);
-  // The contacts and what the Client gets from Global are one view, shown once both have loaded.
+  // The contacts, the Facade phones routing has seen and what the Client gets from Global are one
+  // view, shown once all have loaded.
   const view =
-    client && contacts.data && global.data !== undefined
-      ? clientContacts({ rows: contacts.data, clientId: client.id, global: global.data })
+    client && contacts.data && global.data !== undefined && companies.data && routing
+      ? clientContacts({
+          rows: contacts.data,
+          clientId: client.id,
+          global: global.data,
+          companies: companies.data,
+          seenNumbers: routing.numbers,
+        })
       : null;
-  const viewError = contacts.error ?? global.error;
+  // A failed refresh of the deliveries leaves the numbers already seen on the page.
+  const viewError = contacts.error ?? global.error ?? (routing ? null : routingError);
 
   let body: ReactNode;
   if (clients.error) body = <LoadError message={errorMessage(clients.error)} />;
@@ -181,7 +192,7 @@ function ContactsField({ view, error }: { view: ClientContactView | null; error:
           >
             the Client Contacts page
           </a>
-          .
+          . Facade phones mirror CallSling, so they are changed in CallSling.
         </p>
       </>
     );
@@ -236,32 +247,47 @@ function ContactLine({ field }: { field: ContactField }) {
         </h3>
         <Ownership ownership={field.ownership} />
       </div>
-      {field.contacts.length === 0 ? (
-        <p className="text-sm italic text-zinc-500">None yet</p>
-      ) : (
-        <ul className="min-w-0 space-y-1.5">
-          {field.contacts.map((contact) => (
-            <li key={contact.value} className="text-sm">
-              <span className="font-mono wrap-break-word">{contact.value}</span>
-              {contact.unconfirmed && (
-                <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-900 ring-1 ring-amber-100">
-                  unconfirmed
-                </span>
-              )}
-              {/* Only a Facade email forwards; one that forwards nowhere says so. */}
-              {field.kind === "facade_email" && (
-                <p className="mt-0.5 text-xs wrap-break-word text-zinc-500">
-                  Forwards to {contact.forwardsTo.join(", ") || "none yet"}
-                </p>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="min-w-0">
+        {field.contacts.length === 0 ? (
+          <p className="text-sm italic text-zinc-500">{field.empty}</p>
+        ) : (
+          <ul className="space-y-1.5">
+            {field.contacts.map((contact) => (
+              <li key={contact.value} className="text-sm">
+                <span className="font-mono wrap-break-word">{contact.value}</span>
+                {contact.unconfirmed && (
+                  <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-900 ring-1 ring-amber-100">
+                    unconfirmed
+                  </span>
+                )}
+                {/* Only a Facade email forwards; one that forwards nowhere says so. */}
+                {field.kind === "facade_email" && (
+                  <p className="mt-0.5 text-xs wrap-break-word text-zinc-500">
+                    Forwards to {contact.forwardsTo.join(", ") || "none yet"}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {/* "No CallSling" needs no note: there is no number to wait for. */}
+        {field.empty === "None yet" && <WhenNumbersAppear field={field} />}
+      </div>
       <span className="w-fit self-start rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-600">
         {field.origin}
       </span>
     </div>
+  );
+}
+
+// Routing sees a tracking number only in a call's delivery, so a number with no calls yet is
+// missing (#52, story 19).
+function WhenNumbersAppear({ field }: { field: ContactField }) {
+  if (field.kind !== "facade_phone") return null;
+  return (
+    <p className="mt-0.5 text-xs text-zinc-500">
+      A number appears here once a call to it has reached the app.
+    </p>
   );
 }
 

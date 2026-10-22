@@ -1,10 +1,14 @@
 // A Client's contacts, read-only (#52, #53): its Facade emails with where each forwards today, its
-// Own email and its Own phone, each marked ours or theirs and tagged with where it came from, and
-// what it gets from Global (#56): the settings that apply to every Client. The rows are a dated
-// copy of the Client Contacts page in royal-bully-ops, which stays the record until editing exists
-// in the app. See supabase/migrations/*_client_contacts.sql and *_global_settings.sql.
+// Own email, its Facade phones and its Own phone, each marked ours or theirs and tagged with where
+// it came from, and what it gets from Global (#56): the settings that apply to every Client. The
+// rows are a dated copy of the Client Contacts page in royal-bully-ops, which stays the record
+// until editing exists in the app. See supabase/migrations/*_client_contacts.sql and
+// *_global_settings.sql. Facade phones aren't copied (#55): they are the tracking numbers routing
+// has seen in deliveries for the Client's CallSling companies, so they mirror CallSling.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import type { CallSlingCompany } from "@/lib/clients";
+import type { SeenNumber } from "@/lib/routing";
 
 // The generated Database types don't know this table yet; Lovable regenerates them on sync.
 const db = () => supabase as unknown as SupabaseClient;
@@ -14,11 +18,12 @@ export const CHANGE_AT = {
   "Client Contacts": "https://claude.ai/artifact/XfBHcA2MepXbJu3RLcwqKJ",
 } as const;
 
-export type ContactKind = "facade_email" | "own_email" | "own_phone";
+export type ContactKind = "facade_email" | "own_email" | "facade_phone" | "own_phone";
 
 export type ContactRow = {
   client_id: string;
-  kind: ContactKind;
+  // Facade phones come from CallSling, never from the copy.
+  kind: Exclude<ContactKind, "facade_phone">;
   value: string;
   forwards_to: string[];
   status: "confirmed" | "unconfirmed";
@@ -34,8 +39,10 @@ export type ContactField = {
   // Royal Bully's (a Facade) or the Client's own.
   ownership: "ours" | "theirs";
   // Where the value came from, which is also where it is changed today.
-  origin: "Client Contacts";
-  // Empty is "none yet".
+  origin: "Client Contacts" | "CallSling";
+  // What the field says with no contacts: "No CallSling" for the phones of a Client with no
+  // CallSling company, else "None yet".
+  empty: "None yet" | "No CallSling";
   contacts: Contact[];
 };
 
@@ -74,9 +81,10 @@ export type ClientContactView = {
   fromGlobal: GlobalSettings;
 };
 
-const FIELDS: Omit<ContactField, "contacts">[] = [
+const FIELDS: Omit<ContactField, "contacts" | "empty">[] = [
   { kind: "facade_email", label: "Facade email", ownership: "ours", origin: "Client Contacts" },
   { kind: "own_email", label: "Own email", ownership: "theirs", origin: "Client Contacts" },
+  { kind: "facade_phone", label: "Facade phone", ownership: "ours", origin: "CallSling" },
   { kind: "own_phone", label: "Own phone", ownership: "theirs", origin: "Client Contacts" },
 ];
 
@@ -92,10 +100,15 @@ export function clientContacts({
   rows,
   clientId,
   global,
+  companies,
+  seenNumbers,
 }: {
   rows: ContactRow[];
   clientId: string;
   global: GlobalRow | null;
+  // Every CallSling company with its link, and every number routing has seen in a delivery.
+  companies: CallSlingCompany[];
+  seenNumbers: SeenNumber[];
 }): ClientContactView {
   // The copy is its newest version, for every Client at once: a refresh replaces a version's rows
   // whole (#52, story 26), so a contact an older version had and the newest lacks was removed.
@@ -107,19 +120,30 @@ export function clientContacts({
     (r) =>
       r.client_id === clientId && r.client_contacts_version === newest?.client_contacts_version,
   );
+  const linked = new Set(
+    companies.filter((c) => c.client_id === clientId).map((c) => c.company_id),
+  );
+  // A number routing saw under two of the Client's companies is still one Facade phone.
+  const phones = [
+    ...new Set(seenNumbers.filter((n) => linked.has(n.companyId)).map((n) => n.phoneNumber)),
+  ];
+  const contactsOf = (kind: ContactKind): Contact[] =>
+    kind === "facade_phone"
+      ? phones.map((value) => ({ value, forwardsTo: [], unconfirmed: false }))
+      : clientRows
+          .filter((r) => r.kind === kind)
+          .map((r) => ({
+            value: r.value,
+            forwardsTo: r.forwards_to,
+            unconfirmed: r.status === "unconfirmed",
+          }));
   return {
     asOf: newest && asOf(newest),
     fields: FIELDS.map((field) => ({
       ...field,
-      contacts: clientRows
-        .filter((r) => r.kind === field.kind)
-        // The table keeps no order, so they're listed by value.
-        .sort((a, b) => a.value.localeCompare(b.value))
-        .map((r) => ({
-          value: r.value,
-          forwardsTo: r.forwards_to,
-          unconfirmed: r.status === "unconfirmed",
-        })),
+      empty: field.kind === "facade_phone" && linked.size === 0 ? "No CallSling" : "None yet",
+      // The table keeps no order, so they're listed by value.
+      contacts: contactsOf(field.kind).sort((a, b) => a.value.localeCompare(b.value)),
     })),
     fromGlobal: globalSettings(global),
   };

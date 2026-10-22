@@ -78,7 +78,7 @@ test("a Client with nothing copied says none yet for each field", async ({ page 
   await expect(page.getByRole("region", { name: "Contacts" })).toContainText(
     "Copied from Client Contacts v43, as of 18 Oct",
   );
-  for (const label of ["Facade email", "Own email", "Own phone"])
+  for (const label of ["Facade email", "Own email", "Facade phone", "Own phone"])
     await expect(field(page, label)).toContainText("None yet");
   await shot(page, "2-nothing-copied", page.getByRole("region", { name: "Contacts" }));
 });
