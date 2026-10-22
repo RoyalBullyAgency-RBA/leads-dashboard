@@ -341,9 +341,11 @@ export async function signedInWith(
   return backend;
 }
 
-// Enough of PostgREST for what the app sends: `col=eq.value` filters, offset and limit paging,
-// inserts, upserts (`on_conflict` with merge-duplicates) and updates. Ordering is left to the
-// app, which sorts what it shows.
+// Enough of PostgREST for what the app sends: `col=eq.value` and `col=in.(a,b)` filters, offset
+// and limit paging, inserts, upserts (`on_conflict` with merge-duplicates) and updates. Any other
+// filter is refused, so a test can't pass on rows the real database wouldn't send (Sol's review
+// of #88: texts were filtered out live, but not here). Ordering is left to the app, which sorts
+// what it shows.
 function answerTable(route: Route, backend: FakeBackend, table: string, url: URL) {
   const rows = backend.tables[table as keyof FakeTables] as Row[];
   const filters: Record<string, string> = {};
@@ -351,9 +353,18 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
     if (!["select", "order", "offset", "limit", "columns", "on_conflict"].includes(key))
       filters[key] = value;
   }
+  const unknown = Object.entries(filters).find(([, f]) => !/^(eq\.|in\.\(.*\)$)/.test(f));
+  if (unknown) {
+    return route.fulfill({
+      status: 501,
+      json: { message: `The fake backend doesn't know the filter ${unknown.join("=")}` },
+    });
+  }
   const matches = (row: Row) =>
     Object.entries(filters).every(([column, filter]) =>
-      filter.startsWith("eq.") ? String(row[column]) === filter.slice(3) : true,
+      filter.startsWith("eq.")
+        ? String(row[column]) === filter.slice(3)
+        : filter.slice(4, -1).split(",").includes(String(row[column])),
     );
   const request = route.request();
   const method = request.method();
