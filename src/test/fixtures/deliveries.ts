@@ -122,3 +122,23 @@ export function numberAndCampaign(
     }),
   ];
 }
+
+// A row of `all-text`: every one `Incoming`, its company and campaign by ID (0 for none), and
+// `text_date` with no time zone (#65).
+export function apiTextPayload(overrides: Record<string, unknown> = {}) {
+  return {
+    text_id: 4727866,
+    text_date: "2026-10-19 09:05:00",
+    text_type: "Incoming",
+    company_id: "1",
+    campaign_id: "10",
+    tracking_number_id: 222,
+    tracking_phone_number: "+15550000002",
+    sender_phone_number: "+15550000001",
+    sender_city: "Dallas",
+    sender_state: "TX",
+    sender_country: "US",
+    text_body: "Do you do roof inspections?",
+    ...overrides,
+  };
+}

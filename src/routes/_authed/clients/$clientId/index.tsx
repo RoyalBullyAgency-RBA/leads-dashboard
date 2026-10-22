@@ -13,7 +13,7 @@ import { NotAClient } from "@/components/not-a-client";
 import { errorMessage, useCallSlingCompanies, useClients, useRouting } from "@/hooks/use-routing";
 import type { CallSlingCompany } from "@/lib/clients";
 import { PERIOD_DAYS, clientLeads } from "@/lib/leads";
-import { FEEDS, feedCounts, type Feed, type Message } from "@/lib/messages";
+import { FEEDS, feedCounts, type Feed, type FeedCount, type Message } from "@/lib/messages";
 import type { Routing } from "@/lib/routing";
 
 type ClientSearch = { source?: string; tab?: LeadsTab; lead?: string };
@@ -149,8 +149,8 @@ function useNow(): Date {
   return now;
 }
 
-// Where the calls come from: how many came in through each feed (#68), and what feeds the Client.
-// The webhook's line always shows; an API feed's once it has a call.
+// Where the calls and texts come from: how many came in through each feed (#68, #70), and what
+// feeds the Client. The webhook's line always shows; an API feed's once it has a call or text.
 function WhereFrom({
   messages,
   linked,
@@ -161,26 +161,43 @@ function WhereFrom({
   routing: Routing;
 }) {
   const counts = feedCounts(messages);
-  const shown = FEEDS.filter((feed) => feed === "webhook" || counts[feed] > 0);
+  const shown = FEEDS.filter(
+    (feed) => feed === "webhook" || counts[feed].calls + counts[feed].texts > 0,
+  );
   return (
     <Panel title="Where this comes from" note="What feeds this Client">
       <ul className="space-y-1 text-sm">
         {shown.map((feed) => (
           <li key={feed}>
-            <span className="font-medium tabular-nums">{counts[feed]}</span>{" "}
-            {counts[feed] === 1 ? "call" : "calls"} {FEED_SENTENCE[feed]}
+            <FeedCountText count={counts[feed]} /> {FEED_SENTENCE[feed]}
           </li>
         ))}
       </ul>
       {shown.length > 1 && (
         <p className="mt-1 text-xs text-zinc-500">
-          A call that came through more than one is counted in each.
+          A call or text that came through more than one is counted in each.
         </p>
       )}
       <div className="mt-4 max-w-xl">
         <Channels linked={linked} routing={routing} />
       </div>
     </Panel>
+  );
+}
+
+// "3 calls", or "1 call and 2 texts" once there are texts.
+function FeedCountText({ count }: { count: FeedCount }) {
+  const n = (value: number, one: string) => (
+    <>
+      <span className="font-medium tabular-nums">{value}</span> {one}
+      {value === 1 ? "" : "s"}
+    </>
+  );
+  return (
+    <>
+      {n(count.calls, "call")}
+      {count.texts > 0 && <> and {n(count.texts, "text")}</>}
+    </>
   );
 }
 

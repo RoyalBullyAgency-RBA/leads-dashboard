@@ -1,13 +1,14 @@
-// A Client's Leads over a period (#51, from #39's variant F): who called, whether they were
-// reached, and what happened, worked out from the Client's Messages so the page only lays it out.
-// For calls, a Lead is one caller number (Stefan, #39): Messages merge only when that is certain,
-// so a call with no caller number is a Lead of its own.
+// A Client's Leads over a period (#51, from #39's variant F): who called or texted, whether they
+// were reached, and what happened, worked out from the Client's Messages so the page only lays it
+// out. A Lead is one phone number, whether it called or texted (Stefan, #39; #64, story 45):
+// Messages merge only when that is certain, so a call with no caller number is a Lead of its own.
 import { formatDuration, type Message } from "@/lib/messages";
 
 // CallSling's own statuses, read as three kinds. Its values are mixed in case, and an empty or
 // unrecognised one is "unknown": counted as a call, but neither answered nor missed.
 export type CallKind = "answered" | "missed" | "unknown";
 
+// A text is neither: only an answered call reaches a person.
 export function kindOf(message: Message): CallKind {
   const status = (message.status ?? "").toLowerCase();
   if (status === "completed" || status === "recording") return "answered";
@@ -15,30 +16,31 @@ export function kindOf(message: Message): CallKind {
   return "unknown";
 }
 
-// Never reached: not one answered call (the leak). Follow-up: reached before and calling again,
-// whatever happened this time. Reached: answered, maybe after missed calls (Stefan, #39). Worked
-// out over every call the app holds, so someone reached months ago and calling today is a
-// Follow-up.
+// Never reached: not one answered call (the leak). Follow-up: reached before and in touch again
+// by call or text, whatever happened this time. Reached: answered, maybe after missed calls or
+// texts (Stefan, #39 and #77: the latest contact decides, and a text is a contact from the person).
+// Worked out over every Message the app holds, so someone reached months ago and texting today is
+// a Follow-up.
 export type LeadState = "reached" | "follow-up" | "never-reached";
 
 export type Lead = {
-  // The caller number, or the call's own key for a call with none. The address names it.
+  // The phone number, or the call's own key for a call with none. The address names it.
   key: string;
   callerNumber: string | null;
-  // Every call the app holds from this caller, newest first, not only the period's.
-  calls: Message[];
+  // Every call and text the app holds from this number, newest first, not only the period's.
+  messages: Message[];
   state: LeadState;
-  // Its first call the app holds is in the period.
+  // Its first Message the app holds is in the period.
   isNew: boolean;
   // What happened, in words, so the list reads without clicking (Stefan, #39): "Called 3 times
-  // since Oct 11 · missed twice, answered once · last talked Oct 17 for 2:45".
+  // since Oct 11 · texted once · missed twice, answered once · last talked Oct 17 for 2:45".
   sentence: string;
-  // The Source of its latest call, as the CallSling page labels its tracking number.
+  // The Source of its latest Message, as the CallSling page labels its tracking number.
   source: string;
 };
 
 export type ClientLeads = {
-  // Leads with a call in the period, the latest call first; one Source's only, if one is given.
+  // Leads with a call or text in the period, the latest first; one Source's only, if one is given.
   leads: Lead[];
   headline: {
     people: number;
@@ -102,17 +104,17 @@ export function clientLeads({
   const byCaller = new Map<string, Message[]>();
   for (const message of messages) {
     const key = message.callerNumber ?? message.key;
-    const calls = byCaller.get(key) ?? [];
-    calls.push(message);
-    byCaller.set(key, calls);
+    const theirs = byCaller.get(key) ?? [];
+    theirs.push(message);
+    byCaller.set(key, theirs);
   }
   const since = now.getTime() - PERIOD_DAYS * DAY_MS;
-  const everyone = [...byCaller.entries()].map(([key, calls]): Lead => {
-    const sorted = calls.sort((a, b) => b.at.getTime() - a.at.getTime());
+  const everyone = [...byCaller.entries()].map(([key, theirs]): Lead => {
+    const sorted = theirs.sort((a, b) => b.at.getTime() - a.at.getTime());
     return {
       key,
       callerNumber: sorted[0]!.callerNumber,
-      calls: sorted,
+      messages: sorted,
       state: stateOf(sorted),
       isNew: sorted.at(-1)!.at.getTime() >= since,
       sentence: sentenceOf(sorted),
@@ -121,8 +123,8 @@ export function clientLeads({
   });
   const theirs = (lead: Lead) => source === undefined || lead.source === source;
   const inPeriod = everyone
-    .filter((lead) => lead.calls[0]!.at.getTime() >= since)
-    .sort((a, b) => b.calls[0]!.at.getTime() - a.calls[0]!.at.getTime());
+    .filter((lead) => lead.messages[0]!.at.getTime() >= since)
+    .sort((a, b) => b.messages[0]!.at.getTime() - a.messages[0]!.at.getTime());
 
   const sources = new Map<string, { source: string; people: number; neverReached: number }>();
   for (const lead of inPeriod) {
@@ -138,7 +140,7 @@ export function clientLeads({
 
   const days: ClientLeads["days"] = [];
   for (const lead of leads) {
-    const label = DAY.format(lead.calls[0]!.at);
+    const label = DAY.format(lead.messages[0]!.at);
     if (days.at(-1)?.label === label) days.at(-1)!.leads.push(lead);
     else days.push({ label, leads: [lead] });
   }
@@ -149,8 +151,9 @@ export function clientLeads({
     calls: 0,
   }));
   // A picked Source's people's calls, whichever number each call came in on, as the list counts
-  // them (review of #51).
-  for (const message of everyone.filter(theirs).flatMap((lead) => lead.calls)) {
+  // them (review of #51). Texts aren't calls.
+  const calls = everyone.filter(theirs).flatMap((lead) => lead.messages);
+  for (const message of calls.filter((m) => m.channel === "call")) {
     const i = WEEKS - 1 - (thisWeek - mondayOf(message.at)) / 7;
     if (i >= 0 && i < WEEKS) weeks[i]!.calls++;
   }
@@ -171,24 +174,27 @@ export function clientLeads({
   };
 }
 
-// `calls` newest first.
-function stateOf(calls: Message[]): LeadState {
-  const answered = calls.filter((m) => kindOf(m) === "answered");
+// `messages` newest first.
+function stateOf(messages: Message[]): LeadState {
+  const answered = messages.filter((m) => kindOf(m) === "answered");
   if (answered.length === 0) return "never-reached";
-  const latest = calls[0]!.at.getTime();
+  const latest = messages[0]!.at.getTime();
   return answered.some((m) => m.at.getTime() < latest) ? "follow-up" : "reached";
 }
 
-// `calls` newest first. Missed and answered counts show once there is more than one call or a
-// missed one; "last talked" is the latest answered call.
-function sentenceOf(calls: Message[]): string {
+// `messages` newest first. Calls come first, then texts; missed and answered counts show once
+// there is more than one call or a missed one; "last talked" is the latest answered call. Someone
+// who only texted has nothing to answer.
+function sentenceOf(messages: Message[]): string {
+  const calls = messages.filter((m) => m.channel === "call");
+  const texts = messages.filter((m) => m.channel === "text");
   const missed = calls.filter((m) => kindOf(m) === "missed").length;
   const answered = calls.filter((m) => kindOf(m) === "answered");
-  const parts = [
-    calls.length === 1
-      ? "Called once"
-      : `Called ${calls.length} times since ${DATE.format(calls.at(-1)!.at)}`,
-  ];
+  const parts: string[] = [];
+  if (calls.length) parts.push(`Called ${timesSince(calls)}`);
+  if (texts.length)
+    parts.push(calls.length ? `texted ${times(texts.length)}` : `Texted ${timesSince(texts)}`);
+  if (calls.length === 0) return parts.join(" · ");
   const counts = [
     missed && `missed ${times(missed)}`,
     answered.length && `answered ${times(answered.length)}`,
@@ -201,6 +207,13 @@ function sentenceOf(calls: Message[]): string {
     parts.push(`last talked ${DATE.format(last.at)}${length}`);
   }
   return parts.join(" · ");
+}
+
+// `messages` newest first: "once", or "3 times since Oct 11".
+function timesSince(messages: Message[]): string {
+  return messages.length === 1
+    ? "once"
+    : `${messages.length} times since ${DATE.format(messages.at(-1)!.at)}`;
 }
 
 function times(n: number): string {

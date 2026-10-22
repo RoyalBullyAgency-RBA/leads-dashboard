@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { feedCounts, feedsOf, formatCentral, toMessages, wallTimeIn } from "@/lib/messages";
 import {
   apiCallPayload,
+  apiTextPayload,
   apiRow,
   callPayload,
   delivery,
@@ -245,22 +246,116 @@ describe("toMessages from deliveries and API rows together (#68)", () => {
   it("finds an API call's company through its tracking number", () => {
     const { messages } = toMessages([], [apiRow("a1", "call", apiCallPayload())], {
       companyOfNumber: (id) => (id === "222" ? { id: "42140", name: "Anderson Plumbing" } : null),
+      company: (id) => ({ id, name: `Company ${id}` }),
     });
 
     expect(messages[0]!.company).toEqual({ id: "42140", name: "Anderson Plumbing" });
   });
 
-  it("keeps texts, tracking numbers and campaigns out of the Messages", () => {
-    const { messages, unread } = toMessages(
-      [],
-      [
-        ...numberAndCampaign("222", "10", "US/Central"),
-        apiRow("t1", "text", { text_id: "9", text_body: "Hi", text_type: "Incoming" }),
-      ],
-    );
+  it("keeps tracking numbers and campaigns out of the Messages", () => {
+    const { messages, unread } = toMessages([], numberAndCampaign("222", "10", "US/Central"));
 
     expect(messages).toEqual([]);
     expect(unread).toEqual([]);
+  });
+
+  it("reads an API text into a text Message, at its text_date in its campaign's time zone (#70)", () => {
+    const { messages, unread } = toMessages(
+      [],
+      [
+        ...numberAndCampaign("222", "10", "America/New_York"),
+        apiRow("t1", "text", apiTextPayload()),
+      ],
+    );
+
+    expect(unread).toEqual([]);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]!).toMatchObject({
+      key: "text:4727866",
+      channel: "text",
+      direction: "Incoming",
+      callerNumber: "+15550000001",
+      trackingNumber: "+15550000002",
+      trackingNumberId: "222",
+      body: "Do you do roof inspections?",
+      status: null,
+      durationSec: null,
+      recordingUrl: null,
+      campaign: { id: "10", name: "Campaign 10" },
+      shown: { recordId: "t1", feed: "history" },
+      others: [],
+    });
+    expect(messages[0]!.at.toISOString()).toBe("2026-10-19T13:05:00.000Z");
+    expect(messages[0]!.shown.fields).toContainEqual(["sender_city", "Dallas"]);
+  });
+
+  it("shows a text read twice once, as its newest read", () => {
+    const { messages } = toMessages(
+      [],
+      [
+        apiRow("t1", "text", apiTextPayload({ text_body: "Hi" })),
+        apiRow("t2", "text", apiTextPayload({ text_body: "Hi there" }), {
+          feed: "sync",
+          readAt: "2026-10-22T12:00:00Z",
+        }),
+      ],
+    );
+
+    expect(messages).toHaveLength(1);
+    expect(messages[0]!.body).toBe("Hi there");
+    expect(messages[0]!.others.map((v) => v.recordId)).toEqual(["t1"]);
+  });
+
+  it("keeps a text and a call with the same CallSling ID apart", () => {
+    const { messages } = toMessages(
+      [],
+      [
+        apiRow("a1", "call", apiCallPayload({ call_id: 7 })),
+        apiRow("t1", "text", apiTextPayload({ text_id: 7 })),
+      ],
+    );
+
+    expect(messages.map((m) => m.key).sort()).toEqual(["call:7", "text:7"]);
+  });
+
+  it("finds a text's company through its tracking number, else by its own company_id", () => {
+    const lookups = {
+      companyOfNumber: (id: string) =>
+        id === "222" ? { id: "42140", name: "Anderson Plumbing" } : null,
+      company: (id: string) => ({ id, name: `Company ${id}` }),
+    };
+    const { messages } = toMessages(
+      [],
+      [
+        apiRow("t1", "text", apiTextPayload({ text_id: 1, company_id: "99" })),
+        apiRow(
+          "t2",
+          "text",
+          apiTextPayload({ text_id: 2, tracking_number_id: 333, company_id: "99" }),
+        ),
+        apiRow(
+          "t3",
+          "text",
+          apiTextPayload({ text_id: 3, tracking_number_id: 333, company_id: "0" }),
+        ),
+      ],
+      lookups,
+    );
+    const companyOf = (key: string) => messages.find((m) => m.key === key)!.company;
+
+    expect(companyOf("text:1")).toEqual({ id: "42140", name: "Anderson Plumbing" });
+    expect(companyOf("text:2")).toEqual({ id: "99", name: "Company 99" });
+    // CallSling's company 0 is none: the text waits in Unassigned.
+    expect(companyOf("text:3")).toBeNull();
+  });
+
+  it("lists an API text row it can't read as unread", () => {
+    const { messages, unread } = toMessages([], [apiRow("t1", "text", { text_body: "Hi" })]);
+
+    expect(messages).toEqual([]);
+    expect(unread.map((u) => [u.deliveryId, u.event, u.reason])).toEqual([
+      ["t1", "API text", "No text id"],
+    ]);
   });
 
   it("lists an API call row it can't read as unread, instead of dropping it", () => {
@@ -287,7 +382,29 @@ describe("toMessages from deliveries and API rows together (#68)", () => {
       ],
     );
 
-    expect(feedCounts(messages)).toEqual({ webhook: 2, history: 1, sync: 1 });
+    expect(feedCounts(messages)).toEqual({
+      webhook: { calls: 2, texts: 0 },
+      history: { calls: 1, texts: 0 },
+      sync: { calls: 1, texts: 0 },
+    });
+  });
+
+  it("counts texts per feed apart from calls (#70)", () => {
+    const { messages } = toMessages(
+      [],
+      [
+        apiRow("a1", "call", apiCallPayload()),
+        apiRow("t1", "text", apiTextPayload({ text_id: 1 })),
+        apiRow("t2", "text", apiTextPayload({ text_id: 2 }), { feed: "sync" }),
+        apiRow("t3", "text", apiTextPayload({ text_id: 2 }), { feed: "history" }),
+      ],
+    );
+
+    expect(feedCounts(messages)).toEqual({
+      webhook: { calls: 0, texts: 0 },
+      history: { calls: 1, texts: 2 },
+      sync: { calls: 0, texts: 1 },
+    });
   });
 });
 

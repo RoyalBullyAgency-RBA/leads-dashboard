@@ -86,6 +86,7 @@ export function routeMessages({
       if (!id) return null;
       return { id, name: linkOf.get(id)?.company_name ?? `Company ${id}` };
     },
+    company: (id) => ({ id, name: linkOf.get(id)?.company_name ?? `Company ${id}` }),
   });
   const labelOf = new Map(
     numbers.flatMap((n) => {
@@ -146,7 +147,8 @@ export function routeMessages({
 }
 
 // Unknown companies and tracking numbers, from every call delivery that names them, and every
-// call only the API has, through its tracking number's company. A call is counted once however
+// call only the API has, through its tracking number's company. Texts aren't counted: the
+// CallSling page counts calls. A call is counted once however
 // many versions CallSling sent of it; a delivery with no call ID counts as a call of its own. Each
 // is named from its newest call.
 function discover(
@@ -161,7 +163,7 @@ function discover(
   });
   const webhookCalls = new Set(delivered.map((call) => call.callKey));
   const apiOnly = messages
-    .filter((message) => !webhookCalls.has(message.key))
+    .filter((message) => message.channel === "call" && !webhookCalls.has(message.key))
     .map((message) => ({
       callKey: message.key,
       at: message.at,

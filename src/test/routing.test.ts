@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
 import { routeMessages } from "@/lib/routing";
 import type { Message } from "@/lib/messages";
-import { apiCallPayload, apiRow, callPayload, delivery } from "./fixtures/deliveries";
+import {
+  apiCallPayload,
+  apiRow,
+  apiTextPayload,
+  callPayload,
+  delivery,
+} from "./fixtures/deliveries";
 
 const FLYING_COW = "client-flying-cow";
 const ART = "client-art";
@@ -433,5 +439,47 @@ describe("routeMessages with API calls (#68)", () => {
       ["601", "20", 2],
     ]);
     expect(routed.unknownCompanies).toEqual([]);
+  });
+
+  describe("texts (#70)", () => {
+    const apiText = (id: number, numberId: number, companyId = "0") =>
+      apiRow(
+        `t${id}`,
+        "text",
+        apiTextPayload({
+          text_id: id,
+          tracking_number_id: numberId,
+          tracking_phone_number: `+1555019${numberId}`,
+          company_id: companyId,
+        }),
+      );
+
+    it("sends a text to its Client through its tracking number's company, or the company it names", () => {
+      const routed = routeMessages({
+        deliveries: [],
+        apiRows: [apiText(1, 601), apiText(2, 605, "20"), apiText(3, 605, "0")],
+        companies: [company("20", FLYING_COW, { company_name: "Flying Cow Roofing" })],
+        numbers: [numberOf(601, "20")],
+      });
+
+      expect(keys(routed.messagesFor(FLYING_COW)).sort()).toEqual(["t1", "t2"]);
+      expect(routed.messagesFor(FLYING_COW)[0]!.company).toEqual({
+        id: "20",
+        name: "Flying Cow Roofing",
+      });
+      expect(keys(routed.unassigned.messages)).toEqual(["t3"]);
+    });
+
+    it("doesn't count texts as calls on the CallSling page", () => {
+      const routed = routeMessages({
+        deliveries: [],
+        apiRows: [apiCall(1, 601), apiText(2, 601), apiText(3, 606, "77")],
+        companies: [company("20", FLYING_COW)],
+        numbers: [numberOf(601, "20")],
+      });
+
+      expect(routed.numbers.map((n) => [n.trackingNumberId, n.callCount])).toEqual([["601", 1]]);
+      expect(routed.unknownCompanies).toEqual([]);
+    });
   });
 });

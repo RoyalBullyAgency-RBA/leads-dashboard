@@ -92,11 +92,15 @@ test("a Client's view opens on how its callers were handled, the last 30 days", 
   await expect(page.locator("header").first()).toContainText(
     "Its Leads, the last 30 days · CallSling: Flying Cow Roofing",
   );
-  await expect(tile(page, "People who called")).toHaveText("People who called43 of them new");
+  await expect(tile(page, "People who called or texted")).toHaveText(
+    "People who called or texted43 of them new",
+  );
   await expect(tile(page, "Reached")).toContainText("2");
   await expect(tile(page, "Follow-ups")).toContainText("1");
   await expect(tile(page, "Never reached")).toHaveText("Never reached125% · not one answered call");
-  await expect(band(page)).toContainText("A call back from the Client's own phone isn't seen.");
+  await expect(band(page)).toContainText(
+    "A call or text back from the Client's own phone isn't seen.",
+  );
 
   // People by Source: each Source with who was never reached.
   await expect(sources(page).getByRole("button")).toHaveText([
@@ -218,7 +222,9 @@ test("picking a Source narrows the band and the list to its people", async ({ pa
     sources(page).getByRole("button", { name: /Google Business Profile/ }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(band(page)).toContainText("Last 30 days · Google Business Profile");
-  await expect(tile(page, "People who called")).toHaveText("People who called32 of them new");
+  await expect(tile(page, "People who called or texted")).toHaveText(
+    "People who called or texted32 of them new",
+  );
   await expect(rows(page)).toHaveCount(3);
   await expect(list(page)).not.toContainText("+15550100812");
   // Every Source stays listed, so another can be picked.
@@ -270,7 +276,7 @@ test("a Client with calls, but none in the last 30 days, says nobody called", as
   await signedInWith(page, [call("+15550100405", 40, "completed")]);
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
 
-  await expect(tile(page, "People who called")).toContainText("0");
+  await expect(tile(page, "People who called or texted")).toContainText("0");
   await expect(list(page)).toContainText("Nobody called in the last 30 days.");
 });
 
