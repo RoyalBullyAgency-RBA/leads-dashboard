@@ -1,0 +1,99 @@
+diff --git a/docs/agents/lovable-cloud.md b/docs/agents/lovable-cloud.md
+index b6bb94e..7143bac 100644
+--- a/docs/agents/lovable-cloud.md
++++ b/docs/agents/lovable-cloud.md
+@@ -66,13 +66,17 @@ Report the merge as done only once it passes. Until then, report it as merged bu
+ 
+ ## Migrations
+ 
+-- `npm run check:migrations` applies every migration to a throwaway Postgres and checks three
+-  rules:
++- `npm run check:migrations` applies every migration to a throwaway Postgres and checks the rules
++  listed at the top of `scripts/check-migrations.mjs`, among them:
+   - every public table has row-level security;
+   - the anon role is granted nothing;
++  - `authenticated` may TRUNCATE or DELETE no public table (#84);
+   - a CallSling delivery is always stored, whatever its payload.
+ 
+   CI runs it on every push.
++- Supabase grants every new public table to anon and authenticated, TRUNCATE included, and
++  row-level security doesn't cover TRUNCATE. So a new table's migration revokes all from
++  `public, anon, authenticated`, then grants `authenticated` only what the browser uses.
+ - A migration that has reached `main` is never edited, because Lovable may have applied it. Change
+   it with a new migration. A migration that exists only on an unmerged branch may still be edited in
+   place.
+diff --git a/scripts/check-migrations.mjs b/scripts/check-migrations.mjs
+index 72934cb..eb15947 100644
+--- a/scripts/check-migrations.mjs
++++ b/scripts/check-migrations.mjs
+@@ -10,9 +10,14 @@
+ //   enrich other rows but must never refuse the delivery (#30, #32);
+ // - a CallSling API row is always stored, whatever its payload, and storing the same rows again
+ //   stores nothing; a stored one is never changed or removed (#68);
+-// - the contact config tables and the API rows are read-only from the browser: `authenticated`
+-//   may read them and is granted no write (#52, #53, #56, #68). Contact rows are written by
+-//   Claude's data step only, API rows by the edge functions;
++// - the contact config tables, the API rows and the webhook deliveries are read-only from the
++//   browser: `authenticated` may read them and is granted no write (#52, #53, #56, #68, #84).
++//   Contact rows are written by Claude's data step only, API rows and deliveries by the edge
++//   functions;
++// - the CallSling connection row isn't readable at all: the browser reads its status through
++//   callsling_connection_status() (#84);
++// - `authenticated` may TRUNCATE or DELETE no public table: the browser removes nothing, and
++//   row-level security doesn't cover TRUNCATE (#84);
+ // - the Global settings hold one row at most (#56);
+ // - the sync's state is read-only from the browser, and its tickets aren't readable at all; a
+ //   ticket is good once (#69);
+@@ -40,10 +45,16 @@ await db.exec(`
+ `);
+ 
+ // Contact config, read-only until editing exists in the app (#52), and CallSling's API rows (#68).
+-// The sync's state (#69) is written by the edge function alone.
+-const READ_ONLY = ["client_contacts", "global_settings", "callsling_api_rows", "callsling_sync"];
++// The sync's state (#69) and the webhook deliveries (#84) are written by the edge functions alone.
++const READ_ONLY = [
++  "client_contacts",
++  "global_settings",
++  "callsling_api_rows",
++  "callsling_sync",
++  "callsling_deliveries",
++];
+ // No browser reads these.
+-const HIDDEN = ["callsling_sync_tickets"];
++const HIDDEN = ["callsling_sync_tickets", "callsling_connection"];
+ 
+ for (const file of readdirSync(dir)
+   .filter((f) => f.endsWith(".sql"))
+@@ -72,6 +83,15 @@ if (failures.length === 0) {
+   for (const { table_name, privilege_type } of anon.rows)
+     fail(`anon is granted ${privilege_type} on public.${table_name}`);
+ 
++  for (const { name } of tables.rows)
++    for (const privilege of ["TRUNCATE", "DELETE"]) {
++      const { rows } = await db.query(
++        `select has_table_privilege('authenticated', $1, $2) as allowed`,
++        [`public.${name}`, privilege],
++      );
++      if (rows[0].allowed) fail(`authenticated can ${privilege} public.${name}`);
++    }
++
+   const names = new Set(tables.rows.map((t) => t.name));
+   for (const table of READ_ONLY) {
+     if (!names.has(table)) {
+diff --git a/supabase/migrations/20261022150000_callsling_tables_revoke_authenticated.sql b/supabase/migrations/20261022150000_callsling_tables_revoke_authenticated.sql
+new file mode 100644
+index 0000000..b1625af
+--- /dev/null
++++ b/supabase/migrations/20261022150000_callsling_tables_revoke_authenticated.sql
+@@ -0,0 +1,11 @@
++-- The two CallSling tables of 2026-10-17 (*_callsling_connection.sql) also kept Supabase's
++-- default table grants to authenticated (#84): every privilege, TRUNCATE among them, which
++-- row-level security doesn't cover. Any signed-in account, and the sign-in page lets anyone make
++-- one, could wipe the deliveries, the record kept exactly as received.
++--
++-- authenticated keeps only what the app uses: it reads deliveries, and reads the connection's
++-- status through callsling_connection_status(), a security-definer function, never the table.
++-- The edge functions write both with the service role, whose grants stay.
++
++revoke all on public.callsling_connection, public.callsling_deliveries from public, anon, authenticated;
++grant select on public.callsling_deliveries to authenticated;
