@@ -22,7 +22,10 @@
 // - the sync's state is read-only from the browser, and its tickets aren't readable at all; a
 //   ticket is good once (#69);
 // - a tracking number or company the sync reads that the app lacks is added, and one the app has
-//   keeps what it has, its Client above all (#69).
+//   keeps what it has, its Client above all (#69);
+// - a call whose API row names a recording is queued for download once, the row is stored
+//   whatever it says, and a queued recording goes to one download run at a time (#71). The
+//   recordings queue is read-only from the browser.
 //
 // Supabase grants every new public table to anon and authenticated by default, and the stub does
 // the same. So a table whose migration forgets to revoke anon's grants fails here, and a read-only
@@ -52,6 +55,7 @@ const READ_ONLY = [
   "callsling_api_rows",
   "callsling_sync",
   "callsling_deliveries",
+  "callsling_recordings",
 ];
 // No browser reads these.
 const HIDDEN = ["callsling_sync_tickets", "callsling_connection"];
@@ -268,6 +272,61 @@ if (failures.length === 0) {
     if (await redeem("made-up")) fail("a ticket the timer didn't issue was taken");
   } catch (error) {
     fail(`the sync's tickets failed: ${error.message}`);
+  }
+
+  // A call the API names a recording for waits in the recordings queue once, whatever else its row
+  // says; a call with no recording doesn't (#71). A queued recording is handed to one download run
+  // at a time, and one that failed isn't handed out again until its wait is over.
+  const callRow = (id, payload) => ({
+    kind: "call",
+    callsling_id: id,
+    feed: "sync",
+    read_at: "2026-10-22T20:00:00Z",
+    body: JSON.stringify(payload),
+    payload,
+  });
+  const recordingCalls = [
+    callRow("880001", { call_id: 880001, recording_url: "https://callsling.com/recording-880001" }),
+    callRow("880001", {
+      call_id: 880001,
+      call_status: "completed",
+      recording_url: "https://callsling.com/recording-880001",
+    }),
+    callRow("880002", { call_id: 880002, recording_url: "" }),
+    callRow("880003", { call_id: 880003, recording_url: { odd: true } }),
+    callRow(null, { recording_url: "https://callsling.com/recording-0" }),
+  ];
+  try {
+    const stored = (
+      await db.query(`select public.store_callsling_api_rows($1::jsonb) as stored`, [
+        JSON.stringify(recordingCalls),
+      ])
+    ).rows[0].stored;
+    if (stored !== recordingCalls.length)
+      fail(`a call naming a recording wasn't stored: ${stored} of ${recordingCalls.length}`);
+    const queue = await db.query(
+      `select call_id, recording_url from public.callsling_recordings
+       where call_id like '88000%' order by call_id`,
+    );
+    const got = JSON.stringify(queue.rows.map((r) => [r.call_id, r.recording_url]));
+    const want = JSON.stringify([["880001", "https://callsling.com/recording-880001"]]);
+    if (got !== want) fail(`the recordings queue holds ${got}, not ${want}`);
+
+    const claim = async () =>
+      (await db.query(`select * from public.claim_callsling_recording(300)`)).rows.map(
+        (r) => r.call_id,
+      );
+    const first = await claim();
+    if (!first.includes("880001")) fail(`a queued recording wasn't handed out: ${first}`);
+    if ((await claim()).includes("880001")) fail("a recording was handed to two runs at once");
+    await db.query(
+      `update public.callsling_recordings set claimed_until = null, last_error = 'HTTP 404'
+       where call_id = '880001'`,
+    );
+    if ((await claim()).includes("880001"))
+      fail("a recording that just failed was handed out again at once");
+  } catch (error) {
+    fail(`the recordings queue failed: ${error.message}`);
   }
 
   // "Global" is one set of settings, so a second row is refused, whatever its id.

@@ -3,7 +3,14 @@
 // Clients and links reload when a change made in the app invalidates their key (#27, "Refresh").
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { allApiRows, allDeliveries, type StoredApiRow } from "@/lib/callsling";
+import {
+  RECORDING_ADDRESS_SECONDS,
+  allApiRows,
+  allDeliveries,
+  allRecordings,
+  recordingAddress,
+  type StoredApiRow,
+} from "@/lib/callsling";
 import {
   listCallSlingCompanies,
   listCallSlingNumbers,
@@ -19,6 +26,7 @@ export const queryKeys = {
   callslingNumbers: ["callsling_numbers"],
   deliveries: ["callsling_deliveries"],
   apiRows: ["callsling_api_rows"],
+  recordings: ["callsling_recordings"],
   clientContacts: ["client_contacts"],
   globalSettings: ["global_settings"],
 } as const;
@@ -84,6 +92,30 @@ export function useApiRows() {
     queryKey: queryKeys.apiRows,
     queryFn: allApiRows,
     refetchInterval: API_REFRESH_MS,
+    retry: false,
+  });
+}
+
+// Each call's recording state (#71), by call ID. The download step runs every 5 minutes.
+export function useRecordings() {
+  return useQuery({
+    queryKey: queryKeys.recordings,
+    queryFn: async () => new Map((await allRecordings()).map((r) => [r.call_id, r])),
+    refetchInterval: API_REFRESH_MS,
+    retry: false,
+  });
+}
+
+// Where a kept recording plays from. A new address would restart a recording mid-listen, so one
+// is fetched only when the Lead is opened after the last has nearly run out, never while it shows.
+export function useRecordingAddress(callId: string | null) {
+  return useQuery({
+    queryKey: [...queryKeys.recordings, "address", callId],
+    queryFn: () => recordingAddress(callId!),
+    enabled: callId !== null,
+    staleTime: (RECORDING_ADDRESS_SECONDS - 3600) * 1000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     retry: false,
   });
 }

@@ -171,6 +171,48 @@ export async function allApiRows(): Promise<StoredApiRow[]> {
   }
 }
 
+// A call's recording as the app keeps it (#71, supabase/migrations/*_callsling_recordings.sql):
+// queued when CallSling's API names it, then copied by the download step every 5 minutes.
+export type StoredRecording = {
+  call_id: string;
+  // Null until the copy is kept.
+  stored_at: string | null;
+  // Why the last try failed; the download step tries again later.
+  last_error: string | null;
+  attempts: number;
+  last_tried_at: string | null;
+};
+
+export const RECORDINGS_BUCKET = "callsling-recordings";
+
+// Every call's recording state, a page at a time like the deliveries.
+export async function allRecordings(): Promise<StoredRecording[]> {
+  const page = 1000;
+  const all = new Map<string, StoredRecording>();
+  for (let from = 0; ; from += page) {
+    const { data, error } = await db()
+      .from("callsling_recordings")
+      .select("call_id, stored_at, last_error, attempts, last_tried_at")
+      .order("call_id")
+      .range(from, from + page - 1);
+    if (error) throw error;
+    const rows = (data as StoredRecording[] | null) ?? [];
+    for (const row of rows) all.set(row.call_id, row);
+    if (rows.length < page) return [...all.values()];
+  }
+}
+
+// An address the browser plays a kept recording from, good for 6 hours: the bucket is private.
+export const RECORDING_ADDRESS_SECONDS = 6 * 3600;
+
+export async function recordingAddress(callId: string): Promise<string> {
+  const { data, error } = await db()
+    .storage.from(RECORDINGS_BUCKET)
+    .createSignedUrl(callId, RECORDING_ADDRESS_SECONDS);
+  if (error) throw error;
+  return data.signedUrl;
+}
+
 export async function recentDeliveries(limit = 50): Promise<StoredDelivery[]> {
   const { data, error } = await db()
     .from("callsling_deliveries")

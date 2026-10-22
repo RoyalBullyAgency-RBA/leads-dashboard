@@ -64,6 +64,23 @@ Report the merge as done only once it passes. Until then, report it as merged bu
   run (11:30 UTC) succeeded. Spec #64's fallback, a cron on our server calling the function with
   a secret of its own, wasn't needed and isn't built.
 
+## The recordings download step
+
+- `*_callsling_recordings.sql` (#71) adds the recordings queue, queues every call already held
+  that has a recording link (about 1,200), and makes the private bucket `callsling-recordings`
+  with a read policy for signed-in users. `*_callsling_recordings_timer.sql` schedules the job
+  `callsling-recordings` every 5 minutes, with a ticket from the sync's tickets. Apply both
+  through `query_database`, in order.
+- `callsling-recordings` is a new function, so ask Lovable to deploy it. Deployed, it answers a
+  request without a ticket with its own 401 "Only the recordings timer may start it".
+- It doesn't go through the relay: a recording page answered Lovable Cloud directly on
+  2026-10-22 (from `net.http_get`), and the audio is on CallSling's S3 bucket.
+- Check it with `query_database`: `select count(*) filter (where stored_at is not null) as kept,
+  count(*) filter (where last_error is not null and stored_at is null) as failing, count(*) from
+  public.callsling_recordings`, and `select status_code, content from net._http_response order
+  by created desc limit 5` for each run's result. A run keeps about 50 recordings, so the history
+  is in within a few hours, about 1.7 GB in the bucket.
+
 ## Migrations
 
 - `npm run check:migrations` applies every migration to a throwaway Postgres and checks the rules
