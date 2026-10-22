@@ -134,7 +134,7 @@ test("a Client's view shows calls read from CallSling's API, back to before the 
   await expect(
     page.getByText("3 calls were read from CallSling's API for the history copy."),
   ).toBeVisible();
-  await expect(page.getByText("A call that came through more than one")).toBeVisible();
+  await expect(page.getByText("A call or text that came through more than one")).toBeVisible();
   await shot(page, "1-client-view", page.getByText("1 call came in"));
 
   await rows.nth(1).click();

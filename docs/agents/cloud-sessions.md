@@ -17,6 +17,7 @@ Each row is a workaround; change the row when its cause changes.
 | `npm install` by hand | The SessionStart hook runs `npm install` (skipped while `package.json` is unchanged) | Fresh clone each session; bun breaks behind the cloud's proxy |
 | `git config core.hooksPath scripts/hooks` once per clone | The hook sets it | Keeps the pre-commit secrets check on |
 | `gh issue` / `gh pr` | `gh api`, listed under **In a cloud session** in `issue-tracker.md` | The cloud's GitHub proxy refuses GraphQL |
+| `npm run test:e2e` uses Playwright's own Chromium on `localhost` | `playwright.config.ts` points at the newest Chromium under `/opt/pw-browsers` and binds the dev server to 127.0.0.1 (#70) | The container has another Chromium build, can't download one, and has no IPv6 |
 | Claude briefs Sol to review before a merge | The PR is labelled `needs-sol-review`; a script on Stefan's PC has Sol review it, posts the review, labels it `sol-reviewed` and messages the session (**Sol review loop** below) | Sol only runs on Stefan's PC |
 
 The hook is `scripts/cloud-session-start.sh`, wired in `.claude/settings.json`. It exits at once

@@ -150,9 +150,9 @@ export async function allDeliveries(): Promise<StoredDelivery[]> {
   }
 }
 
-// The API rows Messages are read from, a page at a time like the deliveries: calls, and the
-// tracking numbers and campaigns that give a call its campaign and time zone. Texts and companies
-// are kept but not read here yet (#70).
+// The API rows Messages are read from, a page at a time like the deliveries: calls and texts
+// (#70), and the tracking numbers and campaigns that give each its campaign and time zone.
+// Companies are kept but not read here.
 export async function allApiRows(): Promise<StoredApiRow[]> {
   const page = 1000;
   const all = new Map<string, StoredApiRow>();
@@ -160,7 +160,7 @@ export async function allApiRows(): Promise<StoredApiRow[]> {
     const { data, error } = await db()
       .from("callsling_api_rows")
       .select("id, kind, callsling_id, feed, read_at, stored_at, body, payload")
-      .in("kind", ["call", "tracking_number", "campaign"])
+      .in("kind", ["call", "text", "tracking_number", "campaign"])
       .order("stored_at", { ascending: false })
       .order("id")
       .range(from, from + page - 1);

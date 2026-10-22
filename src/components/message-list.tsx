@@ -1,7 +1,15 @@
 // Messages newest first, with the chosen one's details alongside (#23): everything CallSling sent,
-// in every version of the same call, labelled by feed (#68). Layout from the accepted prototype (round 3 of A).
+// in every version of the same call or text, labelled by feed (#68). A text shows what it said
+// (#70). Layout from the accepted prototype (round 3 of A).
 // A delivery the app couldn't read is listed and marked, never dropped.
-import { ExternalLink, FileQuestion, PhoneIncoming, PhoneOutgoing, X } from "lucide-react";
+import {
+  ExternalLink,
+  FileQuestion,
+  MessageSquareText,
+  PhoneIncoming,
+  PhoneOutgoing,
+  X,
+} from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import {
   FEED_LABEL,
@@ -164,8 +172,8 @@ function MessageCells({
     <>
       <td className="whitespace-nowrap px-4 py-3">
         <span className="flex items-center gap-2">
-          <DirectionIcon direction={message.direction} />
-          Call{message.direction ? ` · ${message.direction}` : ""}
+          <ChannelIcon message={message} />
+          {whatOf(message)}
         </span>
       </td>
       <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums">
@@ -211,8 +219,15 @@ function UnreadCells({ delivery, span }: { delivery: UnreadDelivery; span: numbe
   );
 }
 
-function DirectionIcon({ direction }: { direction: string | null }) {
-  return direction?.toLowerCase() === "outbound" ? (
+// "Call · Outbound", "Text · Incoming".
+function whatOf(message: Message): string {
+  const channel = message.channel === "text" ? "Text" : "Call";
+  return message.direction ? `${channel} · ${message.direction}` : channel;
+}
+
+function ChannelIcon({ message }: { message: Message }) {
+  if (message.channel === "text") return <MessageSquareText className="size-4 text-zinc-500" />;
+  return message.direction?.toLowerCase() === "outbound" ? (
     <PhoneOutgoing className="size-4 text-zinc-500" />
   ) : (
     <PhoneIncoming className="size-4 text-zinc-500" />
@@ -226,7 +241,7 @@ function Details({ row, onClose }: { row: Row; onClose: () => void }) {
         {row.kind === "message" ? (
           <div>
             <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">
-              Call{row.message.direction ? ` · ${row.message.direction}` : ""}
+              {whatOf(row.message)}
             </p>
             <h2 className="mt-1 text-lg font-semibold tabular-nums">
               {row.message.callerNumber ?? "Unknown caller"}
@@ -256,7 +271,16 @@ function Details({ row, onClose }: { row: Row; onClose: () => void }) {
         </button>
       </div>
 
-      {row.kind === "message" && (
+      {row.kind === "message" && row.message.channel === "text" && (
+        <>
+          <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-4 text-sm">
+            <Fact label="When (Central)" value={formatCentral(row.message.at)} />
+            <Fact label="Tracking number" value={row.message.trackingNumber ?? "—"} />
+          </dl>
+          <TextBody body={row.message.body} className="mt-6" />
+        </>
+      )}
+      {row.kind === "message" && row.message.channel === "call" && (
         <>
           <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-4 text-sm">
             <Fact label="When (Central)" value={formatCentral(row.message.at)} />
@@ -298,7 +322,22 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-// Every version of a call, the shown one first and then the rest, newest first, each named by its
+// What a text said, as received; the dashboard has no way to answer it (#64, story 46).
+export function TextBody({ body, className }: { body: string | null; className?: string }) {
+  return (
+    <p
+      className={cn(
+        "whitespace-pre-wrap rounded-lg bg-white px-3 py-2 text-sm text-zinc-800 ring-1 ring-zinc-200 [overflow-wrap:anywhere]",
+        !body && "italic text-zinc-400",
+        className,
+      )}
+    >
+      {body || "No text"}
+    </p>
+  );
+}
+
+// Every version of a call or text, the shown one first and then the rest, newest first, each named by its
 // feed and when it came (#68). The Client's view shows them under each call too (#51).
 export function VersionList({ message }: { message: Message }) {
   return (

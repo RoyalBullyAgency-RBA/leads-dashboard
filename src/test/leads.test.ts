@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { clientLeads } from "@/lib/leads";
 import { toMessages, type Message } from "@/lib/messages";
-import { callPayload, delivery } from "./fixtures/deliveries";
+import type { StoredApiRow } from "@/lib/callsling";
+import { apiRow, apiTextPayload, callPayload, delivery } from "./fixtures/deliveries";
 
 // "Now" for these tests: Tuesday 20 Oct 2026, noon Central.
 const NOW = new Date("2026-10-20T17:00:00Z");
@@ -31,8 +32,37 @@ function call(
 const LABELS: Record<string, string> = { "+15550000002": "Google Business Profile" };
 const sourceOf = (m: Message) => LABELS[m.trackingNumber ?? ""] ?? m.trackingNumber ?? "None";
 
-function leadsFrom(deliveries: ReturnType<typeof call>[], source?: string) {
-  return clientLeads({ messages: toMessages(deliveries).messages, sourceOf, now: NOW, source });
+// A Central wall time, as CallSling writes `text_date`.
+const WALL = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "America/Chicago",
+  dateStyle: "short",
+  timeStyle: "medium",
+});
+
+// One stored text, made up, from `sender`, `daysAgo` before NOW. Its campaign is unknown, so its
+// time is read in Central.
+function text(sender: string, daysAgo: number): StoredApiRow {
+  const id = nextId++;
+  return apiRow(
+    `t${id}`,
+    "text",
+    apiTextPayload({
+      text_id: id,
+      sender_phone_number: sender,
+      text_date: WALL.format(new Date(NOW.getTime() - daysAgo * DAY)),
+    }),
+  );
+}
+
+function leadsFrom(stored: (ReturnType<typeof call> | StoredApiRow)[], source?: string) {
+  const deliveries = stored.filter((s): s is ReturnType<typeof call> => !("kind" in s));
+  const apiRows = stored.filter((s): s is StoredApiRow => "kind" in s);
+  return clientLeads({
+    messages: toMessages(deliveries, apiRows).messages,
+    sourceOf,
+    now: NOW,
+    source,
+  });
 }
 
 const A = "+15550100001";
@@ -42,7 +72,7 @@ describe("clientLeads", () => {
   it("makes one Lead of one caller's calls, and two of two callers", () => {
     const view = leadsFrom([call(A, 1), call(A, 3), call(B, 2)]);
 
-    expect(view.leads.map((l) => [l.callerNumber, l.calls.length])).toEqual([
+    expect(view.leads.map((l) => [l.callerNumber, l.messages.length])).toEqual([
       [A, 2],
       [B, 1],
     ]);
@@ -52,7 +82,7 @@ describe("clientLeads", () => {
     const view = leadsFrom([call(null, 1), call(null, 2)]);
 
     expect(view.leads).toHaveLength(2);
-    expect(view.leads.every((l) => l.callerNumber === null && l.calls.length === 1)).toBe(true);
+    expect(view.leads.every((l) => l.callerNumber === null && l.messages.length === 1)).toBe(true);
   });
 
   // Oldest call first in each case, as they happened.
@@ -76,7 +106,7 @@ describe("clientLeads", () => {
     expect(view.leads.map((l) => l.callerNumber)).toEqual([A]);
     // Reached 60 days ago, calling again: a Follow-up, holding the call from before the period.
     expect(view.leads[0]!.state).toBe("follow-up");
-    expect(view.leads[0]!.calls).toHaveLength(2);
+    expect(view.leads[0]!.messages).toHaveLength(2);
   });
 
   it("calls a Lead new only when its first call is in the period", () => {
@@ -242,7 +272,67 @@ describe("clientLeads", () => {
   it("doesn't make a Follow-up of two answered calls at the same moment", () => {
     const view = leadsFrom([call(A, 1), call(A, 1)]);
 
-    expect(view.leads[0]!.calls).toHaveLength(2);
+    expect(view.leads[0]!.messages).toHaveLength(2);
     expect(view.leads[0]!.state).toBe("reached");
+  });
+
+  describe("texts (#70)", () => {
+    it("makes one Lead of a person's texts and calls, by their number", () => {
+      const view = leadsFrom([text(A, 1), call(A, 2), text(B, 3)]);
+
+      expect(view.leads.map((l) => [l.callerNumber, l.messages.map((m) => m.channel)])).toEqual([
+        [A, ["text", "call"]],
+        [B, ["text"]],
+      ]);
+    });
+
+    // Stefan, #77: the latest contact decides, and a text is a contact from the person.
+    it.each([
+      ["only texted", "never-reached", [text(A, 2), text(A, 1)]],
+      ["texted, then an answered call", "reached", [text(A, 2), call(A, 1, "completed")]],
+      ["an answered call, then a text", "follow-up", [call(A, 2, "completed"), text(A, 1)]],
+      ["texted, then a missed call", "never-reached", [text(A, 2), call(A, 1, "missed")]],
+    ])("a Lead who %s is %s", (_, state, stored) => {
+      expect(leadsFrom(stored).leads[0]!.state).toBe(state);
+    });
+
+    it("lists a Lead whose only contact in the period is a text, and counts it", () => {
+      const view = leadsFrom([text(A, 1), call(A, 45, "completed"), text(B, 2)]);
+
+      expect(view.leads.map((l) => [l.callerNumber, l.state, l.isNew])).toEqual([
+        [A, "follow-up", false],
+        [B, "never-reached", true],
+      ]);
+      expect(view.headline).toEqual({
+        people: 2,
+        new: 1,
+        reached: 0,
+        followUps: 1,
+        neverReached: 1,
+      });
+    });
+
+    it.each([
+      ["one text", () => [text(A, 3)], "Texted once"],
+      ["three texts", () => [text(A, 9), text(A, 5), text(A, 3)], "Texted 3 times since Oct 11"],
+      [
+        "a text and an answered call",
+        () => [text(A, 5), text(A, 4), call(A, 3, "completed", { call_duration: 165 })],
+        "Called once · texted twice · last talked Oct 17 for 2:45",
+      ],
+      [
+        "a text and a missed call",
+        () => [text(A, 4), call(A, 3, "missed")],
+        "Called once · texted once · missed once · never answered",
+      ],
+    ])("says what happened for %s", (_, stored, sentence) => {
+      expect(leadsFrom(stored()).leads[0]!.sentence).toBe(sentence);
+    });
+
+    it("counts only calls in the calls per week", () => {
+      const view = leadsFrom([call(A, 0.1), text(A, 0.2), text(B, 0.3)]);
+
+      expect(view.weeks.at(-1)).toEqual({ label: "Oct 19", calls: 1 });
+    });
   });
 });

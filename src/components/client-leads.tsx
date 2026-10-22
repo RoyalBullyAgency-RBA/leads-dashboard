@@ -1,7 +1,7 @@
 // A Client's view laid out as variant F of the #39 prototype (#51): the headline band on dark, the
 // analytics, the list of Leads beside the open Lead, and where the calls come from at the bottom.
 // Everything shown is worked out in `clientLeads`; this file only lays it out. Read-only: nothing
-// here calls, texts or changes anyone (Stefan, #39).
+// here calls, texts or changes anyone (Stefan, #39), so a text has no reply action (#70).
 import {
   BriefcaseBusiness,
   ChevronDown,
@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { VersionList } from "@/components/message-list";
+import { TextBody, VersionList } from "@/components/message-list";
 import {
   PERIOD_DAYS,
   kindOf,
@@ -112,17 +112,17 @@ function HeadlineBand({ view, source }: { view: ClientLeads; source: string | un
   return (
     <section aria-label="Last 30 days" className="bg-zinc-900 px-4 pb-7 pt-6 text-white md:px-8">
       <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
-        Last {PERIOD_DAYS} days{source ? ` · ${source}` : ""} · did the people who called get
-        reached?
+        Last {PERIOD_DAYS} days{source ? ` · ${source}` : ""} · did the people who called or texted
+        get reached?
       </p>
       <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile
-          label="People who called"
+          label="People who called or texted"
           value={headline.people}
           note={`${headline.new} of them new`}
         />
         <Tile label="Reached" value={headline.reached} note="answered, some after a missed call" />
-        <Tile label="Follow-ups" value={headline.followUps} note="reached before, calling again" />
+        <Tile label="Follow-ups" value={headline.followUps} note="reached before, in touch again" />
         <Tile
           label="Never reached"
           value={headline.neverReached}
@@ -149,8 +149,8 @@ function HeadlineBand({ view, source }: { view: ClientLeads; source: string | un
         ))}
       </ul>
       <p className="mt-3 text-xs text-zinc-400">
-        Reached means an answered call through CallSling. A call back from the Client's own phone
-        isn't seen.
+        Reached means an answered call through CallSling. A call or text back from the Client's own
+        phone isn't seen.
       </p>
     </section>
   );
@@ -333,7 +333,7 @@ function LeadList({
       className="overflow-hidden rounded-xl border border-zinc-300 bg-white shadow-sm"
     >
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-5 py-3">
-        <h2 className="font-semibold tracking-tight">Last {PERIOD_DAYS} days, latest call first</h2>
+        <h2 className="font-semibold tracking-tight">Last {PERIOD_DAYS} days, latest first</h2>
         <div role="tablist" className="flex rounded-lg bg-zinc-200 p-0.5">
           {tabButton(undefined, "All leads", view.headline.people)}
           {tabButton("new", "New leads", view.headline.new)}
@@ -407,7 +407,7 @@ function LeadRow({ lead, open, onOpen }: { lead: Lead; open: boolean; onOpen: ()
       >
         <span className="flex items-center gap-3">
           <span className="w-16 shrink-0 text-xs tabular-nums text-zinc-500">
-            {TIME.format(lead.calls[0]!.at)}
+            {TIME.format(lead.messages[0]!.at)}
           </span>
           <span className="font-semibold tabular-nums">{formatPhone(lead.callerNumber)}</span>
           <StateChip state={lead.state} />
@@ -429,7 +429,7 @@ function LeadPanel({
   sourceOf: (message: Message) => string;
   onClose: () => void;
 }) {
-  // Every call shown by default (Stefan, #39).
+  // Every call and text shown by default (Stefan, #39).
   const [all, setAll] = useState(true);
   return (
     <section
@@ -471,18 +471,58 @@ function LeadPanel({
           className="inline-flex items-center gap-1 text-sm font-medium text-sky-700"
         >
           <ChevronDown className={cn("size-4 transition", all && "rotate-180")} aria-hidden />
-          {all ? "Hide" : "Show"}{" "}
-          {lead.calls.length === 1 ? "the call" : `all ${lead.calls.length} calls`}
+          {all ? "Hide" : "Show"} {everyMessage(lead.messages)}
         </button>
         {all && (
           <ul className="space-y-2">
-            {lead.calls.map((call) => (
-              <CallCard key={call.key} call={call} source={sourceOf(call)} />
-            ))}
+            {lead.messages.map((message) =>
+              message.channel === "text" ? (
+                <TextCard key={message.key} text={message} source={sourceOf(message)} />
+              ) : (
+                <CallCard key={message.key} call={message} source={sourceOf(message)} />
+              ),
+            )}
           </ul>
         )}
       </div>
     </section>
+  );
+}
+
+// "the call", "both texts", "the call and the text", "all 3 calls", "all 2 calls and 1 text".
+function everyMessage(messages: Message[]): string {
+  const calls = messages.filter((m) => m.channel === "call").length;
+  const texts = messages.length - calls;
+  const n = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
+  if (messages.length === 1) return calls ? "the call" : "the text";
+  if (messages.length === 2)
+    return calls === 1 ? "the call and the text" : calls ? "both calls" : "both texts";
+  if (!texts) return `all ${n(calls, "call")}`;
+  if (!calls) return `all ${n(texts, "text")}`;
+  return `all ${n(calls, "call")} and ${n(texts, "text")}`;
+}
+
+// A text as received, with what it said.
+function TextCard({ text, source }: { text: Message; source: string }) {
+  return (
+    <li className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1 rounded-md bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-800">
+          <MessageSquareText className="size-3.5" aria-hidden />
+          Text
+        </span>
+        <span className="ml-auto text-xs tabular-nums text-zinc-500">
+          {formatCentral(text.at)} · {source}
+        </span>
+      </div>
+      <TextBody body={text.body} className="mt-2" />
+      <details className="mt-2">
+        <summary className="cursor-pointer text-xs font-medium text-zinc-500">
+          Everything CallSling sent
+        </summary>
+        <VersionList message={text} />
+      </details>
+    </li>
   );
 }
 
