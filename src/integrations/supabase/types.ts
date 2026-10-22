@@ -166,6 +166,69 @@ export type Database = {
         }
         Relationships: []
       }
+      callsling_sync: {
+        Row: {
+          daily_cycle: Json | null
+          daily_read_at: string | null
+          id: boolean
+          last_request_at: string | null
+          last_run_ended_at: string | null
+          last_run_message: string | null
+          last_run_outcome: string | null
+          last_run_requests: number | null
+          last_run_rows: number | null
+          last_run_started_at: string | null
+          last_run_stored: number | null
+          paused_until: string | null
+          running_until: string | null
+        }
+        Insert: {
+          daily_cycle?: Json | null
+          daily_read_at?: string | null
+          id?: boolean
+          last_request_at?: string | null
+          last_run_ended_at?: string | null
+          last_run_message?: string | null
+          last_run_outcome?: string | null
+          last_run_requests?: number | null
+          last_run_rows?: number | null
+          last_run_started_at?: string | null
+          last_run_stored?: number | null
+          paused_until?: string | null
+          running_until?: string | null
+        }
+        Update: {
+          daily_cycle?: Json | null
+          daily_read_at?: string | null
+          id?: boolean
+          last_request_at?: string | null
+          last_run_ended_at?: string | null
+          last_run_message?: string | null
+          last_run_outcome?: string | null
+          last_run_requests?: number | null
+          last_run_rows?: number | null
+          last_run_started_at?: string | null
+          last_run_stored?: number | null
+          paused_until?: string | null
+          running_until?: string | null
+        }
+        Relationships: []
+      }
+      callsling_sync_tickets: {
+        Row: {
+          issued_at: string
+          ticket: string
+        }
+        Insert: {
+          issued_at?: string
+          ticket: string
+        }
+        Update: {
+          issued_at?: string
+          ticket?: string
+        }
+        Relationships: []
+      }
       client_contacts: {
         Row: {
           client_contacts_date: string
@@ -273,6 +336,35 @@ export type Database = {
           last_refused_at: string
           last_refused_reason: string
         }[]
+      }
+      claim_callsling_sync: {
+        Args: { lease_seconds: number }
+        Returns: {
+          daily_cycle: Json | null
+          daily_read_at: string | null
+          id: boolean
+          last_request_at: string | null
+          last_run_ended_at: string | null
+          last_run_message: string | null
+          last_run_outcome: string | null
+          last_run_requests: number | null
+          last_run_rows: number | null
+          last_run_started_at: string | null
+          last_run_stored: number | null
+          paused_until: string | null
+          running_until: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "callsling_sync"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      issue_callsling_sync_ticket: { Args: never; Returns: string }
+      redeem_callsling_sync_ticket: {
+        Args: { ticket: string }
+        Returns: boolean
       }
       store_callsling_api_rows: { Args: { rows: Json }; Returns: number }
     }
