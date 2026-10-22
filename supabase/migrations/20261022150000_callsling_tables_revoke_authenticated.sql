@@ -7,5 +7,5 @@
 -- status through callsling_connection_status(), a security-definer function, never the table.
 -- The edge functions write both with the service role, whose grants stay.
 
-revoke all on public.callsling_connection, public.callsling_deliveries from authenticated;
+revoke all on public.callsling_connection, public.callsling_deliveries from public, anon, authenticated;
 grant select on public.callsling_deliveries to authenticated;
