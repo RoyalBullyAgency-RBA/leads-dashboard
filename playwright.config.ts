@@ -1,7 +1,7 @@
 // Browser tests of what a rep sees. They run against the local dev server with every Supabase
 // request answered in the test (see e2e/fake-backend.ts), so they need no account and never touch
 // the live backend.
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 
 // E2E_PORT lets two checkouts run their tests at once without one reusing the other's server.
@@ -22,7 +22,10 @@ function cloudChromium(): string | undefined {
     const newest = readdirSync(dir)
       .filter((name) => /^chromium-\d+$/.test(name))
       .sort((a, b) => Number(b.split("-")[1]) - Number(a.split("-")[1]))[0];
-    return newest ? `${dir}/${newest}/chrome-linux/chrome` : undefined;
+    // Older builds unpack to chrome-linux, newer ones to chrome-linux64 (2026-10-23).
+    return ["chrome-linux", "chrome-linux64"]
+      .map((folder) => `${dir}/${newest}/${folder}/chrome`)
+      .find((path) => existsSync(path));
   } catch {
     return undefined;
   }

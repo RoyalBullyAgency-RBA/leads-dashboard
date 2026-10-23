@@ -18,6 +18,7 @@ import {
   type CallSlingNumber,
 } from "@/lib/clients";
 import { getGlobalSettings, listClientContacts } from "@/lib/contacts";
+import { healthChanges, healthRows } from "@/lib/health";
 import { routeMessages, type Routing } from "@/lib/routing";
 
 export const queryKeys = {
@@ -29,6 +30,8 @@ export const queryKeys = {
   recordings: ["callsling_recordings"],
   clientContacts: ["client_contacts"],
   globalSettings: ["global_settings"],
+  health: ["health"],
+  healthChanges: ["health_changes"],
 } as const;
 
 const REFRESH_MS = 10_000;
@@ -102,6 +105,27 @@ export function useRecordings() {
     queryKey: queryKeys.recordings,
     queryFn: async () => new Map((await allRecordings()).map((r) => [r.call_id, r])),
     refetchInterval: API_REFRESH_MS,
+    retry: false,
+  });
+}
+
+// Health's rows (#96), shared by its page and the menus, re-read every 10 seconds.
+export function useHealth() {
+  return useQuery({
+    queryKey: queryKeys.health,
+    queryFn: healthRows,
+    refetchInterval: REFRESH_MS,
+    retry: false,
+  });
+}
+
+// Health's latest `limit` changes, newest first, re-read with the rows.
+export function useHealthChanges(limit: number) {
+  return useQuery({
+    queryKey: [...queryKeys.healthChanges, limit],
+    queryFn: () => healthChanges(limit),
+    refetchInterval: REFRESH_MS,
+    placeholderData: (previous) => previous,
     retry: false,
   });
 }

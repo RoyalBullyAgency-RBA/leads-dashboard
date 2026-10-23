@@ -97,3 +97,16 @@ Report the merge as done only once it passes. Until then, report it as merged bu
 - A migration that has reached `main` is never edited, because Lovable may have applied it. Change
   it with a new migration. A migration that exists only on an unmerged branch may still be edited in
   place.
+
+## Health
+
+- `*_health.sql` (#96) adds the Health table, its change log, `record_health()` (every writer's
+  one way in) and `check_callsling_health()`, the database's own check of the sync, webhook and
+  refused-deliveries rows. `*_health_timer.sql` schedules it as the job `health-check` every 5
+  minutes, straight in SQL: no function to deploy, no ticket. Apply both through
+  `query_database`, in order.
+- Check it with `query_database`: `select jobname, schedule, active from cron.job`, then, after 5
+  minutes, `select key, status, message, checked_at from public.health` and `select * from
+  public.health_changes order by id desc limit 10`.
+- Until the sync, the recordings step and "Check now" record their rows (#98, #99, #100, each a
+  function Lovable must deploy), the page shows those rows as "Not checked yet".

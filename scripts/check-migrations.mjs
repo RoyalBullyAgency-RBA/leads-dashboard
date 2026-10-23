@@ -26,6 +26,10 @@
 // - a call whose API row names a recording is queued for download once, the row is stored
 //   whatever it says, and a queued recording goes to one download run at a time (#71). The
 //   recordings queue is read-only from the browser.
+// - Health and its change log are read-only from the browser; a change of a row's status is logged
+//   once, the same status again adds nothing, and a logged change is never altered; "failing
+//   since" is kept while a row stays failed; the database's own check rates the sync, webhook and
+//   refused-deliveries rows as spec #95 says (#96).
 //
 // Supabase grants every new public table to anon and authenticated by default, and the stub does
 // the same. So a table whose migration forgets to revoke anon's grants fails here, and a read-only
@@ -56,6 +60,8 @@ const READ_ONLY = [
   "callsling_sync",
   "callsling_deliveries",
   "callsling_recordings",
+  "health",
+  "health_changes",
 ];
 // No browser reads these.
 const HIDDEN = ["callsling_sync_tickets", "callsling_connection"];
@@ -327,6 +333,149 @@ if (failures.length === 0) {
       fail("a recording that just failed was handed out again at once");
   } catch (error) {
     fail(`the recordings queue failed: ${error.message}`);
+  }
+
+  // Health keeps each row's latest result, and logs a change of status once (#96).
+  try {
+    const record = (results) =>
+      db.query(`select public.record_health($1::jsonb)`, [JSON.stringify(results)]);
+    const row = async (key) =>
+      (
+        await db.query(
+          `select status, failing_since, message from public.health
+           where system = 'made-up' and key = $1`,
+          [key],
+        )
+      ).rows[0];
+    const changes = async (key) =>
+      (
+        await db.query(
+          `select from_status, to_status from public.health_changes
+           where system = 'made-up' and key = $1 order by id`,
+          [key],
+        )
+      ).rows.map((c) => `${c.from_status ?? "-"}>${c.to_status}`);
+    const result = (key, status, message = status) => ({ system: "made-up", key, status, message });
+
+    await record([result("a", "ok")]);
+    await record([result("a", "ok", "still ok")]);
+    if ((await row("a"))?.message !== "still ok")
+      fail("record_health didn't keep the latest result");
+    await record([result("a", "failed", "down")]);
+    const since = (await row("a")).failing_since;
+    if (!since) fail("a failed row has no failing-since time");
+    await db.query(`update public.health set failing_since = '2026-10-01T00:00:00Z'
+                    where system = 'made-up' and key = 'a'`);
+    await record([result("a", "failed", "still down")]);
+    if ((await row("a")).failing_since?.toISOString() !== "2026-10-01T00:00:00.000Z")
+      fail("a row that stayed failed lost its failing-since time");
+    await record([result("a", "not-reached"), result("b", "info")]);
+    if ((await row("a")).failing_since !== null)
+      fail("a row that left failed kept its failing-since time");
+    const got = JSON.stringify(await changes("a"));
+    const want = JSON.stringify(["->ok", "ok>failed", "failed>not-reached"]);
+    if (got !== want) fail(`Health logged ${got} for a row, not ${want}`);
+    if ((await changes("b")).length !== 1) fail("a row's first result wasn't logged");
+
+    for (const change of [
+      "update public.health_changes set to_status = 'ok'",
+      "delete from public.health_changes",
+      "truncate public.health_changes",
+    ]) {
+      try {
+        await db.query(change);
+        fail(`a logged Health change was altered: ${change}`);
+      } catch {
+        // refused, as it should be
+      }
+    }
+  } catch (error) {
+    fail(`Health's results failed: ${error.message}`);
+  }
+
+  // The database's own check of the sync, the webhook and refused deliveries (#96, spec #95).
+  try {
+    const check = async () => {
+      await db.query(`select public.check_callsling_health()`);
+      const { rows } = await db.query(
+        `select key, status, message from public.health where system = 'callsling'`,
+      );
+      return Object.fromEntries(rows.map((r) => [r.key, r]));
+    };
+    const lastRun = (minutesAgo, outcome, message = "Read 4 pages: 7 rows, 1 new or changed.") =>
+      db.query(
+        `update public.callsling_sync
+           set last_run_started_at = now() - make_interval(mins => $1) - interval '40 seconds',
+               last_run_ended_at = now() - make_interval(mins => $1),
+               last_run_outcome = $2, last_run_message = $3
+         where id`,
+        [minutesAgo, outcome, message],
+      );
+    const expectRow = (rows, key, status, text, when) => {
+      const found = rows[key];
+      if (found?.status !== status || !found.message?.includes(text))
+        fail(
+          `Health's ${key} row ${when} is ${JSON.stringify(found)}, not ${status} with "${text}"`,
+        );
+    };
+
+    // Nothing has run or arrived yet; the migration check's deliveries above don't count here.
+    await db.query(`delete from public.callsling_deliveries`);
+    let rows = await check();
+    expectRow(rows, "sync", "failed", "never run", "before any run");
+    expectRow(rows, "webhook", "info", "Nothing received yet.", "before any delivery");
+    expectRow(rows, "refused-deliveries", "ok", "None refused.", "before any refusal");
+
+    await lastRun(10, "done");
+    rows = await check();
+    expectRow(rows, "sync", "ok", "Read 4 pages: 7 rows, 1 new or changed.", "after a run");
+    await lastRun(10, "rate-limited", "CallSling's rate limit");
+    expectRow(await check(), "sync", "warn", "CallSling's rate limit", "after a rate limit");
+    await lastRun(10, "failed", "orders wasn't stored: disk full");
+    expectRow(await check(), "sync", "failed", "disk full", "after a failed run");
+    await lastRun(50, "done");
+    expectRow(await check(), "sync", "failed", "timer may have stopped", "45 minutes after a run");
+
+    // A run that failed because the chain did is shown by the chain's row, not twice.
+    await db.query(`select public.record_health($1::jsonb)`, [
+      JSON.stringify([
+        { system: "callsling", key: "server", status: "ok", message: "fine" },
+        {
+          system: "callsling",
+          key: "allowlist",
+          status: "failed",
+          message: "IP is not authorized",
+        },
+      ]),
+    ]);
+    await lastRun(10, "failed", "CallSling answered 403: Your server IP is not authorized");
+    expectRow(
+      await check(),
+      "sync",
+      "not-reached",
+      "Not reached: CallSling's allowlist failed first.",
+      "after a failed run the chain shows",
+    );
+
+    await db.query(
+      `insert into public.callsling_deliveries (received_at, headers, body)
+       values (now() - interval '2 hours', '{}', '')`,
+    );
+    await db.query(
+      `update public.callsling_connection
+         set last_refused_at = now() - interval '1 hour',
+             last_refused_reason = 'Signature does not match the key set in Lovable'
+       where id`,
+    );
+    rows = await check();
+    expectRow(rows, "webhook", "info", "Last delivery 20", "after a delivery");
+    expectRow(rows, "refused-deliveries", "warn", "Signature does not match", "after a refusal");
+    await db.query(
+      `insert into public.callsling_deliveries (received_at, headers, body) values (now(), '{}', '')`,
+    );
+    expectRow(await check(), "refused-deliveries", "ok", "None refused since", "after a delivery");
+  } catch (error) {
+    fail(`Health's database check failed: ${error.message}`);
   }
 
   // "Global" is one set of settings, so a second row is refused, whatever its id.
