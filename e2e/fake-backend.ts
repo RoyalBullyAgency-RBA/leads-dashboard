@@ -85,6 +85,8 @@ export type FakeRecording = {
   last_error: string | null;
   attempts: number;
   last_tried_at: string | null;
+  // Set once CallSling no longer has it (#99); left out, it isn't gone.
+  gone_at?: string | null;
 };
 
 // A kept recording: its copy plays from the fake bucket.

@@ -80,6 +80,13 @@ Report the merge as done only once it passes. Until then, report it as merged bu
   public.callsling_recordings`, and `select status_code, content from net._http_response order
   by created desc limit 5` for each run's result. A run keeps about 50 recordings, so the history
   is in within a few hours, about 1.7 GB in the bucket.
+- `*_callsling_recordings_gone.sql` (#99) marks gone the recordings CallSling no longer has (the 17
+  that had answered 404 on every try, 2026-10-23), skips them when handing recordings out, and adds
+  `record_callsling_recordings_health()`, Health's recordings row. Apply it through
+  `query_database`, then ask Lovable to redeploy `callsling-recordings` unchanged: the old one
+  still runs against it, but neither marks a recording gone nor records the row. Check with
+  `select count(*) from public.callsling_recordings where gone_at is not null` (17), and after 5
+  minutes `select status, message from public.health where key = 'recordings'`.
 
 ## Migrations
 

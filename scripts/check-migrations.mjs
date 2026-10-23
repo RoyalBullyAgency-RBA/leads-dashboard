@@ -25,7 +25,8 @@
 //   keeps what it has, its Client above all (#69);
 // - a call whose API row names a recording is queued for download once, the row is stored
 //   whatever it says, and a queued recording goes to one download run at a time (#71). The
-//   recordings queue is read-only from the browser.
+//   recordings queue is read-only from the browser. A recording marked gone at CallSling is never
+//   handed out again, and Health's recordings row is rated from the queue (#99).
 // - Health and its change log are read-only from the browser; a change of a row's status is logged
 //   once, the same status again adds nothing, and a logged change is never altered; "failing
 //   since" is kept while a row stays failed; the database's own check rates the sync, webhook and
@@ -476,6 +477,86 @@ if (failures.length === 0) {
     expectRow(await check(), "refused-deliveries", "ok", "None refused since", "after a delivery");
   } catch (error) {
     fail(`Health's database check failed: ${error.message}`);
+  }
+
+  // A gone recording isn't handed out again, and Health's recordings row follows the queue (#99).
+  try {
+    const recordingsRow = async () => {
+      await db.query(`select public.record_callsling_recordings_health()`);
+      return (
+        await db.query(
+          `select status, message from public.health where system = 'callsling' and key = 'recordings'`,
+        )
+      ).rows[0];
+    };
+    const expectRecordings = async (status, text, when) => {
+      const row = await recordingsRow();
+      if (row?.status !== status || !row.message.includes(text))
+        fail(
+          `Health's recordings row ${when} is ${JSON.stringify(row)}, not ${status} with "${text}"`,
+        );
+    };
+    // Start from a queue of kept recordings only, tried in turn.
+    await db.query(`delete from public.callsling_recordings`);
+    const add = (id, minutesAgo, columns = {}) =>
+      db.query(
+        `insert into public.callsling_recordings
+           (call_id, recording_url, last_tried_at, attempts, stored_at, last_error, first_404_at, gone_at)
+         values ($1, 'https://callsling.com/recording-' || $1, now() - make_interval(mins => $2), 1,
+                 $3, $4, $5, $6)`,
+        [
+          id,
+          minutesAgo,
+          "stored_at" in columns ? columns.stored_at : new Date().toISOString(),
+          columns.last_error ?? null,
+          columns.first_404_at ?? null,
+          columns.gone_at ?? null,
+        ],
+      );
+    for (const [id, ago] of [
+      ["970001", 30],
+      ["970002", 20],
+      ["970003", 10],
+    ])
+      await add(id, ago);
+    await expectRecordings("ok", "3 kept, 0 waiting, 0 gone at CallSling.", "with every copy kept");
+
+    const broken = { stored_at: null, last_error: "Couldn't keep it in the app's storage: full" };
+    await add("970004", 3, broken);
+    await add("970005", 2, broken);
+    await expectRecordings("ok", "2 waiting", "after 2 failed tries");
+    await add("970006", 1, broken);
+    await expectRecordings(
+      "failed",
+      "The last 3 tries failed: Couldn't keep it",
+      "after 3 failed tries",
+    );
+
+    // 404s still in their day of grace, and a gone recording, don't turn it red.
+    await db.query(
+      `delete from public.callsling_recordings where call_id in ('970004', '970005', '970006')`,
+    );
+    const notFound = {
+      stored_at: null,
+      last_error: "CallSling's audio file answered HTTP 404.",
+      first_404_at: new Date().toISOString(),
+    };
+    await add("970007", 3, notFound);
+    await add("970008", 2, notFound);
+    await add("970009", 1, { ...notFound, gone_at: new Date().toISOString() });
+    await expectRecordings("warn", "2 answered 404", "with 404s in their day of grace");
+    await expectRecordings("warn", "1 gone at CallSling", "with a gone recording");
+    await db.query(`delete from public.callsling_recordings where call_id in ('970007', '970008')`);
+    await expectRecordings("ok", "3 kept, 0 waiting, 1 gone at CallSling.", "with only a gone one");
+
+    await db.query(
+      `update public.callsling_recordings set last_tried_at = null, claimed_until = null
+       where call_id = '970009'`,
+    );
+    const handed = (await db.query(`select * from public.claim_callsling_recording(300)`)).rows;
+    if (handed.some((r) => r.call_id === "970009")) fail("a gone recording was handed out again");
+  } catch (error) {
+    fail(`gone recordings or Health's recordings row failed: ${error.message}`);
   }
 
   // "Global" is one set of settings, so a second row is refused, whatever its id.
