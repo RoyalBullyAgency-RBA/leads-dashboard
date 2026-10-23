@@ -31,7 +31,9 @@ _Avoid_: Contact, touch, submission (for anything but a form)
 
 **Lead**:
 A real person asking one Client for work, holding every Message they sent that Client. The same
-person reaching two Clients is two Leads.
+person reaching two Clients is two Leads. Two Messages are certainly the same person only when
+they share a phone number or an email; a shared name or address only suggests it, for staff to
+decide.
 _Avoid_: Prospect, enquiry, contact
 
 ## The Client's side
