@@ -23,9 +23,10 @@ place can't tell its Sources apart.
 _Avoid_: Campaign (CallSling's own grouping), lead source (a Jobs CRM field)
 
 **Message**:
-One thing a person sent a Client in one Channel, through something Royal Bully owns (a Facade
-phone, a Facade email, or a contact point on a Client site), which is what makes it count as
-ours. It may turn out to be spam, a test or a vendor pitch.
+One thing a person sent a Client in one Channel: the call, text, email, form or chat as it came
+in. One that came through something Royal Bully owns (a Facade phone, a Facade email, or a
+contact point on a Client site) is ours; one read from the Client's own tool is the Client's. It
+may turn out to be spam, a test or a vendor pitch.
 _Avoid_: Contact, touch, submission (for anything but a form)
 
 **Lead**:
