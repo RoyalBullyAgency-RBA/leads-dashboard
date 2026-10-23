@@ -110,3 +110,8 @@ Report the merge as done only once it passes. Until then, report it as merged bu
   public.health_changes order by id desc limit 10`.
 - Until the sync, the recordings step and "Check now" record their rows (#98, #99, #100, each a
   function Lovable must deploy), the page shows those rows as "Not checked yet".
+- The sync records the CallSling chain and the signature-key row at the end of each run (#98).
+  Apply `*_health_sync_cause.sql` through `query_database`, then ask Lovable to redeploy
+  `callsling-sync` unchanged. Deployed, it still answers a request without a ticket with its 401;
+  within 15 minutes `select key, status from public.health where key in ('server', 'api-key',
+  'signature-key')` has rows.
