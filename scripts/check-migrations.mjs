@@ -67,10 +67,29 @@ const READ_ONLY = [
 // No browser reads these.
 const HIDDEN = ["callsling_sync_tickets", "callsling_connection"];
 
+// Rows a migration finds already there, put in just before it runs, as they were live (#99: the
+// recordings CallSling no longer has, marked gone by the migration itself). Each is checked below.
+const BEFORE = {
+  "_callsling_recordings_gone.sql": `
+    insert into public.callsling_recordings
+      (call_id, recording_url, queued_at, attempts, last_tried_at, last_error)
+    values
+      ('960001', 'https://callsling.com/recording-960001', now() - interval '2 days', 7, now(),
+       'CallSling''s audio file answered HTTP 404.'),
+      ('960002', 'https://callsling.com/recording-960002', now() - interval '1 hour', 3, now(),
+       'CallSling''s audio file answered HTTP 404.'),
+      ('960003', 'https://callsling.com/recording-960003', now() - interval '2 days', 2, now(),
+       'CallSling''s recording page answered HTTP 404.'),
+      ('960004', 'https://callsling.com/recording-960004', now() - interval '2 days', 7, now(),
+       'CallSling''s recording page has no audio player.')`,
+};
+
 for (const file of readdirSync(dir)
   .filter((f) => f.endsWith(".sql"))
   .sort()) {
   try {
+    for (const [suffix, sql] of Object.entries(BEFORE))
+      if (file.endsWith(suffix)) await db.exec(sql);
     await db.exec(readFileSync(join(dir, file), "utf8"));
   } catch (error) {
     fail(`${file} doesn't apply: ${error.message}`);
@@ -496,13 +515,24 @@ if (failures.length === 0) {
           `Health's recordings row ${when} is ${JSON.stringify(row)}, not ${status} with "${text}"`,
         );
     };
+    // The migration marked gone only the recording that had failed 3 tries or more with a 404, and
+    // was queued a day or more before (BEFORE, above).
+    const backfilled = (
+      await db.query(
+        `select call_id from public.callsling_recordings
+         where call_id like '96000%' and gone_at is not null order by call_id`,
+      )
+    ).rows.map((r) => r.call_id);
+    if (JSON.stringify(backfilled) !== JSON.stringify(["960001"]))
+      fail(`the migration marked gone ${JSON.stringify(backfilled)}, not ["960001"]`);
+
     // Start from a queue of kept recordings only, tried in turn.
     await db.query(`delete from public.callsling_recordings`);
     const add = (id, minutesAgo, columns = {}) =>
       db.query(
         `insert into public.callsling_recordings
            (call_id, recording_url, last_tried_at, attempts, stored_at, last_error, first_404_at, gone_at)
-         values ($1, 'https://callsling.com/recording-' || $1, now() - make_interval(mins => $2), 1,
+         values ($1, 'https://callsling.com/recording-' || $1, now() - make_interval(mins => $2), $7,
                  $3, $4, $5, $6)`,
         [
           id,
@@ -511,6 +541,7 @@ if (failures.length === 0) {
           columns.last_error ?? null,
           columns.first_404_at ?? null,
           columns.gone_at ?? null,
+          columns.attempts ?? 1,
         ],
       );
     for (const [id, ago] of [
@@ -548,6 +579,35 @@ if (failures.length === 0) {
     await expectRecordings("warn", "1 gone at CallSling", "with a gone recording");
     await db.query(`delete from public.callsling_recordings where call_id in ('970007', '970008')`);
     await expectRecordings("ok", "3 kept, 0 waiting, 1 gone at CallSling.", "with only a gone one");
+
+    // One recording failing try after try behind older kept ones (Sol's review of #106).
+    await add("970010", 1, { ...broken, attempts: 2 });
+    await expectRecordings("ok", "1 waiting", "with a recording failed twice behind kept ones");
+    await db.query(`update public.callsling_recordings set attempts = 3 where call_id = '970010'`);
+    await expectRecordings(
+      "failed",
+      "1 has failed its last 3 tries: Couldn't keep it",
+      "with a recording failed 3 times behind kept ones",
+    );
+    await db.query(`delete from public.callsling_recordings where call_id = '970010'`);
+
+    // A 404's day of grace ends after a day, even before it is marked gone (Sol's review of #106).
+    const expired = {
+      ...notFound,
+      first_404_at: new Date(Date.now() - 30 * 3_600_000).toISOString(),
+    };
+    await add("970011", 3, { ...expired, attempts: 2 });
+    await expectRecordings("ok", "1 waiting", "with a 404 past its day behind kept ones");
+    await add("970012", 2, { ...expired, attempts: 2 });
+    await add("970013", 1, { ...expired, attempts: 2 });
+    await expectRecordings(
+      "failed",
+      "The last 3 tries failed: CallSling's audio file answered HTTP 404.",
+      "after 3 tries with 404s past their day",
+    );
+    await db.query(
+      `delete from public.callsling_recordings where call_id in ('970011', '970012', '970013')`,
+    );
 
     await db.query(
       `update public.callsling_recordings set last_tried_at = null, claimed_until = null
