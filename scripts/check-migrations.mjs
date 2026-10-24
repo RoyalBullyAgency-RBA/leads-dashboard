@@ -25,7 +25,9 @@
 //   keeps what it has, its Client above all (#69);
 // - a call whose API row names a recording is queued for download once, the row is stored
 //   whatever it says, and a queued recording goes to one download run at a time (#71). The
-//   recordings queue is read-only from the browser.
+//   recordings queue is read-only from the browser. A recording marked gone at CallSling is never
+//   handed out again, and Health's recordings row is rated from the queue and from the step's
+//   tries, logged as each try ends (#99); no browser reads that log.
 // - Health and its change log are read-only from the browser; a change of a row's status is logged
 //   once, the same status again adds nothing, and a logged change is never altered; "failing
 //   since" is kept while a row stays failed; the database's own check rates the sync, webhook and
@@ -65,12 +67,31 @@ const READ_ONLY = [
   "health_changes",
 ];
 // No browser reads these.
-const HIDDEN = ["callsling_sync_tickets", "callsling_connection"];
+const HIDDEN = ["callsling_sync_tickets", "callsling_connection", "callsling_recording_tries"];
+
+// Rows a migration finds already there, put in just before it runs, as they were live (#99: the
+// recordings CallSling no longer has, marked gone by the migration itself). Each is checked below.
+const BEFORE = {
+  "_callsling_recordings_gone.sql": `
+    insert into public.callsling_recordings
+      (call_id, recording_url, queued_at, attempts, last_tried_at, last_error)
+    values
+      ('960001', 'https://callsling.com/recording-960001', now() - interval '2 days', 7, now(),
+       'CallSling''s audio file answered HTTP 404.'),
+      ('960002', 'https://callsling.com/recording-960002', now() - interval '1 hour', 3, now(),
+       'CallSling''s audio file answered HTTP 404.'),
+      ('960003', 'https://callsling.com/recording-960003', now() - interval '2 days', 2, now(),
+       'CallSling''s recording page answered HTTP 404.'),
+      ('960004', 'https://callsling.com/recording-960004', now() - interval '2 days', 7, now(),
+       'CallSling''s recording page has no audio player.')`,
+};
 
 for (const file of readdirSync(dir)
   .filter((f) => f.endsWith(".sql"))
   .sort()) {
   try {
+    for (const [suffix, sql] of Object.entries(BEFORE))
+      if (file.endsWith(suffix)) await db.exec(sql);
     await db.exec(readFileSync(join(dir, file), "utf8"));
   } catch (error) {
     fail(`${file} doesn't apply: ${error.message}`);
@@ -490,6 +511,211 @@ if (failures.length === 0) {
     expectRow(await check(), "refused-deliveries", "ok", "None refused since", "after a delivery");
   } catch (error) {
     fail(`Health's database check failed: ${error.message}`);
+  }
+
+  // A gone recording isn't handed out again, and Health's recordings row follows the queue (#99).
+  try {
+    const recordingsRow = async () => {
+      await db.query(`select public.record_callsling_recordings_health()`);
+      return (
+        await db.query(
+          `select status, message from public.health where system = 'callsling' and key = 'recordings'`,
+        )
+      ).rows[0];
+    };
+    const expectRecordings = async (status, text, when) => {
+      const row = await recordingsRow();
+      if (row?.status !== status || !row.message.includes(text))
+        fail(
+          `Health's recordings row ${when} is ${JSON.stringify(row)}, not ${status} with "${text}"`,
+        );
+    };
+    // The migration marked gone only the recording that had failed 3 tries or more with a 404, and
+    // was queued a day or more before (BEFORE, above).
+    const backfilled = (
+      await db.query(
+        `select call_id from public.callsling_recordings
+         where call_id like '96000%' and gone_at is not null order by call_id`,
+      )
+    ).rows.map((r) => r.call_id);
+    if (JSON.stringify(backfilled) !== JSON.stringify(["960001"]))
+      fail(`the migration marked gone ${JSON.stringify(backfilled)}, not ["960001"]`);
+
+    // Each try as the download step makes it: claimed, then kept or failed (callsling-recordings).
+    await db.query(`delete from public.callsling_recordings`);
+    const queue = (...ids) =>
+      Promise.all(
+        ids.map((id) =>
+          db.query(
+            `insert into public.callsling_recordings (call_id, recording_url)
+             values ($1, 'https://callsling.com/recording-' || $1)`,
+            [id],
+          ),
+        ),
+      );
+    const tryOnce = async (id, outcome) => {
+      await db.query(
+        `update public.callsling_recordings
+           set claimed_until = now() + interval '5 minutes', attempts = attempts + 1,
+               last_tried_at = clock_timestamp()
+         where call_id = $1`,
+        [id],
+      );
+      if (outcome === "kept")
+        await db.query(
+          `update public.callsling_recordings
+             set stored_at = now(), bytes = 1, content_type = 'audio/x-wav', last_error = null,
+                 first_404_at = null, claimed_until = null
+           where call_id = $1`,
+          [id],
+        );
+      else
+        await db.query(
+          `update public.callsling_recordings
+             set last_error = $2, first_404_at = $3, gone_at = $4, claimed_until = null
+           where call_id = $1`,
+          [
+            id,
+            outcome.error,
+            outcome.first404 ?? null,
+            outcome.gone ? new Date().toISOString() : null,
+          ],
+        );
+    };
+    const broken = { error: "Couldn't keep it in the app's storage: full" };
+    const hoursAgo = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
+    const notFound = (first404 = hoursAgo(0), gone = false) => ({
+      error: "CallSling's audio file answered HTTP 404.",
+      first404,
+      gone,
+    });
+
+    await queue("970001", "970002", "970003");
+    for (const id of ["970001", "970002", "970003"]) await tryOnce(id, "kept");
+    await expectRecordings("ok", "3 kept, 0 waiting, 0 gone at CallSling.", "with every copy kept");
+
+    await queue("970004", "970005", "970006");
+    await tryOnce("970004", broken);
+    await tryOnce("970005", broken);
+    await expectRecordings("ok", "3 waiting", "after 2 failed tries");
+    await tryOnce("970006", broken);
+    await expectRecordings(
+      "failed",
+      "The last 3 tries failed: Couldn't keep it",
+      "after 3 failed tries",
+    );
+    // A kept copy ends the run of failures.
+    await queue("970007");
+    await tryOnce("970007", "kept");
+    await expectRecordings("ok", "3 waiting", "after a kept copy");
+
+    // Sol's review 2 of #106: C kept, A failed, A failed again, B failed is 3 failed tries in a row.
+    await db.query(`delete from public.callsling_recordings where call_id like '97%'`);
+    await queue("970010", "970011", "970012");
+    await tryOnce("970010", "kept");
+    await tryOnce("970011", broken);
+    await tryOnce("970011", broken);
+    await expectRecordings("ok", "2 waiting", "after one recording failed twice");
+    await tryOnce("970012", broken);
+    await expectRecordings(
+      "failed",
+      "The last 3 tries failed",
+      "after one recording failed twice and another once",
+    );
+
+    // Sol's review 1 of #106: one recording failing its own 3 tries, with kept copies in between.
+    await queue("970013", "970014", "970015");
+    await tryOnce("970013", "kept");
+    await tryOnce("970011", broken);
+    await expectRecordings(
+      "failed",
+      "1 has failed its last 3 tries: Couldn't keep it",
+      "with a recording failed 3 times between kept ones",
+    );
+    await tryOnce("970014", "kept");
+    await expectRecordings(
+      "failed",
+      "1 has failed its last 3 tries",
+      "while that recording keeps failing",
+    );
+    await tryOnce("970011", "kept");
+    await tryOnce("970012", "kept");
+    await expectRecordings("ok", "1 waiting", "once both are kept");
+
+    // 404s in their day of grace are amber, and neither count as failed tries nor end a run of them.
+    await queue("970020", "970021", "970022", "970023");
+    await tryOnce("970015", broken);
+    await tryOnce("970020", notFound());
+    await tryOnce("970021", notFound());
+    await expectRecordings("warn", "2 answered 404", "with 404s in their day of grace");
+    await tryOnce("970022", broken);
+    await tryOnce("970023", notFound(hoursAgo(30), true));
+    await expectRecordings("warn", "1 gone at CallSling", "with a gone recording");
+    await tryOnce("970015", broken);
+    await expectRecordings(
+      "failed",
+      "The last 3 tries failed",
+      "after 3 failed tries with 404s in grace between",
+    );
+
+    // A 404's day of grace ends after a day, even before it is marked gone (Sol's review 1 of #106).
+    await db.query(`delete from public.callsling_recordings where call_id like '97%'`);
+    await queue("970030", "970031", "970032", "970033");
+    await tryOnce("970030", "kept");
+    await tryOnce("970031", notFound(hoursAgo(30)));
+    await expectRecordings("ok", "3 waiting", "with a 404 past its day after a kept copy");
+    await tryOnce("970032", notFound(hoursAgo(30)));
+    await tryOnce("970033", notFound(hoursAgo(30)));
+    await expectRecordings(
+      "failed",
+      "The last 3 tries failed: CallSling's audio file answered HTTP 404.",
+      "after 3 tries with 404s past their day",
+    );
+
+    // Sol's review 3 of #106: a recording that failed 3 times, then became gone, leaves nothing
+    // failing behind it.
+    await db.query(`delete from public.callsling_recordings where call_id like '97%'`);
+    await queue("970040");
+    for (let i = 0; i < 3; i++) await tryOnce("970040", broken);
+    await expectRecordings("failed", "The last 3 tries failed", "after 3 failed tries");
+    await tryOnce("970040", notFound(hoursAgo(30), true));
+    await expectRecordings("ok", "0 kept, 0 waiting, 1 gone at CallSling.", "once it is gone");
+    // ...while another recording's failures still count.
+    await queue("970041", "970042");
+    await tryOnce("970041", broken);
+    await tryOnce("970041", broken);
+    await tryOnce("970042", broken);
+    await expectRecordings("failed", "The last 3 tries failed", "with others failing after it");
+
+    // Sol's review 3 of #106: 404s in their day of grace don't count towards a recording's 3.
+    await db.query(`delete from public.callsling_recordings where call_id like '97%'`);
+    await queue("970050", "970051", "970052", "970053");
+    await tryOnce("970051", "kept");
+    await tryOnce("970052", "kept");
+    await tryOnce("970050", notFound());
+    await tryOnce("970050", notFound());
+    await tryOnce("970050", broken);
+    await expectRecordings("ok", "2 waiting", "after two 404s in grace and one failure");
+    await tryOnce("970053", "kept");
+    await tryOnce("970050", broken);
+    await tryOnce("970050", broken);
+    await expectRecordings(
+      "failed",
+      "1 has failed its last 3 tries",
+      "after 3 failures outside the day of grace",
+    );
+
+    await db.query(`delete from public.callsling_recordings where call_id like '97%'`);
+    await queue("970009");
+    await tryOnce("970009", notFound(hoursAgo(30), true));
+    await db.query(
+      `update public.callsling_recordings set last_tried_at = null, claimed_until = null
+       where call_id = '970009'`,
+    );
+    const handed = (await db.query(`select * from public.claim_callsling_recording(300)`)).rows;
+    if (handed.some((r) => r.call_id === "970009")) fail("a gone recording was handed out again");
+  } catch (error) {
+    fail(`gone recordings or Health's recordings row failed: ${error.message}`);
   }
 
   // "Global" is one set of settings, so a second row is refused, whatever its id.

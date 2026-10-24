@@ -1,7 +1,8 @@
 // The recordings download step (#71): the database's timer (*_callsling_recordings_timer.sql) calls
 // this every 5 minutes with a one-time ticket, and a run copies the recordings waiting in the queue
 // (*_callsling_recordings.sql) into the private bucket `callsling-recordings`. Its credential is the
-// ticket, not a user sign-in, so JWT checking is off for it in supabase/config.toml.
+// ticket, not a user sign-in, so JWT checking is off for it in supabase/config.toml. A recording
+// CallSling no longer has is marked gone, and each run records Health's recordings row (#99).
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { handleRecordingsRequest } from "../_shared/callsling-recordings.ts";
 
@@ -32,8 +33,19 @@ Deno.serve((request) =>
     claim: async () => {
       const { data, error } = await db.rpc("claim_callsling_recording", { lease_seconds: LEASE_SECONDS });
       if (error) throw error;
-      const row = (data as { call_id: string; recording_url: string }[] | null)?.[0];
-      return row ? { callId: row.call_id, recordingUrl: row.recording_url } : null;
+      const row = (
+        data as
+          | { call_id: string; recording_url: string; attempts: number; first_404_at: string | null }[]
+          | null
+      )?.[0];
+      return row
+        ? {
+            callId: row.call_id,
+            recordingUrl: row.recording_url,
+            attempts: row.attempts,
+            firstNotFoundAt: row.first_404_at,
+          }
+        : null;
     },
     fetch: (url) => fetch(url, { redirect: "follow", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
     keep: async (callId, audio, contentType) => {
@@ -46,9 +58,20 @@ Deno.serve((request) =>
         bytes,
         content_type: contentType,
         last_error: null,
+        first_404_at: null,
         claimed_until: null,
       }),
-    failed: (callId, reason) => update(callId, { last_error: reason, claimed_until: null }),
+    failed: (callId, reason, { firstNotFoundAt, gone }) =>
+      update(callId, {
+        last_error: reason,
+        first_404_at: firstNotFoundAt,
+        gone_at: gone ? new Date().toISOString() : null,
+        claimed_until: null,
+      }),
+    recordHealth: async () => {
+      const { error } = await db.rpc("record_callsling_recordings_health");
+      if (error) throw error;
+    },
     now: () => Date.now(),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   }),

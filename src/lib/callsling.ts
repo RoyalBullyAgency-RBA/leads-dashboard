@@ -181,6 +181,8 @@ export type StoredRecording = {
   last_error: string | null;
   attempts: number;
   last_tried_at: string | null;
+  // Set once CallSling no longer has it (#99); it isn't tried again.
+  gone_at: string | null;
 };
 
 export const RECORDINGS_BUCKET = "callsling-recordings";
@@ -192,7 +194,7 @@ export async function allRecordings(): Promise<StoredRecording[]> {
   for (let from = 0; ; from += page) {
     const { data, error } = await db()
       .from("callsling_recordings")
-      .select("call_id, stored_at, last_error, attempts, last_tried_at")
+      .select("call_id, stored_at, last_error, attempts, last_tried_at, gone_at")
       .order("call_id")
       .range(from, from + page - 1);
     if (error) throw error;

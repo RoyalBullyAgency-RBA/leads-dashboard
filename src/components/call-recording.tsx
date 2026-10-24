@@ -1,6 +1,6 @@
 // A call's recording in the Lead (#71): the app's own copy, played with a seek bar, once the
 // download step has kept it. Until then the slot keeps CallSling's link, and says why the copy
-// isn't there yet.
+// isn't there yet, or that CallSling no longer has it (#99).
 import { ExternalLink } from "lucide-react";
 import { errorMessage, useRecordingAddress, useRecordings } from "@/hooks/use-routing";
 import type { Message } from "@/lib/messages";
@@ -44,6 +44,8 @@ export function CallRecording({ call }: { call: Message }) {
         <p className="text-xs text-rose-700">
           The app's copy couldn't be loaded: {errorMessage(address.error)}
         </p>
+      ) : recording?.gone_at ? (
+        <p className="text-xs text-zinc-500">CallSling no longer has this recording.</p>
       ) : recording?.last_error ? (
         <p className="text-xs text-amber-700">
           Not copied into the app yet: {recording.last_error} Tried {tries(recording.attempts)}; the

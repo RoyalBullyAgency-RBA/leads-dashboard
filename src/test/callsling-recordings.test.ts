@@ -2,10 +2,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  GONE_AFTER_MS,
   RECORDING_GAP_MS,
   audioSourceOf,
   handleRecordingsRequest,
   runRecordings,
+  type FailureMark,
   type Queued,
   type RecordingDeps,
   type RecordingsRequestDeps,
@@ -76,10 +78,12 @@ function fakeQueue(queued: Queued[]) {
   const kept = new Map<string, { audio: number[]; contentType: string }>();
   const stored: { callId: string; bytes: number; contentType: string }[] = [];
   const failed: { callId: string; reason: string }[] = [];
+  const marks = new Map<string, FailureMark>();
   return {
     kept,
     stored,
     failed,
+    marks,
     deps: {
       claim: async () => waiting.shift() ?? null,
       keep: async (callId: string, audio: ArrayBuffer, contentType: string) => {
@@ -88,16 +92,19 @@ function fakeQueue(queued: Queued[]) {
       stored: async (callId: string, file: { bytes: number; contentType: string }) => {
         stored.push({ callId, ...file });
       },
-      failed: async (callId: string, reason: string) => {
+      failed: async (callId: string, reason: string, mark: FailureMark) => {
         failed.push({ callId, reason });
+        marks.set(callId, mark);
       },
     },
   };
 }
 
-const queued = (callId: string): Queued => ({
+const queued = (callId: string, attempts = 1, firstNotFoundAt: string | null = null): Queued => ({
   callId,
   recordingUrl: `https://callsling.com/recording-${callId}`,
+  attempts,
+  firstNotFoundAt,
 });
 
 describe("audioSourceOf", () => {
@@ -288,6 +295,73 @@ describe("runRecordings", () => {
   });
 });
 
+// #99: a recording CallSling no longer has is given up on after 3 tries over a day of 404s.
+describe("recordings CallSling no longer has", () => {
+  const AT = (hours: number) => new Date(START + hours * 3_600_000).toISOString();
+
+  it("retries a 404 inside its first day, noting when the 404s began", async () => {
+    const web = fakeWeb({});
+    const queue = fakeQueue([queued("601")]);
+
+    await runRecordings({ ...queue.deps, ...web });
+
+    expect(queue.failed).toEqual([
+      { callId: "601", reason: "CallSling's recording page answered HTTP 404." },
+    ]);
+    expect(queue.marks.get("601")).toEqual({ firstNotFoundAt: AT(0), gone: false });
+  });
+
+  it("keeps when the 404s began, and isn't gone after 3 tries inside a day", async () => {
+    const web = fakeWeb({});
+    web.tick(20 * 3_600_000);
+    const queue = fakeQueue([queued("602", 3, AT(0))]);
+
+    await runRecordings({ ...queue.deps, ...web });
+
+    expect(queue.marks.get("602")).toEqual({ firstNotFoundAt: AT(0), gone: false });
+  });
+
+  it("marks a recording gone on a 404 once it has failed 3 tries and the first 404 was a day before", async () => {
+    const web = fakeWeb({
+      "https://callsling.com/recording-603": html(recordingPage(`${S3}/RE603`)),
+    });
+    web.tick(GONE_AFTER_MS);
+    const queue = fakeQueue([queued("603", 3, AT(0))]);
+
+    await runRecordings({ ...queue.deps, ...web });
+
+    // The audio file answered 404 here, not the page: either counts.
+    expect(queue.failed).toEqual([
+      { callId: "603", reason: "CallSling's audio file answered HTTP 404." },
+    ]);
+    expect(queue.marks.get("603")).toEqual({ firstNotFoundAt: AT(0), gone: true });
+  });
+
+  it("isn't gone on its second try, however long the 404s have gone on", async () => {
+    const web = fakeWeb({});
+    web.tick(3 * GONE_AFTER_MS);
+    const queue = fakeQueue([queued("604", 2, AT(0))]);
+
+    await runRecordings({ ...queue.deps, ...web });
+
+    expect(queue.marks.get("604")?.gone).toBe(false);
+  });
+
+  it("starts the day over after a failure that isn't a 404", async () => {
+    const web = fakeWeb({
+      "https://callsling.com/recording-605": html("<html><body>No recording</body></html>"),
+      "https://callsling.com/recording-606": () => new Response("busy", { status: 503 }),
+    });
+    web.tick(GONE_AFTER_MS);
+    const queue = fakeQueue([queued("605", 5, AT(0)), queued("606", 5, AT(0))]);
+
+    await runRecordings({ ...queue.deps, ...web });
+
+    expect(queue.marks.get("605")).toEqual({ firstNotFoundAt: null, gone: false });
+    expect(queue.marks.get("606")).toEqual({ firstNotFoundAt: null, gone: false });
+  });
+});
+
 describe("handleRecordingsRequest", () => {
   const request = (body: unknown, method = "POST") =>
     new Request("https://example.test/functions/v1/callsling-recordings", {
@@ -303,6 +377,7 @@ describe("handleRecordingsRequest", () => {
     return {
       ...fakeQueue([queued("1")]).deps,
       ...web,
+      recordHealth: async () => {},
       redeem: async (ticket) => {
         const at = tickets.indexOf(ticket);
         if (at < 0) return false;
@@ -343,5 +418,22 @@ describe("handleRecordingsRequest", () => {
       message:
         "The recordings queue couldn't be read: permission denied for table callsling_recordings",
     });
+  });
+
+  it("records Health's recordings row after each run, and keeps the run's result if it can't", async () => {
+    const d = deps(["t-3", "t-4"]);
+    let recorded = 0;
+    d.recordHealth = async () => {
+      recorded++;
+    };
+    await handleRecordingsRequest(request({ ticket: "t-3" }), d);
+    expect(recorded).toBe(1);
+
+    d.recordHealth = async () => {
+      throw new Error("Health is unreachable");
+    };
+    const answer = await handleRecordingsRequest(request({ ticket: "t-4" }), d);
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toMatchObject({ outcome: "done" });
   });
 });

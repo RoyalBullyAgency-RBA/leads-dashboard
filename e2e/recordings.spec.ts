@@ -30,6 +30,7 @@ const KEPT = "+15550100501";
 const FAILED = "+15550100502";
 const WAITING = "+15550100503";
 const NOT_QUEUED = "+15550100504";
+const GONE = "+15550100505";
 
 const recordings: FakeRecording[] = [
   keptRecording("501"),
@@ -41,6 +42,14 @@ const recordings: FakeRecording[] = [
     last_tried_at: "2026-10-22T19:00:00Z",
   },
   { call_id: "503", stored_at: null, last_error: null, attempts: 0, last_tried_at: null },
+  {
+    call_id: "505",
+    stored_at: null,
+    last_error: "CallSling's audio file answered HTTP 404.",
+    attempts: 7,
+    last_tried_at: "2026-10-22T19:00:00Z",
+    gone_at: "2026-10-23T12:00:00Z",
+  },
 ];
 
 async function openLead(page: Page, caller: string) {
@@ -51,6 +60,7 @@ async function openLead(page: Page, caller: string) {
       answered(502, FAILED, 3),
       answered(503, WAITING, 2),
       answered(504, NOT_QUEUED, 1),
+      answered(505, GONE, 5),
     ],
     { callsling_recordings: recordings },
   );
@@ -99,4 +109,17 @@ test("a recording not kept yet keeps CallSling's link and says why", async ({ pa
   panel = await openLead(page, NOT_QUEUED);
   await expect(panel.getByRole("link", { name: /Open recording in CallSling/ })).toBeVisible();
   await expect(panel).not.toContainText("copied into the app");
+});
+
+// #99: a recording CallSling no longer has isn't tried again, and the Lead says so.
+test("a recording CallSling no longer has says so, beside CallSling's link", async ({ page }) => {
+  const panel = await openLead(page, GONE);
+
+  await expect(panel).toContainText("CallSling no longer has this recording.");
+  await expect(panel).not.toContainText("tries again later");
+  await expect(panel.getByRole("link", { name: /Open recording in CallSling/ })).toHaveAttribute(
+    "href",
+    "https://callsling.com/recording-505",
+  );
+  await screenshots(99)(page, "1-gone", panel);
 });
