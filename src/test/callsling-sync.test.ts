@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CallSlingAnswer } from "../../supabase/functions/_shared/callsling-api";
+import type { HealthResult } from "../../supabase/functions/_shared/callsling-health";
 import type { ApiRow } from "../../supabase/functions/_shared/callsling-rows";
 import {
   PER_PAGE,
@@ -508,9 +509,15 @@ describe("the sync function", () => {
   ) {
     const open = new Set(tickets);
     const recorded: { state: SyncState; result: SyncResult }[] = [];
+    // Each batch of Health results the run recorded (#98).
+    const health: HealthResult[][] = [];
     let clock = START;
     const deps: SyncRequestDeps = {
       redeem: async (ticket) => open.delete(ticket),
+      record: async (results) => {
+        health.push(results);
+      },
+      signatureKeySet: () => true,
       claim: async () => (held ? null : state),
       relay: () => ({ call, secrets: [API_KEY, RELAY_SECRET] }),
       store: fakeStore().store,
@@ -523,7 +530,9 @@ describe("the sync function", () => {
         clock += ms;
       },
     };
-    return { deps, recorded };
+    // The latest status of each Health row the run recorded, in the order recorded.
+    const statuses = () => Object.fromEntries(health.flat().map((r) => [r.key, r.status] as const));
+    return { deps, recorded, health, statuses };
   }
 
   it("runs on a ticket the timer issued, and records the run's result", async () => {
@@ -583,7 +592,10 @@ describe("the sync function", () => {
 
   it("records a missing relay or key as the run's failure", async () => {
     const { deps, recorded } = fakeDatabase(fakeCallSling({}).deps(fakeStore().store).call);
-    deps.relay = () => ({ missing: "No API key set in Lovable yet (secret CALLSLING_API_KEY)" });
+    deps.relay = () => ({
+      missing: "No API key set in Lovable yet (secret CALLSLING_API_KEY)",
+      link: "api-key",
+    });
 
     await handleSyncRequest(post({ ticket: "ticket-1" }), deps);
 
@@ -633,5 +645,160 @@ describe("the sync function", () => {
     expect(message).not.toContain(API_KEY);
     expect(message).not.toContain(RELAY_SECRET);
     expect(JSON.stringify(await response.json())).not.toContain(API_KEY);
+  });
+
+  describe("records Health (#98)", () => {
+    it("marks the whole chain OK from a run's answers, and the signature key set", async () => {
+      const { deps, health, statuses } = fakeDatabase(
+        fakeCallSling({ "all-calls today": calls([1]) }).deps(fakeStore().store).call,
+      );
+
+      await handleSyncRequest(post({ ticket: "ticket-1" }), deps);
+
+      expect(health).toHaveLength(1);
+      expect(statuses()).toEqual({
+        server: "ok",
+        "relay-secret": "ok",
+        allowlist: "ok",
+        "api-key": "ok",
+        "rate-limit": "ok",
+        "signature-key": "ok",
+      });
+    });
+
+    it("records the chain from the run's last answer", async () => {
+      const callsling = fakeCallSling({}, (n) =>
+        n === 2
+          ? {
+              kind: "answered",
+              status: 403,
+              body: JSON.stringify({
+                status: "error",
+                message: "Your server IP is not authorized",
+              }),
+            }
+          : "page",
+      );
+      const { deps, statuses, health } = fakeDatabase(callsling.deps(fakeStore().store).call);
+
+      await handleSyncRequest(post({ ticket: "ticket-1" }), deps);
+
+      expect(statuses()).toMatchObject({
+        server: "ok",
+        "relay-secret": "ok",
+        allowlist: "failed",
+        "api-key": "not-reached",
+        "rate-limit": "not-reached",
+      });
+      expect(health.flat().find((r) => r.key === "allowlist")?.message).toBe(
+        "CallSling answered 403: Your server IP is not authorized",
+      );
+    });
+
+    it("marks the rate limit amber with when the sync resumes, when CallSling pauses it", async () => {
+      const callsling = fakeCallSling({}, (n) =>
+        n === 1 ? rateLimited(1014, "Rate limit exceeded. Please try after 10 minutes.") : "page",
+      );
+      const { deps, health } = fakeDatabase(callsling.deps(fakeStore().store).call);
+
+      await handleSyncRequest(post({ ticket: "ticket-1" }), deps);
+
+      expect(health.flat().find((r) => r.key === "rate-limit")).toMatchObject({
+        status: "warn",
+        retry_at: new Date(START + 10 * 60_000).toISOString(),
+      });
+    });
+
+    it("records only the rate limit while CallSling's pause is still in force", async () => {
+      const pausedUntil = new Date(START + 5 * 60_000).toISOString();
+      const callsling = fakeCallSling({});
+      const { deps, health } = fakeDatabase(callsling.deps(fakeStore().store).call, {
+        state: { ...dailyDone(), pausedUntil },
+      });
+
+      await handleSyncRequest(post({ ticket: "ticket-1" }), deps);
+
+      expect(callsling.requests).toEqual([]);
+      expect(health.flat().filter((r) => r.key !== "signature-key")).toEqual([
+        {
+          system: "callsling",
+          key: "rate-limit",
+          status: "warn",
+          message: `CallSling's rate limit: waiting until ${pausedUntil} to resume.`,
+          retry_at: pausedUntil,
+        },
+      ]);
+    });
+
+    it("fails the API key row, and checks nothing before it, when no key is set in Lovable", async () => {
+      const { deps, statuses } = fakeDatabase(fakeCallSling({}).deps(fakeStore().store).call);
+      deps.relay = () => ({
+        missing: "No API key set in Lovable yet (secret CALLSLING_API_KEY)",
+        link: "api-key",
+      });
+
+      await handleSyncRequest(post({ ticket: "ticket-1" }), deps);
+
+      expect(statuses()).toEqual({
+        "api-key": "failed",
+        "rate-limit": "not-reached",
+        "signature-key": "ok",
+      });
+    });
+
+    it("fails the relay secret when the relay isn't set up in Lovable", async () => {
+      const { deps, statuses } = fakeDatabase(fakeCallSling({}).deps(fakeStore().store).call);
+      deps.relay = () => ({
+        missing: "No relay set up in Lovable yet (secret CALLSLING_RELAY_URL)",
+        link: "relay-secret",
+      });
+
+      await handleSyncRequest(post({ ticket: "ticket-1" }), deps);
+
+      expect(statuses()).toMatchObject({ server: "not-reached", "relay-secret": "failed" });
+    });
+
+    it("fails the signature key row when no signature key is set in Lovable", async () => {
+      const { deps, health } = fakeDatabase(fakeCallSling({}).deps(fakeStore().store).call);
+      deps.signatureKeySet = () => false;
+
+      await handleSyncRequest(post({ ticket: "ticket-1" }), deps);
+
+      expect(health.flat().find((r) => r.key === "signature-key")).toEqual({
+        system: "callsling",
+        key: "signature-key",
+        status: "failed",
+        message:
+          "No signature key set in Lovable (secret CALLSLING_SIGNATURE_KEY), so every delivery is refused.",
+      });
+    });
+
+    it("keeps the run's result when Health can't be recorded", async () => {
+      const { deps, recorded } = fakeDatabase(fakeCallSling({}).deps(fakeStore().store).call);
+      deps.record = async () => {
+        throw new Error("Health is unreachable");
+      };
+
+      const response = await handleSyncRequest(post({ ticket: "ticket-1" }), deps);
+
+      expect(response.status).toBe(200);
+      expect(recorded[0]!.result.outcome).toBe("done");
+    });
+
+    it("never records the API key or the relay secret in Health", async () => {
+      const echo: SyncDeps["call"] = async () => ({
+        kind: "refused",
+        status: 401,
+        reason: `Wrong secret ${RELAY_SECRET} for ${API_KEY}`,
+      });
+      const { deps, health } = fakeDatabase(echo);
+
+      const response = await handleSyncRequest(post({ ticket: "ticket-1" }), deps);
+
+      const text = JSON.stringify(health) + JSON.stringify(await response.json());
+      expect(text).toContain("Wrong secret");
+      expect(text).not.toContain(API_KEY);
+      expect(text).not.toContain(RELAY_SECRET);
+    });
   });
 });

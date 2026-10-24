@@ -8,9 +8,10 @@ import { LogOut } from "lucide-react";
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { ClientSwitcher } from "@/components/client-switcher";
-import { useClients, useRouting } from "@/hooks/use-routing";
+import { useClients, useHealth, useRouting } from "@/hooks/use-routing";
 import { supabase } from "@/integrations/supabase/client";
 import { displayName } from "@/lib/auth";
+import { failingRows } from "@/lib/health";
 import { cn } from "@/lib/utils";
 
 // Which side of the switcher a page is on.
@@ -31,8 +32,9 @@ const AGENCY_PAGES: {
   { page: "unassigned", to: "/unassigned", label: "Unassigned" },
 ];
 
-// The count beside a page's link; `alert` highlights it when something needs doing.
-type NavCount = { count: number; alert?: boolean };
+// The count beside a page's link; `alert` highlights it when something needs doing, and `failing`
+// marks it red when something is broken.
+type NavCount = { count: number; alert?: boolean; failing?: boolean };
 
 function useAgencyCounts(): Partial<Record<AgencyPage, NavCount>> {
   const { data: clients } = useClients();
@@ -45,7 +47,17 @@ function useAgencyCounts(): Partial<Record<AgencyPage, NavCount>> {
     const waiting = routing.unassigned.messages.length + routing.unassigned.unread.length;
     counts.unassigned = { count: waiting, alert: waiting > 0 };
   }
+  // Health carries a red mark only while a row has failed (#97): amber, information and "not
+  // reached" leave the menu as it is, so the mark always means "something needs you".
+  const failing = useFailingCount();
+  if (failing > 0) counts.health = { count: failing, failing: true };
   return counts;
+}
+
+// How many Health rows' latest result failed; 0 until Health has loaded.
+function useFailingCount(): number {
+  const { data } = useHealth();
+  return data ? failingRows(data).length : 0;
 }
 
 export function AppShell({
@@ -118,15 +130,28 @@ export function AppShell({
 
 function ViewLinks({ view }: { view: ShellView }) {
   const counts = useAgencyCounts();
+  const failing = useFailingCount();
   if (view.kind === "client")
     return (
-      <Link
-        to="/clients/$clientId"
-        params={{ clientId: view.clientId }}
-        className={sideLinkClass(true)}
-      >
-        <SideLabel label="Messages" active />
-      </Link>
+      <>
+        <Link
+          to="/clients/$clientId"
+          params={{ clientId: view.clientId }}
+          className={sideLinkClass(true)}
+        >
+          <SideLabel label="Messages" active />
+        </Link>
+        {/* A Client's view stays about the Client: Health shows here only while something has
+            failed, so it's seen in the view Stefan spends most time in (#97). */}
+        {failing > 0 && (
+          <Link
+            to="/health"
+            className="flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-red-700 hover:bg-red-50 md:mb-0.5"
+          >
+            <SideLabel label="Health" active={false} count={{ count: failing, failing: true }} />
+          </Link>
+        )}
+      </>
     );
   return (
     <>
@@ -163,14 +188,17 @@ function SideLabel({
           className={cn(
             "rounded-full px-2 py-0.5 text-xs tabular-nums",
             // A highlight stays on the open page too, so it isn't mistaken for dealt with.
-            count.alert
-              ? "bg-amber-100 font-semibold text-amber-900"
-              : active
-                ? "bg-white/15"
-                : "bg-zinc-100 text-zinc-500",
+            count.failing
+              ? "bg-red-600 font-semibold text-white"
+              : count.alert
+                ? "bg-amber-100 font-semibold text-amber-900"
+                : active
+                  ? "bg-white/15"
+                  : "bg-zinc-100 text-zinc-500",
           )}
         >
           {count.count}
+          {count.failing && <span className="sr-only"> failing</span>}
         </span>
       )}
     </>

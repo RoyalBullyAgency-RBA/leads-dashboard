@@ -31,7 +31,8 @@
 // - Health and its change log are read-only from the browser; a change of a row's status is logged
 //   once, the same status again adds nothing, and a logged change is never altered; "failing
 //   since" is kept while a row stays failed; the database's own check rates the sync, webhook and
-//   refused-deliveries rows as spec #95 says (#96).
+//   refused-deliveries rows as spec #95 says (#96), and a failed sync run is "not reached" only when
+//   the chain's failure was recorded by that run or since (#98).
 //
 // Supabase grants every new public table to anon and authenticated by default, and the stub does
 // the same. So a table whose migration forgets to revoke anon's grants fails here, and a read-only
@@ -476,6 +477,19 @@ if (failures.length === 0) {
       "not-reached",
       "Not reached: CallSling's allowlist failed first.",
       "after a failed run the chain shows",
+    );
+    // An allowlist failure recorded before the run started didn't cause it (#98).
+    await db.query(
+      `update public.health set checked_at = now() - interval '1 hour'
+       where system = 'callsling' and key = 'allowlist'`,
+    );
+    await lastRun(10, "failed", "orders wasn't stored: disk full");
+    expectRow(
+      await check(),
+      "sync",
+      "failed",
+      "disk full",
+      "after a failed run an older chain failure didn't cause",
     );
 
     await db.query(

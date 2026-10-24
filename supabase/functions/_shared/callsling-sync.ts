@@ -4,7 +4,16 @@
 // busy and missed calls, which the webhook never sends, show up this way. Plain Web APIs only, with
 // the relay, storage and the clock passed in, so the edge function and the tests share it.
 import type { CallSlingAnswer } from "./callsling-api.ts";
-import { redactKey } from "./callsling-keys.ts";
+import {
+  RATE_LIMIT_CODES,
+  chainResults,
+  codeIn,
+  messageIn,
+  parse,
+  type ChainLink,
+  type HealthResult,
+} from "./callsling-health.ts";
+import { SIGNATURE_KEY_SECRET, redactKey } from "./callsling-keys.ts";
 import { rowsOfPage, type ApiRow, type Endpoint } from "./callsling-rows.ts";
 
 // CallSling's largest page (the history copy's, #65).
@@ -14,8 +23,6 @@ export const PER_PAGE = 100;
 // (2026-10-20, #24).
 export const REQUEST_GAP_MS = 10_000;
 
-// 1013 "Please try again later", then 1014 "Please try after 10 minutes" (2026-10-20, #24).
-const RATE_LIMIT_CODES = [1013, 1014];
 export const RATE_LIMIT_PAUSE_MS = 10 * 60_000;
 
 // A run starts no request after this long. An edge function may run 150 s (Supabase's lowest
@@ -69,6 +76,8 @@ export type SyncRun = {
   rows: number;
   stored: number;
   state: SyncState;
+  // The run's last answer, which tells Health how far the chain got (#98); null if it sent nothing.
+  lastAnswer: CallSlingAnswer | null;
 };
 
 // Every run, from the first page: they are short, and re-reading them is how a run catches up.
@@ -106,7 +115,14 @@ export async function runSync(
   const startedAt = deps.now();
   const state = structuredClone(start);
   const run = { requests: 0, rows: 0, stored: 0 };
-  const end = (outcome: SyncOutcome, message: string): SyncRun => ({ outcome, message, ...run, state });
+  let lastAnswer: CallSlingAnswer | null = null;
+  const end = (outcome: SyncOutcome, message: string): SyncRun => ({
+    outcome,
+    message,
+    ...run,
+    state,
+    lastAnswer,
+  });
 
   if (state.pausedUntil && Date.parse(state.pausedUntil) > deps.now()) {
     return end("waiting", `CallSling's rate limit: waiting until ${state.pausedUntil} to resume.`);
@@ -125,6 +141,7 @@ export async function runSync(
       state.lastRequestAt = new Date(deps.now()).toISOString();
       const answer = await deps.call(read.endpoint, { ...read.body, page, per_page: PER_PAGE });
       run.requests++;
+      lastAnswer = answer;
       const readAt = new Date(deps.now()).toISOString();
 
       if (answer.kind !== "answered") {
@@ -180,7 +197,7 @@ function describeRun({ requests, rows, stored }: { requests: number; rows: numbe
 }
 
 // What the CallSling page shows of the last run (public.callsling_sync).
-export type SyncResult = Omit<SyncRun, "state"> & { startedAt: string };
+export type SyncResult = Omit<SyncRun, "state" | "lastAnswer"> & { startedAt: string };
 
 // The sync function's side of the database and secrets.
 export type SyncRequestDeps = Omit<SyncDeps, "call"> & {
@@ -190,10 +207,16 @@ export type SyncRequestDeps = Omit<SyncDeps, "call"> & {
   // The kept state, held for this run; null while another run holds it.
   claim: () => Promise<SyncState | null>;
   // The relay call, with the secrets it carries, so none of them is ever recorded; or why there's
-  // no relay to call.
-  relay: () => { call: SyncDeps["call"]; secrets: string[] } | { missing: string };
+  // no relay to call, and which part of the chain that is.
+  relay: () =>
+    | { call: SyncDeps["call"]; secrets: string[] }
+    | { missing: string; link: Extract<ChainLink, "api-key" | "relay-secret"> };
   // Keeps the state and the run's result, and lets the next run hold the state.
   finish: (state: SyncState, result: SyncResult) => Promise<void>;
+  // Whether a signature key is set in Lovable, for Health's signature-key row.
+  signatureKeySet: () => boolean;
+  // Records Health's results (public.record_health(), #98).
+  record: (results: HealthResult[]) => Promise<void>;
 };
 
 // The timer calls this every 15 minutes with a fresh ticket, and nothing else can: the address is
@@ -214,7 +237,7 @@ export async function handleSyncRequest(request: Request, deps: SyncRequestDeps)
   let run: SyncRun;
   let secrets: string[] = [];
   if ("missing" in relay) {
-    run = { outcome: "failed", message: relay.missing, requests: 0, rows: 0, stored: 0, state };
+    run = { outcome: "failed", message: relay.missing, requests: 0, rows: 0, stored: 0, state, lastAnswer: null };
   } else {
     secrets = relay.secrets;
     // What was last kept, so a run that breaks off doesn't undo its progress.
@@ -226,13 +249,60 @@ export async function handleSyncRequest(request: Request, deps: SyncRequestDeps)
     try {
       run = await runSync(state, { ...deps, save, call: relay.call });
     } catch (cause) {
-      run = { outcome: "failed", message: reasonOf(cause), requests: 0, rows: 0, stored: 0, state: saved };
+      run = {
+        outcome: "failed",
+        message: reasonOf(cause),
+        requests: 0,
+        rows: 0,
+        stored: 0,
+        state: saved,
+        lastAnswer: null,
+      };
     }
   }
-  const { state: left, ...rest } = run;
+  const { state: left, lastAnswer: _, ...rest } = run;
   const result = { ...rest, message: secrets.reduce((text, secret) => redactKey(text, secret), rest.message), startedAt };
   await deps.finish(left, result);
+  // Health is a report on the run: failing to record it doesn't fail the run.
+  try {
+    await deps.record([...healthOf(run, relay, secrets), signatureKeyResult(deps.signatureKeySet())]);
+  } catch (cause) {
+    console.error("Could not record Health", cause);
+  }
   return json(200, result);
+}
+
+// What a run tells Health of the chain: how far its last request got, or why it sent none. A run
+// still inside CallSling's pause asked nothing, so only the rate limit is known.
+function healthOf(run: SyncRun, relay: ReturnType<SyncRequestDeps["relay"]>, secrets: string[]): HealthResult[] {
+  if ("missing" in relay) {
+    return chainResults({ kind: relay.link === "api-key" ? "no-api-key" : "relay-missing", reason: relay.missing }, secrets);
+  }
+  if (run.outcome === "waiting") {
+    return [
+      {
+        system: "callsling",
+        key: "rate-limit",
+        status: "warn",
+        message: secrets.reduce((text, secret) => redactKey(text, secret), run.message),
+        retry_at: run.state.pausedUntil,
+      },
+    ];
+  }
+  if (!run.lastAnswer) return [];
+  const retryAt = run.outcome === "rate-limited" ? run.state.pausedUntil : null;
+  return chainResults({ kind: "answer", answer: run.lastAnswer, retryAt }, secrets);
+}
+
+function signatureKeyResult(set: boolean): HealthResult {
+  return set
+    ? { system: "callsling", key: "signature-key", status: "ok", message: "Set in Lovable." }
+    : {
+        system: "callsling",
+        key: "signature-key",
+        status: "failed",
+        message: `No signature key set in Lovable (secret ${SIGNATURE_KEY_SECRET}), so every delivery is refused.`,
+      };
 }
 
 function json(status: number, body: unknown): Response {
@@ -251,25 +321,6 @@ function ourSideOf(answer: Exclude<CallSlingAnswer, { kind: "answered" }>): stri
   }
 }
 
-// CallSling's answer as JSON, a byte-order mark allowed as rowsOfPage allows it; null if it isn't.
-function parse(body: string): unknown {
-  try {
-    return JSON.parse(body.charCodeAt(0) === 0xfeff ? body.slice(1) : body);
-  } catch {
-    return null;
-  }
-}
-
-// CallSling's own message, as `message`, `error`, or `error.message`.
-function messageIn(parsed: unknown): string | null {
-  if (!isObject(parsed)) return null;
-  const error = parsed["error"];
-  for (const said of [parsed["message"], error, isObject(error) ? error["message"] : null]) {
-    if (typeof said === "string" && said.trim()) return said;
-  }
-  return null;
-}
-
 function reasonOf(cause: unknown): string {
   if (cause instanceof Error) return cause.message;
   if (isObject(cause) && typeof cause["message"] === "string") return cause["message"];
@@ -279,10 +330,10 @@ function reasonOf(cause: unknown): string {
 // CallSling's rate-limit codes (2026-10-20, #24), under `error` or at the top of its answer; its
 // message if it is one.
 function rateLimitIn(parsed: unknown): string | null {
-  if (!isObject(parsed)) return null;
-  const said = isObject(parsed["error"]) ? parsed["error"] : parsed;
-  if (!RATE_LIMIT_CODES.includes(Number(said["code"]))) return null;
-  return typeof said["message"] === "string" ? said["message"] : `code ${String(said["code"])}.`;
+  const code = codeIn(parsed);
+  if (code === null || !RATE_LIMIT_CODES.includes(code)) return null;
+  const said = isObject(parsed) && isObject(parsed["error"]) ? parsed["error"] : parsed;
+  return isObject(said) && typeof said["message"] === "string" ? said["message"] : `code ${code}.`;
 }
 
 function totalPages(parsed: unknown): number {

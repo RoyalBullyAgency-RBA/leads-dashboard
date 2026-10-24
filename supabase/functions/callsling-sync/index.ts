@@ -1,10 +1,11 @@
 // The 15-minute CallSling sync (#69): the database's timer (*_callsling_sync_timer.sql) calls this
 // with a one-time ticket, and a run reads the recent calls and texts through the relay on our
 // server (ADR 0001) and stores them as received. Its credential is the ticket, not a user sign-in,
-// so JWT checking is off for it in supabase/config.toml.
+// so JWT checking is off for it in supabase/config.toml. Each run records Health's CallSling chain
+// and signature-key rows (#98).
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { callCallSling, readRelay } from "../_shared/callsling-api.ts";
-import { API_KEY_SECRET, readSecret } from "../_shared/callsling-keys.ts";
+import { API_KEY_SECRET, SIGNATURE_KEY_SECRET, readSecret } from "../_shared/callsling-keys.ts";
 import { handleSyncRequest, type SyncState } from "../_shared/callsling-sync.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -57,9 +58,9 @@ Deno.serve((request) =>
     relay: () => {
       const read = (name: string) => Deno.env.get(name);
       const apiKey = readSecret(read, API_KEY_SECRET);
-      if (!apiKey) return { missing: `No API key set in Lovable yet (secret ${API_KEY_SECRET})` };
+      if (!apiKey) return { missing: `No API key set in Lovable yet (secret ${API_KEY_SECRET})`, link: "api-key" };
       const relay = readRelay(read);
-      if ("missing" in relay) return relay;
+      if ("missing" in relay) return { missing: relay.missing, link: "relay-secret" };
       return {
         // A request that hangs ends as our server not answering, inside the run's time.
         call: (endpoint, body) =>
@@ -89,6 +90,11 @@ Deno.serve((request) =>
         last_run_rows: result.rows,
         last_run_stored: result.stored,
       }),
+    signatureKeySet: () => readSecret((name) => Deno.env.get(name), SIGNATURE_KEY_SECRET) !== null,
+    record: async (results) => {
+      const { error } = await db.rpc("record_health", { results });
+      if (error) throw error;
+    },
     now: () => Date.now(),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   }),
