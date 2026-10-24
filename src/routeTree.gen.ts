@@ -14,6 +14,7 @@ import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as AuthedCallslingRouteImport } from './routes/_authed/callsling'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
 import { Route as AuthedGlobalRouteImport } from './routes/_authed/global'
+import { Route as AuthedHealthRouteImport } from './routes/_authed/health'
 import { Route as AuthedUnassignedRouteImport } from './routes/_authed/unassigned'
 import { Route as AuthedClientsIndexRouteImport } from './routes/_authed/clients/index'
 import { Route as AuthedClientsClientIdIndexRouteImport } from './routes/_authed/clients/$clientId/index'
@@ -41,6 +42,11 @@ const AuthedDashboardRoute = AuthedDashboardRouteImport.update({
 const AuthedGlobalRoute = AuthedGlobalRouteImport.update({
   id: '/global',
   path: '/global',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedHealthRoute = AuthedHealthRouteImport.update({
+  id: '/health',
+  path: '/health',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedUnassignedRoute = AuthedUnassignedRouteImport.update({
@@ -71,6 +77,7 @@ export interface FileRoutesByFullPath {
   '/callsling': typeof AuthedCallslingRoute
   '/dashboard': typeof AuthedDashboardRoute
   '/global': typeof AuthedGlobalRoute
+  '/health': typeof AuthedHealthRoute
   '/unassigned': typeof AuthedUnassignedRoute
   '/clients/': typeof AuthedClientsIndexRoute
   '/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
@@ -81,6 +88,7 @@ export interface FileRoutesByTo {
   '/callsling': typeof AuthedCallslingRoute
   '/dashboard': typeof AuthedDashboardRoute
   '/global': typeof AuthedGlobalRoute
+  '/health': typeof AuthedHealthRoute
   '/unassigned': typeof AuthedUnassignedRoute
   '/clients': typeof AuthedClientsIndexRoute
   '/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
@@ -93,6 +101,7 @@ export interface FileRoutesById {
   '/_authed/callsling': typeof AuthedCallslingRoute
   '/_authed/dashboard': typeof AuthedDashboardRoute
   '/_authed/global': typeof AuthedGlobalRoute
+  '/_authed/health': typeof AuthedHealthRoute
   '/_authed/unassigned': typeof AuthedUnassignedRoute
   '/_authed/clients/': typeof AuthedClientsIndexRoute
   '/_authed/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
@@ -105,6 +114,7 @@ export interface FileRouteTypes {
     | '/callsling'
     | '/dashboard'
     | '/global'
+    | '/health'
     | '/unassigned'
     | '/clients/'
     | '/clients/$clientId/config'
@@ -115,6 +125,7 @@ export interface FileRouteTypes {
     | '/callsling'
     | '/dashboard'
     | '/global'
+    | '/health'
     | '/unassigned'
     | '/clients'
     | '/clients/$clientId/config'
@@ -126,6 +137,7 @@ export interface FileRouteTypes {
     | '/_authed/callsling'
     | '/_authed/dashboard'
     | '/_authed/global'
+    | '/_authed/health'
     | '/_authed/unassigned'
     | '/_authed/clients/'
     | '/_authed/clients/$clientId/config'
@@ -174,6 +186,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedGlobalRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/health': {
+      id: '/_authed/health'
+      path: '/health'
+      fullPath: '/health'
+      preLoaderRoute: typeof AuthedHealthRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/unassigned': {
       id: '/_authed/unassigned'
       path: '/unassigned'
@@ -209,6 +228,7 @@ interface AuthedRouteChildren {
   AuthedCallslingRoute: typeof AuthedCallslingRoute
   AuthedDashboardRoute: typeof AuthedDashboardRoute
   AuthedGlobalRoute: typeof AuthedGlobalRoute
+  AuthedHealthRoute: typeof AuthedHealthRoute
   AuthedUnassignedRoute: typeof AuthedUnassignedRoute
   AuthedClientsIndexRoute: typeof AuthedClientsIndexRoute
   AuthedClientsClientIdConfigRoute: typeof AuthedClientsClientIdConfigRoute
@@ -219,6 +239,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedCallslingRoute: AuthedCallslingRoute,
   AuthedDashboardRoute: AuthedDashboardRoute,
   AuthedGlobalRoute: AuthedGlobalRoute,
+  AuthedHealthRoute: AuthedHealthRoute,
   AuthedUnassignedRoute: AuthedUnassignedRoute,
   AuthedClientsIndexRoute: AuthedClientsIndexRoute,
   AuthedClientsClientIdConfigRoute: AuthedClientsClientIdConfigRoute,

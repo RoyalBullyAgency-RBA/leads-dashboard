@@ -136,6 +136,28 @@ export type FakeGlobalSettings = {
   client_contacts_date: string;
 };
 
+// A Health row (supabase/migrations/*_health.sql, #96).
+export type FakeHealth = {
+  system: string;
+  key: string;
+  status: "ok" | "failed" | "warn" | "info" | "not-reached";
+  checked_at: string;
+  failing_since: string | null;
+  message: string | null;
+  retry_at: string | null;
+};
+
+// A change of a Health row's status, as the database's trigger logs it.
+export type FakeHealthChange = {
+  id: number;
+  system: string;
+  key: string;
+  from_status: FakeHealth["status"] | null;
+  to_status: FakeHealth["status"];
+  changed_at: string;
+  message: string | null;
+};
+
 type Row = Record<string, unknown>;
 
 // Every table the app reads, by its name in the database. A new table is a new entry here.
@@ -157,6 +179,9 @@ export type FakeTables = {
   callsling_sync: FakeSync[];
   // Empty unless a test gives it rows, as before any recording is queued. Read-only (#71).
   callsling_recordings: FakeRecording[];
+  // Empty unless a test gives them rows, as before anything is checked. Read-only (#96).
+  health: FakeHealth[];
+  health_changes: FakeHealthChange[];
 };
 
 export type FakeWrite = {
@@ -333,6 +358,8 @@ export async function signedInWith(
       callsling_api_rows: [],
       callsling_sync: [],
       callsling_recordings: [],
+      health: [],
+      health_changes: [],
       ...tables,
       callsling_deliveries: deliveries,
     },
@@ -410,8 +437,9 @@ function answerStorage(route: Route, backend: FakeBackend, url: URL) {
 // Enough of PostgREST for what the app sends: `col=eq.value` and `col=in.(a,b)` filters, offset
 // and limit paging, inserts, upserts (`on_conflict` with merge-duplicates) and updates. Any other
 // filter is refused, so a test can't pass on rows the real database wouldn't send (Sol's review
-// of #88: texts were filtered out live, but not here). Ordering is left to the app, which sorts
-// what it shows.
+// of #88: texts were filtered out live, but not here). Rows come back in `order`'s order
+// (`col.desc,other`), so a limited read gets the rows the database would send (#96: Health's latest
+// changes).
 function answerTable(route: Route, backend: FakeBackend, table: string, url: URL) {
   const rows = backend.tables[table as keyof FakeTables] as Row[];
   const filters: Record<string, string> = {};
@@ -441,7 +469,8 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
   if (method === "GET" || method === "HEAD") {
     const offset = Number(url.searchParams.get("offset") ?? 0);
     const limit = Number(url.searchParams.get("limit") ?? rows.length);
-    return answer(rows.filter(matches).slice(offset, offset + limit));
+    const found = ordered(rows.filter(matches), url.searchParams.get("order"));
+    return answer(found.slice(offset, offset + limit));
   }
   const body: unknown = request.postDataJSON();
   const clash = uniqueClash(table, rows, body, (row) => method === "PATCH" && matches(row));
@@ -480,6 +509,29 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
     return answer(changed);
   }
   return route.fulfill({ status: 405, json: { message: `${method} isn't faked` } });
+}
+
+// PostgREST's `order=a.desc,b.asc`. Numbers compare as numbers, anything else as text; nulls go
+// last ascending and first descending, as Postgres puts them.
+function ordered(rows: Row[], order: string | null): Row[] {
+  if (!order) return rows;
+  const keys = order.split(",").map((part) => {
+    const [column = "", direction] = part.split(".");
+    return { column, sign: direction === "desc" ? -1 : 1 };
+  });
+  return [...rows].sort((a, b) => {
+    for (const { column, sign } of keys) {
+      const x = a[column];
+      const y = b[column];
+      if (x === y) continue;
+      if (x == null) return sign;
+      if (y == null) return -sign;
+      const diff =
+        typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+      if (diff !== 0) return diff * sign;
+    }
+    return 0;
+  });
 }
 
 // The database's unique Client name (supabase/migrations/*_clients.sql), refused as PostgREST
