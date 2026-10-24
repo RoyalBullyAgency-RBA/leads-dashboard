@@ -26,12 +26,15 @@ _Avoid_: Campaign (CallSling's own grouping), lead source (a Jobs CRM field)
 One thing a person sent a Client in one Channel: the call, text, email, form or chat as it came
 in. One that came through something Royal Bully owns (a Facade phone, a Facade email, or a
 contact point on a Client site) is ours; one read from the Client's own tool is the Client's. It
-may turn out to be spam, a test or a vendor pitch.
+may turn out not to be someone asking for work: spam (a vendor pitch, a wrong number, a job
+applicant, a robocall), or a test or an automated sender.
 _Avoid_: Contact, touch, submission (for anything but a form)
 
 **Lead**:
 A real person asking one Client for work, holding every Message they sent that Client. The same
-person reaching two Clients is two Leads.
+person reaching two Clients is two Leads. Two Messages are certainly the same person only when
+they share a phone number or an email; a shared name or address only suggests it, for staff to
+decide.
 _Avoid_: Prospect, enquiry, contact
 
 ## The Client's side
