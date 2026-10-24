@@ -27,7 +27,7 @@
 //   whatever it says, and a queued recording goes to one download run at a time (#71). The
 //   recordings queue is read-only from the browser. A recording marked gone at CallSling is never
 //   handed out again, and Health's recordings row is rated from the queue and from the step's
-//   tries in a row, counted as each try ends (#99); no browser reads that count.
+//   tries, logged as each try ends (#99); no browser reads that log.
 // - Health and its change log are read-only from the browser; a change of a row's status is logged
 //   once, the same status again adds nothing, and a logged change is never altered; "failing
 //   since" is kept while a row stays failed; the database's own check rates the sync, webhook and
@@ -67,7 +67,7 @@ const READ_ONLY = [
   "health_changes",
 ];
 // No browser reads these.
-const HIDDEN = ["callsling_sync_tickets", "callsling_connection", "callsling_recordings_tries"];
+const HIDDEN = ["callsling_sync_tickets", "callsling_connection", "callsling_recording_tries"];
 
 // Rows a migration finds already there, put in just before it runs, as they were live (#99: the
 // recordings CallSling no longer has, marked gone by the migration itself). Each is checked below.
@@ -670,6 +670,39 @@ if (failures.length === 0) {
       "failed",
       "The last 3 tries failed: CallSling's audio file answered HTTP 404.",
       "after 3 tries with 404s past their day",
+    );
+
+    // Sol's review 3 of #106: a recording that failed 3 times, then became gone, leaves nothing
+    // failing behind it.
+    await db.query(`delete from public.callsling_recordings where call_id like '97%'`);
+    await queue("970040");
+    for (let i = 0; i < 3; i++) await tryOnce("970040", broken);
+    await expectRecordings("failed", "The last 3 tries failed", "after 3 failed tries");
+    await tryOnce("970040", notFound(hoursAgo(30), true));
+    await expectRecordings("ok", "0 kept, 0 waiting, 1 gone at CallSling.", "once it is gone");
+    // ...while another recording's failures still count.
+    await queue("970041", "970042");
+    await tryOnce("970041", broken);
+    await tryOnce("970041", broken);
+    await tryOnce("970042", broken);
+    await expectRecordings("failed", "The last 3 tries failed", "with others failing after it");
+
+    // Sol's review 3 of #106: 404s in their day of grace don't count towards a recording's 3.
+    await db.query(`delete from public.callsling_recordings where call_id like '97%'`);
+    await queue("970050", "970051", "970052", "970053");
+    await tryOnce("970051", "kept");
+    await tryOnce("970052", "kept");
+    await tryOnce("970050", notFound());
+    await tryOnce("970050", notFound());
+    await tryOnce("970050", broken);
+    await expectRecordings("ok", "2 waiting", "after two 404s in grace and one failure");
+    await tryOnce("970053", "kept");
+    await tryOnce("970050", broken);
+    await tryOnce("970050", broken);
+    await expectRecordings(
+      "failed",
+      "1 has failed its last 3 tries",
+      "after 3 failures outside the day of grace",
     );
 
     await db.query(`delete from public.callsling_recordings where call_id like '97%'`);
