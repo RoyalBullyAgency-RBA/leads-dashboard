@@ -166,6 +166,33 @@ export type Database = {
         }
         Relationships: []
       }
+      callsling_recording_tries: {
+        Row: {
+          call_id: string
+          counts: boolean
+          ended_at: string
+          error: string | null
+          id: number
+          kept: boolean
+        }
+        Insert: {
+          call_id: string
+          counts: boolean
+          ended_at?: string
+          error?: string | null
+          id?: never
+          kept: boolean
+        }
+        Update: {
+          call_id?: string
+          counts?: boolean
+          ended_at?: string
+          error?: string | null
+          id?: never
+          kept?: boolean
+        }
+        Relationships: []
+      }
       callsling_recordings: {
         Row: {
           attempts: number
@@ -173,6 +200,8 @@ export type Database = {
           call_id: string
           claimed_until: string | null
           content_type: string | null
+          first_404_at: string | null
+          gone_at: string | null
           last_error: string | null
           last_tried_at: string | null
           queued_at: string
@@ -185,6 +214,8 @@ export type Database = {
           call_id: string
           claimed_until?: string | null
           content_type?: string | null
+          first_404_at?: string | null
+          gone_at?: string | null
           last_error?: string | null
           last_tried_at?: string | null
           queued_at?: string
@@ -197,6 +228,8 @@ export type Database = {
           call_id?: string
           claimed_until?: string | null
           content_type?: string | null
+          first_404_at?: string | null
+          gone_at?: string | null
           last_error?: string | null
           last_tried_at?: string | null
           queued_at?: string
@@ -360,6 +393,66 @@ export type Database = {
         }
         Relationships: []
       }
+      health: {
+        Row: {
+          checked_at: string
+          failing_since: string | null
+          key: string
+          message: string | null
+          retry_at: string | null
+          status: string
+          system: string
+        }
+        Insert: {
+          checked_at: string
+          failing_since?: string | null
+          key: string
+          message?: string | null
+          retry_at?: string | null
+          status: string
+          system: string
+        }
+        Update: {
+          checked_at?: string
+          failing_since?: string | null
+          key?: string
+          message?: string | null
+          retry_at?: string | null
+          status?: string
+          system?: string
+        }
+        Relationships: []
+      }
+      health_changes: {
+        Row: {
+          changed_at: string
+          from_status: string | null
+          id: number
+          key: string
+          message: string | null
+          system: string
+          to_status: string
+        }
+        Insert: {
+          changed_at: string
+          from_status?: string | null
+          id?: never
+          key: string
+          message?: string | null
+          system: string
+          to_status: string
+        }
+        Update: {
+          changed_at?: string
+          from_status?: string | null
+          id?: never
+          key?: string
+          message?: string | null
+          system?: string
+          to_status?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -376,10 +469,13 @@ export type Database = {
           last_refused_reason: string
         }[]
       }
+      check_callsling_health: { Args: never; Returns: undefined }
       claim_callsling_recording: {
         Args: { lease_seconds: number }
         Returns: {
+          attempts: number
           call_id: string
+          first_404_at: string
           recording_url: string
         }[]
       }
@@ -407,7 +503,10 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      health_time: { Args: { at: string }; Returns: string }
       issue_callsling_sync_ticket: { Args: never; Returns: string }
+      record_callsling_recordings_health: { Args: never; Returns: undefined }
+      record_health: { Args: { results: Json }; Returns: undefined }
       redeem_callsling_sync_ticket: {
         Args: { ticket: string }
         Returns: boolean
