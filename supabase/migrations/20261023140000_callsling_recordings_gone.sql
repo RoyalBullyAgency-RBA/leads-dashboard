@@ -53,8 +53,51 @@ $$;
 revoke all on function public.claim_callsling_recording(integer) from public, anon, authenticated;
 grant execute on function public.claim_callsling_recording(integer) to service_role;
 
+-- How many of the download step's tries in a row have failed, across recordings, and why the last
+-- did (Sol's review of #106: the 3 recordings tried last aren't the last 3 tries when one is
+-- retried in between). One row; no browser reads it.
+create table public.callsling_recordings_tries (
+  id boolean primary key default true check (id),
+  failed_in_a_row integer not null default 0,
+  last_error text
+);
+alter table public.callsling_recordings_tries enable row level security;
+revoke all on public.callsling_recordings_tries from public, anon, authenticated;
+insert into public.callsling_recordings_tries default values;
+
+-- Counts each try as it ends, when the download step lets go of the recording: a kept copy ends a
+-- run of failures, a failure adds to it, and a 404 in its day of grace (or one that marks the
+-- recording gone) does neither. A trigger, so the download step needs no change to keep it, and
+-- so a failure here never refuses the step's update.
+create function public.count_callsling_recording_try()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  if new.stored_at is not null then
+    update public.callsling_recordings_tries set failed_in_a_row = 0, last_error = null where id;
+  elsif new.last_error is not null and new.gone_at is null
+    and (new.first_404_at is null or new.first_404_at <= now() - interval '24 hours') then
+    update public.callsling_recordings_tries
+      set failed_in_a_row = failed_in_a_row + 1, last_error = new.last_error
+      where id;
+  end if;
+  return null;
+exception when others then
+  raise warning 'Could not count the try of recording %: %', new.call_id, sqlerrm;
+  return null;
+end;
+$$;
+revoke all on function public.count_callsling_recording_try() from public, anon, authenticated;
+create trigger count_callsling_recording_try
+  after update on public.callsling_recordings
+  for each row
+  when (old.claimed_until is not null and new.claimed_until is null)
+  execute function public.count_callsling_recording_try();
+
 -- Health's recordings row (#99): failed when a recording that isn't gone has failed its last 3
--- tries, or when the last 3 tries the step made all failed, so a broken download shows within
+-- tries, or when the step's last 3 tries all failed, so a broken download shows within
 -- about 15 minutes; amber when the only failures are 404s still in their day of grace; otherwise
 -- OK. A 404 counts as a failure once its day is over, even before the next try marks it gone.
 -- The message counts what is kept, waiting, and gone at CallSling.
@@ -70,9 +113,7 @@ declare
   in_grace bigint;
   failing_recordings bigint;
   failing_error text;
-  last_tries record;
-  failing_tries integer := 0;
-  tries integer := 0;
+  failed_in_a_row integer;
   latest_error text;
   counts text;
   status text;
@@ -95,22 +136,11 @@ begin
       and (claimed_until is null or claimed_until < now())
       and (first_404_at is null or first_404_at <= now() - interval '24 hours');
 
-  for last_tries in
-    select stored_at, last_error, first_404_at from public.callsling_recordings
-      where gone_at is null and last_tried_at is not null
-      order by last_tried_at desc, call_id desc
-      limit 3
-  loop
-    tries := tries + 1;
-    if last_tries.stored_at is null and last_tries.last_error is not null
-       and (last_tries.first_404_at is null or last_tries.first_404_at <= now() - interval '24 hours') then
-      failing_tries := failing_tries + 1;
-      latest_error := coalesce(latest_error, last_tries.last_error);
-    end if;
-  end loop;
+  select t.failed_in_a_row, t.last_error into failed_in_a_row, latest_error
+    from public.callsling_recordings_tries t where t.id;
 
   counts := format('%s kept, %s waiting, %s gone at CallSling.', kept, waiting, gone);
-  if tries = 3 and failing_tries = 3 then
+  if failed_in_a_row >= 3 then
     status := 'failed';
     message := format('The last 3 tries failed: %s %s', latest_error, counts);
   elsif failing_recordings > 0 then
