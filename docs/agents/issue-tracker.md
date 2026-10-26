@@ -16,6 +16,11 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Keep a ticket current as it moves.** When something outside the repo changes a ticket's
   state (a vendor replies, we send them something, a blocker clears), comment on the ticket in
   the same turn, before reporting the work done (#24, 2026-10-19).
+- **Close what you settle.** An issue only closes itself when a merged PR says "Closes #N".
+  When a session settles one any other way (an email sent, a fix on someone else's side, a
+  decision), it closes the issue with a one-line reason before reporting the work done. An
+  issue that is open on purpose (parked, on hold) says so and why in its latest comment
+  (Stefan, 2026-10-27: four settled issues had sat open).
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
