@@ -471,7 +471,7 @@ export type Database = {
       }
       check_callsling_health: { Args: never; Returns: undefined }
       claim_callsling_recording: {
-        Args: { lease_seconds: number }
+        Args: { lease_seconds: number; now_please?: boolean }
         Returns: {
           attempts: number
           call_id: string
