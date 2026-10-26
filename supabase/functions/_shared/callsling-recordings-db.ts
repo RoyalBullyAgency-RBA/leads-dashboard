@@ -12,7 +12,12 @@ const LEASE_SECONDS = 300;
 // Each of a recording's two requests; a 20-minute call's WAV is about 20 MB (#65).
 const REQUEST_TIMEOUT_MS = 25_000;
 
-export function recordingsQueue(db: SupabaseClient): Omit<RecordingDeps, "now" | "sleep"> {
+// `nowPlease`: "Check now" is handed a waiting recording even inside its retry delay (Sol's review 1
+// of #120); the download step waits it out.
+export function recordingsQueue(
+  db: SupabaseClient,
+  { nowPlease = false } = {},
+): Omit<RecordingDeps, "now" | "sleep"> {
   async function update(callId: string, columns: Record<string, unknown>): Promise<void> {
     const { error } = await db.from("callsling_recordings").update(columns).eq("call_id", callId);
     if (error) throw error;
@@ -20,7 +25,10 @@ export function recordingsQueue(db: SupabaseClient): Omit<RecordingDeps, "now" |
 
   return {
     claim: async () => {
-      const { data, error } = await db.rpc("claim_callsling_recording", { lease_seconds: LEASE_SECONDS });
+      const { data, error } = await db.rpc("claim_callsling_recording", {
+        lease_seconds: LEASE_SECONDS,
+        now_please: nowPlease,
+      });
       if (error) throw error;
       const row = (
         data as

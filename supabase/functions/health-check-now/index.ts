@@ -70,7 +70,7 @@ Deno.serve((request) =>
         .eq("id", true);
       if (error) throw error;
     },
-    recordings: recordingsQueue(db),
+    recordings: recordingsQueue(db, { nowPlease: true }),
     recordRecordingsHealth: () => recordRecordingsHealth(db),
     checkDatabase: async () => {
       await rpc("check_callsling_health");

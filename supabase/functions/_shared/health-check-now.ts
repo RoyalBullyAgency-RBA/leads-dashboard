@@ -104,23 +104,29 @@ async function askCallSling(
       said: "Sent CallSling nothing:",
     };
   }
-  const { pausedUntil } = await deps.readSync();
-  if (pausedUntil && Date.parse(pausedUntil) > deps.now()) {
+  const pausedOnly = async (pausedUntil: string) => {
     const paused = `Paused by CallSling until ${pausedUntil}.`;
     return {
       results: [
         ...(await probed()),
-        { system: "callsling", key: "rate-limit", status: "warn", message: paused, retry_at: pausedUntil },
+        { system: "callsling", key: "rate-limit", status: "warn", message: paused, retry_at: pausedUntil } as const,
       ],
       said: `${paused} Checked only our server and the relay secret:`,
     };
-  }
+  };
+  const { pausedUntil } = await deps.readSync();
+  if (pausing(pausedUntil, deps.now())) return pausedOnly(pausedUntil);
   const state = await deps.claimSync();
   if (!state) {
     return {
       results: await probed(),
       said: "A sync run was asking CallSling, so only our server and the relay secret were checked:",
     };
+  }
+  // A pause a sync run or another check saved since the read above is kept, and kept to.
+  if (pausing(state.pausedUntil, deps.now())) {
+    await deps.releaseSync({ lastRequestAt: state.lastRequestAt, pausedUntil: state.pausedUntil });
+    return pausedOnly(state.pausedUntil);
   }
   let answer: CallSlingAnswer;
   // A pause that has passed is over, as it is for the sync; a rate-limit answer starts a new one,
@@ -140,8 +146,12 @@ async function askCallSling(
   }
   return {
     results: chainResults({ kind: "answer", answer, retryAt: paused }, secrets),
-    said: "Asked CallSling once:",
+    said: paused ? `Asked CallSling once, and it paused us until ${paused}:` : "Asked CallSling once:",
   };
+}
+
+function pausing(pausedUntil: string | null, now: number): pausedUntil is string {
+  return pausedUntil !== null && Date.parse(pausedUntil) > now;
 }
 
 // The recordings step's own run, given one recording at most.
@@ -160,10 +170,11 @@ async function tryOneRecording(deps: CheckNowDeps): Promise<string> {
   return run.message;
 }
 
-// "all OK.", or each failed row with its message.
+// "all OK.", "nothing failed." beside a warning (a pause, said before it), or each failed row with
+// its message.
 function summaryOf(results: HealthResult[]): string {
   const failed = results.filter((r) => r.status === "failed");
-  if (!failed.length) return "all OK.";
+  if (!failed.length) return results.some((r) => r.status === "warn") ? "nothing failed." : "all OK.";
   return failed.map((r) => `${labelOf(r.key)}: ${r.message}`).join(" ");
 }
 

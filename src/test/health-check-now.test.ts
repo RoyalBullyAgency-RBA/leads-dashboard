@@ -36,6 +36,9 @@ type Options = {
   sync?: Partial<SyncState>;
   // A sync run holds the sync's lock.
   syncRunning?: boolean;
+  // A pause a sync run or another check saves between "Check now" reading the sync's state and
+  // claiming it.
+  pausedBeforeClaim?: string;
   answer?: CallSlingAnswer;
   probeAnswer?: CallSlingAnswer;
   apiKey?: boolean;
@@ -86,6 +89,7 @@ function fake(options: Options = {}) {
     claimSync: async () => {
       if (lock) return null;
       lock = "check";
+      if (options.pausedBeforeClaim) sync.pausedUntil = options.pausedBeforeClaim;
       return structuredClone(sync);
     },
     releaseSync: async (state) => {
@@ -227,6 +231,22 @@ describe("Check now", () => {
     expect((await response.json()).message).toMatch(`Paused by CallSling until ${pausedUntil}.`);
   });
 
+  it("keeps a pause saved while it claimed the sync's lock, and leaves CallSling alone", async () => {
+    const pausedUntil = new Date(START + 10 * 60_000).toISOString();
+    const { deps, seen } = fake({ pausedBeforeClaim: pausedUntil });
+
+    const response = await handleCheckNowRequest(post(), deps);
+
+    expect(seen.requests).toEqual([]);
+    expect(seen.probes).toEqual([START]);
+    expect(seen.released).toEqual([{ lastRequestAt: null, pausedUntil }]);
+    expect(seen.recorded.flat().find((r) => r.key === "rate-limit")).toMatchObject({
+      status: "warn",
+      retry_at: pausedUntil,
+    });
+    expect((await response.json()).message).toMatch(`Paused by CallSling until ${pausedUntil}.`);
+  });
+
   it("checks only our server and the relay secret while a sync run is asking CallSling", async () => {
     const { deps, seen } = fake({ syncRunning: true });
 
@@ -269,7 +289,7 @@ describe("Check now", () => {
       },
     });
 
-    await handleCheckNowRequest(post(), deps);
+    const response = await handleCheckNowRequest(post(), deps);
 
     const pausedUntil = new Date(START + 10 * 60_000).toISOString();
     expect(seen.released).toEqual([{ lastRequestAt: new Date(START).toISOString(), pausedUntil }]);
@@ -277,6 +297,11 @@ describe("Check now", () => {
       status: "warn",
       retry_at: pausedUntil,
     });
+    const { message } = await response.json();
+    expect(message).toMatch(
+      `Asked CallSling once, and it paused us until ${pausedUntil}: nothing failed.`,
+    );
+    expect(message).not.toMatch("all OK");
   });
 
   it("tries one waiting recording, records the recordings row, and runs the database's check", async () => {
