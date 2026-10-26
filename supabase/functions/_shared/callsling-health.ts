@@ -5,7 +5,7 @@
 // Health's results here: the sync, and "Check now". Plain Web APIs only, so the edge functions and
 // the tests share it.
 import type { CallSlingAnswer } from "./callsling-api.ts";
-import { redactKey } from "./callsling-keys.ts";
+import { SIGNATURE_KEY_SECRET, redactKey } from "./callsling-keys.ts";
 
 export type HealthStatus = "ok" | "failed" | "warn" | "info" | "not-reached";
 
@@ -22,7 +22,7 @@ export const CHAIN = ["server", "relay-secret", "allowlist", "api-key", "rate-li
 export type ChainLink = (typeof CHAIN)[number];
 
 // As the Health page names them (src/lib/health.ts), for "Not reached: <row> failed first."
-const LABELS: Record<ChainLink, string> = {
+export const LABELS: Record<ChainLink, string> = {
   server: "Our server",
   "relay-secret": "Relay secret",
   allowlist: "CallSling's allowlist",
@@ -102,6 +102,22 @@ function resultsOf(check: ChainCheck): HealthResult[] {
   return CHAIN.map((link) => result(link, "ok", OK[link]));
 }
 
+// Our server's and the relay secret's rows from the relay's answer to a GET carrying its secret,
+// which "Check now" sends instead of asking CallSling: the relay refuses a GET with 405 "Only POST
+// is relayed" only after it has accepted the secret (relay/index.php).
+export function relayProbeResults(answer: CallSlingAnswer, secrets: string[]): HealthResult[] {
+  const results =
+    answer.kind === "no-relay"
+      ? failAt("server", answer.reason)
+      : answer.kind === "refused" && answer.status !== 405
+        ? failAt("relay-secret", `Our server's relay refused the app (HTTP ${answer.status}): ${answer.reason}`)
+        : failAt("allowlist", "");
+  return results.slice(0, CHAIN.indexOf("allowlist")).map((result) => ({
+    ...result,
+    message: secrets.filter(Boolean).reduce((text, secret) => redactKey(text, secret), result.message),
+  }));
+}
+
 // The parts before `link` OK, `link` failed, and the ones after it not reached.
 function failAt(link: ChainLink, message: string): HealthResult[] {
   const at = CHAIN.indexOf(link);
@@ -112,6 +128,18 @@ function failAt(link: ChainLink, message: string): HealthResult[] {
         ? result(each, "failed", message)
         : result(each, "not-reached", `Not reached: ${LABELS[link]} failed first.`),
   );
+}
+
+// Health's signature-key row: whether the key the webhook checks deliveries with is set in Lovable.
+// Recorded by every sync run and by "Check now".
+export function signatureKeyResult(set: boolean): HealthResult {
+  return set
+    ? result("signature-key", "ok", "Set in Lovable.")
+    : result(
+        "signature-key",
+        "failed",
+        `No signature key set in Lovable (secret ${SIGNATURE_KEY_SECRET}), so every delivery is refused.`,
+      );
 }
 
 function result(key: string, status: HealthStatus, message: string): HealthResult {

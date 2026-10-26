@@ -35,27 +35,46 @@ export function readRelay(read: (name: string) => string | undefined): Relay | {
   return { url, secret };
 }
 
-export async function callCallSling(
+export function callCallSling(
   endpoint: string,
   body: unknown,
   { relay, apiKey, fetch = globalThis.fetch }: { relay: Relay; apiKey: string; fetch?: typeof globalThis.fetch },
 ): Promise<CallSlingAnswer> {
+  // Header and body as the reports app's working calls used them (#1).
+  return send(fetch, `${relay.url}/${endpoint}`, {
+    method: "POST",
+    headers: {
+      "x-callsling-relay-secret": relay.secret,
+      AuthorizationToken: `Token api_key=${apiKey}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+// A GET carrying the relay secret and no API key, which Health's "Check now" sends while it leaves
+// CallSling alone (#100): the relay refuses it with 405 only once it has accepted the secret, so the
+// answer proves our server and the secret without reaching CallSling.
+export function probeRelay({
+  relay,
+  fetch = globalThis.fetch,
+}: {
+  relay: Relay;
+  fetch?: typeof globalThis.fetch;
+}): Promise<CallSlingAnswer> {
+  return send(fetch, `${relay.url}/all-calls`, {
+    method: "GET",
+    headers: { "x-callsling-relay-secret": relay.secret },
+  });
+}
+
+async function send(fetch: typeof globalThis.fetch, url: string, init: RequestInit): Promise<CallSlingAnswer> {
   let response: Response;
   let text: string;
   try {
-    // Header and body as the reports app's working calls used them (#1).
-    response = await fetch(`${relay.url}/${endpoint}`, {
-      method: "POST",
-      headers: {
-        "x-callsling-relay-secret": relay.secret,
-        AuthorizationToken: `Token api_key=${apiKey}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(body),
-      // A redirect would carry the key and the secret to wherever it points; one is reported as
-      // it came instead.
-      redirect: "manual",
-    });
+    // A redirect would carry the key and the secret to wherever it points; one is reported as it
+    // came instead.
+    response = await fetch(url, { ...init, redirect: "manual" });
     text = await response.text();
   } catch (cause) {
     return { kind: "no-relay", reason: `Our server didn't answer: ${cause instanceof Error ? cause.message : String(cause)}` };

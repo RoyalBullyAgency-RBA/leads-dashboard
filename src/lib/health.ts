@@ -4,6 +4,7 @@
 // on the page live here.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { functionError } from "@/lib/callsling";
 
 // The generated Database types don't know these tables yet; Lovable regenerates them on sync.
 const db = () => supabase as unknown as SupabaseClient;
@@ -132,6 +133,16 @@ export async function healthChanges(
   if (error) throw error;
   const changes = (data as HealthChange[] | null) ?? [];
   return { changes: changes.slice(0, limit), more: changes.length > limit };
+}
+
+// Runs the checks on the spot (supabase/functions/health-check-now, #100); what it did, in a line.
+export async function checkNow(): Promise<string> {
+  const { data, error } = await db().functions.invoke<{ message: string }>("health-check-now", {
+    method: "POST",
+  });
+  if (error) throw await functionError("health-check-now", error);
+  if (!data?.message) throw new Error("The health-check-now function answered with nothing");
+  return data.message;
 }
 
 // A message's times are written in ISO 8601 (UTC); each is shown in the browser's time zone.

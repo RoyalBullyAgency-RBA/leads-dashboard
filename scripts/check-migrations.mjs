@@ -27,7 +27,8 @@
 //   whatever it says, and a queued recording goes to one download run at a time (#71). The
 //   recordings queue is read-only from the browser. A recording marked gone at CallSling is never
 //   handed out again, and Health's recordings row is rated from the queue and from the step's
-//   tries, logged as each try ends (#99); no browser reads that log.
+//   tries, logged as each try ends (#99); no browser reads that log. Health's "Check now" may be
+//   handed a recording still waiting out its retry delay, never a held or gone one (#100).
 // - Health and its change log are read-only from the browser; a change of a row's status is logged
 //   once, the same status again adds nothing, and a logged change is never altered; "failing
 //   since" is kept while a row stays failed; the database's own check rates the sync, webhook and
@@ -353,6 +354,19 @@ if (failures.length === 0) {
     );
     if ((await claim()).includes("880001"))
       fail("a recording that just failed was handed out again at once");
+    // Health's "Check now" tries one waiting recording whatever its retry delay (Sol's review 1 of
+    // #120), still one run at a time.
+    const claimNow = async () =>
+      (await db.query(`select * from public.claim_callsling_recording(300, true)`)).rows.map(
+        (r) => r.call_id,
+      );
+    // Recordings never tried come first; take every one.
+    const handedNow = [];
+    for (let got = await claimNow(); got.length; got = await claimNow()) handedNow.push(...got);
+    if (!handedNow.includes("880001"))
+      fail(`"Check now" wasn't handed a recording waiting out its retry delay`);
+    if ((await claimNow()).includes("880001"))
+      fail(`"Check now" was handed a recording another run holds`);
   } catch (error) {
     fail(`the recordings queue failed: ${error.message}`);
   }
@@ -642,15 +656,18 @@ if (failures.length === 0) {
     await tryOnce("970012", "kept");
     await expectRecordings("ok", "1 waiting", "once both are kept");
 
-    // 404s in their day of grace are amber, and neither count as failed tries nor end a run of them.
+    // 404s in their day of grace are amber when they are the only failures, and neither count as
+    // failed tries nor end a run of them.
     await queue("970020", "970021", "970022", "970023");
-    await tryOnce("970015", broken);
     await tryOnce("970020", notFound());
     await tryOnce("970021", notFound());
-    await expectRecordings("warn", "2 answered 404", "with 404s in their day of grace");
+    await expectRecordings("warn", "2 answered 404", "with only 404s in their day of grace");
+    // Sol's review 4 of #106: an ordinary failure beside them, fewer than 3, is OK, not amber.
+    await tryOnce("970015", broken);
+    await expectRecordings("ok", "5 waiting", "with a failure beside 404s in their day of grace");
     await tryOnce("970022", broken);
     await tryOnce("970023", notFound(hoursAgo(30), true));
-    await expectRecordings("warn", "1 gone at CallSling", "with a gone recording");
+    await expectRecordings("ok", "1 gone at CallSling", "with a gone recording");
     await tryOnce("970015", broken);
     await expectRecordings(
       "failed",
@@ -714,6 +731,11 @@ if (failures.length === 0) {
     );
     const handed = (await db.query(`select * from public.claim_callsling_recording(300)`)).rows;
     if (handed.some((r) => r.call_id === "970009")) fail("a gone recording was handed out again");
+    const handedToCheck = (
+      await db.query(`select * from public.claim_callsling_recording(300, true)`)
+    ).rows;
+    if (handedToCheck.some((r) => r.call_id === "970009"))
+      fail(`a gone recording was handed to "Check now"`);
   } catch (error) {
     fail(`gone recordings or Health's recordings row failed: ${error.message}`);
   }

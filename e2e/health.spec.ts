@@ -236,3 +236,40 @@ test("a Client's menu shows a red Health link under Messages only while a row ha
     .click();
   await expect(page.locator("h1")).toHaveText("Health");
 });
+
+test('"Check now" runs the checks, says what it did, and re-reads Health', async ({ page }) => {
+  const backend = await signedInWith(page, [], { health: [...rows] });
+  const said = "Asked CallSling once: all OK. Recordings: No recording was waiting.";
+  backend.functions["health-check-now"] = () => {
+    backend.tables.health[2] = result("allowlist", "ok", "CallSling answered our server.");
+    return { status: 200, json: { message: said, results: [] } };
+  };
+  await page.goto("/health");
+  const allowlist = row(page, "CallSling's allowlist");
+  await expect(allowlist.getByLabel("Failed")).toBeVisible();
+
+  await page
+    .getByRole("region", { name: "CallSling" })
+    .getByRole("button", { name: "Check now" })
+    .click();
+
+  await expect(page.getByRole("status")).toHaveText(said);
+  await expect(allowlist.getByLabel("OK")).toBeVisible();
+  expect(backend.functionCalls).toEqual(["health-check-now"]);
+  await shot(page, "3-check-now", page.getByRole("region", { name: "CallSling" }));
+});
+
+test(`"Check now" says why it couldn't check`, async ({ page }) => {
+  const backend = await signedInWith(page, [], { health: [...rows] });
+  backend.functions["health-check-now"] = () => ({
+    status: 500,
+    json: { error: "Check now couldn't finish: permission denied for function record_health" },
+  });
+  await page.goto("/health");
+
+  await page.getByRole("button", { name: "Check now" }).click();
+
+  await expect(page.getByRole("alert")).toContainText(
+    "Check now couldn't finish: permission denied for function record_health",
+  );
+});

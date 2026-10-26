@@ -10,10 +10,11 @@ import {
   codeIn,
   messageIn,
   parse,
+  signatureKeyResult,
   type ChainLink,
   type HealthResult,
 } from "./callsling-health.ts";
-import { SIGNATURE_KEY_SECRET, redactKey } from "./callsling-keys.ts";
+import { redactKey } from "./callsling-keys.ts";
 import { rowsOfPage, type ApiRow, type Endpoint } from "./callsling-rows.ts";
 
 // CallSling's largest page (the history copy's, #65).
@@ -292,17 +293,6 @@ function healthOf(run: SyncRun, relay: ReturnType<SyncRequestDeps["relay"]>, sec
   if (!run.lastAnswer) return [];
   const retryAt = run.outcome === "rate-limited" ? run.state.pausedUntil : null;
   return chainResults({ kind: "answer", answer: run.lastAnswer, retryAt }, secrets);
-}
-
-function signatureKeyResult(set: boolean): HealthResult {
-  return set
-    ? { system: "callsling", key: "signature-key", status: "ok", message: "Set in Lovable." }
-    : {
-        system: "callsling",
-        key: "signature-key",
-        status: "failed",
-        message: `No signature key set in Lovable (secret ${SIGNATURE_KEY_SECRET}), so every delivery is refused.`,
-      };
 }
 
 function json(status: number, body: unknown): Response {
