@@ -59,7 +59,7 @@ Report the merge as done only once it passes. Until then, report it as merged bu
 - Check it with `query_database`: `select jobname, schedule, active from cron.job`, then, after a
   quarter hour, `select status, return_message, start_time from cron.job_run_details order by
   start_time desc limit 5` and `select status_code, content from net._http_response order by
-  created desc limit 5`. The CallSling page's "15-minute sync" row shows each run's result.
+  created desc limit 5`. Health's "15-minute sync" row shows each run's result.
 - Lovable Cloud allowed both extensions when the file was applied on 2026-10-22, and the first
   run (11:30 UTC) succeeded. Spec #64's fallback, a cron on our server calling the function with
   a secret of its own, wasn't needed and isn't built.

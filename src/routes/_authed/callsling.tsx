@@ -1,29 +1,18 @@
-// The agency view's CallSling page. Its health checks (#14) are read-only (Stefan, 2026-10-18: "a
-// health check, not something I set variables in"): whether CallSling is delivering, whether each
-// key is set in Lovable Cloud's secrets (masked), whether CallSling accepts the API key, and every
-// delivery as it arrives, and the 15-minute sync's last run (#69). The keys themselves are set in Lovable, never here. What is set here is
-// which Client each CallSling company's calls go to (#30), and each tracking number's Source
-// label (#32).
-import { createFileRoute } from "@tanstack/react-router";
+// The agency view's CallSling page: its settings and what CallSling has sent. Set here: which Client
+// each CallSling company's calls go to (#30), and each tracking number's Source label (#32). The
+// webhook's address is shown to paste into CallSling, and every delivery as it arrives. Whether
+// calls and texts are getting through is Health's (#101, spec #95: one place to look); this page
+// only says whether anything there is failing. The keys are set in Lovable, never here.
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { format } from "date-fns";
-import { Check, CircleCheck, CircleDashed, CircleX, Copy, TriangleAlert } from "lucide-react";
+import { Check, CircleCheck, CircleDashed, CircleX, Copy } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { CallSlingCompanies } from "@/components/callsling-companies";
 import { CallSlingNumbers } from "@/components/callsling-numbers";
-import {
-  SECRET_NAMES,
-  checkApiKey,
-  connectionStatus,
-  keyHints,
-  recentDeliveries,
-  syncStatus,
-  webhookAddress,
-  type ConnectionStatus,
-  type KeyHints,
-  type StoredDelivery,
-  type SyncStatus,
-} from "@/lib/callsling";
+import { useHealth } from "@/hooks/use-routing";
+import { recentDeliveries, webhookAddress, type StoredDelivery } from "@/lib/callsling";
+import { failingRows } from "@/lib/health";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/callsling")({
@@ -33,31 +22,18 @@ export const Route = createFileRoute("/_authed/callsling")({
 
 const REFRESH_MS = 10_000;
 
-type Health = "ok" | "bad" | "warn" | "checking";
-
-type HealthCheck = { health: Health; summary: ReactNode };
-
 function CallSlingPage() {
   const { session } = Route.useRouteContext();
-  // undefined until the first answer; null when there is no status row yet.
-  const [status, setStatus] = useState<ConnectionStatus | null | undefined>(undefined);
-  const [hints, setHints] = useState<KeyHints | null>(null);
   const [deliveries, setDeliveries] = useState<StoredDelivery[] | null>(null);
-  // undefined until the first answer; null before the sync's first run.
-  const [sync, setSync] = useState<SyncStatus | null | undefined>(undefined);
-  const [errors, setErrors] = useState<LoadErrors>({});
+  const [error, setError] = useState<string | undefined>(undefined);
 
-  // Each part updates as soon as its own answer arrives, so a slow or failing one doesn't hold
-  // the others on "Checking…".
   const refresh = useCallback(async () => {
-    const errorFor = (part: keyof LoadErrors) => (message: string | undefined) =>
-      setErrors((previous) => ({ ...previous, [part]: message }));
-    await Promise.all([
-      load(connectionStatus(), setStatus, errorFor("status")),
-      load(keyHints(), setHints, errorFor("keys")),
-      load(recentDeliveries(), setDeliveries, errorFor("deliveries")),
-      load(syncStatus(), setSync, errorFor("sync")),
-    ]);
+    try {
+      setDeliveries(await recentDeliveries());
+      setError(undefined);
+    } catch (cause) {
+      setError(messageOf(cause));
+    }
   }, []);
 
   useEffect(() => {
@@ -71,31 +47,26 @@ function CallSlingPage() {
       session={session}
       view={{ kind: "agency", page: "callsling" }}
       title="CallSling"
-      subtitle="Which Client each CallSling company's calls go to, each number's Source, and whether calls and texts are getting from CallSling into the dashboard. Checked every 10 seconds."
+      subtitle="Which Client each CallSling company's calls go to, each number's Source, and everything CallSling has sent. Whether calls and texts are getting through is on Health."
     >
       <div className="mx-auto max-w-3xl space-y-6">
-        <section className="divide-y divide-zinc-100 rounded-xl border border-zinc-200 bg-white">
-          <CheckRow label="Webhook" check={webhookCheck(deliveries, errors.deliveries)}>
+        <section
+          aria-labelledby="callsling-webhook"
+          className="rounded-xl border border-zinc-200 bg-white p-6"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+            <h2 id="callsling-webhook" className="font-semibold tracking-tight">
+              Webhook
+            </h2>
+            <HealthSummary />
+          </div>
+          <p className="mt-1 text-sm text-zinc-500">
+            CallSling sends each call and text here as it happens. This address goes in CallSling's
+            webhook settings.
+          </p>
+          <div className="mt-4">
             <AddressField value={webhookAddress()} />
-          </CheckRow>
-          <CheckRow label="Refused deliveries" check={refusedCheck(status, errors.status)} />
-          <CheckRow label="15-minute sync" check={syncCheck(sync, errors.sync)} />
-          <CheckRow
-            label="Signature key"
-            check={keyCheck(hints?.signatureKeyHint, SECRET_NAMES.signature, hints, errors.keys)}
-          />
-          <CheckRow
-            label="API key"
-            check={keyCheck(hints?.apiKeyHint, SECRET_NAMES.api, hints, errors.keys)}
-          />
-          {hints?.apiKeyHint && (
-            <ApiCheckRow
-              status={status}
-              statusError={errors.status}
-              hints={hints}
-              onChecked={refresh}
-            />
-          )}
+          </div>
         </section>
 
         <section className="rounded-xl border border-zinc-200 bg-white p-6">
@@ -137,7 +108,7 @@ function CallSlingPage() {
             Everything CallSling has sent, newest first, exactly as received.
           </p>
           <div className="mt-4">
-            <DeliveryList deliveries={deliveries} error={errors.deliveries} />
+            <DeliveryList deliveries={deliveries} error={error} />
           </div>
         </section>
       </div>
@@ -145,227 +116,43 @@ function CallSlingPage() {
   );
 }
 
-function CheckRow({
-  label,
-  check,
-  action,
-  children,
-}: {
-  label: string;
-  check: HealthCheck;
-  action?: ReactNode;
-  children?: ReactNode;
-}) {
+// One line from Health's CallSling rows, linking to Health (#101). Only a failed row counts, as
+// for the menu's red mark: amber, information and "not reached" are Health's to explain.
+function HealthSummary() {
+  const health = useHealth();
+  const rows = health.data?.filter((row) => row.system === "callsling");
+  const failing = rows ? failingRows(rows).length : 0;
+  const tone = health.error || failing > 0 ? "bad" : rows?.length ? "good" : "unknown";
+  const text = health.error
+    ? "couldn't be read"
+    : !rows
+      ? "checking…"
+      : rows.length === 0
+        ? "nothing checked yet"
+        : failing > 0
+          ? `${failing} failing`
+          : "all OK";
+  const Icon = tone === "bad" ? CircleX : tone === "good" ? CircleCheck : CircleDashed;
   return (
-    <div className="flex gap-3 px-5 py-4">
-      <HealthIcon health={check.health} />
-      <div className="min-w-0 flex-1 space-y-2">
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-          <div className="min-w-0">
-            <p className="text-sm font-medium">{label}</p>
-            <div
-              className={cn(
-                "mt-0.5 text-sm",
-                check.health === "bad" ? "text-red-700" : "text-zinc-500",
-              )}
-            >
-              {check.summary}
-            </div>
-          </div>
-          {action}
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function HealthIcon({ health }: { health: Health }) {
-  const shared = "mt-0.5 size-5 shrink-0";
-  if (health === "ok") {
-    return <CircleCheck className={cn(shared, "text-emerald-600")} aria-label="OK" />;
-  }
-  if (health === "bad") {
-    return <CircleX className={cn(shared, "text-red-600")} aria-label="Failing" />;
-  }
-  if (health === "warn") {
-    return <TriangleAlert className={cn(shared, "text-amber-500")} aria-label="Needs attention" />;
-  }
-  return (
-    <CircleDashed className={cn(shared, "animate-spin text-zinc-300")} aria-label="Checking" />
-  );
-}
-
-// We can't read CallSling's settings, so a delivery is the proof the address is pasted there.
-function webhookCheck(deliveries: StoredDelivery[] | null, error: string | undefined): HealthCheck {
-  if (error) return { health: "bad", summary: `Couldn't read the deliveries. ${error}` };
-  if (deliveries === null) return { health: "checking", summary: "Checking…" };
-  const last = deliveries[0]?.received_at;
-  return last
-    ? { health: "ok", summary: `Last delivery received ${when(last)}.` }
-    : {
-        health: "warn",
-        summary: "Nothing received yet. This address needs to be in CallSling's webhook settings.",
-      };
-}
-
-// The timer starts a run every 15 minutes (#69). One that ended much longer ago than that means
-// runs have stopped, whatever the last one said.
-const SYNC_OVERDUE_MS = 45 * 60_000;
-
-function syncCheck(sync: SyncStatus | null | undefined, error: string | undefined): HealthCheck {
-  if (error) return { health: "bad", summary: `Couldn't read the sync's last run. ${error}` };
-  if (sync === undefined) return { health: "checking", summary: "Checking…" };
-  if (!sync?.last_run_started_at) {
-    return {
-      health: "warn",
-      summary:
-        "Hasn't run yet. Every 15 minutes it reads the recent calls and texts from CallSling's API, so texts and busy or missed calls show up too.",
-    };
-  }
-  const ran = `Last run ${when(sync.last_run_started_at)}: ${sync.last_run_message ?? "no result recorded"}`;
-  const ended = Date.parse(sync.last_run_ended_at ?? sync.last_run_started_at);
-  if (Date.now() - ended > SYNC_OVERDUE_MS) {
-    return { health: "warn", summary: `${ran} Nothing has run since; its timer may have stopped.` };
-  }
-  switch (sync.last_run_outcome) {
-    case "done":
-    case "out-of-time":
-      return { health: "ok", summary: ran };
-    case "waiting":
-    case "rate-limited":
-      return { health: "warn", summary: ran };
-    default:
-      return { health: "bad", summary: ran };
-  }
-}
-
-function refusedCheck(
-  status: ConnectionStatus | null | undefined,
-  error: string | undefined,
-): HealthCheck {
-  if (error) return { health: "bad", summary: `Couldn't read the connection status. ${error}` };
-  if (status === undefined) return { health: "checking", summary: "Checking…" };
-  if (status?.last_refused_at) {
-    const reason = status.last_refused_reason ?? "no reason recorded";
-    return { health: "warn", summary: `Last refused ${when(status.last_refused_at)}: ${reason}` };
-  }
-  return { health: "ok", summary: "None refused." };
-}
-
-function keyCheck(
-  hint: string | null | undefined,
-  secret: string,
-  hints: KeyHints | null,
-  error: string | undefined,
-): HealthCheck {
-  if (error) return { health: "bad", summary: `Couldn't check this key. ${error}` };
-  if (hints === null) return { health: "checking", summary: "Checking…" };
-  if (hint) {
-    return {
-      health: "ok",
-      summary: (
-        <>
-          Set in Lovable:{" "}
-          <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs text-zinc-700">
-            {hint}
-          </code>
-        </>
-      ),
-    };
-  }
-  return {
-    health: "bad",
-    summary: (
-      <>
-        Not set. Lovable Cloud has no secret named <code className="font-mono">{secret}</code>.
-      </>
-    ),
-  };
-}
-
-function ApiCheckRow({
-  status,
-  statusError,
-  hints,
-  onChecked,
-}: {
-  status: ConnectionStatus | null | undefined;
-  statusError: string | undefined;
-  hints: KeyHints;
-  onChecked: () => Promise<void>;
-}) {
-  const [checking, setChecking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function run() {
-    setChecking(true);
-    setError(null);
-    try {
-      await checkApiKey();
-      await onChecked();
-    } catch (cause) {
-      setError(messageOf(cause));
-    } finally {
-      setChecking(false);
-    }
-  }
-
-  return (
-    <CheckRow
-      label="CallSling API"
-      check={
-        error
-          ? { health: "bad", summary: error }
-          : statusError
-            ? { health: "bad", summary: `Couldn't read the last test result. ${statusError}` }
-            : apiCheck(status, hints)
-      }
-      action={
-        <button
-          type="button"
-          onClick={() => void run()}
-          disabled={checking}
-          className="shrink-0 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-40"
-        >
-          {checking ? "Testing…" : "Test now"}
-        </button>
-      }
-    />
-  );
-}
-
-// A test result only counts for the key it tested, matched by fingerprint.
-function apiCheck(status: ConnectionStatus | null | undefined, hints: KeyHints): HealthCheck {
-  if (status === undefined) return { health: "checking", summary: "Checking…" };
-  const message = status?.api_check_message;
-  const testedThisKey =
-    Boolean(hints.apiKeyFingerprint) &&
-    status?.api_checked_key_fingerprint === hints.apiKeyFingerprint;
-  if (!status?.api_checked_at || !message || !testedThisKey) {
-    return { health: "warn", summary: "Not tested with this key yet." };
-  }
-  if (message.startsWith("CallSling accepted")) {
-    return { health: "ok", summary: `${message} (${when(status.api_checked_at)})` };
-  }
-  // The test goes through the relay on our server (ADR 0001); a failure on our side says so.
-  const ourServer = message.startsWith("Our server");
-  const ipBlocked = message.includes("IP is not authorized");
-  return {
-    health: "bad",
-    summary: (
-      <>
-        {ourServer ? "Failed" : "CallSling refused it"} {when(status.api_checked_at)}: {message}
-        {ipBlocked && (
-          <span className="mt-1 block text-zinc-500">
-            CallSling only answers server addresses it has approved, and it no longer accepts our
-            server's. If our server's address has changed, CallSling must approve the new one. New
-            calls still arrive through the webhook.
-          </span>
+    <Link
+      to="/health"
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium hover:bg-zinc-100",
+        tone === "bad" ? "text-red-700" : "text-zinc-600",
+      )}
+    >
+      <Icon
+        aria-hidden
+        className={cn(
+          "size-4 shrink-0",
+          tone === "bad" && "text-red-600",
+          tone === "good" && "text-emerald-600",
+          tone === "unknown" && "text-zinc-300",
         )}
-      </>
-    ),
-  };
+      />
+      Health: {text}
+    </Link>
+  );
 }
 
 function AddressField({ value }: { value: string }) {
@@ -462,26 +249,6 @@ function pretty(delivery: StoredDelivery): string {
 
 function when(iso: string): string {
   return format(new Date(iso), "d MMM, HH:mm:ss");
-}
-
-type LoadErrors = {
-  status?: string | undefined;
-  keys?: string | undefined;
-  deliveries?: string | undefined;
-  sync?: string | undefined;
-};
-
-async function load<T>(
-  request: Promise<T>,
-  onValue: (value: T) => void,
-  onError: (message: string | undefined) => void,
-): Promise<void> {
-  try {
-    onValue(await request);
-    onError(undefined);
-  } catch (error) {
-    onError(messageOf(error));
-  }
 }
 
 function messageOf(error: unknown): string {

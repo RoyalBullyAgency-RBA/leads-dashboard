@@ -14,8 +14,8 @@
 //   browser: `authenticated` may read them and is granted no write (#52, #53, #56, #68, #84).
 //   Contact rows are written by Claude's data step only, API rows and deliveries by the edge
 //   functions;
-// - the CallSling connection row isn't readable at all: the browser reads its status through
-//   callsling_connection_status() (#84);
+// - the CallSling connection row isn't readable at all (#84), and since Health took over its
+//   checks it holds only the last refused delivery, with no status function over it (#101);
 // - `authenticated` may TRUNCATE or DELETE no public table: the browser removes nothing, and
 //   row-level security doesn't cover TRUNCATE (#84);
 // - the Global settings hold one row at most (#56);
@@ -152,6 +152,18 @@ if (failures.length === 0) {
     );
     if (rows[0].allowed) fail(`authenticated has a privilege on public.${table}`);
   }
+
+  const connection = await db.query(
+    `select column_name from information_schema.columns
+     where table_schema = 'public' and table_name = 'callsling_connection' order by column_name`,
+  );
+  const columns = connection.rows.map((c) => c.column_name).join(", ");
+  if (columns !== "id, last_refused_at, last_refused_reason")
+    fail(`public.callsling_connection has ${columns}, not just the last refused delivery`);
+  const statusFunction = await db.query(
+    `select to_regprocedure('public.callsling_connection_status()') is not null as found`,
+  );
+  if (statusFunction.rows[0].found) fail("public.callsling_connection_status() still exists");
 
   const call = {
     event: "user.call",

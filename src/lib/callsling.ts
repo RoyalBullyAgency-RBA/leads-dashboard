@@ -1,6 +1,6 @@
-// The browser's side of the CallSling connection. The two keys are Lovable Cloud secrets; the
-// browser only sees their masked hints and the API key's fingerprint. Status and deliveries come out of the database. See
-// supabase/migrations/*_callsling_*.sql and supabase/functions/_shared/callsling-keys.ts.
+// The browser's side of the CallSling connection: the webhook's address, and what CallSling has
+// sent, out of the database (supabase/migrations/*_callsling_*.sql). Whether the connection works
+// is Health's (src/lib/health.ts, #101).
 import {
   FunctionsFetchError,
   FunctionsHttpError,
@@ -11,15 +11,6 @@ import { supabase } from "@/integrations/supabase/client";
 
 // The generated Database types don't know these tables yet; Lovable regenerates them on sync.
 const db = () => supabase as unknown as SupabaseClient;
-
-export type ConnectionStatus = {
-  api_checked_at: string | null;
-  api_checked_key_fingerprint: string | null;
-  api_check_status: number | null;
-  api_check_message: string | null;
-  last_refused_at: string | null;
-  last_refused_reason: string | null;
-};
 
 export type StoredDelivery = {
   id: string;
@@ -44,65 +35,9 @@ export type StoredApiRow = {
   payload: unknown;
 };
 
-// The 15-minute sync's last run (#69, supabase/migrations/*_callsling_sync.sql). Null until the
-// first run.
-export type SyncStatus = {
-  last_run_started_at: string | null;
-  last_run_ended_at: string | null;
-  // As supabase/functions/_shared/callsling-sync.ts names them (SyncOutcome).
-  last_run_outcome: "done" | "out-of-time" | "waiting" | "rate-limited" | "failed" | null;
-  last_run_message: string | null;
-};
-
-export type KeyHints = {
-  signatureKeyHint: string | null;
-  apiKeyHint: string | null;
-  apiKeyFingerprint: string | null;
-};
-
-// The Lovable Cloud secret each key lives in, for the page's instructions.
-export const SECRET_NAMES = {
-  signature: "CALLSLING_SIGNATURE_KEY",
-  api: "CALLSLING_API_KEY",
-} as const;
-
 export function webhookAddress(): string {
   const base = String(import.meta.env["VITE_SUPABASE_URL"] ?? "").replace(/\/+$/, "");
   return `${base}/functions/v1/callsling-webhook`;
-}
-
-export async function connectionStatus(): Promise<ConnectionStatus | null> {
-  const { data, error } = await db().rpc("callsling_connection_status");
-  if (error) throw error;
-  return ((data as ConnectionStatus[] | null) ?? [])[0] ?? null;
-}
-
-export async function syncStatus(): Promise<SyncStatus | null> {
-  const { data, error } = await db()
-    .from("callsling_sync")
-    .select("last_run_started_at, last_run_ended_at, last_run_outcome, last_run_message")
-    .limit(1);
-  if (error) throw error;
-  return ((data as SyncStatus[] | null) ?? [])[0] ?? null;
-}
-
-export async function keyHints(): Promise<KeyHints> {
-  const { data, error } = await db().functions.invoke<KeyHints>("callsling-keys", {
-    method: "GET",
-  });
-  if (error) throw await functionError("callsling-keys", error);
-  if (!data) throw new Error("The callsling-keys function answered with nothing");
-  return data;
-}
-
-export async function checkApiKey(): Promise<{ status: number; message: string }> {
-  const { data, error } = await db().functions.invoke<{ status: number; message: string }>(
-    "callsling-api-check",
-    { method: "POST" },
-  );
-  if (error) throw await functionError("callsling-api-check", error);
-  if (!data) throw new Error("The callsling-api-check function answered with nothing");
-  return data;
 }
 
 // Says which function failed and how. A non-2xx answer carries the function's own reason in its

@@ -92,6 +92,7 @@ secret is generated on the server and never printed or read; Stefan copies it in
    file, for example when it runs as `nobody` rather than `royalbully`.
 7. **Stefan** runs `cat /home/royalbully/callsling-relay.secret` himself, copies the secret into
    Lovable as `CALLSLING_RELAY_SECRET`, sets `CALLSLING_RELAY_URL`, then runs `clear`.
-8. **The app's check:** on the CallSling page, "Test now" says "CallSling accepted the key".
+8. **The app's check:** on Health, "Check now" marks our server, the relay secret, CallSling's
+   allowlist, the API key and the rate limit OK.
 
 To change the secret, repeat steps 4 and 7.
