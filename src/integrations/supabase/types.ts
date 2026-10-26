@@ -84,28 +84,16 @@ export type Database = {
       }
       callsling_connection: {
         Row: {
-          api_check_message: string | null
-          api_check_status: number | null
-          api_checked_at: string | null
-          api_checked_key_fingerprint: string | null
           id: boolean
           last_refused_at: string | null
           last_refused_reason: string | null
         }
         Insert: {
-          api_check_message?: string | null
-          api_check_status?: number | null
-          api_checked_at?: string | null
-          api_checked_key_fingerprint?: string | null
           id?: boolean
           last_refused_at?: string | null
           last_refused_reason?: string | null
         }
         Update: {
-          api_check_message?: string | null
-          api_check_status?: number | null
-          api_checked_at?: string | null
-          api_checked_key_fingerprint?: string | null
           id?: boolean
           last_refused_at?: string | null
           last_refused_reason?: string | null
@@ -458,17 +446,6 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      callsling_connection_status: {
-        Args: never
-        Returns: {
-          api_check_message: string
-          api_check_status: number
-          api_checked_at: string
-          api_checked_key_fingerprint: string
-          last_refused_at: string
-          last_refused_reason: string
-        }[]
-      }
       check_callsling_health: { Args: never; Returns: undefined }
       claim_callsling_recording: {
         Args: { lease_seconds: number; now_please?: boolean }
