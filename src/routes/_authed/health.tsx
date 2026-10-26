@@ -3,14 +3,16 @@
 // of a row's status, so a failure that healed before anyone looked is still on record. The page only
 // reads; the results are recorded by the database's own check every 5 minutes, the sync, the
 // recordings step and "Check now".
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { CircleCheck, CircleDashed, CircleMinus, CircleX, Info, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { LoadError } from "@/components/message-list";
-import { errorMessage, useHealth, useHealthChanges } from "@/hooks/use-routing";
+import { errorMessage, queryKeys, useHealth, useHealthChanges } from "@/hooks/use-routing";
 import {
+  checkNow,
   healthRowLabel,
   healthSections,
   localTimesIn,
@@ -61,15 +63,54 @@ function SystemSection({ section }: { section: HealthSection }) {
   const id = `health-${section.system}`;
   return (
     <section aria-labelledby={id} className="rounded-xl border border-zinc-200 bg-white">
-      <h2 id={id} className="px-5 pt-5 pb-1 font-semibold tracking-tight">
-        {section.label}
-      </h2>
+      <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-1">
+        <h2 id={id} className="font-semibold tracking-tight">
+          {section.label}
+        </h2>
+        {section.system === "callsling" && <CheckNow />}
+      </div>
       <ul className="divide-y divide-zinc-100">
         {section.rows.map((row) => (
           <HealthRowItem key={row.key} label={row.label} result={row.result} />
         ))}
       </ul>
     </section>
+  );
+}
+
+// Runs the checks on the spot, says what it did, and re-reads Health (#100).
+function CheckNow() {
+  const queryClient = useQueryClient();
+  const check = useMutation({
+    mutationFn: checkNow,
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.health }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.healthChanges }),
+      ]),
+  });
+
+  return (
+    <div className="flex max-w-sm flex-col items-end gap-1.5 text-right">
+      <button
+        type="button"
+        onClick={() => check.mutate()}
+        disabled={check.isPending}
+        className="shrink-0 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-40"
+      >
+        {check.isPending ? "Checking…" : "Check now"}
+      </button>
+      {check.isSuccess && (
+        <p role="status" className="text-xs text-zinc-500">
+          {localTimesIn(check.data, when)}
+        </p>
+      )}
+      {check.isError && (
+        <p role="alert" className="text-xs text-red-700">
+          {errorMessage(check.error)}
+        </p>
+      )}
+    </div>
   );
 }
 

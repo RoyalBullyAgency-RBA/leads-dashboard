@@ -200,6 +200,9 @@ export type FakeBackend = {
   // Holds every write's answer until the returned function is called, so a test can look at the
   // page while a save is pending. Reads are still answered.
   holdWrites: () => () => void;
+  // Edge functions a test stands in for, by name; any other answers `{}`. Each call's name is kept.
+  functions: Record<string, () => { status: number; json: unknown }>;
+  functionCalls: string[];
 };
 
 export function fakeDelivery(id: string, payload: unknown, receivedAt: string): FakeDelivery {
@@ -366,6 +369,8 @@ export async function signedInWith(
       callsling_deliveries: deliveries,
     },
     writes: [],
+    functions: {},
+    functionCalls: [],
     holdWrites: () => {
       let release = () => {};
       held = new Promise((resolve) => (release = resolve));
@@ -390,6 +395,12 @@ export async function signedInWith(
     if (table && table in backend.tables) return answerTable(route, backend, table, url);
     if (url.pathname.startsWith("/storage/v1/")) return answerStorage(route, backend, url);
     if (url.pathname === "/auth/v1/user") return route.fulfill({ json: user });
+    const fn = /^\/functions\/v1\/([a-z-]+)$/.exec(url.pathname)?.[1];
+    if (fn && route.request().method() !== "OPTIONS") {
+      backend.functionCalls.push(fn);
+      const answer = backend.functions[fn];
+      if (answer) return route.fulfill(answer());
+    }
     return route.fulfill({ json: {} });
   });
   // Anything else leaving the browser is refused, except the dev server and the app's web font.

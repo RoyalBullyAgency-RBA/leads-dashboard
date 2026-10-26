@@ -108,7 +108,7 @@ export async function checkApiKey(): Promise<{ status: number; message: string }
 // Says which function failed and how. A non-2xx answer carries the function's own reason in its
 // body. A function that isn't deployed fails the browser's CORS preflight with a 404, which reaches
 // us only as a failed request with no body.
-async function functionError(name: string, error: unknown): Promise<Error> {
+export async function functionError(name: string, error: unknown): Promise<Error> {
   if (error instanceof FunctionsHttpError) {
     const response = error.context as Response;
     const body: unknown = await response.json().catch(() => null);

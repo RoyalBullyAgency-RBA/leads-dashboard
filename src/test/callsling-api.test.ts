@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { callCallSling, readRelay } from "../../supabase/functions/_shared/callsling-api";
+import {
+  callCallSling,
+  probeRelay,
+  readRelay,
+} from "../../supabase/functions/_shared/callsling-api";
 
 const relay = { url: "https://relay.example.net", secret: "relay-secret-0123456789abcdef" };
 const apiKey = "CS-ABCDEFGHIJKLMNOP12";
@@ -145,6 +149,36 @@ describe("reading the relay's settings", () => {
       ),
     ).toEqual({
       missing: "The relay's address in Lovable (CALLSLING_RELAY_URL) must start with https://",
+    });
+  });
+});
+
+describe("probing the relay without reaching CallSling", () => {
+  it("sends a GET carrying only the relay secret, and gives the relay's refusal of it", async () => {
+    const { sent, fetch } = fakeRelay(() =>
+      marked("refused", 405, { relay: "refused", reason: "Only POST is relayed" }),
+    );
+
+    expect(await probeRelay({ relay, fetch })).toEqual({
+      kind: "refused",
+      status: 405,
+      reason: "Only POST is relayed",
+    });
+    expect(sent).toHaveLength(1);
+    const headers = new Headers(sent[0]?.init.headers);
+    expect(sent[0]?.url).toBe("https://relay.example.net/all-calls");
+    expect(sent[0]?.init.method).toBe("GET");
+    expect(headers.get("x-callsling-relay-secret")).toBe(relay.secret);
+    expect(headers.get("authorizationtoken")).toBeNull();
+    expect(sent[0]?.init.redirect).toBe("manual");
+  });
+
+  it("says our server didn't answer when the request fails", async () => {
+    const { fetch } = fakeRelay(() => Promise.reject(new Error("connection refused")));
+
+    expect(await probeRelay({ relay, fetch })).toEqual({
+      kind: "no-relay",
+      reason: "Our server didn't answer: connection refused",
     });
   });
 });

@@ -642,15 +642,18 @@ if (failures.length === 0) {
     await tryOnce("970012", "kept");
     await expectRecordings("ok", "1 waiting", "once both are kept");
 
-    // 404s in their day of grace are amber, and neither count as failed tries nor end a run of them.
+    // 404s in their day of grace are amber when they are the only failures, and neither count as
+    // failed tries nor end a run of them.
     await queue("970020", "970021", "970022", "970023");
-    await tryOnce("970015", broken);
     await tryOnce("970020", notFound());
     await tryOnce("970021", notFound());
-    await expectRecordings("warn", "2 answered 404", "with 404s in their day of grace");
+    await expectRecordings("warn", "2 answered 404", "with only 404s in their day of grace");
+    // Sol's review 4 of #106: an ordinary failure beside them, fewer than 3, is OK, not amber.
+    await tryOnce("970015", broken);
+    await expectRecordings("ok", "5 waiting", "with a failure beside 404s in their day of grace");
     await tryOnce("970022", broken);
     await tryOnce("970023", notFound(hoursAgo(30), true));
-    await expectRecordings("warn", "1 gone at CallSling", "with a gone recording");
+    await expectRecordings("ok", "1 gone at CallSling", "with a gone recording");
     await tryOnce("970015", broken);
     await expectRecordings(
       "failed",
