@@ -57,6 +57,9 @@ the reviewer no matter what). The session's side is under **Review** in
   tells it to stop and ask Stefan. Stefan gets a toast then, on a clean review, and on a failed
   one. A failed review leaves a "Sol review failed" comment and no label; adding
   `needs-sol-review` again retries.
+- When Sol's plan is out of usage, nothing is posted and the label stays, so the PR stays queued
+  (Stefan, 2026-10-26). Stefan gets one toast naming when Sol is back, and no Sol run starts until
+  10 minutes after that reset. A session waiting on a review just waits; it doesn't retry.
 - It runs only while the PC is on and awake. It spends no Claude usage: Sol runs on the
   ChatGPT plan, and the session does its fixes on the cloud credit.
 
