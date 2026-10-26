@@ -1,5 +1,6 @@
-// #30: the CallSling page links each CallSling company to a Client, and keeps its health checks.
-// Screenshots go to .scratch/leads-dashboard/screens/30/ for the ticket.
+// #30: the CallSling page links each CallSling company to a Client. #101: its checks are Health's;
+// it keeps one line saying whether anything there is failing. Screenshots go to
+// .scratch/leads-dashboard/screens/30/ and .../101/ for the tickets.
 import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,
@@ -7,7 +8,7 @@ import {
   fakeDelivery,
   seededCompanies,
   signedInWith,
-  type FakeSync,
+  type FakeHealth,
 } from "./fake-backend";
 import { leadRows, screenshots, switcher } from "./helpers";
 
@@ -133,15 +134,10 @@ test("a company known only from a delivery is listed as not assigned, and linkin
   await expect(leadRows(page).first()).toContainText("(555) 010-0302");
 });
 
-test("the health checks still show and refresh, and a new company appears as it calls", async ({
-  page,
-}) => {
+test("the deliveries refresh, and a new company appears as it calls", async ({ page }) => {
   const backend = await signedInWith(page, deliveries.slice(0, 1));
   await page.goto("/callsling");
 
-  await expect(page.getByText("Last delivery received 17 Oct, ")).toBeVisible();
-  await expect(page.getByText("Signature key", { exact: true })).toBeVisible();
-  await expect(page.getByText("API key", { exact: true })).toBeVisible();
   const deliveryRows = page.getByRole("region", { name: "Deliveries" }).locator("li");
   await expect(deliveryRows).toHaveCount(1);
   await expect(companyRows(page)).toHaveCount(11);
@@ -156,10 +152,9 @@ test("the health checks still show and refresh, and a new company appears as it 
   );
 
   await expect(deliveryRows).toHaveCount(2);
-  await expect(page.getByText("Last delivery received 18 Oct, ")).toBeVisible();
   await expect(companyRows(page)).toHaveCount(12);
   await expect(rowFor(page, "Fresh Paint Spring")).toContainText("New: seen in 1 call");
-  await shot(page, "5-health-refreshed");
+  await shot(page, "5-deliveries-refreshed");
 });
 
 test("on a phone, a company can still be linked", async ({ page }) => {
@@ -229,96 +224,73 @@ test("a company from CallSling's list with no campaign is not assigned, and link
   ]);
 });
 
-// #69: the 15-minute sync's last run, beside the other checks. Screenshots go to
-// .scratch/leads-dashboard/screens/69/.
-const syncShot = screenshots(69);
-const syncRow = (page: Page) =>
-  page.locator("div.flex.gap-3").filter({ hasText: "15-minute sync" });
-const lastRun = (outcome: FakeSync["last_run_outcome"], message: string, startedAt: string) => ({
-  callsling_sync: [
-    {
-      last_run_started_at: startedAt,
-      last_run_ended_at: startedAt.replace(/:00Z$/, ":41Z"),
-      last_run_outcome: outcome,
-      last_run_message: message,
-    },
-  ],
+// #101: Health is the one place to look. The CallSling page keeps its settings and data, with one
+// line from Health beside the webhook address.
+const healthShot = screenshots(101);
+const webhook = (page: Page) => page.getByRole("region", { name: "Webhook" });
+const summary = (page: Page) => webhook(page).getByRole("link", { name: /^Health:/ });
+
+const result = (key: string, status: FakeHealth["status"]): FakeHealth => ({
+  system: "callsling",
+  key,
+  status,
+  checked_at: "2026-10-20T16:55:00Z",
+  failing_since: status === "failed" ? "2026-10-20T14:15:00Z" : null,
+  message: `${key} is ${status}`,
+  retry_at: null,
 });
 
-test("the sync says it hasn't run before its first run", async ({ page }) => {
+test("the page has no checks of its own, and keeps the webhook address and its data", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1300 });
   await signedInWith(page, deliveries, {
-    callsling_sync: [
-      {
-        last_run_started_at: null,
-        last_run_ended_at: null,
-        last_run_outcome: null,
-        last_run_message: null,
-      },
+    health: [result("server", "ok"), result("sync", "ok"), result("webhook", "info")],
+  });
+  await page.goto("/callsling");
+
+  await expect(webhook(page)).toContainText("/functions/v1/callsling-webhook");
+  await expect(page.getByRole("region", { name: "Numbers" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Deliveries" }).locator("li")).toHaveCount(2);
+  await expect(companyRows(page)).toHaveCount(12);
+  for (const check of ["Refused deliveries", "15-minute sync", "Signature key", "API key"])
+    await expect(page.getByText(check, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Test now" })).toHaveCount(0);
+  // Info and OK rows leave it all OK.
+  await expect(summary(page)).toHaveText("Health: all OK");
+  await healthShot(page, "1-all-ok", webhook(page));
+});
+
+test("the summary counts Health's failing rows, and links to Health", async ({ page }) => {
+  const backend = await signedInWith(page, [], {
+    health: [
+      result("server", "ok"),
+      result("allowlist", "failed"),
+      result("api-key", "not-reached"),
+      result("rate-limit", "not-reached"),
+      result("sync", "failed"),
+      result("refused-deliveries", "warn"),
     ],
   });
   await page.goto("/callsling");
 
-  await expect(syncRow(page)).toContainText("Hasn't run yet.");
-  await expect(syncRow(page).getByLabel("Needs attention")).toBeVisible();
+  // Only failed rows count: amber and "not reached" are Health's to explain.
+  await expect(summary(page)).toHaveText("Health: 2 failing");
+  await healthShot(page, "2-failing", webhook(page));
+
+  // It follows Health as it changes.
+  backend.tables.health = backend.tables.health.map((row) =>
+    row.key === "sync" ? { ...row, status: "ok", failing_since: null } : row,
+  );
+  await expect(summary(page)).toHaveText("Health: 1 failing");
+
+  await summary(page).click();
+  await expect(page.locator("h1")).toHaveText("Health");
 });
 
-test("the sync's last run shows its time and result", async ({ page }) => {
-  await signedInWith(
-    page,
-    deliveries,
-    lastRun("done", "Read 5 pages: 107 rows, 3 new or changed.", "2026-10-20T16:45:00Z"),
-  );
+test("before Health has recorded anything, the summary says so", async ({ page }) => {
+  await signedInWith(page, []);
   await page.goto("/callsling");
 
-  // In the browser's time zone, as every time on the page.
-  await expect(syncRow(page)).toContainText(
-    /Last run \d+ Oct, \d\d:45:00: Read 5 pages: 107 rows, 3 new or changed\./,
-  );
-  await expect(syncRow(page).getByLabel("OK")).toBeVisible();
-  await syncShot(page, "1-last-run", syncRow(page));
-});
-
-test("a failed run shows CallSling's or our server's own message", async ({ page }) => {
-  await signedInWith(
-    page,
-    deliveries,
-    lastRun(
-      "failed",
-      "CallSling answered 403: Your server IP is not authorized",
-      "2026-10-20T16:45:00Z",
-    ),
-  );
-  await page.goto("/callsling");
-
-  await expect(syncRow(page)).toContainText("Your server IP is not authorized");
-  await expect(syncRow(page).getByLabel("Failing")).toBeVisible();
-  await syncShot(page, "2-failed", syncRow(page));
-});
-
-test("a rate-limit pause needs attention but isn't a failure", async ({ page }) => {
-  await signedInWith(
-    page,
-    deliveries,
-    lastRun(
-      "rate-limited",
-      "CallSling's rate limit: Rate limit exceeded. Please try after 10 minutes. The sync resumes after 2026-10-20T16:55:00.000Z.",
-      "2026-10-20T16:45:00Z",
-    ),
-  );
-  await page.goto("/callsling");
-
-  await expect(syncRow(page)).toContainText("Please try after 10 minutes.");
-  await expect(syncRow(page).getByLabel("Needs attention")).toBeVisible();
-});
-
-test("a sync that hasn't run for a while says its timer may have stopped", async ({ page }) => {
-  await signedInWith(
-    page,
-    deliveries,
-    lastRun("done", "Read 4 pages: 2 rows, 0 new or changed.", "2026-10-20T15:00:00Z"),
-  );
-  await page.goto("/callsling");
-
-  await expect(syncRow(page)).toContainText("Nothing has run since; its timer may have stopped.");
-  await expect(syncRow(page).getByLabel("Needs attention")).toBeVisible();
+  await expect(summary(page)).toHaveText("Health: nothing checked yet");
 });
