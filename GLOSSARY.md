@@ -1,10 +1,44 @@
 # Royal Bully leads
 
 Every Client's leads in one place, kept by Royal Bully Agency, and each Client's settings for
-where those leads go. Definitions here govern dashboard work. Terms not defined here (Client,
-Client site, Facade email, Own email, Facade phone, Own phone, Contact point) are as in
-`../royal-bully-ops/GLOSSARY.md`; read them there rather than copying them in. Its Lead is one
-submission; here a Lead is a person (below).
+where those leads go. Definitions here govern dashboard work.
+
+## Clients and their contacts
+
+**Client**:
+A business Royal Bully Agency serves, such as Flying Cow Roofing.
+_Avoid_: Customer, account
+
+**Client site**:
+A published Lovable project owned by a Client, not Royal Bully's own site or software, that the
+public actually uses.
+_Avoid_: Project, Lovable site
+
+**Contact point**:
+A place on a Client site where a visitor leaves contact details to ask the business for something:
+a contact form, a quote or estimate tool, booking, or a chat that asks for a name, phone or email.
+Newsletter and download sign-ups are not contact points.
+_Avoid_: Input, capture point, form (when the chat or a calculator is meant too)
+
+**Facade email**:
+An address a Client site shows visitors whose mail runs through Royal Bully's server, so it can be
+tracked; it must never bounce, and it forwards to the Client's Own email. A Client may have more
+than one. A shown address that is a placeholder, a typo or on someone else's mail isn't one.
+_Avoid_: Custom-domain address, site email
+
+**Own email**:
+The inbox the Client actually reads, such as their Gmail; a Client may have more than one. A
+Facade email forwards to it.
+_Avoid_: Business address, recipient, contact email, personal email
+
+**Facade phone**:
+The phone number a Client site shows visitors, owned by Royal Bully (e.g. a CallSling tracking
+number) so calls can be tracked. It forwards to the Client's Own phone.
+_Avoid_: Facade number, business phone, site phone
+
+**Own phone**:
+The phone the Client actually answers, which Facade phone calls and lead texts go to.
+_Avoid_: Client's phone, business phone
 
 ## Language
 

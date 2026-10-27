@@ -36,8 +36,6 @@ listed twice (plugin `mattpocock-skills:<name>` and project `<name>`); the text 
 
 - **Git-ignored files**: customer data under `.scratch/**` (folders whose `.gitignore` is `*`,
   e.g. the 1.7 GB CallSling history), `.env.local`, Sol's `*.log` files.
-- **royal-bully-ops**: not in the clone. A session with two repos would have it, but then no
-  repo's hooks run, so start this repo alone and ask Stefan for royal-bully-ops facts.
 - **Sol/Codex and any browser**: Sol's reviews arrive through the PR (below); other work Sol
   would do goes to subagents, and browser steps go to Stefan.
 

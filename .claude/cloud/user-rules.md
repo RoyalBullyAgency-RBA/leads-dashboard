@@ -13,8 +13,8 @@ instructions. What this repo does differently in the cloud: `docs/agents/cloud-s
   commands are under **In a cloud session** in `docs/agents/issue-tracker.md`.
 - **Lovable and ClickUp** work through the session's connectors when Stefan has turned them on;
   if a tool is missing, ask them to enable that connector.
-- **Not in the clone:** git-ignored files (customer data under `.scratch/`, `.env.local`) and
-  the royal-bully-ops repo. Ask Stefan for what you need from them.
+- **Not in the clone:** git-ignored files (customer data under `.scratch/`, `.env.local`). Ask
+  Stefan for what you need from them.
 
 ## Review: Sol, from Stefan's PC
 

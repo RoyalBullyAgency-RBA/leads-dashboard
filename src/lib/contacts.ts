@@ -1,8 +1,8 @@
 // A Client's contacts, read-only (#52, #53): its Facade emails with where each forwards today, its
 // Own email, its Facade phones and its Own phone, each marked ours or theirs and tagged with where
 // it came from, and what it gets from Global (#56): the settings that apply to every Client. The
-// rows are a dated copy of the Client Contacts page in royal-bully-ops, which stays the record
-// until editing exists in the app. See supabase/migrations/*_client_contacts.sql and
+// rows were copied once (2026-10-21) from the Client Contacts page in royal-bully-ops, which is
+// no longer a source (Stefan, 2026-10-28); the Client's config in the app replaces them (#102). See supabase/migrations/*_client_contacts.sql and
 // *_global_settings.sql. Facade phones aren't copied (#55): they are the tracking numbers routing
 // has seen in deliveries for the Client's CallSling companies, so they mirror CallSling.
 import type { SupabaseClient } from "@supabase/supabase-js";

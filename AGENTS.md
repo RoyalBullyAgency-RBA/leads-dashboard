@@ -22,10 +22,6 @@ sub-issues.
 Reading a third-party portal (CallSling, GHL, a Jobs CRM): save what you read, raw, with its
 IDs and the date, to `.scratch/leads-dashboard/research/<system>-<date>.md` before summarising it.
 
-Facts owned by royal-bully-ops (a Client's facade and own contacts, mail hosting, how forms
-send today, system sign-ins) are listed in `docs/agents/ops-dependencies.md`, with where each
-lives.
-
 ## Agent skills
 
 ### Issue tracker
