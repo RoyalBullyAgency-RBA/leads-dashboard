@@ -119,31 +119,37 @@ export function clientContacts({
   const phones = [
     ...new Set(seenNumbers.filter((n) => linked.has(n.companyId)).map((n) => n.phoneNumber)),
   ];
-  const contactsOf = (kind: ContactKind): Contact[] =>
-    kind === "facade_phone"
-      ? phones.map((value) => ({ value, forwardsTo: [], unconfirmed: false }))
-      : clientRows
-          .filter((r) => r.kind === kind)
-          .map((r) => ({
-            value: r.value,
-            forwardsTo: r.forwards_to,
-            unconfirmed: r.status === "unconfirmed",
-          }));
-  const originOf = (kind: ContactKind): string | null => {
-    if (kind === "facade_phone") return "CallSling";
-    const read = newestDate(clientRows.filter((r) => r.kind === kind));
-    return read && serverRead(read);
+  // A field's values and where they came from, taken from the same place.
+  const valuesOf = (kind: ContactKind): Pick<ContactField, "contacts" | "origin"> => {
+    if (kind === "facade_phone")
+      return {
+        contacts: phones.map((value) => ({ value, forwardsTo: [], unconfirmed: false })),
+        origin: "CallSling",
+      };
+    const kindRows = clientRows.filter((r) => r.kind === kind);
+    const read = newestDate(kindRows);
+    return {
+      contacts: kindRows.map((r) => ({
+        value: r.value,
+        forwardsTo: r.forwards_to,
+        unconfirmed: r.status === "unconfirmed",
+      })),
+      origin: read && serverRead(read),
+    };
   };
   return {
     // A read replaces every row at once, so the newest date is the read the page shows.
     asOf: newestDate(rows),
-    fields: FIELDS.map((field) => ({
-      ...field,
-      origin: originOf(field.kind),
-      empty: field.kind === "facade_phone" && linked.size === 0 ? "No CallSling" : "None yet",
-      // The table keeps no order, so they're listed by value.
-      contacts: contactsOf(field.kind).sort((a, b) => a.value.localeCompare(b.value)),
-    })),
+    fields: FIELDS.map((field) => {
+      const { contacts, origin } = valuesOf(field.kind);
+      return {
+        ...field,
+        origin,
+        empty: field.kind === "facade_phone" && linked.size === 0 ? "No CallSling" : "None yet",
+        // The table keeps no order, so they're listed by value.
+        contacts: contacts.sort((a, b) => a.value.localeCompare(b.value)),
+      };
+    }),
     fromGlobal: globalSettings(global),
   };
 }
