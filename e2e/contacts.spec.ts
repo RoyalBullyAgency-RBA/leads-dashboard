@@ -1,11 +1,11 @@
-// #53: a Client's contacts, read-only, on its config page. The rows are made-up samples in the
-// shape of the copy from Client Contacts; the real ones live only in the database (#52, story 27).
-// Screenshots go to .scratch/leads-dashboard/screens/53/ for the ticket.
+// #53: a Client's contacts, read-only, on its config page, as read from our servers (#122). The
+// rows are made-up samples in the shape of the server read; the real ones live only in the
+// database (#52, story 27). Screenshots go to .scratch/leads-dashboard/screens/122/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT_IDS, signedInWith, type FakeContact } from "./fake-backend";
 import { screenshots } from "./helpers";
 
-const shot = screenshots(53);
+const shot = screenshots(122);
 
 function contact(
   clientId: string,
@@ -19,8 +19,8 @@ function contact(
     value,
     forwards_to: [],
     status: "confirmed",
-    client_contacts_version: 43,
-    client_contacts_date: "2026-10-18",
+    origin: "server read",
+    origin_date: "2026-10-29",
     ...more,
   };
 }
@@ -29,66 +29,60 @@ const SAMPLE: FakeContact[] = [
   contact(CLIENT_IDS.flyingCow, "facade_email", "info@flyingcow.example", {
     forwards_to: ["owner@flyingcow.example", "copies@agency.example"],
   }),
-  contact(CLIENT_IDS.flyingCow, "own_email", "owner@flyingcow.example"),
-  contact(CLIENT_IDS.flyingCow, "own_phone", "214-555-0100", { status: "unconfirmed" }),
+  contact(CLIENT_IDS.flyingCow, "facade_email", "lsa@flyingcow.example", {
+    forwards_to: ["owner@flyingcow.example"],
+  }),
   contact(CLIENT_IDS.nuSunn, "facade_email", "info@nusunn.example"),
 ];
 
 const field = (page: Page, label: string) =>
   page.getByRole("region", { name: "Contacts" }).getByRole("group", { name: label });
 
-test("Flying Cow's config page shows its contacts, tagged, with the copy's date", async ({
+test("Flying Cow's config page shows its Facade emails with today's forwards, dated by the read", async ({
   page,
 }) => {
   await signedInWith(page, [], { client_contacts: SAMPLE });
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
 
   const contacts = page.getByRole("region", { name: "Contacts" });
-  await expect(contacts).toContainText("Copied from Client Contacts v43, as of 18 Oct");
+  await expect(contacts).toContainText("Read from our servers on 29 Oct");
+  await expect(contacts).not.toContainText("Client Contacts");
+  await expect(contacts.getByRole("link")).toHaveCount(0);
 
   const facade = field(page, "Facade email");
   await expect(facade).toContainText("ours");
-  await expect(facade).toContainText("Client Contacts");
+  await expect(facade).toContainText("Server read, 29 Oct");
   await expect(facade).toContainText("info@flyingcow.example");
   await expect(facade).toContainText("Forwards to owner@flyingcow.example, copies@agency.example");
+  await expect(facade).toContainText("lsa@flyingcow.example");
 
-  const ownEmail = field(page, "Own email");
-  await expect(ownEmail).toContainText("theirs");
-  await expect(ownEmail).toContainText("Client Contacts");
-  await expect(ownEmail).toContainText("owner@flyingcow.example");
-  await expect(ownEmail).not.toContainText("unconfirmed");
-
-  const ownPhone = field(page, "Own phone");
-  await expect(ownPhone).toContainText("theirs");
-  await expect(ownPhone).toContainText("214-555-0100");
-  await expect(ownPhone).toContainText("unconfirmed");
-
-  // Where to change them today: the Client Contacts page, not here.
-  await expect(contacts.getByRole("link", { name: "the Client Contacts page" })).toHaveAttribute(
-    "href",
-    /^https:\/\/claude\.ai\/artifact\//,
-  );
+  // Own email and Own phone start empty (#122): where they come from is still to be decided.
+  for (const label of ["Own email", "Own phone"]) {
+    await expect(field(page, label)).toContainText("theirs");
+    await expect(field(page, label)).toContainText("None yet");
+    await expect(field(page, label)).not.toContainText("Server read");
+  }
   await shot(page, "1-flying-cow-contacts", contacts);
 });
 
-test("a Client with nothing copied says none yet for each field", async ({ page }) => {
+test("a Client the read found nothing for says none yet for each field", async ({ page }) => {
   await signedInWith(page, [], { client_contacts: SAMPLE });
   await page.goto(`/clients/${CLIENT_IDS.trake}/config`);
 
   await expect(page.getByRole("region", { name: "Contacts" })).toContainText(
-    "Copied from Client Contacts v43, as of 18 Oct",
+    "Read from our servers on 29 Oct",
   );
   for (const label of ["Facade email", "Own email", "Facade phone", "Own phone"])
     await expect(field(page, label)).toContainText("None yet");
-  await shot(page, "2-nothing-copied", page.getByRole("region", { name: "Contacts" }));
+  await shot(page, "2-nothing-read", page.getByRole("region", { name: "Contacts" }));
 });
 
-test("before any copy, the page says nothing has been copied yet", async ({ page }) => {
+test("before the server read, the page says nothing has been read yet", async ({ page }) => {
   await signedInWith(page, []);
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
 
   const contacts = page.getByRole("region", { name: "Contacts" });
-  await expect(contacts).toContainText("Nothing copied from Client Contacts yet");
+  await expect(contacts).toContainText("Nothing read from our servers yet");
   await expect(field(page, "Facade email")).toContainText("None yet");
 });
 

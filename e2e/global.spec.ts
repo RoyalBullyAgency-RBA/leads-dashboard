@@ -1,21 +1,22 @@
-// #56: the Global page, and what each Client's config page shows from it. The settings are made-up
-// samples in the shape of the copy from Client Contacts; the real ones live only in the database
-// (#52, story 27). Screenshots go to .scratch/leads-dashboard/screens/56/ for the ticket.
+// #56: the Global page, and what each Client's config page shows from it, as read from our servers
+// (#122). The settings are made-up samples in the shape of the server read; the real ones live
+// only in the database (#52, story 27). Screenshots go to .scratch/leads-dashboard/screens/122/
+// for the ticket.
 import { expect, test, type Locator } from "@playwright/test";
 import { CLIENT_IDS, signedInWith, type FakeGlobalSettings } from "./fake-backend";
 import { screenshots } from "./helpers";
 
-const shot = screenshots(56);
+const shot = screenshots(122);
 
 const GLOBAL: FakeGlobalSettings = {
   forward_to: ["copies@agency.example"],
-  client_contacts_version: 43,
-  client_contacts_date: "2026-10-18",
+  origin: "server read",
+  origin_date: "2026-10-29",
 };
 
 const setting = (region: Locator, label: string) => region.getByRole("group", { name: label });
 
-test("the Global page shows the global forward and the spam check, as of the copy", async ({
+test("the Global page shows the global forward and the spam check, as of the read", async ({
   page,
 }) => {
   await signedInWith(page, [], { global_settings: [GLOBAL] });
@@ -24,11 +25,12 @@ test("the Global page shows the global forward and the spam check, as of the cop
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Global");
   const settings = page.getByRole("region", { name: "Global settings" });
-  await expect(settings).toContainText("Copied from Client Contacts v43, as of 18 Oct");
+  await expect(settings).toContainText("Read from our servers on 29 Oct");
+  await expect(settings).not.toContainText("Client Contacts");
 
   const forward = setting(settings, "Forward every lead");
   await expect(forward).toContainText("copies@agency.example");
-  await expect(forward).toContainText("Client Contacts");
+  await expect(forward).toContainText("Server read, 29 Oct");
   // Shown, not sent: the forward is set on each Facade on our server today.
   await expect(forward).toContainText(
     "Set on each Facade on our server today, so the app shows it but doesn't send it.",
@@ -38,11 +40,8 @@ test("the Global page shows the global forward and the spam check, as of the cop
   await expect(spam).toContainText("Not yet");
   await expect(spam).toContainText("No Message is filtered today.");
 
-  await expect(settings.getByRole("link", { name: "the Client Contacts page" })).toHaveAttribute(
-    "href",
-    /^https:\/\/claude\.ai\/artifact\//,
-  );
-  await shot(page, "1-global-page");
+  await expect(settings.getByRole("link")).toHaveCount(0);
+  await shot(page, "4-global-page");
 });
 
 test("Flying Cow's config page shows what it gets from Global", async ({ page }) => {
@@ -50,28 +49,28 @@ test("Flying Cow's config page shows what it gets from Global", async ({ page })
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
 
   const fromGlobal = page.getByRole("region", { name: "From Global" });
-  await expect(fromGlobal).toContainText("Copied from Client Contacts v43, as of 18 Oct");
+  await expect(fromGlobal).toContainText("Read from our servers on 29 Oct");
   await expect(setting(fromGlobal, "Forward every lead")).toContainText("copies@agency.example");
   await expect(setting(fromGlobal, "Spam check")).toContainText("Not yet");
-  await shot(page, "2-flying-cow-from-global", fromGlobal);
+  await shot(page, "5-flying-cow-from-global", fromGlobal);
 
   await fromGlobal.getByRole("link", { name: "See the Global page" }).click();
   await expect(page).toHaveURL(/\/global$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Global");
 });
 
-test("before Global is copied, both pages say so and show no forward", async ({ page }) => {
+test("before Global is read, both pages say so and show no forward", async ({ page }) => {
   await signedInWith(page, []);
   await page.goto("/global");
 
   const settings = page.getByRole("region", { name: "Global settings" });
-  await expect(settings).toContainText("Nothing copied from Client Contacts yet");
+  await expect(settings).toContainText("Nothing read from our servers yet");
   await expect(setting(settings, "Forward every lead")).toContainText("None yet");
   await expect(setting(settings, "Spam check")).toContainText("Not yet");
 
   await page.goto(`/clients/${CLIENT_IDS.trake}/config`);
   const fromGlobal = page.getByRole("region", { name: "From Global" });
-  await expect(fromGlobal).toContainText("Nothing copied from Client Contacts yet");
+  await expect(fromGlobal).toContainText("Nothing read from our servers yet");
   await expect(setting(fromGlobal, "Forward every lead")).toContainText("None yet");
 });
 
@@ -103,5 +102,5 @@ test("on a phone, the Global page still reads", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Global settings" })).toContainText(
     "copies@agency.example",
   );
-  await shot(page, "3-phone");
+  await shot(page, "6-global-phone");
 });

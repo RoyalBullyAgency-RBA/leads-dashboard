@@ -13,7 +13,7 @@ export function GlobalSettingsList({ settings }: { settings: GlobalSettings }) {
     <div className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
       <Setting
         label="Forward every lead"
-        origin="Client Contacts"
+        origin={settings.origin}
         note="Set on each Facade on our server today, so the app shows it but doesn't send it."
       >
         {settings.forwardTo.length === 0 ? (
@@ -42,7 +42,7 @@ function Setting({
   children,
 }: {
   label: string;
-  origin?: string;
+  origin?: string | null;
   note: string;
   children: ReactNode;
 }) {

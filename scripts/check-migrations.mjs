@@ -18,7 +18,8 @@
 //   checks it holds only the last refused delivery, with no status function over it (#101);
 // - `authenticated` may TRUNCATE or DELETE no public table: the browser removes nothing, and
 //   row-level security doesn't cover TRUNCATE (#84);
-// - the Global settings hold one row at most (#56);
+// - the Global settings hold one row at most (#56), and a contact read from our servers is
+//   confirmed (#122);
 // - the sync's state is read-only from the browser, and its tickets aren't readable at all; a
 //   ticket is good once (#69);
 // - a tracking number or company the sync reads that the app lacks is added, and one the app has
@@ -752,10 +753,29 @@ if (failures.length === 0) {
     fail(`gone recordings or Health's recordings row failed: ${error.message}`);
   }
 
+  // A contact read from our servers is what the server does today, so it is confirmed (#122).
+  try {
+    await db.query(`insert into public.clients (id, name)
+      values ('00000000-0000-0000-0000-000000000122', 'Server read check')`);
+    await db.query(`insert into public.client_contacts (client_id, kind, value, status, origin, origin_date)
+      values ('00000000-0000-0000-0000-000000000122', 'facade_email', 'info@cow.example',
+        'confirmed', 'server read', '2026-10-29')`);
+  } catch (error) {
+    fail(`public.client_contacts refused a server-read contact: ${error.message}`);
+  }
+  try {
+    await db.query(`insert into public.client_contacts (client_id, kind, value, status, origin, origin_date)
+      values ('00000000-0000-0000-0000-000000000122', 'facade_email', 'sales@cow.example',
+        'unconfirmed', 'server read', '2026-10-29')`);
+    fail("public.client_contacts took an unconfirmed server-read contact");
+  } catch {
+    // refused, as it should be
+  }
+
   // "Global" is one set of settings, so a second row is refused, whatever its id.
   const globalRow = (id) =>
-    `insert into public.global_settings (id, client_contacts_version, client_contacts_date)
-     values (${id}, 43, '2026-10-18')`;
+    `insert into public.global_settings (id, origin, origin_date)
+     values (${id}, 'server read', '2026-10-29')`;
   try {
     await db.query(globalRow("default"));
   } catch (error) {

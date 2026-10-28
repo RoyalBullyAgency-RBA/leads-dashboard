@@ -120,22 +120,23 @@ function silentWav(seconds = 1): Buffer {
   return wav;
 }
 
-// A Client's contact, copied from Client Contacts (supabase/migrations/*_client_contacts.sql).
+// A Client's contact, read from our servers (supabase/migrations/*_client_contacts.sql and
+// *_contacts_from_server_read.sql).
 export type FakeContact = {
   client_id: string;
   kind: "facade_email" | "own_email" | "own_phone";
   value: string;
   forwards_to: string[];
   status: "confirmed" | "unconfirmed";
-  client_contacts_version: number;
-  client_contacts_date: string;
+  origin: "server read";
+  origin_date: string;
 };
 
-// The one row of Global settings, copied with the contacts (*_global_settings.sql).
+// The one row of Global settings, read with the contacts (*_global_settings.sql).
 export type FakeGlobalSettings = {
   forward_to: string[];
-  client_contacts_version: number;
-  client_contacts_date: string;
+  origin: "server read";
+  origin_date: string;
 };
 
 // A Health row (supabase/migrations/*_health.sql, #96).

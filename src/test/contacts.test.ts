@@ -21,37 +21,36 @@ function row(
     value,
     forwards_to: [],
     status: "confirmed",
-    client_contacts_version: 43,
-    client_contacts_date: "2026-10-18",
+    origin: "server read",
+    origin_date: "2026-10-29",
     ...more,
   };
 }
 
-// A Client with no CallSling, for the tests about the copy.
+// A Client with no CallSling, for the tests about the server read.
 const NO_CALLSLING = { companies: [], seenNumbers: [] };
 
 function globalRow(more: Partial<GlobalRow> = {}): GlobalRow {
   return {
     forward_to: [],
-    client_contacts_version: 43,
-    client_contacts_date: "2026-10-18",
+    origin: "server read",
+    origin_date: "2026-10-29",
     ...more,
   };
 }
 
 describe("clientContacts", () => {
-  it("gives a Client's Facade emails with their forwards, its Own email and Own phone", () => {
+  it("gives a Client's Facade emails with today's forwards, as read from our servers", () => {
     const view = clientContacts({
       ...NO_CALLSLING,
       clientId: FLYING_COW,
       global: null,
       rows: [
-        row(FLYING_COW, "own_phone", "214-555-0100"),
         row(FLYING_COW, "facade_email", "info@cow.example", {
           forwards_to: ["owner@cow.example", "copies@agency.example"],
         }),
-        row(FLYING_COW, "own_email", "owner@cow.example"),
-        row(NU_SUNN, "own_email", "someone@sun.example"),
+        row(FLYING_COW, "facade_email", "lsa@cow.example", { forwards_to: ["owner@cow.example"] }),
+        row(NU_SUNN, "facade_email", "info@sun.example"),
       ],
     });
 
@@ -60,7 +59,7 @@ describe("clientContacts", () => {
         kind: "facade_email",
         label: "Facade email",
         ownership: "ours",
-        origin: "Client Contacts",
+        origin: "Server read, 29 Oct",
         empty: "None yet",
         contacts: [
           {
@@ -68,15 +67,16 @@ describe("clientContacts", () => {
             forwardsTo: ["owner@cow.example", "copies@agency.example"],
             unconfirmed: false,
           },
+          { value: "lsa@cow.example", forwardsTo: ["owner@cow.example"], unconfirmed: false },
         ],
       },
       {
         kind: "own_email",
         label: "Own email",
         ownership: "theirs",
-        origin: "Client Contacts",
+        origin: null,
         empty: "None yet",
-        contacts: [{ value: "owner@cow.example", forwardsTo: [], unconfirmed: false }],
+        contacts: [],
       },
       {
         kind: "facade_phone",
@@ -90,14 +90,15 @@ describe("clientContacts", () => {
         kind: "own_phone",
         label: "Own phone",
         ownership: "theirs",
-        origin: "Client Contacts",
+        origin: null,
         empty: "None yet",
-        contacts: [{ value: "214-555-0100", forwardsTo: [], unconfirmed: false }],
+        contacts: [],
       },
     ]);
+    expect(view.asOf).toEqual({ date: "2026-10-29", label: "29 Oct" });
   });
 
-  it('gives a Client with nothing copied every field with no contacts, for "none yet"', () => {
+  it('gives a Client the server read found nothing for every field with no contacts, for "none yet"', () => {
     const view = clientContacts({
       ...NO_CALLSLING,
       clientId: FLYING_COW,
@@ -105,39 +106,32 @@ describe("clientContacts", () => {
       rows: [row(NU_SUNN, "facade_email", "info@sun.example")],
     });
 
-    expect(view.fields.map((f) => [f.label, f.contacts])).toEqual([
-      ["Facade email", []],
-      ["Own email", []],
-      ["Facade phone", []],
-      ["Own phone", []],
+    expect(view.fields.map((f) => [f.label, f.origin, f.contacts])).toEqual([
+      ["Facade email", null, []],
+      ["Own email", null, []],
+      ["Facade phone", "CallSling", []],
+      ["Own phone", null, []],
     ]);
-    // The copy still has a date, so the page can say what it was copied from.
-    expect(view.asOf).toEqual({ version: 43, date: "2026-10-18", label: "18 Oct" });
+    // The read still has a date, so the page can say when it was read.
+    expect(view.asOf).toEqual({ date: "2026-10-29", label: "29 Oct" });
   });
 
-  it("is as of the copy's newest version, and leaves out contacts an older version had", () => {
+  it("is as of the newest read", () => {
     const view = clientContacts({
       ...NO_CALLSLING,
       clientId: FLYING_COW,
       global: null,
       rows: [
-        row(FLYING_COW, "own_email", "old@cow.example", {
-          client_contacts_version: 42,
-          client_contacts_date: "2026-10-16",
-        }),
-        row(FLYING_COW, "own_email", "owner@cow.example", {
-          client_contacts_version: 44,
-          client_contacts_date: "2026-10-21",
-        }),
-        row(NU_SUNN, "own_email", "someone@sun.example"),
+        row(FLYING_COW, "facade_email", "info@cow.example", { origin_date: "2026-11-02" }),
+        row(NU_SUNN, "facade_email", "info@sun.example"),
       ],
     });
 
-    expect(view.asOf).toEqual({ version: 44, date: "2026-10-21", label: "21 Oct" });
-    expect(view.fields[1]?.contacts.map((c) => c.value)).toEqual(["owner@cow.example"]);
+    expect(view.asOf).toEqual({ date: "2026-11-02", label: "2 Nov" });
+    expect(view.fields[0]?.origin).toBe("Server read, 2 Nov");
   });
 
-  it("keeps a value Client Contacts marks unconfirmed unconfirmed, and lists several by value", () => {
+  it("keeps an unconfirmed value unconfirmed, and lists several by value", () => {
     const view = clientContacts({
       ...NO_CALLSLING,
       clientId: FLYING_COW,
@@ -154,33 +148,34 @@ describe("clientContacts", () => {
     ]);
   });
 
-  it("has no as-of date when nothing has been copied for any Client", () => {
+  it("has no as-of date when nothing has been read for any Client", () => {
     expect(
       clientContacts({ ...NO_CALLSLING, clientId: FLYING_COW, rows: [], global: null }).asOf,
     ).toBeNull();
   });
 
-  it("gives every Client the Global forward and the spam check, as of the Global copy", () => {
+  it("gives every Client the Global forward and the spam check, as of the Global read", () => {
     const global = globalRow({
       forward_to: ["copies@agency.example"],
-      client_contacts_version: 44,
-      client_contacts_date: "2026-10-21",
+      origin_date: "2026-11-02",
     });
-    const rows = [row(FLYING_COW, "own_email", "owner@cow.example")];
+    const rows = [row(FLYING_COW, "facade_email", "info@cow.example")];
 
-    for (const clientId of [FLYING_COW, NU_SUNN, "client-with-nothing-copied"])
+    for (const clientId of [FLYING_COW, NU_SUNN, "client-with-nothing-read"])
       expect(clientContacts({ ...NO_CALLSLING, clientId, rows, global }).fromGlobal).toEqual({
-        asOf: { version: 44, date: "2026-10-21", label: "21 Oct" },
+        asOf: { date: "2026-11-02", label: "2 Nov" },
+        origin: "Server read, 2 Nov",
         forwardTo: ["copies@agency.example"],
         spamCheck: "not yet",
       });
   });
 
-  it("gives a Client no Global forward before Global is copied, and still no spam check", () => {
+  it("gives a Client no Global forward before Global is read, and still no spam check", () => {
     expect(
       clientContacts({ ...NO_CALLSLING, clientId: FLYING_COW, rows: [], global: null }).fromGlobal,
     ).toEqual({
       asOf: null,
+      origin: null,
       forwardTo: [],
       spamCheck: "not yet",
     });
@@ -280,7 +275,8 @@ describe("globalSettings", () => {
     const global = globalRow({ forward_to: ["copies@agency.example", "backup@agency.example"] });
 
     expect(globalSettings(global)).toEqual({
-      asOf: { version: 43, date: "2026-10-18", label: "18 Oct" },
+      asOf: { date: "2026-10-29", label: "29 Oct" },
+      origin: "Server read, 29 Oct",
       forwardTo: ["copies@agency.example", "backup@agency.example"],
       spamCheck: "not yet",
     });
