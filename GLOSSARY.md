@@ -9,6 +9,16 @@ where those leads go. Definitions here govern dashboard work.
 A business Royal Bully Agency serves, such as Flying Cow Roofing.
 _Avoid_: Customer, account
 
+**Legal business name**:
+The name a Client is registered under, which its EIN and A2P registration carry, such as "John's
+Roofing and Gutters".
+_Avoid_: Company name, entity name
+
+**Public business name**:
+The name a Client's site shows the public, which ads and the voice agent's greeting use too, such
+as "John's Roofing".
+_Avoid_: Stage name, brand name, DBA, display name
+
 **Client site**:
 A published Lovable project owned by a Client, not Royal Bully's own site or software, that the
 public actually uses.
