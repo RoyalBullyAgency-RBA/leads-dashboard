@@ -291,35 +291,35 @@ export type Database = {
       }
       client_contacts: {
         Row: {
-          client_contacts_date: string
-          client_contacts_version: number
           client_id: string
           created_at: string
           forwards_to: string[]
           id: string
           kind: string
+          origin: string
+          origin_date: string
           status: string
           value: string
         }
         Insert: {
-          client_contacts_date: string
-          client_contacts_version: number
           client_id: string
           created_at?: string
           forwards_to?: string[]
           id?: string
           kind: string
+          origin: string
+          origin_date: string
           status: string
           value: string
         }
         Update: {
-          client_contacts_date?: string
-          client_contacts_version?: number
           client_id?: string
           created_at?: string
           forwards_to?: string[]
           id?: string
           kind?: string
+          origin?: string
+          origin_date?: string
           status?: string
           value?: string
         }
@@ -359,25 +359,25 @@ export type Database = {
       }
       global_settings: {
         Row: {
-          client_contacts_date: string
-          client_contacts_version: number
           created_at: string
           forward_to: string[]
           id: boolean
+          origin: string
+          origin_date: string
         }
         Insert: {
-          client_contacts_date: string
-          client_contacts_version: number
           created_at?: string
           forward_to?: string[]
           id?: boolean
+          origin: string
+          origin_date: string
         }
         Update: {
-          client_contacts_date?: string
-          client_contacts_version?: number
           created_at?: string
           forward_to?: string[]
           id?: boolean
+          origin?: string
+          origin_date?: string
         }
         Relationships: []
       }

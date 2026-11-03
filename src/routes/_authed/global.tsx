@@ -1,13 +1,13 @@
 // Global (#56), in the agency view: the settings that apply to every Client, which each Client's
-// config page shows too. Read-only: they are a dated copy of the Client Contacts page, which stays
-// the record until editing exists in the app (#52), and the database refuses the browser's writes.
+// config page shows too. Read-only: they are a dated read of our servers (#122) until editing
+// exists in the app (#102), and the database refuses the browser's writes.
 import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { GlobalSettingsList } from "@/components/global-settings";
 import { LoadError } from "@/components/message-list";
 import { errorMessage, useGlobalSettings } from "@/hooks/use-routing";
-import { CHANGE_AT, copiedFrom, globalSettings } from "@/lib/contacts";
+import { globalSettings, readFrom } from "@/lib/contacts";
 
 export const Route = createFileRoute("/_authed/global")({
   head: () => ({ meta: [{ title: "Global · Leads Dashboard" }] }),
@@ -29,21 +29,12 @@ function GlobalPage() {
           aria-label="Global settings"
           className="rounded-xl border border-zinc-200 bg-white p-5"
         >
-          <p className="text-sm text-zinc-500">{copiedFrom(settings.asOf)}</p>
+          <p className="text-sm text-zinc-500">{readFrom(settings.asOf)}</p>
           <div className="mt-3">
             <GlobalSettingsList settings={settings} />
           </div>
           <p className="mt-3 text-sm text-zinc-500">
-            Client Contacts is the record until editing comes to the app. Change a setting on{" "}
-            <a
-              href={CHANGE_AT["Client Contacts"]}
-              target="_blank"
-              rel="noreferrer"
-              className="font-medium text-zinc-700 underline underline-offset-2"
-            >
-              the Client Contacts page
-            </a>
-            .
+            The forward is changed on each Facade on our server until editing comes to the app.
           </p>
         </section>
       </div>

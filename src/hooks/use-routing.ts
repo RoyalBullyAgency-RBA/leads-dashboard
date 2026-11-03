@@ -63,7 +63,7 @@ export function useCallSlingNumbers() {
   });
 }
 
-// The copy from Client Contacts, which only Claude's data step changes (#53).
+// The contacts read from our servers, which only Claude's data step changes (#53, #122).
 export function useClientContacts() {
   return useQuery({
     queryKey: queryKeys.clientContacts,
@@ -72,7 +72,7 @@ export function useClientContacts() {
   });
 }
 
-// The Global settings, copied with the contacts (#56); null before they are copied.
+// The Global settings, read with the contacts (#56, #122); null before they are read.
 export function useGlobalSettings() {
   return useQuery({
     queryKey: queryKeys.globalSettings,

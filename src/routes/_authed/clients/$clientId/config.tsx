@@ -1,8 +1,9 @@
 // A Client's config page (#29), in the agency view. Only the name is changed here. Its CallSling
 // company is only shown, since links are changed on the CallSling page alone, so each link has one
-// place (#27, story 13). Its contacts are only shown too (#53): they are a dated copy of the
-// Client Contacts page, which stays the record until editing exists in the app (#52). Its Facade
-// phones are the numbers its CallSling companies' calls came in on (#55), so they mirror CallSling.
+// place (#27, story 13). Its contacts are only shown too (#53): its Facade emails and their
+// forwards are a dated read of our servers (#122), and its Own email and Own phone start empty,
+// until editing exists in the app (#102). Its Facade phones are the numbers its CallSling
+// companies' calls came in on (#55), so they mirror CallSling.
 // So is what it gets from Global (#56), which is changed only where the Global page says.
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useId, type ReactNode } from "react";
@@ -22,9 +23,8 @@ import {
 } from "@/hooks/use-routing";
 import type { CallSlingCompany } from "@/lib/clients";
 import {
-  CHANGE_AT,
   clientContacts,
-  copiedFrom,
+  readFrom,
   type ClientContactView,
   type ContactField,
   type GlobalSettings,
@@ -169,7 +169,7 @@ function CallSlingField({
 // Read-only (#52, story 16): nothing here changes a contact, and the database refuses the
 // browser's writes to them anyway.
 function ContactsField({ view, error }: { view: ClientContactView | null; error: string | null }) {
-  const hint = view ? copiedFrom(view.asOf) : "Copied from Client Contacts.";
+  const hint = view ? readFrom(view.asOf) : "Read from our servers.";
 
   let shown: ReactNode;
   if (error) shown = <LoadError message={error} />;
@@ -183,16 +183,9 @@ function ContactsField({ view, error }: { view: ClientContactView | null; error:
           ))}
         </div>
         <p className="mt-3 text-sm text-zinc-500">
-          Client Contacts is the record until editing comes to the app. Change a value on{" "}
-          <a
-            href={CHANGE_AT["Client Contacts"]}
-            target="_blank"
-            rel="noreferrer"
-            className="font-medium text-zinc-700 underline underline-offset-2"
-          >
-            the Client Contacts page
-          </a>
-          . Facade phones mirror CallSling, so they are changed in CallSling.
+          Facade emails and their forwards are as our servers had them that day, and are changed on
+          the server until editing comes to the app. Facade phones mirror CallSling, so they are
+          changed in CallSling.
         </p>
       </>
     );
@@ -213,7 +206,7 @@ function FromGlobalField({
   error: string | null;
 }) {
   const hint = settings
-    ? `What every Client gets. ${copiedFrom(settings.asOf)}`
+    ? `What every Client gets. ${readFrom(settings.asOf)}`
     : "What every Client gets.";
 
   let shown: ReactNode;
@@ -273,9 +266,11 @@ function ContactLine({ field }: { field: ContactField }) {
         {/* "No CallSling" needs no note: there is no number to wait for. */}
         {field.empty === "None yet" && <WhenNumbersAppear field={field} />}
       </div>
-      <span className="w-fit self-start rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-600">
-        {field.origin}
-      </span>
+      {field.origin && (
+        <span className="w-fit self-start rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-600">
+          {field.origin}
+        </span>
+      )}
     </div>
   );
 }
