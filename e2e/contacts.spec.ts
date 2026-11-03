@@ -82,7 +82,7 @@ test("before the server read, the page says nothing has been read yet", async ({
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
 
   const contacts = page.getByRole("region", { name: "Contacts" });
-  await expect(contacts).toContainText("Nothing read from our servers yet");
+  await expect(contacts).toContainText("None yet");
   await expect(field(page, "Facade email")).toContainText("None yet");
 });
 

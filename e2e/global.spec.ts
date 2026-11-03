@@ -64,13 +64,13 @@ test("before Global is read, both pages say so and show no forward", async ({ pa
   await page.goto("/global");
 
   const settings = page.getByRole("region", { name: "Global settings" });
-  await expect(settings).toContainText("Nothing read from our servers yet");
+  await expect(settings).toContainText("None yet");
   await expect(setting(settings, "Forward every lead")).toContainText("None yet");
   await expect(setting(settings, "Spam check")).toContainText("Not yet");
 
   await page.goto(`/clients/${CLIENT_IDS.trake}/config`);
   const fromGlobal = page.getByRole("region", { name: "From Global" });
-  await expect(fromGlobal).toContainText("Nothing read from our servers yet");
+  await expect(fromGlobal).toContainText("None yet");
   await expect(setting(fromGlobal, "Forward every lead")).toContainText("None yet");
 });
 

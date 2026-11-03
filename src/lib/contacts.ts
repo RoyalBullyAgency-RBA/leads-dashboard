@@ -68,9 +68,10 @@ export type GlobalSettings = {
   spamCheck: "not yet";
 };
 
-// What a page says about the read it shows: "Read from our servers on 29 Oct."
+// What a page says about the read it shows: "Read from our servers on 29 Oct.", or "None yet."
+// before any row is filled in, since filling each Client's facts is its own effort (#130).
 export function readFrom(asOf: AsOf | null): string {
-  return asOf ? `Read from our servers on ${asOf.label}.` : "Nothing read from our servers yet.";
+  return asOf ? `Read from our servers on ${asOf.label}.` : "None yet.";
 }
 
 export type ClientContactView = {
