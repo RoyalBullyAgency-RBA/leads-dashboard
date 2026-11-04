@@ -353,23 +353,59 @@ function readApiText(row: StoredApiRow, campaigns: Campaigns): Read | UnreadDeli
 type Campaign = { id: string; name: string; timeZone: string | null };
 type Campaigns = { byId: Map<string, Campaign>; byNumber: Map<string, Campaign> };
 
+// Each row of one kind as CallSling's newest read gave it, by CallSling's ID.
+function newestOf(apiRows: StoredApiRow[], kind: StoredApiRow["kind"]) {
+  const rows = new Map<string, Record<string, unknown>>();
+  const held = new Map<string, StoredApiRow>();
+  for (const row of apiRows) {
+    if (row.kind !== kind || !row.callsling_id || !isObject(row.payload)) continue;
+    const before = held.get(row.callsling_id);
+    if (before && newerRead(before, row) <= 0) continue;
+    held.set(row.callsling_id, row);
+    rows.set(row.callsling_id, row.payload);
+  }
+  return rows;
+}
+
+// A tracking number as CallSling's newest read of `tracking-numbers` lists it, with its campaign's
+// name from `all-campaigns`. The 15-minute sync's daily read keeps them (#69), so a number nobody
+// has called yet is here too (#110).
+export type TrackingNumber = {
+  trackingNumberId: string;
+  phoneNumber: string;
+  // null for CallSling's 0, "none".
+  companyId: string | null;
+  campaign: { id: string; name: string } | null;
+  status: "active" | "inactive" | null;
+};
+
+export function trackingNumbersOf(apiRows: StoredApiRow[]): TrackingNumber[] {
+  const { byId } = campaignsOf(apiRows);
+  return [...newestOf(apiRows, "tracking_number")].flatMap(([trackingNumberId, number]) => {
+    const phoneNumber = text(number["tracking_phone_number"]);
+    if (!phoneNumber) return [];
+    const campaignId = someId(number["campaign_id"]);
+    const campaign = campaignId
+      ? (byId.get(campaignId) ?? { id: campaignId, name: `Campaign ${campaignId}` })
+      : null;
+    const status = text(number["number_status"])?.toLowerCase();
+    return [
+      {
+        trackingNumberId,
+        phoneNumber,
+        companyId: someId(number["company_id"]),
+        campaign: campaign && { id: campaign.id, name: campaign.name },
+        status: status === "active" || status === "inactive" ? status : null,
+      },
+    ];
+  });
+}
+
 // Each campaign, and each tracking number's, from the newest read of `all-campaigns` and
 // `tracking-numbers`.
 function campaignsOf(apiRows: StoredApiRow[]): Campaigns {
-  const newest = (kind: StoredApiRow["kind"]) => {
-    const rows = new Map<string, Record<string, unknown>>();
-    const held = new Map<string, StoredApiRow>();
-    for (const row of apiRows) {
-      if (row.kind !== kind || !row.callsling_id || !isObject(row.payload)) continue;
-      const before = held.get(row.callsling_id);
-      if (before && newerRead(before, row) <= 0) continue;
-      held.set(row.callsling_id, row);
-      rows.set(row.callsling_id, row.payload);
-    }
-    return rows;
-  };
   const byId = new Map<string, Campaign>();
-  for (const [campaignId, campaign] of newest("campaign")) {
+  for (const [campaignId, campaign] of newestOf(apiRows, "campaign")) {
     byId.set(campaignId, {
       id: campaignId,
       name: text(campaign["campaign_name"]) ?? `Campaign ${campaignId}`,
@@ -377,7 +413,7 @@ function campaignsOf(apiRows: StoredApiRow[]): Campaigns {
     });
   }
   const byNumber = new Map<string, Campaign>();
-  for (const [numberId, number] of newest("tracking_number")) {
+  for (const [numberId, number] of newestOf(apiRows, "tracking_number")) {
     const campaignId = idOf(number["campaign_id"]);
     const campaign = campaignId ? byId.get(campaignId) : undefined;
     if (campaign) byNumber.set(numberId, campaign);
