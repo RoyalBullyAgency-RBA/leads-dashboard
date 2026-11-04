@@ -931,6 +931,13 @@ if (failures.length === 0) {
        where client_id = $1 and value = 'office@cow.example'`,
       [client],
     );
+    // Moved and its status changed in one update: both are logged.
+    await db.query(
+      `update public.client_contacts set kind = 'own_phone', value = '(214) 555-0199',
+         status = 'confirmed'
+       where client_id = $1 and value = 'office@cow.example'`,
+      [client],
+    );
     const logged = await db.query(
       `select client_id, change, field, before, after, changed_by from public.config_changes
        where id > $1 order by id`,
@@ -955,6 +962,9 @@ if (failures.length === 0) {
       "this | removed | own_phone | (214) 555-0100 |  | ",
       "this | added | own_email |  | office@cow.example | ",
       "this | changed | status | office@cow.example (confirmed) | office@cow.example (unconfirmed) | ",
+      "this | removed | own_email | office@cow.example |  | ",
+      "this | added | own_phone |  | (214) 555-0199 | ",
+      "this | changed | status | (214) 555-0199 (unconfirmed) | (214) 555-0199 (confirmed) | ",
     ]);
     if (got !== want)
       fail(`moving a contact or changing its status was logged as ${got}, not ${want}`);

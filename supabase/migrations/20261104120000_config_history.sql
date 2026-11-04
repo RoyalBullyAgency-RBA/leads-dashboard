@@ -155,12 +155,13 @@ begin
           new.value || ' → ' || coalesce(nullif(array_to_string(new.forwards_to, ', '), ''), 'nowhere'),
           who);
     end if;
-    if old.status is distinct from new.status then
-      insert into public.config_changes
-        (client_id, table_name, row_id, field, change, before, after, changed_by)
-        values (new.client_id, 'client_contacts', new.id::text, 'status', 'changed',
-          new.value || ' (' || old.status || ')', new.value || ' (' || new.status || ')', who);
-    end if;
+  end if;
+  -- A status change is logged whatever else the update did, a move included.
+  if tg_op = 'UPDATE' and old.status is distinct from new.status then
+    insert into public.config_changes
+      (client_id, table_name, row_id, field, change, before, after, changed_by)
+      values (new.client_id, 'client_contacts', new.id::text, 'status', 'changed',
+        new.value || ' (' || old.status || ')', new.value || ' (' || new.status || ')', who);
   end if;
   return null;
 end;
