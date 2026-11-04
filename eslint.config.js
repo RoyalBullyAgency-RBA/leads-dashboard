@@ -37,5 +37,27 @@ export default tseslint.config(
       "@typescript-eslint/no-unused-vars": "off",
     },
   },
+  // #133: a browser test reads what the fake backend recorded only by waiting for it, as a write
+  // arrives some time after the click that sent it. Read straight after, it raced on main.
+  {
+    files: ["e2e/**/*.spec.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            'MemberExpression[property.name=/^(writes|functionCalls)$/]:not(CallExpression[callee.property.name="poll"] *)',
+          message:
+            "Wait for the fake backend: `await expect.poll(() => backend.writes)…`, after a UI state that only appears once a write would have answered (#133).",
+        },
+        {
+          selector:
+            ':matches(CallExpression[callee.name="expect"], CallExpression[callee.property.name="soft"]) MemberExpression[property.name="tables"]',
+          message:
+            "Wait for the fake backend: `await expect.poll(() => backend.tables.…)…`, not `expect(backend.tables.…)` (#133).",
+        },
+      ],
+    },
+  },
   eslintPluginPrettier,
 );
