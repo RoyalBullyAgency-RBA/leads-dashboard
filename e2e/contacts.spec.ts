@@ -1,4 +1,5 @@
-// #53: a Client's contacts, read-only, on its config page, as read from our servers (#122). The
+// #53: a Client's contacts on its config page, as read from our servers (#122). Own email and Own
+// phone are edited there (#108, e2e/config-history.spec.ts); the rest is read-only. The
 // rows are made-up samples in the shape of the server read; the real ones live only in the
 // database (#52, story 27). Screenshots go to .scratch/leads-dashboard/screens/122/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
@@ -86,7 +87,7 @@ test("before the server read, the page says nothing has been read yet", async ({
   await expect(field(page, "Facade email")).toContainText("None yet");
 });
 
-test("nothing on the page can change a contact, and browsing it writes nothing", async ({
+test("nothing on the page can change a Facade email or Facade phone, and browsing it writes nothing", async ({
   page,
 }) => {
   const backend = await signedInWith(page, [], { client_contacts: SAMPLE });
@@ -94,12 +95,15 @@ test("nothing on the page can change a contact, and browsing it writes nothing",
   await page.getByRole("link", { name: "Config of Flying Cow Roofing" }).click();
   await expect(field(page, "Facade email")).toContainText("info@flyingcow.example");
 
+  for (const label of ["Facade email", "Facade phone"]) {
+    await expect(field(page, label).getByRole("textbox")).toHaveCount(0);
+    await expect(field(page, label).getByRole("button")).toHaveCount(0);
+  }
+  // Only Own email and Own phone are edited among the contacts (#108), besides the name
+  // (renaming stays, #52 story 24).
   const contacts = page.getByRole("region", { name: "Contacts" });
-  await expect(contacts.getByRole("textbox")).toHaveCount(0);
-  await expect(contacts.getByRole("button")).toHaveCount(0);
-  // The name's Save is the only one left on the page (renaming stays, #52 story 24).
-  await expect(page.getByRole("button", { name: /Save/ })).toHaveCount(1);
-  await expect(page.getByRole("textbox")).toHaveCount(1);
+  await expect(contacts.getByRole("textbox")).toHaveCount(2);
+  await expect(page.getByRole("textbox")).toHaveCount(3);
   await expect(page.getByLabel("Name of Flying Cow Roofing")).toBeVisible();
 
   await page.goto(`/clients/${CLIENT_IDS.nuSunn}/config`);

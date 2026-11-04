@@ -1,13 +1,15 @@
-// A Client's contacts, read-only (#52, #53): its Facade emails with where each forwards today, its
-// Own email, its Facade phones and its Own phone, each marked ours or theirs and tagged with where
-// it came from, and what it gets from Global (#56): the settings that apply to every Client. The
-// Facade emails and their forwards, and the Global forward, are read from cPanel on our servers
-// by Claude's data step (#122), which writes them straight to the database. Own email and Own
-// phone start empty; where they are filled from is to be discussed (Stefan, 2026-10-29). The
-// Client's config in the app takes over from here (#102). See supabase/migrations/
-// *_client_contacts.sql, *_global_settings.sql and *_contacts_from_server_read.sql. Facade phones
-// aren't read from our servers (#110): they are every tracking number CallSling's API lists for
-// the Client's CallSling companies, active or inactive, so they mirror CallSling.
+// A Client's contacts (#52, #53): its Facade emails with where each forwards today, its Own email,
+// its Facade phones and its Own phone, each marked ours or theirs and tagged with where it came
+// from, and what it gets from Global (#56): the settings that apply to every Client. The Facade
+// emails and their forwards, and the Global forward, are read from cPanel on our servers by
+// Claude's data step (#122), which writes them straight to the database. Own email and Own phone
+// start empty and are edited on the config page (#108); where they are first filled from is to be
+// discussed (Stefan, 2026-10-29). Every change to a Client's config is in its History, which the
+// database writes (#108). The Client's config in the app takes over from here (#102). See
+// supabase/migrations/*_client_contacts.sql, *_global_settings.sql, *_contacts_from_server_read.sql
+// and *_config_history.sql. Facade phones aren't read from our servers (#110): they are every
+// tracking number CallSling's API lists for the Client's CallSling companies, active or inactive,
+// so they mirror CallSling.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { StoredApiRow } from "@/lib/callsling";
@@ -21,18 +23,25 @@ const db = () => supabase as unknown as SupabaseClient;
 export type ContactKind = "facade_email" | "own_email" | "facade_phone" | "own_phone";
 
 export type ContactRow = {
+  id: string;
   client_id: string;
   // Facade phones come from CallSling, never from the server read.
   kind: Exclude<ContactKind, "facade_phone">;
   value: string;
   forwards_to: string[];
   status: "confirmed" | "unconfirmed";
-  // Where the row came from and the day: only the server read so far.
-  origin: "server read";
+  // Where the row came from and the day: the server read, or typed in the app.
+  origin: "server read" | "app";
   origin_date: string;
 };
 
+// The fields the config page edits (#108); the others are read from our servers or CallSling.
+export type OwnKind = "own_email" | "own_phone";
+const OWN_KINDS: ContactKind[] = ["own_email", "own_phone"];
+
 export type Contact = {
+  // A contact in a field edited here, which changing or removing it needs.
+  id?: string;
   value: string;
   forwardsTo: string[];
   unconfirmed: boolean;
@@ -60,8 +69,10 @@ export type ContactField = {
   label: string;
   // Royal Bully's (a Facade) or the Client's own.
   ownership: "ours" | "theirs";
-  // Where the values came from: "Server read, 29 Oct", or "CallSling" for the phones. null is
-  // nothing stored for the field yet.
+  // Added, changed and removed on the config page: Own email and Own phone (#108).
+  editable: boolean;
+  // Where the values came from: "Server read, 29 Oct", "CallSling" for the phones, or "Edited
+  // here" for a field the page edits. null is nothing read for the field yet.
   origin: string | null;
   // What the field says with no contacts: "No CallSling" for the phones of a Client with no
   // CallSling company, else "None yet".
@@ -104,7 +115,7 @@ export type ClientContactView = {
   fromGlobal: GlobalSettings;
 };
 
-const FIELDS: Omit<ContactField, "contacts" | "empty" | "origin">[] = [
+const FIELDS: Omit<ContactField, "contacts" | "empty" | "origin" | "editable">[] = [
   { kind: "facade_email", label: "Facade email", ownership: "ours" },
   { kind: "own_email", label: "Own email", ownership: "theirs" },
   { kind: "facade_phone", label: "Facade phone", ownership: "ours" },
@@ -150,6 +161,16 @@ export function clientContacts({
     if (kind === "facade_phone")
       return { contacts: facadePhones(linked, apiRows, numbers, seenNumbers), origin: "CallSling" };
     const kindRows = clientRows.filter((r) => r.kind === kind);
+    if (OWN_KINDS.includes(kind))
+      return {
+        contacts: kindRows.map((r) => ({
+          id: r.id,
+          value: r.value,
+          forwardsTo: [],
+          unconfirmed: r.status === "unconfirmed",
+        })),
+        origin: "Edited here",
+      };
     const read = newestDate(kindRows);
     return {
       contacts: kindRows.map((r) => ({
@@ -161,12 +182,14 @@ export function clientContacts({
     };
   };
   return {
-    // A read replaces every row at once, so the newest date is the read the page shows.
-    asOf: newestDate(rows),
+    // A read replaces every row at once, so the newest date is the read the page shows. What was
+    // typed in the app isn't a read.
+    asOf: newestDate(rows.filter((r) => r.origin === "server read")),
     fields: FIELDS.map((field) => {
       const { contacts, origin } = valuesOf(field.kind);
       return {
         ...field,
+        editable: OWN_KINDS.includes(field.kind),
         origin,
         empty: field.kind === "facade_phone" && linked.size === 0 ? "No CallSling" : "None yet",
         // The table keeps no order, so they're listed by value, and phones under their campaign
@@ -272,12 +295,125 @@ function dayMonth(date: string): string {
   return `${day} ${MONTHS[(month ?? 1) - 1]}`;
 }
 
+// Why an Own email or Own phone can't be saved as typed, or null if it can. `others` is the
+// field's contacts; `changing` is the one being changed, which may keep its value.
+export function ownContactProblem(
+  kind: OwnKind,
+  value: string,
+  others: Contact[],
+  changing?: string,
+): string | null {
+  const typed = value.trim();
+  const email = kind === "own_email";
+  if (!typed) return email ? "Type an email address." : "Type a phone number.";
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typed)) return "That isn't an email address.";
+  if (!email && digits(typed).length < 10) return "A phone number needs at least 10 digits.";
+  // Emails ignoring case, numbers by their digits, as the ring-to check will compare them (#102).
+  const key = (v: string) => (email ? v.trim().toLowerCase() : digits(v));
+  const taken = others.some((c) => c.id !== changing && key(c.value) === key(typed));
+  return taken ? `${email ? "Own email" : "Own phone"} already has ${typed}.` : null;
+}
+
+function digits(value: string): string {
+  return value.replace(/\D/g, "");
+}
+
+// One entry of a Client's History, as the database's triggers write it
+// (supabase/migrations/*_config_history.sql).
+export type ConfigChangeRow = {
+  id: number;
+  client_id: string;
+  table_name: string;
+  row_id: string | null;
+  // A column, or a contact's kind; none for a server read.
+  field: string | null;
+  change: "added" | "changed" | "removed" | "server read";
+  before: string | null;
+  // A server read's is the day it read.
+  after: string | null;
+  // The signed-in user's email; null for a change made outside the app.
+  changed_by: string | null;
+  changed_at: string;
+};
+
+export type HistoryEntry = {
+  id: number;
+  at: string;
+  who: string | null;
+  // "Own email changed from a to b".
+  what: string;
+};
+
+const FIELD_LABELS: Record<string, string> = {
+  facade_email: "Facade email",
+  own_email: "Own email",
+  own_phone: "Own phone",
+  name: "Name",
+  flag: "Flag",
+};
+
+// A Client's History, newest first; two entries of one moment in the order they were written.
+export function configHistory(rows: ConfigChangeRow[], clientId: string): HistoryEntry[] {
+  return rows
+    .filter((r) => r.client_id === clientId)
+    .sort((a, b) => b.changed_at.localeCompare(a.changed_at) || b.id - a.id)
+    .map((r) => ({ id: r.id, at: r.changed_at, who: r.changed_by, what: changeText(r) }));
+}
+
+function changeText({ table_name, field, change, before, after }: ConfigChangeRow): string {
+  if (change === "server read") return `Read from our servers, ${dayMonth(after ?? "")}`;
+  if (table_name === "clients" && field === "name" && change === "added")
+    return `Added as a Client named ${after}`;
+  const label = FIELD_LABELS[field ?? ""] ?? field ?? "Config";
+  if (change === "added") return `${label} added: ${after}`;
+  if (change === "removed") return `${label} removed: ${before}`;
+  if (before === null) return `${label} set to ${after}`;
+  if (after === null) return `${label} cleared, was ${before}`;
+  return `${label} changed from ${before} to ${after}`;
+}
+
 export async function listClientContacts(): Promise<ContactRow[]> {
   const { data, error } = await db()
     .from("client_contacts")
-    .select("client_id, kind, value, forwards_to, status, origin, origin_date");
+    .select("id, client_id, kind, value, forwards_to, status, origin, origin_date");
   if (error) throw error;
   return (data as ContactRow[] | null) ?? [];
+}
+
+// The database fills in the rest: typed in the app, today, confirmed. Its trigger logs each
+// change in the Client's History.
+export async function addOwnContact(input: { clientId: string; kind: OwnKind; value: string }) {
+  const { error } = await db()
+    .from("client_contacts")
+    .insert({ client_id: input.clientId, kind: input.kind, value: input.value.trim() });
+  if (error) throw error;
+}
+
+export async function changeOwnContact(input: { id: string; value: string }) {
+  const { error } = await db()
+    .from("client_contacts")
+    .update({ value: input.value.trim() })
+    .eq("id", input.id);
+  if (error) throw error;
+}
+
+export async function removeOwnContact(id: string) {
+  const { error } = await db().from("client_contacts").delete().eq("id", id);
+  if (error) throw error;
+}
+
+// A Client's History, newest first (#108).
+export async function listConfigChanges(clientId: string): Promise<ConfigChangeRow[]> {
+  const { data, error } = await db()
+    .from("config_changes")
+    .select(
+      "id, client_id, table_name, row_id, field, change, before, after, changed_by, changed_at",
+    )
+    .eq("client_id", clientId)
+    .order("changed_at", { ascending: false })
+    .order("id", { ascending: false });
+  if (error) throw error;
+  return (data as ConfigChangeRow[] | null) ?? [];
 }
 
 // The one row, or null before Global is read.

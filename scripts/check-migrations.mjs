@@ -10,14 +10,19 @@
 //   enrich other rows but must never refuse the delivery (#30, #32);
 // - a CallSling API row is always stored, whatever its payload, and storing the same rows again
 //   stores nothing; a stored one is never changed or removed (#68);
-// - the contact config tables, the API rows and the webhook deliveries are read-only from the
-//   browser: `authenticated` may read them and is granted no write (#52, #53, #56, #68, #84).
-//   Contact rows are written by Claude's data step only, API rows and deliveries by the edge
-//   functions;
+// - the Global settings, the API rows and the webhook deliveries are read-only from the browser:
+//   `authenticated` may read them and is granted no write (#52, #56, #68, #84). The Global row is
+//   written by Claude's data step only, API rows and deliveries by the edge functions;
+// - a signed-in user adds, changes and removes a Client's Own email and Own phone, and nothing else
+//   among its contacts: the Facade emails stay the server read's (#108);
+// - every change to a Client's config is logged in its History with who and when, a server read
+//   once per Client and day; nobody changes or removes an entry, whoever asks; the browser only
+//   reads the log (#108);
 // - the CallSling connection row isn't readable at all (#84), and since Health took over its
 //   checks it holds only the last refused delivery, with no status function over it (#101);
-// - `authenticated` may TRUNCATE or DELETE no public table: the browser removes nothing, and
-//   row-level security doesn't cover TRUNCATE (#84);
+// - `authenticated` may TRUNCATE no public table, since row-level security doesn't cover it, and
+//   may DELETE none but the contacts, whose policy limits it to Own email and Own phone (#84,
+//   #108);
 // - the Global settings hold one row at most (#56), and a contact read from our servers is
 //   confirmed (#122);
 // - the sync's state is read-only from the browser, and its tickets aren't readable at all; a
@@ -53,14 +58,18 @@ await db.exec(`
   create role anon; create role authenticated; create role service_role;
   create schema auth;
   create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
+  -- As Supabase defines it: the signed-in user's claims, none outside a request.
+  create function auth.jwt() returns jsonb language sql stable as $$
+    select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
   alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 `);
 
-// Contact config, read-only until editing exists in the app (#52), and CallSling's API rows (#68).
-// The sync's state (#69) and the webhook deliveries (#84) are written by the edge functions alone.
+// The Global settings (#56), and CallSling's API rows (#68). The sync's state (#69) and the webhook
+// deliveries (#84) are written by the edge functions alone, and a config change's History entry by
+// the database's trigger alone (#108).
 const READ_ONLY = [
-  "client_contacts",
   "global_settings",
+  "config_changes",
   "callsling_api_rows",
   "callsling_sync",
   "callsling_deliveries",
@@ -68,6 +77,9 @@ const READ_ONLY = [
   "health",
   "health_changes",
 ];
+// The browser removes rows from these alone, as their policies allow: an Own email or Own phone
+// (#108).
+const DELETABLE = ["client_contacts"];
 // No browser reads these.
 const HIDDEN = ["callsling_sync_tickets", "callsling_connection", "callsling_recording_tries"];
 
@@ -119,6 +131,7 @@ if (failures.length === 0) {
 
   for (const { name } of tables.rows)
     for (const privilege of ["TRUNCATE", "DELETE"]) {
+      if (privilege === "DELETE" && DELETABLE.includes(name)) continue;
       const { rows } = await db.query(
         `select has_table_privilege('authenticated', $1, $2) as allowed`,
         [`public.${name}`, privilege],
@@ -785,6 +798,155 @@ if (failures.length === 0) {
     try {
       await db.query(globalRow(id));
       fail(`public.global_settings took a second row (id ${id})`);
+    } catch {
+      // refused, as it should be
+    }
+  }
+
+  // A Client's History (#108). The server read above starts it with one entry; each Own email or
+  // Own phone a signed-in user adds, changes or removes adds one, with who and when.
+  const client = "00000000-0000-0000-0000-000000000122";
+  const history = async () =>
+    (
+      await db.query(
+        `select change, field, before, after, changed_by from public.config_changes
+         where client_id = $1 and table_name = 'client_contacts' order by id`,
+        [client],
+      )
+    ).rows.map((e) => [e.change, e.field, e.before, e.after, e.changed_by].join(" | "));
+  const signedIn = async (sql, params) => {
+    await db.exec(`set role authenticated;
+      select set_config('request.jwt.claims', '{"email": "stefan@example.com"}', false);`);
+    try {
+      return await db.query(sql, params);
+    } finally {
+      await db.exec(`reset role; select set_config('request.jwt.claims', '', false);`);
+    }
+  };
+  const refusedFromBrowser = async (sql, what) => {
+    try {
+      const { affectedRows } = await signedIn(sql);
+      if (affectedRows) fail(`a signed-in user could ${what}`);
+    } catch {
+      // refused, as it should be
+    }
+  };
+  try {
+    await db.query(
+      `insert into public.client_contacts (client_id, kind, value, status, origin, origin_date)
+      values ($1, 'facade_email', 'lsa@cow.example', 'confirmed', 'server read', '2026-10-29')`,
+      [client],
+    );
+    const read = JSON.stringify(await history());
+    const wantRead = JSON.stringify(["server read |  |  | 2026-10-29 | "]);
+    if (read !== wantRead) fail(`the server read started the History as ${read}, not ${wantRead}`);
+
+    const added = await signedIn(
+      `insert into public.client_contacts (client_id, kind, value)
+       values ($1, 'own_email', 'owner@cow.example') returning id`,
+      [client],
+    );
+    const id = added.rows[0].id;
+    await signedIn(`update public.client_contacts set value = 'boss@cow.example' where id = $1`, [
+      id,
+    ]);
+    await signedIn(`delete from public.client_contacts where id = $1`, [id]);
+    await signedIn(
+      `insert into public.client_contacts (client_id, kind, value) values ($1, 'own_phone', '(214) 555-0100')`,
+      [client],
+    );
+    const got = JSON.stringify(await history());
+    const want = JSON.stringify([
+      "server read |  |  | 2026-10-29 | ",
+      "added | own_email |  | owner@cow.example | stefan@example.com",
+      "changed | own_email | owner@cow.example | boss@cow.example | stefan@example.com",
+      "removed | own_email | boss@cow.example |  | stefan@example.com",
+      "added | own_phone |  | (214) 555-0100 | stefan@example.com",
+    ]);
+    if (got !== want) fail(`the History of Own email and Own phone is ${got}, not ${want}`);
+
+    await signedIn(`update public.clients set name = 'Server read check, renamed' where id = $1`, [
+      client,
+    ]);
+    const renamed = await db.query(
+      `select before, after, changed_by from public.config_changes
+       where client_id = $1 and table_name = 'clients' and change = 'changed' and field = 'name'`,
+      [client],
+    );
+    if (
+      renamed.rows.length !== 1 ||
+      renamed.rows[0].after !== "Server read check, renamed" ||
+      renamed.rows[0].changed_by !== "stefan@example.com"
+    )
+      fail(`renaming a Client was logged as ${JSON.stringify(renamed.rows)}`);
+  } catch (error) {
+    fail(`changing an Own email or Own phone failed: ${error.message}`);
+  }
+
+  // The Facade emails stay the server read's, and nothing but the trigger writes the History.
+  await refusedFromBrowser(
+    `insert into public.client_contacts (client_id, kind, value)
+     values ('${client}', 'facade_email', 'new@cow.example')`,
+    "add a Facade email",
+  );
+  await refusedFromBrowser(
+    `update public.client_contacts set value = 'x@cow.example' where kind = 'facade_email'`,
+    "change a Facade email",
+  );
+  await refusedFromBrowser(
+    `delete from public.client_contacts where kind = 'facade_email'`,
+    "remove a Facade email",
+  );
+  await refusedFromBrowser(
+    `insert into public.client_contacts (client_id, kind, value, origin, origin_date)
+     values ('${client}', 'own_email', 'a@cow.example', 'server read', '2026-10-29')`,
+    "add an Own email as read from our servers",
+  );
+  await refusedFromBrowser(
+    `update public.client_contacts set kind = 'own_email' where kind = 'own_phone'`,
+    "turn an Own phone into an Own email",
+  );
+  await refusedFromBrowser(
+    `insert into public.config_changes (client_id, table_name, change)
+     values ('${client}', 'clients', 'changed')`,
+    "write a History entry",
+  );
+
+  // A second row of the same read adds no entry; a later read adds its own.
+  try {
+    const reads = async () =>
+      Number(
+        (
+          await db.query(
+            `select count(*) from public.config_changes where client_id = $1 and change = 'server read'`,
+            [client],
+          )
+        ).rows[0].count,
+      );
+    await db.query(
+      `insert into public.client_contacts (client_id, kind, value, status, origin, origin_date)
+      values ($1, 'facade_email', 'jobs@cow.example', 'confirmed', 'server read', '2026-10-29')`,
+      [client],
+    );
+    if ((await reads()) !== 1) fail("a second row of one server read added a History entry");
+    await db.query(
+      `insert into public.client_contacts (client_id, kind, value, status, origin, origin_date)
+      values ($1, 'facade_email', 'jobs@cow.example', 'confirmed', 'server read', '2026-11-05')`,
+      [client],
+    );
+    if ((await reads()) !== 2) fail("a later server read added no History entry");
+  } catch (error) {
+    fail(`a server read's History entry failed: ${error.message}`);
+  }
+
+  for (const change of [
+    "update public.config_changes set after = 'x'",
+    "delete from public.config_changes",
+    "truncate public.config_changes",
+  ]) {
+    try {
+      await db.query(change);
+      fail(`a History entry was altered: ${change}`);
     } catch {
       // refused, as it should be
     }

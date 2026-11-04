@@ -17,7 +17,7 @@ import {
   listClients,
   type CallSlingNumber,
 } from "@/lib/clients";
-import { getGlobalSettings, listClientContacts } from "@/lib/contacts";
+import { getGlobalSettings, listClientContacts, listConfigChanges } from "@/lib/contacts";
 import { healthChanges, healthRows } from "@/lib/health";
 import { routeMessages, type Routing } from "@/lib/routing";
 
@@ -29,6 +29,7 @@ export const queryKeys = {
   apiRows: ["callsling_api_rows"],
   recordings: ["callsling_recordings"],
   clientContacts: ["client_contacts"],
+  configChanges: ["config_changes"],
   globalSettings: ["global_settings"],
   health: ["health"],
   healthChanges: ["health_changes"],
@@ -63,11 +64,21 @@ export function useCallSlingNumbers() {
   });
 }
 
-// The contacts read from our servers, which only Claude's data step changes (#53, #122).
+// The contacts read from our servers, which only Claude's data step changes (#53, #122), and the
+// Own emails and Own phones typed on the config page (#108), which reload after each change there.
 export function useClientContacts() {
   return useQuery({
     queryKey: queryKeys.clientContacts,
     queryFn: listClientContacts,
+    retry: false,
+  });
+}
+
+// A Client's History (#108), newest first; it reloads after each change made in the app.
+export function useConfigChanges(clientId: string) {
+  return useQuery({
+    queryKey: [...queryKeys.configChanges, clientId],
+    queryFn: () => listConfigChanges(clientId),
     retry: false,
   });
 }
