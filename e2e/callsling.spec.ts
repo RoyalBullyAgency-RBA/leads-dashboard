@@ -67,14 +67,16 @@ test("changing a link saves it, and the Client views follow at once", async ({ p
 
   await expect(pickerFor(page, "WB Roofing")).toBeEnabled();
   await expect(pickerFor(page, "WB Roofing")).toHaveValue(CLIENT_IDS.trake);
-  expect(backend.writes).toEqual([
-    {
-      table: "callsling_companies",
-      method: "PATCH",
-      filters: { company_id: "eq.43373" },
-      body: { client_id: CLIENT_IDS.trake },
-    },
-  ]);
+  await expect
+    .poll(() => backend.writes)
+    .toEqual([
+      {
+        table: "callsling_companies",
+        method: "PATCH",
+        filters: { company_id: "eq.43373" },
+        body: { client_id: CLIENT_IDS.trake },
+      },
+    ]);
   await shot(page, "2-relinked", rowFor(page, "WB Roofing"));
 
   // Through the switcher, without reloading the page.
@@ -110,20 +112,22 @@ test("a company known only from a delivery is listed as not assigned, and linkin
 
   await expect(pickerFor(page, "Fresh Paint Spring")).toHaveValue(CLIENT_IDS.svi);
   await expect(fresh).not.toContainText("New:");
-  expect(backend.writes).toEqual([
-    {
-      table: "callsling_companies",
-      method: "POST",
-      filters: {},
-      body: {
-        campaign_id: "13099999",
-        campaign_name: "Fresh Paint Spring",
-        company_name: "Fresh Paint Co",
-        company_id: "50009",
-        client_id: CLIENT_IDS.svi,
+  await expect
+    .poll(() => backend.writes)
+    .toEqual([
+      {
+        table: "callsling_companies",
+        method: "POST",
+        filters: {},
+        body: {
+          campaign_id: "13099999",
+          campaign_name: "Fresh Paint Spring",
+          company_name: "Fresh Paint Co",
+          company_id: "50009",
+          client_id: CLIENT_IDS.svi,
+        },
       },
-    },
-  ]);
+    ]);
   await expect(companyRows(page)).toHaveCount(12);
   await shot(page, "4-unknown-company-linked", fresh);
 
@@ -165,7 +169,7 @@ test("on a phone, a company can still be linked", async ({ page }) => {
   await pickerFor(page, "Fresh Paint Spring").selectOption({ label: "Nu Sunn" });
 
   await expect(pickerFor(page, "Fresh Paint Spring")).toHaveValue(CLIENT_IDS.nuSunn);
-  expect(backend.writes).toHaveLength(1);
+  await expect.poll(() => backend.writes).toHaveLength(1);
   await shot(page, "6-phone", rowFor(page, "Fresh Paint Spring"));
 });
 
@@ -177,14 +181,16 @@ test("a company can be set back to not assigned", async ({ page }) => {
 
   await expect(pickerFor(page, "Nu Sunn")).toHaveValue("");
   await expect(pickerFor(page, "Nu Sunn")).toBeEnabled();
-  expect(backend.writes).toEqual([
-    {
-      table: "callsling_companies",
-      method: "PATCH",
-      filters: { company_id: "eq.43220" },
-      body: { client_id: null },
-    },
-  ]);
+  await expect
+    .poll(() => backend.writes)
+    .toEqual([
+      {
+        table: "callsling_companies",
+        method: "PATCH",
+        filters: { company_id: "eq.43220" },
+        body: { client_id: null },
+      },
+    ]);
 });
 
 // #67: CallSling's own company list adds the companies the app lacked, as Not assigned. An
@@ -214,14 +220,16 @@ test("a company from CallSling's list with no campaign is not assigned, and link
   await picker.selectOption({ label: "Anderson Plumbing" });
 
   await expect(picker).toHaveValue(CLIENT_IDS.anderson);
-  expect(backend.writes).toEqual([
-    {
-      table: "callsling_companies",
-      method: "PATCH",
-      filters: { company_id: "eq.41994" },
-      body: { client_id: CLIENT_IDS.anderson },
-    },
-  ]);
+  await expect
+    .poll(() => backend.writes)
+    .toEqual([
+      {
+        table: "callsling_companies",
+        method: "PATCH",
+        filters: { company_id: "eq.41994" },
+        body: { client_id: CLIENT_IDS.anderson },
+      },
+    ]);
 });
 
 // #101: Health is the one place to look. The CallSling page keeps its settings and data, with one

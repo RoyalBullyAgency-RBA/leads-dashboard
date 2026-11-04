@@ -255,7 +255,7 @@ test('"Check now" runs the checks, says what it did, and re-reads Health', async
 
   await expect(page.getByRole("status")).toHaveText(said);
   await expect(allowlist.getByLabel("OK")).toBeVisible();
-  expect(backend.functionCalls).toEqual(["health-check-now"]);
+  await expect.poll(() => backend.functionCalls).toEqual(["health-check-now"]);
   await shot(page, "3-check-now", page.getByRole("region", { name: "CallSling" }));
 });
 

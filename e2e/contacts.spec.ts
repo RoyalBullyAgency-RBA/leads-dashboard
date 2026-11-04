@@ -108,7 +108,7 @@ test("nothing on the page can change a contact, and browsing it writes nothing",
   await expect(field(page, "Facade email")).toContainText("Forwards to none yet");
   await page.goto(`/clients/${CLIENT_IDS.trake}/config`);
   await expect(field(page, "Own phone")).toContainText("None yet");
-  expect(backend.writes).toEqual([]);
+  await expect.poll(() => backend.writes).toEqual([]);
 });
 
 test("on a phone, the contacts still read", async ({ page }) => {
