@@ -41,6 +41,20 @@ describe("the lint check on reads of the fake backend", () => {
     expect(await refusals(code)).toEqual([6, 7]);
   }, 30_000);
 
+  // Sol's review of #133: each of these slipped past the first version of the check.
+  it("refuses a read kept in a variable, by a quoted key, or destructured", async () => {
+    const code = spec(`  const saved = backend.tables.callsling_numbers;
+  let rows;
+  rows = backend.tables.clients;
+  expect(backend["writes"]).toHaveLength(1);
+  expect(backend["tables"].clients).toEqual([]);
+  const { writes } = backend;
+  const { tables } = backend;
+  const { "functionCalls": calls } = backend;
+  expect([saved, rows, writes, tables, calls]).toBeDefined();`);
+    expect(await refusals(code)).toEqual([6, 8, 9, 10, 11, 12, 13]);
+  }, 30_000);
+
   it("allows waiting for them with expect.poll", async () => {
     const code = spec(`  await expect.poll(() => backend.writes).toEqual([]);
   await expect.poll(() => backend.writes[0]?.body).toEqual({});
