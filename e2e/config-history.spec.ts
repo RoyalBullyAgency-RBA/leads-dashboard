@@ -122,6 +122,46 @@ test("an Own email or Own phone that can't be right is refused before it is save
     ]);
 });
 
+// The fake backend refuses what the database's grants refuse, so a test can't pass on a write the
+// live database would turn down: a contact's other columns, and any History entry.
+test("a contact's other columns and the History can't be written from the browser", async ({
+  page,
+}) => {
+  const backend = await signedInWith(page, []);
+  await page.goto(`/clients/${CLIENT_IDS.trake}/config`);
+  const statuses = await page.evaluate(
+    async ({ rest, clientId }) => {
+      const send = async (path: string, method: string, body: unknown) =>
+        (
+          await fetch(rest + path, {
+            method,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          })
+        ).status;
+      return [
+        await send("client_contacts", "POST", {
+          client_id: clientId,
+          kind: "own_email",
+          value: "owner@trake.example",
+          status: "unconfirmed",
+        }),
+        await send("client_contacts?id=eq.1", "PATCH", { kind: "facade_email" }),
+        await send("config_changes", "POST", {
+          client_id: clientId,
+          table_name: "clients",
+          change: "changed",
+        }),
+      ];
+    },
+    { rest: "https://qvlbxkbnzshkpoogcdil.supabase.co/rest/v1/", clientId: CLIENT_IDS.trake },
+  );
+  expect(statuses).toEqual([403, 403, 403]);
+  // Each was answered before evaluate returned.
+  await expect.poll(() => backend.writes).toEqual([]);
+  await expect(entries(page)).toHaveCount(0);
+});
+
 test("each Client the server read found starts its History with one entry for the read", async ({
   page,
 }) => {

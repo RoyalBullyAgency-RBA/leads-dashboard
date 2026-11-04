@@ -16,8 +16,9 @@
 // - a signed-in user adds, changes and removes a Client's Own email and Own phone, and nothing else
 //   among its contacts: the Facade emails stay the server read's (#108);
 // - every change to a Client's config is logged in its History with who and when, a server read
-//   once per Client and day; nobody changes or removes an entry, whoever asks; the browser only
-//   reads the log (#108);
+//   once per Client and run, and a later read's rows also as added; a contact moved to another
+//   Client or kind is removed from one and added to the other; nobody changes or removes an entry,
+//   whoever asks; the browser only reads the log (#108);
 // - the CallSling connection row isn't readable at all (#84), and since Health took over its
 //   checks it holds only the last refused delivery, with no status function over it (#101);
 // - `authenticated` may TRUNCATE no public table, since row-level security doesn't cover it, and
@@ -772,7 +773,9 @@ if (failures.length === 0) {
       values ('00000000-0000-0000-0000-000000000122', 'Server read check')`);
     await db.query(`insert into public.client_contacts (client_id, kind, value, status, origin, origin_date)
       values ('00000000-0000-0000-0000-000000000122', 'facade_email', 'info@cow.example',
-        'confirmed', 'server read', '2026-10-29')`);
+          'confirmed', 'server read', '2026-10-29'),
+        ('00000000-0000-0000-0000-000000000122', 'facade_email', 'lsa@cow.example',
+          'confirmed', 'server read', '2026-10-29')`);
   } catch (error) {
     fail(`public.client_contacts refused a server-read contact: ${error.message}`);
   }
@@ -803,8 +806,9 @@ if (failures.length === 0) {
     }
   }
 
-  // A Client's History (#108). The server read above starts it with one entry; each Own email or
-  // Own phone a signed-in user adds, changes or removes adds one, with who and when.
+  // A Client's History (#108). The server read above, two addresses in one run, starts it with one
+  // entry; each Own email or Own phone a signed-in user adds, changes or removes adds one, with who
+  // and when.
   const client = "00000000-0000-0000-0000-000000000122";
   const history = async () =>
     (
@@ -832,11 +836,6 @@ if (failures.length === 0) {
     }
   };
   try {
-    await db.query(
-      `insert into public.client_contacts (client_id, kind, value, status, origin, origin_date)
-      values ($1, 'facade_email', 'lsa@cow.example', 'confirmed', 'server read', '2026-10-29')`,
-      [client],
-    );
     const read = JSON.stringify(await history());
     const wantRead = JSON.stringify(["server read |  |  | 2026-10-29 | "]);
     if (read !== wantRead) fail(`the server read started the History as ${read}, not ${wantRead}`);
@@ -912,6 +911,57 @@ if (failures.length === 0) {
     fail(`changing the server read's rows failed: ${error.message}`);
   }
 
+  // A contact moved to another Client or kind outside the app is removed from the one and added to
+  // the other, and a change of its status is logged too, all with no one named.
+  try {
+    const other = "00000000-0000-0000-0000-000000000108";
+    await db.query(`insert into public.clients (id, name) values ($1, 'Move check')`, [other]);
+    const since = (await db.query(`select max(id) as id from public.config_changes`)).rows[0].id;
+    await db.query(
+      `update public.client_contacts set client_id = $2 where client_id = $1 and value = 'lsa@cow.example'`,
+      [client, other],
+    );
+    await db.query(
+      `update public.client_contacts set kind = 'own_email', value = 'office@cow.example'
+       where client_id = $1 and kind = 'own_phone'`,
+      [client],
+    );
+    await db.query(
+      `update public.client_contacts set status = 'unconfirmed'
+       where client_id = $1 and value = 'office@cow.example'`,
+      [client],
+    );
+    const logged = await db.query(
+      `select client_id, change, field, before, after, changed_by from public.config_changes
+       where id > $1 order by id`,
+      [since],
+    );
+    const got = JSON.stringify(
+      logged.rows.map((e) =>
+        [
+          e.client_id === client ? "this" : e.client_id === other ? "other" : e.client_id,
+          e.change,
+          e.field,
+          e.before,
+          e.after,
+          e.changed_by,
+        ].join(" | "),
+      ),
+    );
+    const want = JSON.stringify([
+      "this | removed | facade_email | lsa@cow.example |  | ",
+      "other | added | facade_email |  | lsa@cow.example | ",
+      "other | changed | forwards_to | lsa@cow.example → nowhere | lsa@cow.example → boss@cow.example | ",
+      "this | removed | own_phone | (214) 555-0100 |  | ",
+      "this | added | own_email |  | office@cow.example | ",
+      "this | changed | status | office@cow.example (confirmed) | office@cow.example (unconfirmed) | ",
+    ]);
+    if (got !== want)
+      fail(`moving a contact or changing its status was logged as ${got}, not ${want}`);
+  } catch (error) {
+    fail(`moving a contact or changing its status failed: ${error.message}`);
+  }
+
   // A CallSling company moved to another Client is logged for both (#30): Drainiacz's company.
   try {
     const drainiacz = (
@@ -981,29 +1031,33 @@ if (failures.length === 0) {
     "write a History entry",
   );
 
-  // A second row of the same read adds no entry; a later read adds its own.
+  // A later read, even on the same day, adds its own entry, and its rows as added: what it brought
+  // in stays in the History. Its rows add one read entry between them, as the first read's did.
   try {
-    const reads = async () =>
-      Number(
-        (
-          await db.query(
-            `select count(*) from public.config_changes where client_id = $1 and change = 'server read'`,
-            [client],
-          )
-        ).rows[0].count,
-      );
+    const since = (await db.query(`select max(id) as id from public.config_changes`)).rows[0].id;
     await db.query(
-      `insert into public.client_contacts (client_id, kind, value, status, origin, origin_date)
-      values ($1, 'facade_email', 'jobs@cow.example', 'confirmed', 'server read', '2026-10-29')`,
+      `insert into public.client_contacts
+        (client_id, kind, value, forwards_to, status, origin, origin_date)
+      values ($1, 'facade_email', 'jobs@cow.example', '{owner@cow.example}', 'confirmed',
+          'server read', '2026-10-29'),
+        ($1, 'facade_email', 'sales@cow.example', '{}', 'confirmed', 'server read', '2026-10-29')`,
       [client],
     );
-    if ((await reads()) !== 1) fail("a second row of one server read added a History entry");
-    await db.query(
-      `insert into public.client_contacts (client_id, kind, value, status, origin, origin_date)
-      values ($1, 'facade_email', 'jobs@cow.example', 'confirmed', 'server read', '2026-11-05')`,
-      [client],
+    const logged = await db.query(
+      `select change, field, before, after, changed_by from public.config_changes
+       where id > $1 order by id`,
+      [since],
     );
-    if ((await reads()) !== 2) fail("a later server read added no History entry");
+    const got = JSON.stringify(
+      logged.rows.map((e) => [e.change, e.field, e.before, e.after, e.changed_by].join(" | ")),
+    );
+    const want = JSON.stringify([
+      "server read |  |  | 2026-10-29 | ",
+      "added | facade_email |  | jobs@cow.example | ",
+      "changed | forwards_to | jobs@cow.example → nowhere | jobs@cow.example → owner@cow.example | ",
+      "added | facade_email |  | sales@cow.example | ",
+    ]);
+    if (got !== want) fail(`a later server read was logged as ${got}, not ${want}`);
   } catch (error) {
     fail(`a server read's History entry failed: ${error.message}`);
   }

@@ -375,7 +375,8 @@ const SIGNED_IN_EMAIL = "stefan@example.com";
 // and after the server read the tests give (29 Oct). Noon Central on Wednesday 4 Nov 2026.
 export const E2E_CHANGED_AT = new Date("2026-11-04T18:00:00Z");
 
-// The server read's entry for each Client and day its rows hold, as the trigger writes it.
+// The server read's entry for each Client and day its rows hold, as the migration enters the reads
+// already held.
 function serverReadHistory(contacts: FakeContact[]): FakeConfigChange[] {
   const reads = new Map<string, FakeContact>();
   for (const c of contacts)
@@ -446,6 +447,21 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
 const browserWrites = (table: string, row: Row) =>
   table !== "client_contacts" ||
   (["own_email", "own_phone"].includes(String(row["kind"])) && row["origin"] === "app");
+
+// The database's grants, where they are narrower than the table: the browser names a contact's
+// Client, kind and value and later changes its value alone, and only reads the History, which its
+// triggers write (*_config_history.sql). Postgres refuses the whole write.
+const CONTACT_COLUMNS: Record<string, string[]> = {
+  POST: ["client_id", "kind", "value"],
+  PATCH: ["value"],
+};
+// A read never gets here.
+function refusedByGrant(table: string, method: string, body: unknown): boolean {
+  if (table === "config_changes") return true;
+  if (table !== "client_contacts" || !CONTACT_COLUMNS[method]) return false;
+  const rows = (Array.isArray(body) ? body : [body ?? {}]) as Row[];
+  return rows.some((row) => Object.keys(row).some((c) => !CONTACT_COLUMNS[method]!.includes(c)));
+}
 
 // Deliveries, plus any table a test wants to differ from the seed.
 export async function signedInWith(
@@ -591,6 +607,12 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
     return answer(found.slice(offset, offset + limit));
   }
   const body: unknown = request.postDataJSON();
+  const refused = refusedByGrant(table, method, body);
+  if (refused)
+    return route.fulfill({
+      status: 403,
+      json: { code: "42501", message: `permission denied for table ${table}` },
+    });
   const clash = uniqueClash(table, rows, body, (row) => method === "PATCH" && matches(row));
   if (clash) return route.fulfill({ status: 409, json: clash });
   if (method === "POST") {
@@ -642,13 +664,6 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
     return answer(added);
   }
   if (method === "PATCH") {
-    // The browser may change a contact's value alone, as its column grant says.
-    const columns = Object.keys((body ?? {}) as Row);
-    if (table === "client_contacts" && columns.some((column) => column !== "value"))
-      return route.fulfill({
-        status: 403,
-        json: { code: "42501", message: "permission denied for table client_contacts" },
-      });
     backend.writes.push({ table, method, filters, body });
     const changed = rows.filter((row) => matches(row) && browserWrites(table, row));
     for (const row of changed) {

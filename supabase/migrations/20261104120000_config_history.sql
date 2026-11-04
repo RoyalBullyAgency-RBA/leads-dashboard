@@ -8,10 +8,11 @@
 -- the contacts, the Clients (name and flag) and the CallSling companies' links to Clients; each
 -- later config table adds its own trigger. The Global settings belong to no Client.
 --
--- A server read (#122) is entered once per Client and day, "read from our servers, <date>", the
--- starting point every later change compares with, rather than once per address it read. Any later
--- change or removal of a row it read is logged like any other, with no one named when it is made
--- outside the app.
+-- A server read (#122) is entered once per Client and run, "read from our servers, <date>", rather
+-- than once per address it read. A run is one transaction: Claude's data step writes a read's rows
+-- together. A Client's first read is the starting point every later change compares with; a later
+-- read's rows are also logged as added, so what it brought in is kept. Any later change, move or
+-- removal of a row is logged like any other, with no one named when it is made outside the app.
 --
 -- Signed-in users add, change and remove a Client's Own email and Own phone, which start empty
 -- (#122); where they are first filled from is to be discussed later (Stefan, 2026-10-29). The
@@ -63,7 +64,8 @@ create table public.config_changes (
   changed_at timestamptz not null default now()
 );
 create index config_changes_newest on public.config_changes (client_id, changed_at desc, id desc);
-create unique index config_changes_one_server_read on public.config_changes (client_id, after)
+-- One read entry per Client and run: now() is the run's transaction start.
+create unique index config_changes_one_server_read on public.config_changes (client_id, changed_at)
   where change = 'server read';
 alter table public.config_changes enable row level security;
 create policy "Signed-in users read config History" on public.config_changes
@@ -97,8 +99,10 @@ where origin = 'server read'
 group by client_id, origin_date;
 
 -- A contact is logged as added, changed or removed, its field being its kind; a Facade email's
--- forwards as a change of its forwarding ("info@… → owner@…"). The rows a server read adds are
--- logged once per Client and day, as the read.
+-- forwards as a change of its forwarding ("info@… → owner@…"), and its status likewise. A row moved
+-- to another Client or kind is removed from the one and added to the other. The rows a server read
+-- adds are logged once per Client and run, as the read, and after a Client's first read each also
+-- as added.
 create function public.log_client_contact_change()
 returns trigger
 language plpgsql security definer
@@ -106,20 +110,37 @@ set search_path = ''
 as $$
 declare
   who text := nullif(auth.jwt() ->> 'email', '');
+  added boolean := tg_op = 'INSERT' and new.origin <> 'server read';
 begin
   if tg_op = 'INSERT' and new.origin = 'server read' then
+    added := exists (select 1 from public.config_changes
+      where client_id = new.client_id and change = 'server read' and changed_at < now());
     insert into public.config_changes (client_id, table_name, change, after)
       values (new.client_id, 'client_contacts', 'server read', new.origin_date::text)
-      on conflict (client_id, after) where change = 'server read' do nothing;
-  elsif tg_op = 'INSERT' then
+      on conflict (client_id, changed_at) where change = 'server read' do nothing;
+  elsif tg_op = 'UPDATE'
+      and (old.client_id is distinct from new.client_id or old.kind is distinct from new.kind) then
+    insert into public.config_changes
+      (client_id, table_name, row_id, field, change, before, changed_by)
+      values (old.client_id, 'client_contacts', old.id::text, old.kind, 'removed', old.value, who);
+    added := true;
+  end if;
+  if added then
     insert into public.config_changes
       (client_id, table_name, row_id, field, change, after, changed_by)
       values (new.client_id, 'client_contacts', new.id::text, new.kind, 'added', new.value, who);
+    if cardinality(new.forwards_to) > 0 then
+      insert into public.config_changes
+        (client_id, table_name, row_id, field, change, before, after, changed_by)
+        values (new.client_id, 'client_contacts', new.id::text, 'forwards_to', 'changed',
+          new.value || ' → nowhere',
+          new.value || ' → ' || array_to_string(new.forwards_to, ', '), who);
+    end if;
   elsif tg_op = 'DELETE' then
     insert into public.config_changes
       (client_id, table_name, row_id, field, change, before, changed_by)
       values (old.client_id, 'client_contacts', old.id::text, old.kind, 'removed', old.value, who);
-  else
+  elsif tg_op = 'UPDATE' then
     if old.value is distinct from new.value then
       insert into public.config_changes
         (client_id, table_name, row_id, field, change, before, after, changed_by)
@@ -133,6 +154,12 @@ begin
           old.value || ' → ' || coalesce(nullif(array_to_string(old.forwards_to, ', '), ''), 'nowhere'),
           new.value || ' → ' || coalesce(nullif(array_to_string(new.forwards_to, ', '), ''), 'nowhere'),
           who);
+    end if;
+    if old.status is distinct from new.status then
+      insert into public.config_changes
+        (client_id, table_name, row_id, field, change, before, after, changed_by)
+        values (new.client_id, 'client_contacts', new.id::text, 'status', 'changed',
+          new.value || ' (' || old.status || ')', new.value || ' (' || new.status || ')', who);
     end if;
   end if;
   return null;

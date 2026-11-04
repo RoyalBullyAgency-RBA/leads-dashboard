@@ -391,6 +391,24 @@ describe("configHistory", () => {
     ]);
   });
 
+  it("says when a contact's status changed, outside the app", () => {
+    const history = configHistory(
+      [
+        entry(1, {
+          field: "status",
+          change: "changed",
+          before: "office@cow.example (confirmed)",
+          after: "office@cow.example (unconfirmed)",
+          changed_by: null,
+        }),
+      ],
+      FLYING_COW,
+    );
+    expect(history.map((e) => e.what)).toEqual([
+      "Status changed from office@cow.example (confirmed) to office@cow.example (unconfirmed)",
+    ]);
+  });
+
   it("says how a Client was added, renamed and flagged", () => {
     const client = { table_name: "clients", row_id: FLYING_COW } as const;
     const history = configHistory(

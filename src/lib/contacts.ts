@@ -348,6 +348,7 @@ export type HistoryEntry = {
 const FIELD_LABELS: Record<string, string> = {
   ...Object.fromEntries(FIELDS.map((f) => [f.kind, f.label])),
   forwards_to: "Facade email forwarding",
+  status: "Status",
   name: "Name",
   flag: "Flag",
   callsling_company: "CallSling company",
