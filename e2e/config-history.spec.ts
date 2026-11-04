@@ -78,12 +78,15 @@ test("changing an Own email and an Own phone saves, and each change shows in His
   await expect(phone).toContainText("None yet");
   await expect(entries(page).first()).toContainText("Own phone removed: (214) 555-0100");
 
-  expect(backend.writes.map((w) => [w.table, w.method])).toEqual([
-    ["client_contacts", "POST"],
-    ["client_contacts", "POST"],
-    ["client_contacts", "PATCH"],
-    ["client_contacts", "DELETE"],
-  ]);
+  // The removal's History entry is read back after its write answered.
+  await expect
+    .poll(() => backend.writes.map((w) => [w.table, w.method]))
+    .toEqual([
+      ["client_contacts", "POST"],
+      ["client_contacts", "POST"],
+      ["client_contacts", "PATCH"],
+      ["client_contacts", "DELETE"],
+    ]);
   // The edits are still there after a reload: they were saved, not just shown.
   await page.reload();
   await expect(field(page, "Own email")).toContainText("boss@flyingcow.example");
@@ -106,7 +109,17 @@ test("an Own email or Own phone that can't be right is refused before it is save
   await phone.getByRole("button", { name: "Add" }).click();
   await expect(phone).toContainText("A phone number needs at least 10 digits.");
   await shot(page, "4-refused", page.getByRole("region", { name: "Contacts" }));
-  expect(backend.writes).toEqual([]);
+
+  // A good one after them is saved and shows once its write has answered, so a write sent by
+  // either refused one would have arrived first. Only the good one reached the backend.
+  await email.getByLabel("Add an Own email").fill("owner@trake.example");
+  await email.getByRole("button", { name: "Add" }).click();
+  await expect(email).toContainText("owner@trake.example");
+  await expect
+    .poll(() => backend.writes.map((w) => [w.table, w.method, w.body]))
+    .toEqual([
+      ["client_contacts", "POST", expect.objectContaining({ value: "owner@trake.example" })],
+    ]);
 });
 
 test("each Client the server read found starts its History with one entry for the read", async ({
