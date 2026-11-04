@@ -20,9 +20,11 @@ test("adding a Client puts it in the list and the switcher", async ({ page }) =>
   await expect(rows).toHaveCount(16);
   await expect(rows.filter({ hasText: "Lone Star Gutters" })).toContainText("None connected");
   await expect(page.getByLabel("New Client's name")).toHaveValue("");
-  expect(backend.writes).toEqual([
-    { table: "clients", method: "POST", filters: {}, body: { name: "Lone Star Gutters" } },
-  ]);
+  await expect
+    .poll(() => backend.writes)
+    .toEqual([
+      { table: "clients", method: "POST", filters: {}, body: { name: "Lone Star Gutters" } },
+    ]);
 
   await switcher(page).click();
   await expect(page.getByRole("menuitem", { name: /Lone Star Gutters$/ })).toBeVisible();
@@ -75,7 +77,6 @@ test("a blank or duplicate name is refused with a message", async ({ page }) => 
     "There's already a Client named Flying Cow Roofing.",
   );
   await shot(page, "3-duplicate-refused");
-  expect(backend.writes).toEqual([]);
 
   // Added elsewhere since the list loaded, in another case and spacing: the database's unique
   // name refuses it, as the app's check would have.
@@ -85,7 +86,9 @@ test("a blank or duplicate name is refused with a message", async ({ page }) => 
   await expect(page.getByRole("alert")).toHaveText("There's already a Client named Gutter Co.");
   // and the list catches up with the Client that was added.
   await expect(page.locator("tbody tr").filter({ hasText: "GUTTER co" })).toHaveCount(1);
-  expect(backend.writes).toEqual([]);
+  // None of the three was saved. The last was refused by the backend, so a write sent by any of
+  // them would have arrived by the time its message showed.
+  await expect.poll(() => backend.writes).toEqual([]);
 });
 
 test("renaming a Client on the list updates the list, the switcher and its view", async ({
@@ -113,14 +116,16 @@ test("renaming a Client on the list updates the list, the switcher and its view"
   // Its CallSling campaign keeps CallSling's name.
   await expect(page.getByRole("link", { name: "Johns Roofing", exact: true })).toHaveCount(0);
   await expect(page.locator("tbody")).toContainText("CallSling · Johns Roofing");
-  expect(backend.writes).toEqual([
-    {
-      table: "clients",
-      method: "PATCH",
-      filters: { id: `eq.${CLIENT_IDS.johns}` },
-      body: { name: "John's Roofing" },
-    },
-  ]);
+  await expect
+    .poll(() => backend.writes)
+    .toEqual([
+      {
+        table: "clients",
+        method: "PATCH",
+        filters: { id: `eq.${CLIENT_IDS.johns}` },
+        body: { name: "John's Roofing" },
+      },
+    ]);
 
   await switcher(page).click();
   await page.getByRole("menuitem", { name: /John's Roofing$/ }).click();
@@ -148,7 +153,7 @@ test("a Client's config page shows its CallSling company", async ({ page }) => {
     "/callsling",
   );
   await expect(page.getByRole("textbox", { name: "Facade email" })).toHaveCount(0);
-  expect(backend.writes).toEqual([]);
+  await expect.poll(() => backend.writes).toEqual([]);
   await shot(page, "5-config-page");
 });
 
@@ -162,14 +167,16 @@ test("renaming a Client on its config page", async ({ page }) => {
   await expect(page.getByLabel("Name of North Dallas Roofing Co")).toHaveValue(
     "North Dallas Roofing Co",
   );
-  expect(backend.writes).toEqual([
-    {
-      table: "clients",
-      method: "PATCH",
-      filters: { id: `eq.${CLIENT_IDS.northDallas}` },
-      body: { name: "North Dallas Roofing Co" },
-    },
-  ]);
+  await expect
+    .poll(() => backend.writes)
+    .toEqual([
+      {
+        table: "clients",
+        method: "PATCH",
+        filters: { id: `eq.${CLIENT_IDS.northDallas}` },
+        body: { name: "North Dallas Roofing Co" },
+      },
+    ]);
 });
 
 // Review of #27, 2026-10-18: text typed while a save is pending was lost when the save landed, so

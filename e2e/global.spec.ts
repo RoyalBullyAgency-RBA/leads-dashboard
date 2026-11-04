@@ -92,7 +92,7 @@ test("nothing on the Global page can change a setting, and browsing writes nothi
     await expect(fromGlobal.getByRole("textbox")).toHaveCount(0);
     await expect(fromGlobal.getByRole("button")).toHaveCount(0);
   }
-  expect(backend.writes).toEqual([]);
+  await expect.poll(() => backend.writes).toEqual([]);
 });
 
 test("on a phone, the Global page still reads", async ({ page }) => {
