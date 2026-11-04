@@ -200,9 +200,13 @@ function discover(
       unknown.set(company.id, seen);
     }
     // A number is listed under its company, as the companies table names it, or as CallSling did
-    // for a company the table doesn't have yet.
+    // for a company the table doesn't have yet. So is its campaign, unless the table names none:
+    // a company the daily read added has none until a call names it (#110).
     const { trackingNumberId, trackingNumber } = call;
     if (trackingNumberId && trackingNumber) {
+      const linkCampaign = link?.campaign_id
+        ? { id: link.campaign_id, name: link.campaign_name ?? `Campaign ${link.campaign_id}` }
+        : null;
       const seen = numbers.get(trackingNumberId) ?? {
         found: {
           trackingNumberId,
@@ -210,8 +214,8 @@ function discover(
           source: labelOf.get(trackingNumberId) ?? null,
           companyId: company.id,
           companyName: link?.company_name ?? company.name,
-          campaignId: link ? link.campaign_id : (campaign?.id ?? null),
-          campaignName: link ? link.campaign_name : (campaign?.name ?? null),
+          campaignId: (linkCampaign ?? campaign)?.id ?? null,
+          campaignName: (linkCampaign ?? campaign)?.name ?? null,
           callCount: 0,
         },
         calls: new Set(),

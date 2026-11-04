@@ -6,11 +6,13 @@
 // phone start empty; where they are filled from is to be discussed (Stefan, 2026-10-29). The
 // Client's config in the app takes over from here (#102). See supabase/migrations/
 // *_client_contacts.sql, *_global_settings.sql and *_contacts_from_server_read.sql. Facade phones
-// aren't read (#55): they are the tracking numbers routing has seen in deliveries for the Client's
-// CallSling companies, so they mirror CallSling.
+// aren't read from our servers (#110): they are every tracking number CallSling's API lists for
+// the Client's CallSling companies, active or inactive, so they mirror CallSling.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import type { CallSlingCompany } from "@/lib/clients";
+import type { StoredApiRow } from "@/lib/callsling";
+import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
+import { trackingNumbersOf } from "@/lib/messages";
 import type { SeenNumber } from "@/lib/routing";
 
 // The generated Database types don't know this table yet; Lovable regenerates them on sync.
@@ -30,7 +32,28 @@ export type ContactRow = {
   origin_date: string;
 };
 
-export type Contact = { value: string; forwardsTo: string[]; unconfirmed: boolean };
+export type Contact = {
+  value: string;
+  forwardsTo: string[];
+  unconfirmed: boolean;
+  // A Facade phone's place in CallSling; only Facade phones have one.
+  callsling?: CallSlingPlace;
+};
+
+// Where a Facade phone sits in CallSling (#110): its campaign and company, and whether it still
+// rings. A number seen only in a delivery isn't listed, and has no status until CallSling's daily
+// read lists it; a listed one has none only if CallSling gave none.
+// Campaign and company are kept by ID, since two of them can share a name (Art Electric & HVAC's
+// companies do).
+type Named = { id: string; name: string };
+
+export type CallSlingPlace = {
+  trackingNumberId: string;
+  campaign: Named | null;
+  company: Named;
+  listed: boolean;
+  status: "active" | "inactive" | null;
+};
 
 export type ContactField = {
   kind: ContactKind;
@@ -103,30 +126,29 @@ export function clientContacts({
   clientId,
   global,
   companies,
+  apiRows,
+  numbers,
   seenNumbers,
 }: {
   rows: ContactRow[];
   clientId: string;
   global: GlobalRow | null;
-  // Every CallSling company with its link, and every number routing has seen in a delivery.
+  // Every CallSling company with its link; the stored API rows, whose tracking numbers and
+  // campaigns are read; the numbers table, which gives routing each number's company; and every
+  // number routing has seen in a delivery.
   companies: CallSlingCompany[];
+  apiRows: StoredApiRow[];
+  numbers: CallSlingNumber[];
   seenNumbers: SeenNumber[];
 }): ClientContactView {
   const clientRows = rows.filter((r) => r.client_id === clientId);
-  const linked = new Set(
-    companies.filter((c) => c.client_id === clientId).map((c) => c.company_id),
+  const linked = new Map(
+    companies.filter((c) => c.client_id === clientId).map((c) => [c.company_id, c]),
   );
-  // A number routing saw under two of the Client's companies is still one Facade phone.
-  const phones = [
-    ...new Set(seenNumbers.filter((n) => linked.has(n.companyId)).map((n) => n.phoneNumber)),
-  ];
   // A field's values and where they came from, taken from the same place.
   const valuesOf = (kind: ContactKind): Pick<ContactField, "contacts" | "origin"> => {
     if (kind === "facade_phone")
-      return {
-        contacts: phones.map((value) => ({ value, forwardsTo: [], unconfirmed: false })),
-        origin: "CallSling",
-      };
+      return { contacts: facadePhones(linked, apiRows, numbers, seenNumbers), origin: "CallSling" };
     const kindRows = clientRows.filter((r) => r.kind === kind);
     const read = newestDate(kindRows);
     return {
@@ -147,12 +169,81 @@ export function clientContacts({
         ...field,
         origin,
         empty: field.kind === "facade_phone" && linked.size === 0 ? "No CallSling" : "None yet",
-        // The table keeps no order, so they're listed by value.
-        contacts: contacts.sort((a, b) => a.value.localeCompare(b.value)),
+        // The table keeps no order, so they're listed by value, and phones under their campaign
+        // and company first.
+        contacts: contacts.sort(
+          (a, b) =>
+            byName(a.callsling?.campaign, b.callsling?.campaign) ||
+            byName(a.callsling?.company, b.callsling?.company) ||
+            a.value.localeCompare(b.value),
+        ),
       };
     }),
     fromGlobal: globalSettings(global),
   };
+}
+
+// By name, then ID, so two of one name stay apart; none first.
+function byName(a: Named | null | undefined, b: Named | null | undefined): number {
+  return (a?.name ?? "").localeCompare(b?.name ?? "") || (a?.id ?? "").localeCompare(b?.id ?? "");
+}
+
+// The Client's Facade phones: each tracking number CallSling's API lists, whose company is one of
+// the Client's, so a number belongs to one Client at most. Its company is followed as routing
+// follows an API call's (src/lib/routing.ts): the numbers table's, else the one CallSling lists.
+// A number seen in a delivery but not yet in the API rows is listed too, by the numbers table's
+// company if it has one, else its newest call's. A webhook call is routed by the company its own
+// delivery names, so if CallSling moves a number, its earlier calls stay with their Client.
+function facadePhones(
+  linked: Map<string, CallSlingCompany>,
+  apiRows: StoredApiRow[],
+  numbers: CallSlingNumber[],
+  seenNumbers: SeenNumber[],
+): Contact[] {
+  const companyOfNumber = new Map(numbers.map((n) => [n.tracking_number_id, n.company_id]));
+  const listed = trackingNumbersOf(apiRows);
+  const fromApi = listed.flatMap((n): Contact[] => {
+    const companyId = companyOfNumber.get(n.trackingNumberId) ?? n.companyId;
+    const company = companyId ? linked.get(companyId) : undefined;
+    if (!company) return [];
+    return [
+      phone(n.phoneNumber, {
+        trackingNumberId: n.trackingNumberId,
+        campaign: n.campaign,
+        company: { id: company.company_id, name: company.company_name },
+        listed: true,
+        status: n.status,
+      }),
+    ];
+  });
+  const inApi = new Set(listed.map((n) => n.trackingNumberId));
+  const onlyDelivered = seenNumbers.flatMap((n): Contact[] => {
+    if (inApi.has(n.trackingNumberId)) return [];
+    const companyId = companyOfNumber.get(n.trackingNumberId) ?? n.companyId;
+    const company = linked.get(companyId);
+    if (!company) return [];
+    // The campaign routing found with the calls, unless the numbers table moved it to another
+    // company, whose own campaign is shown then.
+    const campaign =
+      companyId === n.companyId
+        ? n.campaignId && n.campaignName && { id: n.campaignId, name: n.campaignName }
+        : company.campaign_id &&
+          company.campaign_name && { id: company.campaign_id, name: company.campaign_name };
+    return [
+      phone(n.phoneNumber, {
+        trackingNumberId: n.trackingNumberId,
+        campaign: campaign || null,
+        company: { id: company.company_id, name: company.company_name },
+        listed: false,
+        status: null,
+      }),
+    ];
+  });
+  return [...fromApi, ...onlyDelivered];
+}
+
+function phone(value: string, callsling: CallSlingPlace): Contact {
+  return { value, forwardsTo: [], unconfirmed: false, callsling };
 }
 
 // The newest day among the rows, or null for none. ISO dates sort as text.

@@ -2,8 +2,9 @@
 // company is only shown, since links are changed on the CallSling page alone, so each link has one
 // place (#27, story 13). Its contacts are only shown too (#53): its Facade emails and their
 // forwards are a dated read of our servers (#122), and its Own email and Own phone start empty,
-// until editing exists in the app (#102). Its Facade phones are the numbers its CallSling
-// companies' calls came in on (#55), so they mirror CallSling.
+// until editing exists in the app (#102). Its Facade phones are every number CallSling lists for
+// its CallSling companies, active or inactive, under campaign and company (#110), so they mirror
+// CallSling.
 // So is what it gets from Global (#56), which is changed only where the Global page says.
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useId, type ReactNode } from "react";
@@ -15,7 +16,9 @@ import { LoadError } from "@/components/message-list";
 import { NotAClient } from "@/components/not-a-client";
 import {
   errorMessage,
+  useApiRows,
   useCallSlingCompanies,
+  useCallSlingNumbers,
   useClientContacts,
   useClients,
   useGlobalSettings,
@@ -25,7 +28,9 @@ import type { CallSlingCompany } from "@/lib/clients";
 import {
   clientContacts,
   readFrom,
+  type CallSlingPlace,
   type ClientContactView,
+  type Contact,
   type ContactField,
   type GlobalSettings,
 } from "@/lib/contacts";
@@ -43,22 +48,38 @@ function ConfigPage() {
   const companies = useCallSlingCompanies();
   const contacts = useClientContacts();
   const global = useGlobalSettings();
+  const apiRows = useApiRows();
+  const numbers = useCallSlingNumbers();
   const { routing, error: routingError } = useRouting();
   const client = clients.data?.find((c) => c.id === clientId);
-  // The contacts, the Facade phones routing has seen and what the Client gets from Global are one
-  // view, shown once all have loaded.
+  // The contacts, the Facade phones CallSling lists or routing has seen, and what the Client gets
+  // from Global are one view, shown once all have loaded.
   const view =
-    client && contacts.data && global.data !== undefined && companies.data && routing
+    client &&
+    contacts.data &&
+    global.data !== undefined &&
+    companies.data &&
+    apiRows.data &&
+    numbers.data &&
+    routing
       ? clientContacts({
           rows: contacts.data,
           clientId: client.id,
           global: global.data,
           companies: companies.data,
+          apiRows: apiRows.data,
+          numbers: numbers.data,
           seenNumbers: routing.numbers,
         })
       : null;
-  // A failed refresh of the deliveries leaves the numbers already seen on the page.
-  const viewError = contacts.error ?? global.error ?? (routing ? null : routingError);
+  // A failed refresh leaves what was already read on the page. A first read that fails is shown
+  // instead of the view, so no Facade phone goes missing unsaid.
+  const viewError =
+    contacts.error ??
+    global.error ??
+    (apiRows.data ? null : apiRows.error) ??
+    (numbers.data ? null : numbers.error) ??
+    (routing ? null : routingError);
 
   let body: ReactNode;
   if (clients.error) body = <LoadError message={errorMessage(clients.error)} />;
@@ -184,8 +205,8 @@ function ContactsField({ view, error }: { view: ClientContactView | null; error:
         </div>
         <p className="mt-3 text-sm text-zinc-500">
           Facade emails and their forwards are as our servers had them that day, and are changed on
-          the server until editing comes to the app. Facade phones mirror CallSling, so they are
-          changed in CallSling.
+          the server until editing comes to the app. Facade phones mirror CallSling, active or
+          inactive, so they are changed in CallSling.
         </p>
       </>
     );
@@ -243,6 +264,8 @@ function ContactLine({ field }: { field: ContactField }) {
       <div className="min-w-0">
         {field.contacts.length === 0 ? (
           <p className="text-sm italic text-zinc-500">{field.empty}</p>
+        ) : field.kind === "facade_phone" ? (
+          <FacadePhones contacts={field.contacts} />
         ) : (
           <ul className="space-y-1.5">
             {field.contacts.map((contact) => (
@@ -275,13 +298,67 @@ function ContactLine({ field }: { field: ContactField }) {
   );
 }
 
-// Routing sees a tracking number only in a call's delivery, so a number with no calls yet is
-// missing (#52, story 19).
+// Each number under its CallSling campaign and company, as the view orders them (#110, story 19).
+function FacadePhones({ contacts }: { contacts: Contact[] }) {
+  const groups: { place: CallSlingPlace | undefined; phones: Contact[] }[] = [];
+  for (const contact of contacts) {
+    const last = groups.at(-1);
+    const place = contact.callsling;
+    if (
+      last &&
+      last.place?.campaign?.id === place?.campaign?.id &&
+      last.place?.company.id === place?.company.id
+    )
+      last.phones.push(contact);
+    else groups.push({ place, phones: [contact] });
+  }
+  return (
+    <div className="space-y-2.5">
+      {groups.map(({ place, phones }) => (
+        <div key={phones[0]!.callsling?.trackingNumberId ?? phones[0]!.value}>
+          <p className="text-xs text-zinc-500">
+            Campaign {place?.campaign?.name ?? "not known yet"} · Company {place?.company.name}
+          </p>
+          <ul className="mt-1 space-y-1">
+            {phones.map((contact) => (
+              <li
+                key={contact.callsling?.trackingNumberId ?? contact.value}
+                className="flex flex-wrap items-center gap-2 text-sm"
+              >
+                <span className="font-mono">{contact.value}</span>
+                {contact.callsling && <NumberStatus place={contact.callsling} />}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// CallSling's status for the number; a number seen only in a delivery has none yet.
+function NumberStatus({ place: { listed, status } }: { place: CallSlingPlace }) {
+  return (
+    <span
+      className={cn(
+        "rounded px-1.5 py-0.5 text-xs",
+        status === "active"
+          ? "bg-emerald-50 text-emerald-900 ring-1 ring-emerald-100"
+          : "bg-zinc-100 text-zinc-600",
+      )}
+    >
+      {status ?? (listed ? "no status from CallSling" : "not in CallSling's list yet")}
+    </span>
+  );
+}
+
+// The daily read of CallSling's tracking numbers lists a new number by the next day; a call to it
+// shows it sooner (#110).
 function WhenNumbersAppear({ field }: { field: ContactField }) {
   if (field.kind !== "facade_phone") return null;
   return (
     <p className="mt-0.5 text-xs text-zinc-500">
-      A number appears here once a call to it has reached the app.
+      A number appears here once CallSling's daily list has it, or a call to it reaches the app.
     </p>
   );
 }
