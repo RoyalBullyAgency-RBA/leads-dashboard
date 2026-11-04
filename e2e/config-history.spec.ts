@@ -137,6 +137,25 @@ test("renaming a Client shows in its History", async ({ page }) => {
   ]);
 });
 
+test("moving a CallSling company to another Client shows in both Clients' History", async ({
+  page,
+}) => {
+  await signedInWith(page, []);
+  await page.goto("/callsling");
+  const picker = page.getByRole("combobox", { name: "Client for WB Roofing", exact: true });
+  await picker.selectOption({ label: "Trake Construction" });
+  await expect(picker).toBeEnabled();
+
+  await page.goto(`/clients/${CLIENT_IDS.trake}/config`);
+  await expect(entries(page)).toHaveText([
+    /CallSling company added: Flying Cow Roofing \(Company 43373\).*stefan@example\.com/,
+  ]);
+  await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
+  await expect(entries(page)).toHaveText([
+    /CallSling company removed: Flying Cow Roofing \(Company 43373\).*stefan@example\.com/,
+  ]);
+});
+
 test("no config shows in a Client's view", async ({ page }) => {
   await signedInWith(page, [], { client_contacts: SAMPLE });
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);

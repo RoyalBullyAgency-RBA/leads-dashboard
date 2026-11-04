@@ -883,6 +883,75 @@ if (failures.length === 0) {
     fail(`changing an Own email or Own phone failed: ${error.message}`);
   }
 
+  // A change outside the app to a row the server read is logged too, with no one named.
+  try {
+    const since = (await db.query(`select max(id) as id from public.config_changes`)).rows[0].id;
+    await db.query(
+      `update public.client_contacts set forwards_to = '{boss@cow.example}'
+       where client_id = $1 and value = 'lsa@cow.example'`,
+      [client],
+    );
+    await db.query(
+      `delete from public.client_contacts where client_id = $1 and value = 'info@cow.example'`,
+      [client],
+    );
+    const logged = await db.query(
+      `select change, field, before, after, changed_by from public.config_changes
+       where id > $1 order by id`,
+      [since],
+    );
+    const got = JSON.stringify(
+      logged.rows.map((e) => [e.change, e.field, e.before, e.after, e.changed_by].join(" | ")),
+    );
+    const want = JSON.stringify([
+      "changed | forwards_to | lsa@cow.example → nowhere | lsa@cow.example → boss@cow.example | ",
+      "removed | facade_email | info@cow.example |  | ",
+    ]);
+    if (got !== want) fail(`changing the server read's rows was logged as ${got}, not ${want}`);
+  } catch (error) {
+    fail(`changing the server read's rows failed: ${error.message}`);
+  }
+
+  // A CallSling company moved to another Client is logged for both (#30): Drainiacz's company.
+  try {
+    const drainiacz = (
+      await db.query(`select client_id from public.callsling_companies where company_id = '43639'`)
+    ).rows[0].client_id;
+    await signedIn(
+      `update public.callsling_companies set client_id = $1 where company_id = '43639'`,
+      [client],
+    );
+    const links = await db.query(
+      `select client_id, change, before, after, changed_by from public.config_changes
+       where table_name = 'callsling_companies' and row_id = '43639' order by id`,
+    );
+    const got = JSON.stringify(
+      links.rows.map((e) =>
+        [
+          e.client_id === client ? "new" : e.client_id === drainiacz ? "old" : e.client_id,
+          e.change,
+          e.before,
+          e.after,
+          e.changed_by,
+        ].join(" | "),
+      ),
+    );
+    const want = JSON.stringify([
+      "old | removed | Drainiacz (Company 43639) |  | stefan@example.com",
+      "new | added |  | Drainiacz (Company 43639) | stefan@example.com",
+    ]);
+    if (got !== want) fail(`moving a CallSling company was logged as ${got}, not ${want}`);
+  } catch (error) {
+    fail(`moving a CallSling company failed: ${error.message}`);
+  }
+
+  const facadeEmailColumn = await db.query(
+    `select 1 from information_schema.columns
+     where table_schema = 'public' and table_name = 'clients' and column_name = 'facade_email'`,
+  );
+  if (facadeEmailColumn.rows.length)
+    fail("public.clients still has the unused facade_email column");
+
   // The Facade emails stay the server read's, and nothing but the trigger writes the History.
   await refusedFromBrowser(
     `insert into public.client_contacts (client_id, kind, value)

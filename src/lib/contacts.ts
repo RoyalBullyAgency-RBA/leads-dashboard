@@ -344,12 +344,13 @@ export type HistoryEntry = {
   what: string;
 };
 
+// What each logged field is called: a contact's kind as its field is, and the rest.
 const FIELD_LABELS: Record<string, string> = {
-  facade_email: "Facade email",
-  own_email: "Own email",
-  own_phone: "Own phone",
+  ...Object.fromEntries(FIELDS.map((f) => [f.kind, f.label])),
+  forwards_to: "Facade email forwarding",
   name: "Name",
   flag: "Flag",
+  callsling_company: "CallSling company",
 };
 
 // A Client's History, newest first; two entries of one moment in the order they were written.

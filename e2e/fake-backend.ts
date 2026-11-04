@@ -393,11 +393,12 @@ function serverReadHistory(contacts: FakeContact[]): FakeConfigChange[] {
   }));
 }
 
-// What the database's triggers log for a write to a contact or a Client (*_config_history.sql),
-// stamped at E2E_CHANGED_AT. `before` and `after` are a row as it was and is; one of
-// them is missing for a row added or removed.
+// What the database's triggers log for a write to a contact, a Client or a CallSling company's
+// link (*_config_history.sql), stamped at E2E_CHANGED_AT. `before` and `after` are a row as it was
+// and is; one of them is missing for a row added or removed.
 function logConfigChange(backend: FakeBackend, table: string, before?: Row, after?: Row) {
   const log = backend.tables.config_changes;
+  const row = (after ?? before)!;
   const entry = (
     clientId: unknown,
     field: string,
@@ -409,7 +410,7 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       id: Math.max(0, ...log.map((e) => e.id)) + 1,
       client_id: String(clientId),
       table_name: table,
-      row_id: String((after ?? before)?.["id"]),
+      row_id: String(row["id"] ?? row["company_id"]),
       field,
       change,
       before: from == null ? null : String(from),
@@ -417,7 +418,6 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       changed_by: SIGNED_IN_EMAIL,
       changed_at: E2E_CHANGED_AT.toISOString(),
     });
-  const row = (after ?? before)!;
   if (table === "client_contacts") {
     const kind = String(row["kind"]);
     if (!before) entry(row["client_id"], kind, "added", null, after!["value"]);
@@ -431,6 +431,12 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       for (const field of ["name", "flag"])
         if (before[field] !== after![field])
           entry(row["id"], field, "changed", before[field], after![field]);
+  }
+  if (table === "callsling_companies" && before?.["client_id"] !== row["client_id"]) {
+    const company = `${String(row["company_name"])} (Company ${String(row["company_id"])})`;
+    if (before?.["client_id"])
+      entry(before["client_id"], "callsling_company", "removed", company, null);
+    if (row["client_id"]) entry(row["client_id"], "callsling_company", "added", null, company);
   }
 }
 
@@ -635,6 +641,13 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
     return answer(added);
   }
   if (method === "PATCH") {
+    // The browser may change a contact's value alone, as its column grant says.
+    const columns = Object.keys((body ?? {}) as Row);
+    if (table === "client_contacts" && columns.some((column) => column !== "value"))
+      return route.fulfill({
+        status: 403,
+        json: { code: "42501", message: "permission denied for table client_contacts" },
+      });
     backend.writes.push({ table, method, filters, body });
     const changed = rows.filter((row) => matches(row) && browserWrites(table, row));
     for (const row of changed) {

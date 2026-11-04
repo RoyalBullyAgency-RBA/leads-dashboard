@@ -4,15 +4,23 @@
 -- The change log keeps one entry per change to a Client's config: the Client, what changed (table,
 -- row, field), before and after, who (the signed-in user's email) and when. A trigger on each
 -- config table writes it, so no writer can forget it, and nothing changes or removes an entry,
--- whoever asks. Signed-in users read it; the anon role gets nothing. Each later config table adds
--- its own trigger.
+-- whoever asks. Signed-in users read it; the anon role gets nothing. The config tables today are
+-- the contacts, the Clients (name and flag) and the CallSling companies' links to Clients; each
+-- later config table adds its own trigger. The Global settings belong to no Client.
 --
 -- A server read (#122) is entered once per Client and day, "read from our servers, <date>", the
--- starting point every later change compares with, rather than once per address it read.
+-- starting point every later change compares with, rather than once per address it read. Any later
+-- change or removal of a row it read is logged like any other, with no one named when it is made
+-- outside the app.
 --
 -- Signed-in users add, change and remove a Client's Own email and Own phone, which start empty
 -- (#122); where they are first filled from is to be discussed later (Stefan, 2026-10-29). The
 -- Facade emails stay the server read's. Access rules stay deferred (#12): anyone signed in may.
+--
+-- The unused facade_email column on Clients is dropped (#102): it held no value live on
+-- 2026-11-04, so there was nothing to compare with the server read.
+
+alter table public.clients drop column facade_email;
 
 -- A row typed in the app is the app's, dated the day it was added, and confirmed: staff typed it.
 alter table public.client_contacts
@@ -88,9 +96,9 @@ from public.client_contacts
 where origin = 'server read'
 group by client_id, origin_date;
 
--- A contact typed in the app is logged as added, changed or removed. A server-read row is logged
--- once per Client and day as the read; the data step replaces a read's rows, so their removal and
--- any change to them stand under the read that replaces them.
+-- A contact is logged as added, changed or removed, its field being its kind; a Facade email's
+-- forwards as a change of its forwarding ("info@… → owner@…"). The rows a server read adds are
+-- logged once per Client and day, as the read.
 create function public.log_client_contact_change()
 returns trigger
 language plpgsql security definer
@@ -107,17 +115,25 @@ begin
     insert into public.config_changes
       (client_id, table_name, row_id, field, change, after, changed_by)
       values (new.client_id, 'client_contacts', new.id::text, new.kind, 'added', new.value, who);
-  elsif old.origin = 'server read' then
-    null;
   elsif tg_op = 'DELETE' then
     insert into public.config_changes
       (client_id, table_name, row_id, field, change, before, changed_by)
       values (old.client_id, 'client_contacts', old.id::text, old.kind, 'removed', old.value, who);
-  elsif old.value is distinct from new.value then
-    insert into public.config_changes
-      (client_id, table_name, row_id, field, change, before, after, changed_by)
-      values (new.client_id, 'client_contacts', new.id::text, new.kind, 'changed', old.value,
-        new.value, who);
+  else
+    if old.value is distinct from new.value then
+      insert into public.config_changes
+        (client_id, table_name, row_id, field, change, before, after, changed_by)
+        values (new.client_id, 'client_contacts', new.id::text, new.kind, 'changed', old.value,
+          new.value, who);
+    end if;
+    if old.forwards_to is distinct from new.forwards_to then
+      insert into public.config_changes
+        (client_id, table_name, row_id, field, change, before, after, changed_by)
+        values (new.client_id, 'client_contacts', new.id::text, 'forwards_to', 'changed',
+          old.value || ' → ' || coalesce(nullif(array_to_string(old.forwards_to, ', '), ''), 'nowhere'),
+          new.value || ' → ' || coalesce(nullif(array_to_string(new.forwards_to, ', '), ''), 'nowhere'),
+          who);
+    end if;
   end if;
   return null;
 end;
@@ -159,3 +175,37 @@ revoke all on function public.log_client_change() from public, anon, authenticat
 create trigger log_client_change
   after insert or update on public.clients
   for each row execute function public.log_client_change();
+
+-- A CallSling company linked to a Client or unlinked from it, on the CallSling page (#30): its
+-- numbers become or stop being the Client's Facade phones. A move is logged for both Clients.
+create function public.log_callsling_link_change()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  who text := nullif(auth.jwt() ->> 'email', '');
+  company text := new.company_name || ' (Company ' || new.company_id || ')';
+begin
+  if tg_op = 'UPDATE' and old.client_id is not distinct from new.client_id then
+    return null;
+  end if;
+  if tg_op = 'UPDATE' and old.client_id is not null then
+    insert into public.config_changes
+      (client_id, table_name, row_id, field, change, before, changed_by)
+      values (old.client_id, 'callsling_companies', new.company_id, 'callsling_company',
+        'removed', company, who);
+  end if;
+  if new.client_id is not null then
+    insert into public.config_changes
+      (client_id, table_name, row_id, field, change, after, changed_by)
+      values (new.client_id, 'callsling_companies', new.company_id, 'callsling_company',
+        'added', company, who);
+  end if;
+  return null;
+end;
+$$;
+revoke all on function public.log_callsling_link_change() from public, anon, authenticated;
+create trigger log_callsling_link_change
+  after insert or update on public.callsling_companies
+  for each row execute function public.log_callsling_link_change();

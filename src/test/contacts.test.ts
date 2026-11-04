@@ -368,6 +368,29 @@ describe("configHistory", () => {
     expect(history.map((e) => e.id)).toEqual([8, 7]);
   });
 
+  it("says when a CallSling company was linked or unlinked, and a Facade email's forwarding changed", () => {
+    const link = { table_name: "callsling_companies", row_id: "43373", field: "callsling_company" };
+    const history = configHistory(
+      [
+        entry(1, { ...link, change: "added", after: "Flying Cow Roofing (Company 43373)" }),
+        entry(2, { ...link, change: "removed", before: "Flying Cow Roofing (Company 43373)" }),
+        entry(3, {
+          field: "forwards_to",
+          change: "changed",
+          before: "info@cow.example → nowhere",
+          after: "info@cow.example → owner@cow.example",
+          changed_by: null,
+        }),
+      ],
+      FLYING_COW,
+    );
+    expect(history.map((e) => e.what)).toEqual([
+      "Facade email forwarding changed from info@cow.example → nowhere to info@cow.example → owner@cow.example",
+      "CallSling company removed: Flying Cow Roofing (Company 43373)",
+      "CallSling company added: Flying Cow Roofing (Company 43373)",
+    ]);
+  });
+
   it("says how a Client was added, renamed and flagged", () => {
     const client = { table_name: "clients", row_id: FLYING_COW } as const;
     const history = configHistory(
