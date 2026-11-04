@@ -85,14 +85,20 @@ test("numbers seen in deliveries are listed under their company, and a Source la
   await numberRow(page, "+15550100811").getByRole("button", { name: "Save" }).click();
 
   await expect(numberRow(page, "+15550100811")).toContainText("Saved");
-  expect(backend.writes).toEqual([
-    {
-      table: "callsling_numbers",
-      method: "POST",
-      filters: {},
-      body: { tracking_number_id: "70011", phone_number: "+15550100811", source: "AI Agent - FB" },
-    },
-  ]);
+  await expect
+    .poll(() => backend.writes)
+    .toEqual([
+      {
+        table: "callsling_numbers",
+        method: "POST",
+        filters: {},
+        body: {
+          tracking_number_id: "70011",
+          phone_number: "+15550100811",
+          source: "AI Agent - FB",
+        },
+      },
+    ]);
   await shot(page, "2-label-saved", section);
 
   // The Client's view follows without a reload.
@@ -112,9 +118,9 @@ test("changing and clearing a saved label updates its row", async ({ page }) => 
 
   await expect(numberRow(page, "+15550100813")).toContainText("Saved");
   await expect(sourceField(page, "+15550100813")).toHaveValue("");
-  expect(backend.tables.callsling_numbers).toEqual([
-    { tracking_number_id: "70013", phone_number: "+15550100813", source: null },
-  ]);
+  await expect
+    .poll(() => backend.tables.callsling_numbers)
+    .toEqual([{ tracking_number_id: "70013", phone_number: "+15550100813", source: null }]);
 });
 
 test("a Client's view filters by Source, kept in the address", async ({ page }) => {
@@ -220,6 +226,6 @@ test("on a phone, a Source label still saves", async ({ page }) => {
   await sourceField(page, "+15550100812").fill("Google GBP");
   await numberRow(page, "+15550100812").getByRole("button", { name: "Save" }).click();
   await expect(numberRow(page, "+15550100812")).toContainText("Saved");
-  expect(backend.writes).toHaveLength(1);
+  await expect.poll(() => backend.writes).toHaveLength(1);
   await shot(page, "9-phone-numbers", numberRow(page, "+15550100812"));
 });

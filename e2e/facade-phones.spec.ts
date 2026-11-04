@@ -136,5 +136,5 @@ test('a Client CallSling lists no number for says "None yet", and when one appea
     "A number appears here once CallSling's daily list has it, or a call to it reaches the app.",
   );
   // Showing them reads only what the app already has, and writes nothing.
-  expect(backend.writes).toEqual([]);
+  await expect.poll(() => backend.writes).toEqual([]);
 });

@@ -1,7 +1,8 @@
 // A signed-in browser with canned data. Every request to the Supabase project is answered here, so
 // a test needs no account and nothing reaches the live backend. Tables are held in memory: reads
 // see the rows, and inserts, updates and removals change them and are recorded in `writes` for the
-// test.
+// test. A write lands some time after the click that sent it, so a spec waits for what it asserts
+// here, `await expect.poll(() => backend.writes)…`; the lint refuses a synchronous read (#133).
 import type { Page, Route } from "@playwright/test";
 
 const PROJECT_REF = "qvlbxkbnzshkpoogcdil";
