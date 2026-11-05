@@ -26,11 +26,15 @@
 // - a Client's domains are in its History the same way, each kind of write outside the app and
 //   signed in; a domain name is one Client's, and one another Client has is refused naming that
 //   Client; the browser doesn't move a domain to another Client (#111);
+// - where a Facade phone is shown is in its Client's History the same way, each kind of write
+//   outside the app and signed in, a Client-site domain's removal included; the Source labels typed
+//   before become where their numbers are shown, and the browser no longer writes the numbers
+//   (#112);
 // - the CallSling connection row isn't readable at all (#84), and since Health took over its
 //   checks it holds only the last refused delivery, with no status function over it (#101);
 // - `authenticated` may TRUNCATE no public table, since row-level security doesn't cover it, and
-//   may DELETE none but the contacts, whose policy limits it to Own email and Own phone, and a
-//   Client's domains (#84, #108, #111);
+//   may DELETE none but the contacts, whose policy limits it to Own email and Own phone, a
+//   Client's domains, and where a Facade phone is shown (#84, #108, #111, #112);
 // - the Global settings hold one row at most (#56), and a contact read from our servers is
 //   confirmed (#122);
 // - the sync's state is read-only from the browser, and its tickets aren't readable at all; a
@@ -84,16 +88,24 @@ const READ_ONLY = [
   "callsling_recordings",
   "health",
   "health_changes",
+  // Its Source is where it is shown since #112; the sync and the deliveries' trigger add its rows.
+  "callsling_numbers",
 ];
 // The browser removes rows from these alone, as their policies allow: an Own email or Own phone
-// (#108), and a Client's domain (#111).
-const DELETABLE = ["client_contacts", "client_domains"];
+// (#108), a Client's domain (#111), and where a Facade phone is shown (#112).
+const DELETABLE = ["client_contacts", "client_domains", "where_shown"];
 // No browser reads these.
 const HIDDEN = ["callsling_sync_tickets", "callsling_connection", "callsling_recording_tries"];
 
 // Rows a migration finds already there, put in just before it runs, as they were live (#99: the
 // recordings CallSling no longer has, marked gone by the migration itself). Each is checked below.
 const BEFORE = {
+  // Source labels typed on the CallSling page (#32), one on a number Drainiacz has, one on a
+  // number of no company; they become where those numbers are shown (#112).
+  "_where_shown.sql": `
+    insert into public.callsling_numbers (tracking_number_id, phone_number, company_id, source)
+    values ('980001', '+15550198001', '43639', 'Google Organic'),
+      ('980002', '+15550198002', null, 'AI Agent - FB')`,
   "_callsling_recordings_gone.sql": `
     insert into public.callsling_recordings
       (call_id, recording_url, queued_at, attempts, last_tried_at, last_error)
@@ -1649,6 +1661,222 @@ if (failures.length === 0) {
       if (says && error.message !== says)
         fail(`${what} was refused saying "${error.message}", not "${says}"`);
     }
+  }
+
+  // Where a Facade phone is shown (#112), in its Client's History: each kind of write, outside the
+  // app and signed in. A number's Client is its company's; an entry for a number no Client has is
+  // nobody's config and isn't logged. An entry arriving at a number, added or moved from another,
+  // is logged with its place; one leaving with its place in its removal; a change of place before
+  // and after. A Client-site domain removed first clears it from each entry, logged with its name.
+  const wsSetup = [
+    `insert into public.callsling_companies (company_id, company_name, client_id) values
+       ('920001', 'WS A', '${A}'), ('920002', 'WS B', '${B}'), ('920003', 'WS none', null)`,
+    `insert into public.callsling_numbers (tracking_number_id, phone_number, company_id) values
+       ('n1', '+15550109001', '920001'), ('n2', '+15550109002', '920001'),
+       ('n3', '+15550109003', '920002'), ('n4', '+15550109004', '920003')`,
+    domain("ws-a.example"),
+    domain("ws-b.example", { client_id: B }),
+  ];
+  for (const sql of wsSetup)
+    try {
+      await db.query(sql);
+    } catch (error) {
+      fail(`setting up the where-shown checks failed: ${error.message}`);
+    }
+  const site = (name) => `(select id from public.client_domains where name = '${name}')`;
+  const entry = (number, kind, { domainName = null, note = null } = {}) =>
+    `insert into public.where_shown (tracking_number_id, kind, domain_id, note)
+     values ('${number}', '${kind}', ${domainName ? site(domainName) : "null"},
+       ${note ? `'${note}'` : "null"})`;
+  const shownWrites = [
+    [
+      "a number shown on the Client's site",
+      [],
+      entry("n1", "client_site", { domainName: "ws-a.example" }),
+      ["A | added | where_shown |  | +15550109001 (Client site ws-a.example)"],
+    ],
+    [
+      "a number shown on its Google Business Profile, with a note",
+      [],
+      entry("n2", "google_business_profile", { note: "Main listing" }),
+      ["A | added | where_shown |  | +15550109002 (Google Business Profile: Main listing)"],
+    ],
+    [
+      "a number shown somewhere else, named",
+      [],
+      entry("n3", "other", { note: "Van wrap" }),
+      ["B | added | where_shown |  | +15550109003 (Van wrap)"],
+    ],
+    ["a number no Client has shown somewhere", [], entry("n4", "ad"), []],
+    [
+      "where a number is shown changed to another kind",
+      [entry("n2", "ad")],
+      `update public.where_shown set kind = 'social_media' where tracking_number_id = 'n2' and kind = 'ad'`,
+      ["A | changed | where_shown | +15550109002 (Ad) | +15550109002 (Social media)"],
+    ],
+    [
+      "a Client site's domain and note set",
+      [entry("n2", "client_site")],
+      `update public.where_shown set domain_id = ${site("ws-b.example")}, note = 'footer'
+       where tracking_number_id = 'n2' and kind = 'client_site'`,
+      [
+        "A | changed | where_shown | +15550109002 (Client site) | +15550109002 (Client site ws-b.example: footer)",
+      ],
+    ],
+    [
+      "an entry moved to a number of another Client",
+      [entry("n1", "social_media")],
+      `update public.where_shown set tracking_number_id = 'n3'
+       where tracking_number_id = 'n1' and kind = 'social_media'`,
+      [
+        "A | removed | where_shown | +15550109001 (Social media) | ",
+        "B | added | where_shown |  | +15550109003 (Social media)",
+      ],
+    ],
+    [
+      "an entry moved to a number no Client has",
+      [entry("n1", "other", { note: "Flyer" })],
+      `update public.where_shown set tracking_number_id = 'n4' where note = 'Flyer'`,
+      ["A | removed | where_shown | +15550109001 (Flyer) | "],
+    ],
+    [
+      "an entry given a new id",
+      [entry("n1", "other", { note: "Radio" })],
+      `update public.where_shown set id = gen_random_uuid() where note = 'Radio'`,
+      [
+        "A | removed | where_shown | +15550109001 (Radio) | ",
+        "A | added | where_shown |  | +15550109001 (Radio)",
+      ],
+    ],
+    [
+      "when an entry was added changed",
+      [entry("n1", "other", { note: "Mailer" })],
+      `update public.where_shown set created_at = now() - interval '1 day' where note = 'Mailer'`,
+      [],
+    ],
+    [
+      "an entry written again as it was",
+      [],
+      `update public.where_shown set kind = kind, domain_id = domain_id, note = note
+       where tracking_number_id = 'n1'`,
+      [],
+    ],
+    [
+      "an entry removed",
+      [entry("n1", "other", { note: "Billboard" })],
+      `delete from public.where_shown where note = 'Billboard'`,
+      ["A | removed | where_shown | +15550109001 (Billboard) | "],
+    ],
+    [
+      "a Client site's domain removed",
+      [domain("ws-gone.example"), entry("n2", "client_site", { domainName: "ws-gone.example" })],
+      `delete from public.client_domains where name = 'ws-gone.example'`,
+      [
+        "A | changed | where_shown | +15550109002 (Client site ws-gone.example) | +15550109002 (Client site)",
+        `A | removed | domain | ws-gone.example (Client site; ${unknown}) | `,
+      ],
+    ],
+  ];
+  for (const [what, setup, write, want] of shownWrites) {
+    try {
+      for (const sql of setup) await db.query(sql);
+      const since = (await db.query(`select max(id) as id from public.config_changes`)).rows[0].id;
+      await db.query(write);
+      const { rows } = await db.query(
+        `select client_id, change, field, before, after, changed_by from public.config_changes
+         where id > $1 order by id`,
+        [since],
+      );
+      const got = JSON.stringify(
+        rows.map((e) =>
+          [named[e.client_id] ?? e.client_id, e.change, e.field, e.before, e.after].join(" | "),
+        ),
+      );
+      if (got !== JSON.stringify(want))
+        fail(`${what} was logged as ${got}, not ${JSON.stringify(want)}`);
+      if (rows.some((e) => e.changed_by !== null)) fail(`${what} named someone, outside the app`);
+    } catch (error) {
+      fail(`${what} failed: ${error.message}`);
+    }
+  }
+
+  // Signed in, an entry is added, changed and removed on the config page, each logged with who.
+  try {
+    const since = (await db.query(`select max(id) as id from public.config_changes`)).rows[0].id;
+    await signedIn(
+      `insert into public.where_shown (tracking_number_id, kind, note)
+       values ('n1', 'ad', 'Signed in')`,
+    );
+    await signedIn(`update public.where_shown set kind = 'social_media' where note = 'Signed in'`);
+    await signedIn(`delete from public.where_shown where note = 'Signed in'`);
+    const { rows } = await db.query(
+      `select change, changed_by from public.config_changes
+       where id > $1 and table_name = 'where_shown' order by id`,
+      [since],
+    );
+    const got = JSON.stringify(rows.map((e) => [e.change, e.changed_by].join(" | ")));
+    const want = JSON.stringify([
+      "added | stefan@example.com",
+      "changed | stefan@example.com",
+      "removed | stefan@example.com",
+    ]);
+    if (got !== want) fail(`where a number is shown, signed in, was logged as ${got}, not ${want}`);
+  } catch (error) {
+    fail(`adding, changing or removing where a number is shown signed in failed: ${error.message}`);
+  }
+  await refusedFromBrowser(
+    `insert into public.where_shown (tracking_number_id, kind, created_at)
+     values ('n1', 'ad', now() - interval '1 year')`,
+    "say when a where-shown entry was added",
+  );
+  for (const [what, write] of [
+    [
+      "a domain on a place that isn't a Client site",
+      entry("n1", "ad", { domainName: "ws-a.example" }),
+    ],
+    ["somewhere else not named", entry("n1", "other")],
+    ["an empty note", entry("n1", "ad", { note: " " })],
+    ["a kind that isn't one", entry("n1", "billboard")],
+    ["a number the app doesn't have", entry("n9", "ad")],
+    ["where numbers are shown truncated", "truncate public.where_shown"],
+  ]) {
+    try {
+      await db.query(write);
+      fail(`${what} wasn't refused`);
+    } catch {
+      // refused, as it should be
+    }
+  }
+
+  // The Source labels typed on the CallSling page before (put in just before the migration, see
+  // BEFORE) are where those numbers are shown now, somewhere else named as the label was, logged
+  // for a number a Client has; the label column is gone.
+  try {
+    const moved = await db.query(
+      `select tracking_number_id, kind, note from public.where_shown
+       where tracking_number_id in ('980001', '980002') order by tracking_number_id`,
+    );
+    const got = JSON.stringify(moved.rows.map((r) => [r.tracking_number_id, r.kind, r.note]));
+    const want = JSON.stringify([
+      ["980001", "other", "Google Organic"],
+      ["980002", "other", "AI Agent - FB"],
+    ]);
+    if (got !== want) fail(`the Source labels moved as ${got}, not ${want}`);
+    const logged = await db.query(
+      `select change, after, changed_by from public.config_changes
+       where table_name = 'where_shown' and after like '+15550198%' order by id`,
+    );
+    const gotLog = JSON.stringify(logged.rows.map((e) => [e.change, e.after, e.changed_by]));
+    const wantLog = JSON.stringify([["added", "+15550198001 (Google Organic)", null]]);
+    if (gotLog !== wantLog)
+      fail(`moving the Source labels was logged as ${gotLog}, not ${wantLog}`);
+    const column = await db.query(
+      `select 1 from information_schema.columns
+       where table_schema = 'public' and table_name = 'callsling_numbers' and column_name = 'source'`,
+    );
+    if (column.rows.length) fail("public.callsling_numbers still has the source column");
+  } catch (error) {
+    fail(`moving the Source labels failed: ${error.message}`);
   }
 
   for (const change of [

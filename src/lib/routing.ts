@@ -1,7 +1,8 @@
 // Which Client each Message belongs to (#27, "Routing"). A pure function over what is stored: the
 // deliveries and API rows, read into Messages (#68), the CallSling companies with their links, and
-// the tracking numbers with their companies and Source labels. Nothing is routed by names in code, and nothing is dropped: a
-// Message no link claims waits in Unassigned (Stefan, 2026-10-18, #26).
+// the tracking numbers with their companies, and where each number is shown, which is its Source
+// (#112). Nothing is routed by names in code, and nothing is dropped: a Message no link claims
+// waits in Unassigned (Stefan, 2026-10-18, #26).
 import type { StoredApiRow, StoredDelivery } from "@/lib/callsling";
 import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
 import {
@@ -11,6 +12,7 @@ import {
   type Message,
   type UnreadDelivery,
 } from "@/lib/messages";
+import { numberSources, type WhereShownRow } from "@/lib/where-shown";
 
 // A company seen in a delivery that the companies table doesn't have yet, named as CallSling named
 // it in its newest call. The CallSling page lists it as not assigned.
@@ -23,11 +25,12 @@ export type UnknownCompany = {
   callCount: number;
 };
 
-// Where a Client's calls come from (#32): a tracking number's Source label, shared by every number
-// with that label, or the phone number itself while it has none (#27, story 27).
+// Where a Client's calls come from (#32, #112): where a tracking number is shown, shared by every
+// number shown in the same places, or the phone number itself while it is shown nowhere (#27,
+// story 27). `labelled` is shown somewhere.
 export type Source = { name: string; labelled: boolean; count: number };
 
-// A tracking number seen in a delivery, with its saved Source label if it has one. Its phone
+// A tracking number seen in a delivery, with its Source if it is shown somewhere. Its phone
 // number and company are from its newest call, named as the companies table names them, or as
 // CallSling did for a company the table doesn't have yet.
 export type SeenNumber = {
@@ -68,11 +71,13 @@ export function routeMessages({
   apiRows = [],
   companies,
   numbers = [],
+  whereShown = [],
 }: {
   deliveries: StoredDelivery[];
   apiRows?: StoredApiRow[];
   companies: CallSlingCompany[];
   numbers?: CallSlingNumber[];
+  whereShown?: WhereShownRow[];
 }): Routing {
   // By company, not campaign (#67): API calls name neither, so theirs is their tracking number's.
   // A number with no company (an Inactive one, say) leaves its calls in Unassigned.
@@ -88,12 +93,7 @@ export function routeMessages({
     },
     company: (id) => ({ id, name: linkOf.get(id)?.company_name ?? `Company ${id}` }),
   });
-  const labelOf = new Map(
-    numbers.flatMap((n) => {
-      const label = n.source?.trim();
-      return label ? [[n.tracking_number_id, label] as const] : [];
-    }),
-  );
+  const labelOf = numberSources(whereShown);
   const byClient = new Map<string, Message[]>();
   const unassigned: Message[] = [];
 

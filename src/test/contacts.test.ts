@@ -519,7 +519,6 @@ function numberRow(id: number, phone: string, companyId: string): CallSlingNumbe
     tracking_number_id: String(id),
     phone_number: phone,
     company_id: companyId,
-    source: null,
   };
 }
 

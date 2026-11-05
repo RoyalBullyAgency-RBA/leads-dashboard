@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
 import { routeMessages } from "@/lib/routing";
+import type { WhereShownRow } from "@/lib/where-shown";
 import type { Message } from "@/lib/messages";
 import {
   apiCallPayload,
@@ -180,9 +181,27 @@ function callTo(id: number, companyId: number, numberId: number, phone = `+15550
   );
 }
 
-function number(id: number, source: string | null, phone = `+1555019${id}`): CallSlingNumber {
-  return { tracking_number_id: String(id), phone_number: phone, company_id: null, source };
+function number(id: number, phone = `+1555019${id}`): CallSlingNumber {
+  return { tracking_number_id: String(id), phone_number: phone, company_id: null };
 }
+
+// Where a number is shown (#112): a place of a kind, or somewhere else named, as a Source label
+// set on the CallSling page before #112 became.
+function shown(
+  id: number,
+  kind: WhereShownRow["kind"],
+  note: string | null = null,
+  domainId: string | null = null,
+): WhereShownRow {
+  return {
+    id: `${id}-${kind}-${note ?? ""}-${domainId ?? ""}`,
+    tracking_number_id: String(id),
+    kind,
+    domain_id: domainId,
+    note,
+  };
+}
+const elsewhere = (id: number, note: string) => shown(id, "other", note);
 
 describe("a Client's Sources", () => {
   it("groups its Messages by their numbers' Source labels, with counts, most first", () => {
@@ -190,10 +209,10 @@ describe("a Client's Sources", () => {
     const routed = routeMessages({
       deliveries: [callTo(1, 20, 501), callTo(2, 30, 502), callTo(3, 20, 503), callTo(4, 20, 501)],
       companies: [company("20", ART), company("30", ART)],
-      numbers: [
-        number(501, "Google Organic"),
-        number(502, "Google Organic"),
-        number(503, "AI Agent - FB"),
+      whereShown: [
+        elsewhere(501, "Google Organic"),
+        elsewhere(502, "Google Organic"),
+        elsewhere(503, "AI Agent - FB"),
       ],
     });
 
@@ -207,8 +226,8 @@ describe("a Client's Sources", () => {
     const routed = routeMessages({
       deliveries: [callTo(1, 20, 501, "+15550190001"), callTo(2, 20, 502, "+15550190002")],
       companies: [company("20", FLYING_COW)],
-      // 502 has a row whose label was cleared.
-      numbers: [number(502, null, "+15550190002")],
+      // 502 has a row, and is shown nowhere.
+      numbers: [number(502, "+15550190002")],
     });
 
     expect(routed.sourcesFor(FLYING_COW)).toEqual([
@@ -221,7 +240,7 @@ describe("a Client's Sources", () => {
     const routed = routeMessages({
       deliveries: [callTo(1, 20, 501), callTo(2, 20, 502, "+15550190002"), callTo(3, 20, 501)],
       companies: [company("20", FLYING_COW)],
-      numbers: [number(501, "AI Agent - FB")],
+      whereShown: [elsewhere(501, "AI Agent - FB")],
     });
 
     expect(keys(routed.messagesFor(FLYING_COW, "AI Agent - FB"))).toEqual(["d1", "d3"]);
@@ -248,7 +267,8 @@ describe("a Client's Sources", () => {
         company("20", FLYING_COW, { company_name: "Flying Cow Roofing", campaign_name: "WB" }),
         company("30", null, { company_name: "Anderson Plumbing", campaign_name: "Anderson" }),
       ],
-      numbers: [number(502, "Google Organic"), number(777, "Never called")],
+      numbers: [number(502), number(777)],
+      whereShown: [elsewhere(502, "Google Organic"), elsewhere(777, "Never called")],
     });
 
     expect(routed.numbers).toEqual([
@@ -289,10 +309,60 @@ describe("a Client's Sources", () => {
     const routed = routeMessages({
       deliveries: [callTo(1, 20, 501)],
       companies: [company("20", null)],
-      numbers: [number(501, "Google Organic")],
+      whereShown: [elsewhere(501, "Google Organic")],
     });
 
     expect(routed.sourcesFor(FLYING_COW)).toEqual([]);
+  });
+
+  it("gives a number shown in one place that place as its Source", () => {
+    const routed = routeMessages({
+      deliveries: [callTo(1, 20, 501), callTo(2, 20, 502), callTo(3, 20, 503)],
+      companies: [company("20", FLYING_COW)],
+      whereShown: [
+        shown(501, "google_business_profile"),
+        // A note says which, but the Source is the kind of place.
+        shown(502, "ad", "Spring mailer"),
+        shown(503, "client_site", null, "domain-flyingcow"),
+      ],
+    });
+
+    expect(routed.messagesFor(FLYING_COW).map(routed.sourceOf)).toEqual([
+      "Google Business Profile",
+      "Ad",
+      "Client site",
+    ]);
+  });
+
+  it("gives a number shown in several places one Source naming them all, since a call can't say which", () => {
+    const routed = routeMessages({
+      deliveries: [callTo(1, 20, 501), callTo(2, 20, 502), callTo(3, 20, 501)],
+      companies: [company("20", FLYING_COW)],
+      whereShown: [
+        shown(501, "google_business_profile"),
+        shown(501, "client_site", null, "domain-flyingcow"),
+        shown(502, "social_media"),
+        shown(502, "other", "Van wrap"),
+        shown(502, "client_site", null, "domain-flyingcow"),
+        // Two Client sites are one kind of place.
+        shown(502, "client_site", null, "domain-flyingcow-2"),
+      ],
+    });
+
+    expect(routed.sourcesFor(FLYING_COW)).toEqual([
+      { name: "Client site or Google Business Profile", labelled: true, count: 2 },
+      { name: "Client site, Social media or Van wrap", labelled: true, count: 1 },
+    ]);
+  });
+
+  it("gives a number shown nowhere the number itself as its Source", () => {
+    const routed = routeMessages({
+      deliveries: [callTo(1, 20, 501, "+15550190001")],
+      companies: [company("20", FLYING_COW)],
+      whereShown: [shown(502, "google_business_profile")],
+    });
+
+    expect(routed.messagesFor(FLYING_COW).map(routed.sourceOf)).toEqual(["+15550190001"]);
   });
 });
 
@@ -385,7 +455,6 @@ describe("routeMessages with API calls (#68)", () => {
     tracking_number_id: String(id),
     phone_number: `+1555019${id}`,
     company_id: companyId,
-    source: null,
   });
 
   it("sends an API call to its Client through its tracking number's company", () => {

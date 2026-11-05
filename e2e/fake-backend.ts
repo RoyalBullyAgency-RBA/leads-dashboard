@@ -36,8 +36,27 @@ export type FakeNumber = {
   // The company an API call on this number belongs to (#67, #68); a test whose calls all come from
   // the webhook may leave it out.
   company_id?: string | null;
-  source: string | null;
 };
+
+// Where a Facade phone is shown, its Source (*_where_shown.sql, #112). A Source label typed on the
+// CallSling page before #112 is an entry of somewhere else, named as the label was: `labelled`.
+export type FakeWhereShown = {
+  id: string;
+  tracking_number_id: string;
+  kind: "client_site" | "google_business_profile" | "ad" | "social_media" | "other";
+  domain_id: string | null;
+  note: string | null;
+};
+
+export function labelled(trackingNumberId: string, label: string): FakeWhereShown {
+  return {
+    id: `shown-${trackingNumberId}-${label}`,
+    tracking_number_id: trackingNumberId,
+    kind: "other",
+    domain_id: null,
+    note: label,
+  };
+}
 
 // A row read from CallSling's API, kept as received (supabase/migrations/*_callsling_api_rows.sql).
 export type FakeApiRow = {
@@ -205,6 +224,9 @@ export type FakeTables = {
   // delivery names (supabase/migrations/*_callsling_numbers.sql); the app doesn't rely on it, so
   // an empty table here also stands for a number seen only in the browser.
   callsling_numbers: FakeNumber[];
+  // Empty unless a test gives it rows: no number is shown anywhere, so each is its own Source. The
+  // browser adds, changes and removes them (#112).
+  where_shown: FakeWhereShown[];
   // Empty unless a test gives it rows. The browser adds, changes and removes Own emails and Own
   // phones typed in the app, and nothing else (#108).
   client_contacts: FakeContact[];
@@ -453,6 +475,25 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
         if (before[field] !== after![field])
           entry(row["id"], field, "changed", before[field], after![field]);
   }
+  if (table === "where_shown") {
+    // Under the number's Client, its company's; a number no Client has is nobody's config.
+    const clientOf = (r: Row) => {
+      const number = backend.tables.callsling_numbers.find(
+        (n) => n.tracking_number_id === r["tracking_number_id"],
+      );
+      return backend.tables.callsling_companies.find((c) => c.company_id === number?.company_id)
+        ?.client_id;
+    };
+    const was = before && clientOf(before);
+    const now = after && clientOf(after);
+    const moved = before && after && before["tracking_number_id"] !== after["tracking_number_id"];
+    if (was && (!after || moved))
+      entry(was, "where_shown", "removed", shownText(backend, before), null);
+    if (now && (!before || moved))
+      entry(now, "where_shown", "added", null, shownText(backend, after));
+    else if (now && before && !moved && shownText(backend, before) !== shownText(backend, after!))
+      entry(now, "where_shown", "changed", shownText(backend, before), shownText(backend, after!));
+  }
   if (table === "client_domains") {
     const name = (r: Row) => String(r["name"]);
     if (!before) entry(row["client_id"], "domain", "added", null, domainText(after!));
@@ -477,6 +518,25 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       entry(before["client_id"], "callsling_company", "removed", company, null);
     if (row["client_id"]) entry(row["client_id"], "callsling_company", "added", null, company);
   }
+}
+
+// How the where-shown trigger writes an entry: the number and its place (*_where_shown.sql).
+const KIND_TEXT: Record<string, string> = {
+  client_site: "Client site",
+  google_business_profile: "Google Business Profile",
+  ad: "Ad",
+  social_media: "Social media",
+};
+function shownText(backend: FakeBackend, r: Row): string {
+  const phone = backend.tables.callsling_numbers.find(
+    (n) => n.tracking_number_id === r["tracking_number_id"],
+  )?.phone_number;
+  const domain = backend.tables.client_domains.find((d) => d.id === r["domain_id"])?.name;
+  const place =
+    r["kind"] === "other"
+      ? String(r["note"])
+      : `${KIND_TEXT[String(r["kind"])]}${domain ? ` ${domain}` : ""}${r["note"] ? `: ${String(r["note"])}` : ""}`;
+  return `${phone} (${place})`;
 }
 
 // How the domains' trigger writes a domain and each of its fields (*_client_domains.sql).
@@ -523,12 +583,20 @@ const DOMAIN_FIELD_COLUMNS = [
 const GRANTED_COLUMNS: Record<string, Record<string, string[]>> = {
   client_contacts: { POST: ["client_id", "kind", "value"], PATCH: ["value"] },
   client_domains: { POST: ["client_id", ...DOMAIN_FIELD_COLUMNS], PATCH: DOMAIN_FIELD_COLUMNS },
+  where_shown: {
+    POST: ["tracking_number_id", "kind", "domain_id", "note"],
+    PATCH: ["kind", "domain_id", "note"],
+  },
 };
-// The browser removes rows from these alone (#108, #111).
-const DELETABLE = ["client_contacts", "client_domains"];
+// The browser removes rows from these alone (#108, #111, #112).
+const DELETABLE = ["client_contacts", "client_domains", "where_shown"];
+// The browser only reads these: the History, which the triggers write (#108), and the numbers,
+// which the sync and the deliveries' trigger add since a number's Source moved to where it is
+// shown (#112).
+const READ_ONLY = ["config_changes", "callsling_numbers"];
 // A read never gets here.
 function refusedByGrant(table: string, method: string, body: unknown): boolean {
-  if (table === "config_changes") return true;
+  if (READ_ONLY.includes(table)) return true;
   const columns = GRANTED_COLUMNS[table]?.[method];
   if (!columns) return false;
   const rows = (Array.isArray(body) ? body : [body ?? {}]) as Row[];
@@ -556,6 +624,7 @@ export async function signedInWith(
       health: [],
       health_changes: [],
       client_domains: [],
+      where_shown: [],
       ...tables,
       client_contacts: contacts,
       config_changes: tables.config_changes ?? serverReadHistory(contacts),
@@ -725,6 +794,7 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
             origin_date: E2E_CHANGED_AT.toISOString().slice(0, 10),
           }
         : {}),
+      ...(table === "where_shown" ? { id: crypto.randomUUID(), domain_id: null, note: null } : {}),
       ...(table === "client_domains"
         ? {
             id: crypto.randomUUID(),
@@ -748,6 +818,25 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
         },
       });
     }
+    // A where-shown entry names a number the database has (its foreign key).
+    const unknownNumber =
+      table === "where_shown" &&
+      added.some(
+        (row) =>
+          !backend.tables.callsling_numbers.some(
+            (n) => n.tracking_number_id === (row as Row)["tracking_number_id"],
+          ),
+      );
+    if (unknownNumber) {
+      backend.writes.pop();
+      return route.fulfill({
+        status: 409,
+        json: {
+          code: "23503",
+          message: 'insert or update on table "where_shown" violates foreign key constraint',
+        },
+      });
+    }
     rows.push(...added);
     for (const row of added) logConfigChange(backend, table, undefined, row);
     return answer(added);
@@ -767,6 +856,13 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
     backend.writes.push({ table, method, filters, body: null });
     const removed = rows.filter((row) => matches(row) && browserWrites(table, row));
     for (const row of removed) {
+      // A Client-site domain is first cleared from each entry that names it (#112).
+      if (table === "client_domains")
+        for (const shown of backend.tables.where_shown.filter((w) => w.domain_id === row["id"])) {
+          const was = { ...shown };
+          shown.domain_id = null;
+          logConfigChange(backend, "where_shown", was, shown);
+        }
       rows.splice(rows.indexOf(row), 1);
       logConfigChange(backend, table, row, undefined);
     }

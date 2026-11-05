@@ -96,7 +96,8 @@ by created desc limit 5` for each run's result. A run keeps about 50 recordings,
   - the anon role is granted nothing;
   - `authenticated` may TRUNCATE no public table (#84), and may DELETE none but
     `client_contacts`, whose policy limits it to Own email and Own phone (#108), and
-    `client_domains`, a Client's domains (#111);
+    `client_domains`, a Client's domains (#111), and `where_shown`, where a Facade phone is shown
+    (#112);
   - a CallSling delivery is always stored, whatever its payload.
 
   CI runs it on every push.

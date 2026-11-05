@@ -16,6 +16,7 @@ import type { StoredApiRow } from "@/lib/callsling";
 import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
 import { trackingNumbersOf } from "@/lib/messages";
 import type { SeenNumber } from "@/lib/routing";
+import { WHERE_SHOWN_KINDS, byPlace, sourceName, type WhereShownRow } from "@/lib/where-shown";
 
 // The generated Database types don't know this table yet; Lovable regenerates them on sync.
 const db = () => supabase as unknown as SupabaseClient;
@@ -389,6 +390,62 @@ function partyLabel(party: DomainParty | null, company: string | null): string {
   return "None yet";
 }
 
+// Where a Facade phone is shown (#112): each place, its Source, and two flags, worked out here and
+// never stored, that warn and never stop a save (#102, stories 26-28).
+export type ShownPlace = {
+  row: WhereShownRow;
+  // "Client site flyingcow.com", "Ad: Spring mailer", or somewhere else by its name, "Van wrap".
+  place: string;
+};
+
+export type NumberShown = {
+  places: ShownPlace[];
+  // The places as one Source, or the number itself when it is shown nowhere.
+  source: string;
+  // "Shown in two places"; "On another Client's site: nusunn.com, Nu Sunn's".
+  flags: string[];
+};
+
+export function whereShown({
+  trackingNumberId,
+  phone,
+  rows,
+  domains,
+  clients,
+  clientId,
+}: {
+  trackingNumberId: string;
+  phone: string;
+  // Every number's entries, and every Client's domains and names.
+  rows: WhereShownRow[];
+  domains: DomainRow[];
+  clients: { id: string; name: string }[];
+  clientId: string;
+}): NumberShown {
+  const mine = rows.filter((r) => r.tracking_number_id === trackingNumberId).sort(byPlace);
+  const domainOf = new Map(domains.map((d) => [d.id, d]));
+  const flags = mine.length >= 2 ? ["Shown in two places"] : [];
+  for (const row of mine) {
+    const site = row.domain_id ? domainOf.get(row.domain_id) : undefined;
+    if (row.kind !== "client_site" || !site || site.client_id === clientId) continue;
+    const holder = clients.find((c) => c.id === site.client_id)?.name ?? "another Client";
+    flags.push(`On another Client's site: ${site.name}, ${holder}'s`);
+  }
+  return {
+    places: mine.map((row) => ({ row, place: placeText(row, domainOf) })),
+    source: sourceName(mine) ?? phone,
+    flags,
+  };
+}
+
+// As History writes it too (*_where_shown.sql).
+function placeText(row: WhereShownRow, domainOf: Map<string, DomainRow>): string {
+  if (row.kind === "other") return row.note ?? WHERE_SHOWN_KINDS.other;
+  const domain = row.domain_id ? domainOf.get(row.domain_id)?.name : undefined;
+  const place = domain ? `${WHERE_SHOWN_KINDS[row.kind]} ${domain}` : WHERE_SHOWN_KINDS[row.kind];
+  return row.note ? `${place}: ${row.note}` : place;
+}
+
 // What the config page writes for a domain: everything but its Client and id.
 export type DomainInput = Omit<DomainRow, "id" | "client_id">;
 
@@ -499,6 +556,7 @@ const FIELD_LABELS: Record<string, string> = {
   domain_owner: "Domain owner",
   domain_dns: "Domain DNS control",
   domain_mail: "Domain mail host",
+  where_shown: "Where shown",
 };
 
 // A Client's History, newest first; two entries of one moment in the order they were written.

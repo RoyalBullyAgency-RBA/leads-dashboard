@@ -1,7 +1,10 @@
-// #32: Source labels typed in on the CallSling page, a Client's view filtered by Source (picked on
-// its People by Source panel since #51), and what feeds the Client. Screenshots go to .scratch/leads-dashboard/screens/32/ for the ticket.
+// #32: Sources shown on the CallSling page, a Client's view filtered by Source (picked on its
+// People by Source panel since #51), and what feeds the Client. Since #112 a number's Source is
+// where it is shown, set on its Client's config page; a label typed on the CallSling page before
+// became an entry of somewhere else named as it was (`labelled`), and still filters the same.
+// Screenshots go to .scratch/leads-dashboard/screens/32/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
-import { CLIENT_IDS, fakeCall, fakeDelivery, signedInWith, type FakeNumber } from "./fake-backend";
+import { CLIENT_IDS, fakeCall, fakeDelivery, labelled, signedInWith } from "./fake-backend";
 import { leadRows, screenshots, switcher } from "./helpers";
 
 // A call to one of a few tracking numbers, so numbers are shared between calls.
@@ -39,33 +42,28 @@ const deliveries = [
   ),
 ];
 
-const label = (id: number, source: string | null): FakeNumber => ({
-  tracking_number_id: String(70000 + id),
-  phone_number: `+155501008${id}`,
-  source,
+// A number's row, and the label typed for it on the CallSling page before #112, as the migration
+// leaves it: where the number is shown, somewhere else named as the label was.
+const label = (id: number, source: string) => ({
+  callsling_numbers: [{ tracking_number_id: String(70000 + id), phone_number: `+155501008${id}` }],
+  where_shown: [labelled(String(70000 + id), source)],
 });
 
 const shot = screenshots(32);
 
 const numbersSection = (page: Page) => page.getByRole("region", { name: "Numbers" });
-const sourceField = (page: Page, phone: string) =>
-  page.getByRole("textbox", { name: `Source for ${phone}`, exact: true });
 const numberRow = (page: Page, phone: string) =>
-  numbersSection(page)
-    .getByRole("listitem")
-    .filter({ has: sourceField(page, phone) });
+  numbersSection(page).getByRole("listitem").filter({ hasText: phone });
 const chips = (page: Page) => page.getByRole("group", { name: "Sources" }).getByRole("button");
 const chip = (page: Page, name: RegExp) =>
   page.getByRole("group", { name: "Sources" }).getByRole("button", { name });
 const channels = (page: Page) => page.getByRole("region", { name: "Where this comes from" });
 
-test("numbers seen in deliveries are listed under their company, and a Source label saves", async ({
+test("numbers seen in deliveries are listed under their company with their Source, which is set on the Client's config page", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1300 });
-  const backend = await signedInWith(page, deliveries, {
-    callsling_numbers: [label(13, "Main Number")],
-  });
+  const backend = await signedInWith(page, deliveries, label(13, "Main Number"));
   await page.goto("/callsling");
 
   const section = numbersSection(page);
@@ -76,55 +74,27 @@ test("numbers seen in deliveries are listed under their company, and a Source la
     /Flying Cow Roofing/,
     /Fresh Paint Co/,
   ]);
-  await expect(sourceField(page, "+15550100813")).toHaveValue("Main Number");
-  await expect(sourceField(page, "+15550100811")).toHaveValue("");
+  await expect(numberRow(page, "+15550100813")).toContainText("Main Number");
+  await expect(numberRow(page, "+15550100811")).toContainText("No Source yet");
   await expect(numberRow(page, "+15550100811")).toContainText("2 calls");
+  // Shown, not edited here (#112).
+  await expect(section.getByRole("textbox")).toHaveCount(0);
+  await expect(section.getByRole("button")).toHaveCount(0);
+  await expect(numberRow(page, "+15550100814")).toContainText(
+    "Link its company to a Client to set where it is shown.",
+  );
   await shot(page, "1-numbers", section);
 
-  await sourceField(page, "+15550100811").fill("AI Agent - FB");
-  await numberRow(page, "+15550100811").getByRole("button", { name: "Save" }).click();
-
-  await expect(numberRow(page, "+15550100811")).toContainText("Saved");
-  await expect
-    .poll(() => backend.writes)
-    .toEqual([
-      {
-        table: "callsling_numbers",
-        method: "POST",
-        filters: {},
-        body: {
-          tracking_number_id: "70011",
-          phone_number: "+15550100811",
-          source: "AI Agent - FB",
-        },
-      },
-    ]);
-  await shot(page, "2-label-saved", section);
-
-  // The Client's view follows without a reload.
-  await switcher(page).click();
-  await page.getByRole("menuitem", { name: /Flying Cow Roofing/ }).click();
-  await expect(chip(page, /AI Agent - FB/)).toContainText("2 people");
+  await section.getByRole("link", { name: "Set where +15550100811 is shown" }).click();
+  await expect(page).toHaveURL(new RegExp(`/clients/${CLIENT_IDS.flyingCow}/config$`));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Flying Cow Roofing");
+  await expect.poll(() => backend.writes).toEqual([]);
 });
 
-test("changing and clearing a saved label updates its row", async ({ page }) => {
-  const backend = await signedInWith(page, deliveries, {
-    callsling_numbers: [label(13, "Main Number")],
-  });
-  await page.goto("/callsling");
-
-  await sourceField(page, "+15550100813").fill("");
-  await sourceField(page, "+15550100813").press("Enter");
-
-  await expect(numberRow(page, "+15550100813")).toContainText("Saved");
-  await expect(sourceField(page, "+15550100813")).toHaveValue("");
-  await expect
-    .poll(() => backend.tables.callsling_numbers)
-    .toEqual([{ tracking_number_id: "70013", phone_number: "+15550100813", source: null }]);
-});
-
-test("a Client's view filters by Source, kept in the address", async ({ page }) => {
-  await signedInWith(page, deliveries, { callsling_numbers: [label(11, "Google Organic")] });
+test("a Client's view filters by Source, kept in the address, a label set before #112 included", async ({
+  page,
+}) => {
+  await signedInWith(page, deliveries, label(11, "Google Organic"));
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
 
   await expect(chips(page)).toHaveText([
@@ -168,7 +138,7 @@ test("a Source the Client doesn't have shows all its Leads", async ({ page }) =>
 test("the bottom of the view shows what feeds the Client, or says nothing does", async ({
   page,
 }) => {
-  await signedInWith(page, deliveries, { callsling_numbers: [label(11, "Google Organic")] });
+  await signedInWith(page, deliveries, label(11, "Google Organic"));
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
 
   const panel = channels(page);
@@ -200,7 +170,7 @@ test("the bottom of the view shows what feeds the Client, or says nothing does",
 
 test("on a phone, Sources filter and what feeds the Client shows", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await signedInWith(page, deliveries, { callsling_numbers: [label(11, "Google Organic")] });
+  await signedInWith(page, deliveries, label(11, "Google Organic"));
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
 
   await expect(chips(page)).toHaveCount(3);
@@ -216,16 +186,4 @@ test("on a phone, Sources filter and what feeds the Client shows", async ({ page
   // Nothing spills sideways.
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(width).toBeLessThanOrEqual(390);
-});
-
-test("on a phone, a Source label still saves", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const backend = await signedInWith(page, deliveries);
-  await page.goto("/callsling");
-
-  await sourceField(page, "+15550100812").fill("Google GBP");
-  await numberRow(page, "+15550100812").getByRole("button", { name: "Save" }).click();
-  await expect(numberRow(page, "+15550100812")).toContainText("Saved");
-  await expect.poll(() => backend.writes).toHaveLength(1);
-  await shot(page, "9-phone-numbers", numberRow(page, "+15550100812"));
 });

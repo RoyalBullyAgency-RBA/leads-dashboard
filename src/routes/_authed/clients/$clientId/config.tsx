@@ -7,7 +7,8 @@
 // under campaign and company (#110), so they mirror CallSling.
 // So is what it gets from Global (#56), which is changed only where the Global page says. Its
 // domains are edited here (#111), and its business details list its Client sites: its domains with
-// a Client-site role.
+// a Client-site role. Where each Facade phone is shown is set here too (#112): its Source, with the
+// two flags.
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { useId, type ReactNode } from "react";
@@ -19,6 +20,7 @@ import { GlobalSettingsList } from "@/components/global-settings";
 import { LoadError } from "@/components/message-list";
 import { NotAClient } from "@/components/not-a-client";
 import { OwnContacts } from "@/components/own-contacts";
+import { WhereShown, type PlacesData } from "@/components/where-shown";
 import {
   errorMessage,
   useApiRows,
@@ -30,6 +32,7 @@ import {
   useConfigChanges,
   useGlobalSettings,
   useRouting,
+  useWhereShown,
 } from "@/hooks/use-routing";
 import type { CallSlingCompany, Client } from "@/lib/clients";
 import {
@@ -61,6 +64,12 @@ function ConfigPage() {
   const apiRows = useApiRows();
   const numbers = useCallSlingNumbers();
   const domains = useClientDomains();
+  const shown = useWhereShown();
+  // Where each Facade phone is shown, with every Client's sites and names for its flags.
+  const places: PlacesData | null =
+    shown.data && domains.data && clients.data
+      ? { rows: shown.data, domains: domains.data, clients: clients.data }
+      : null;
   const { routing, error: routingError } = useRouting();
   const client = clients.data?.find((c) => c.id === clientId);
   // The contacts, the Facade phones CallSling lists or routing has seen, and what the Client gets
@@ -114,7 +123,9 @@ function ConfigPage() {
         <ContactsField
           clientId={client.id}
           view={view}
+          places={places}
           error={viewError ? errorMessage(viewError) : null}
+          placesError={shown.error ? errorMessage(shown.error) : null}
         />
         <FromGlobalField
           settings={view?.fromGlobal ?? null}
@@ -219,11 +230,15 @@ function CallSlingField({
 function ContactsField({
   clientId,
   view,
+  places,
   error,
+  placesError,
 }: {
   clientId: string;
   view: ClientContactView | null;
+  places: PlacesData | null;
   error: string | null;
+  placesError: string | null;
 }) {
   const hint = view ? readFrom(view.asOf) : "Read from our servers.";
 
@@ -235,15 +250,16 @@ function ContactsField({
       <>
         <div className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
           {view.fields.map((field) => (
-            <ContactLine key={field.kind} clientId={clientId} field={field} />
+            <ContactLine key={field.kind} clientId={clientId} field={field} places={places} />
           ))}
         </div>
         <p className="mt-3 text-sm text-zinc-500">
           Own email and Own phone are edited here, and each change is kept in History. Facade emails
           and their forwards are as our servers had them that day, and are changed on the server
           until editing comes to the app. Facade phones mirror CallSling, active or inactive, so
-          they are changed in CallSling.
+          they are changed in CallSling; where each is shown, its Source, is set here.
         </p>
+        {placesError && <LoadError message={placesError} />}
       </>
     );
   return (
@@ -385,7 +401,15 @@ function HistoryField({ clientId }: { clientId: string }) {
   );
 }
 
-function ContactLine({ clientId, field }: { clientId: string; field: ContactField }) {
+function ContactLine({
+  clientId,
+  field,
+  places,
+}: {
+  clientId: string;
+  field: ContactField;
+  places: PlacesData | null;
+}) {
   const heading = useId();
   return (
     <div
@@ -405,7 +429,7 @@ function ContactLine({ clientId, field }: { clientId: string; field: ContactFiel
         ) : field.contacts.length === 0 ? (
           <p className="text-sm italic text-zinc-500">{field.empty}</p>
         ) : field.kind === "facade_phone" ? (
-          <FacadePhones contacts={field.contacts} />
+          <FacadePhones contacts={field.contacts} clientId={clientId} places={places} />
         ) : (
           <ul className="space-y-1.5">
             {field.contacts.map((contact) => (
@@ -439,7 +463,15 @@ function ContactLine({ clientId, field }: { clientId: string; field: ContactFiel
 }
 
 // Each number under its CallSling campaign and company, as the view orders them (#110, story 19).
-function FacadePhones({ contacts }: { contacts: Contact[] }) {
+function FacadePhones({
+  contacts,
+  clientId,
+  places,
+}: {
+  contacts: Contact[];
+  clientId: string;
+  places: PlacesData | null;
+}) {
   const groups: { place: CallSlingPlace | undefined; phones: Contact[] }[] = [];
   for (const contact of contacts) {
     const last = groups.at(-1);
@@ -459,14 +491,21 @@ function FacadePhones({ contacts }: { contacts: Contact[] }) {
           <p className="text-xs text-zinc-500">
             Campaign {place?.campaign?.name ?? "not known yet"} · Company {place?.company.name}
           </p>
-          <ul className="mt-1 space-y-1">
+          <ul className="mt-1 space-y-3">
             {phones.map((contact) => (
-              <li
-                key={contact.callsling?.trackingNumberId ?? contact.value}
-                className="flex flex-wrap items-center gap-2 text-sm"
-              >
-                <span className="font-mono">{contact.value}</span>
-                {contact.callsling && <NumberStatus place={contact.callsling} />}
+              <li key={contact.callsling?.trackingNumberId ?? contact.value}>
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="font-mono">{contact.value}</span>
+                  {contact.callsling && <NumberStatus place={contact.callsling} />}
+                </div>
+                {contact.callsling && places && (
+                  <WhereShown
+                    trackingNumberId={contact.callsling.trackingNumberId}
+                    phone={contact.value}
+                    clientId={clientId}
+                    data={places}
+                  />
+                )}
               </li>
             ))}
           </ul>

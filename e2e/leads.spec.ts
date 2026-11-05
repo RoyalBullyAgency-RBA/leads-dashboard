@@ -9,6 +9,7 @@ import {
   fakeDelivery,
   signedInWith,
   type FakeNumber,
+  type FakeWhereShown,
 } from "./fake-backend";
 import { leadRows as rows, leadPanel as lead, screenshots } from "./helpers";
 
@@ -65,8 +66,16 @@ const deliveries = [
   call("+15550100405", 40, "completed"),
 ];
 
-const labels: FakeNumber[] = [
-  { tracking_number_id: "70011", phone_number: "+15550100811", source: "Google Business Profile" },
+// 70011 is shown on the Client's Google Business Profile, its Source (#112).
+const numbers: FakeNumber[] = [{ tracking_number_id: "70011", phone_number: "+15550100811" }];
+const whereShown: FakeWhereShown[] = [
+  {
+    id: "shown-70011",
+    tracking_number_id: "70011",
+    kind: "google_business_profile",
+    domain_id: null,
+    note: null,
+  },
 ];
 
 const shot = screenshots(51);
@@ -78,7 +87,7 @@ const sources = (page: Page) => page.getByRole("group", { name: "Sources" });
 const tab = (page: Page, name: RegExp) => list(page).getByRole("tab", { name });
 
 async function open(page: Page, search = "") {
-  await signedInWith(page, deliveries, { callsling_numbers: labels });
+  await signedInWith(page, deliveries, { callsling_numbers: numbers, where_shown: whereShown });
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}${search}`);
   await expect(page.locator("h1")).toHaveText("Flying Cow Roofing");
 }

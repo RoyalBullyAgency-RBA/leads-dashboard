@@ -1,5 +1,6 @@
 // The agency view's CallSling page: its settings and what CallSling has sent. Set here: which Client
-// each CallSling company's calls go to (#30), and each tracking number's Source label (#32). The
+// each CallSling company's calls go to (#30). Each tracking number's Source is shown (#32), and set
+// on its Client's config page as where the number is shown (#112). The
 // webhook's address is shown to paste into CallSling, and every delivery as it arrives. Whether
 // calls and texts are getting through is Health's (#101, spec #95: one place to look); this page
 // only says whether anything there is failing. The keys are set in Lovable, never here.
@@ -88,9 +89,8 @@ function CallSlingPage() {
             Numbers
           </h2>
           <p className="mt-1 text-sm text-zinc-500">
-            Each tracking number's Source, as CallSling labels it. A Client's calls are filtered by
-            these. CallSling doesn't let the dashboard read its labels yet, so they're typed in
-            here; a number without one shows as itself.
+            Each tracking number's Source: where it is shown, set on its Client's config page. A
+            Client's calls are filtered by these; a number shown nowhere yet shows as itself.
           </p>
           <div className="mt-4">
             <CallSlingNumbers />

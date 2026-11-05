@@ -25,6 +25,7 @@ import {
 } from "@/lib/contacts";
 import { healthChanges, healthRows } from "@/lib/health";
 import { routeMessages, type Routing } from "@/lib/routing";
+import { listWhereShown, type WhereShownRow } from "@/lib/where-shown";
 
 export const queryKeys = {
   clients: ["clients"],
@@ -36,6 +37,7 @@ export const queryKeys = {
   clientContacts: ["client_contacts"],
   configChanges: ["config_changes"],
   clientDomains: ["client_domains"],
+  whereShown: ["where_shown"],
   globalSettings: ["global_settings"],
   health: ["health"],
   healthChanges: ["health_changes"],
@@ -46,6 +48,7 @@ const REFRESH_MS = 10_000;
 const API_REFRESH_MS = 60_000;
 
 const NO_NUMBERS: CallSlingNumber[] = [];
+const NOWHERE: WhereShownRow[] = [];
 const NO_API_ROWS: StoredApiRow[] = [];
 
 // A failed read isn't retried at once: the next refresh is the retry, and the page says it
@@ -96,6 +99,12 @@ export function useConfigChanges(clientId: string) {
     queryFn: () => listConfigChanges(clientId),
     retry: false,
   });
+}
+
+// Where every Facade phone is shown (#112), its Source; it reloads after each change on a config
+// page.
+export function useWhereShown() {
+  return useQuery({ queryKey: queryKeys.whereShown, queryFn: listWhereShown, retry: false });
 }
 
 // The Global settings, read with the contacts (#56, #122); null before they are read.
@@ -171,30 +180,35 @@ export function useRecordingAddress(callId: string | null) {
 }
 
 // Every Message routed to its Client. `routing` is null until the deliveries and the links have
-// both loaded once; `error` is the latest failure, shown over whatever was loaded before. Source
-// labels don't hold routing up: if they can't be read, every number stands for itself and the
-// error is shown. Nor do API rows: if they can't be read, the webhook's calls still show, with the
+// both loaded once; `error` is the latest failure, shown over whatever was loaded before. The
+// numbers don't hold routing up: if they can't be read, an API call's company is only CallSling's
+// and the error is shown. Nor do where numbers are shown (#112): if they can't be read, every
+// number stands for itself and the error is shown. Nor do API rows: if they can't be read, the webhook's calls still show, with the
 // error.
 export function useRouting(): { routing: Routing | null; error: string | null } {
   const deliveries = useDeliveries();
   const apiRows = useApiRows();
   const companies = useCallSlingCompanies();
   const numbers = useCallSlingNumbers();
+  const shown = useWhereShown();
   const labels = numbers.data ?? (numbers.error ? NO_NUMBERS : undefined);
+  const places = shown.data ?? (shown.error ? NOWHERE : undefined);
   const rows = apiRows.data ?? (apiRows.error ? NO_API_ROWS : undefined);
   const routing = useMemo(
     () =>
-      deliveries.data && rows && companies.data && labels
+      deliveries.data && rows && companies.data && labels && places
         ? routeMessages({
             deliveries: deliveries.data,
             apiRows: rows,
             companies: companies.data,
             numbers: labels,
+            whereShown: places,
           })
         : null,
-    [deliveries.data, rows, companies.data, labels],
+    [deliveries.data, rows, companies.data, labels, places],
   );
-  const error = deliveries.error ?? apiRows.error ?? companies.error ?? numbers.error;
+  const error =
+    deliveries.error ?? apiRows.error ?? companies.error ?? numbers.error ?? shown.error;
   return { routing, error: error ? errorMessage(error) : null };
 }
 

@@ -22,8 +22,8 @@ const shot = screenshots(68);
 // company is gone.
 const ANDERSON = "42140";
 const numbers: FakeNumber[] = [
-  { tracking_number_id: "70050", phone_number: "+15550100850", company_id: ANDERSON, source: null },
-  { tracking_number_id: "70051", phone_number: "+15550100851", company_id: null, source: null },
+  { tracking_number_id: "70050", phone_number: "+15550100850", company_id: ANDERSON },
+  { tracking_number_id: "70051", phone_number: "+15550100851", company_id: null },
 ];
 const reference: FakeApiRow[] = [
   fakeApiRow("tn-50", "tracking_number", "70050", {
