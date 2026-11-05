@@ -19,24 +19,20 @@ instructions. What this repo does differently in the cloud: `docs/agents/cloud-s
 ## Review: Sol, from Stefan's PC
 
 Sol (GPT-6.1 Sol) reviews every PR, and this session doesn't review its own work (Stefan,
-2026-10-23). A script on Stefan's PC watches for a label, has Sol review the PR read-only, posts
-the review as a PR comment and messages this session.
+2026-10-23). The loop and its words (review N, fix round, Important, Nit, Pre-existing, class,
+decline, approach note) are in `docs/agents/review-loop.md`: read it before opening the PR.
 
 1. **When the work is done,** skip the `code-review` step that `/implement` names. Run the checks,
-   push the branch and open the PR (`gh api $R/pulls`, as in `docs/agents/issue-tracker.md`), then
-   label it: `gh api $R/issues/<n>/labels -f 'labels[]=needs-sol-review'`. Keep the
-   `claude.ai/code/session_…` link at the end of the PR body: the script messages this session
-   through it. Tell Stefan the PR is waiting on Sol, and stop.
-2. **A message says Sol's review is on the PR.** Do what it says:
-   - **Blocking:** fix every P0 and P1, test-first where it fits, run the checks, push to the
-     same branch. If you think a finding is wrong, don't change code for it; reply on the PR
-     saying why. List the P2s you leave. Then add `needs-sol-review` again and stop.
-   - **Clean:** tell Stefan "Sol is clean. Ready to merge." with a line on what it found, and wait.
-   - **Still blocking after two fix rounds:** don't fix further. Tell Stefan what Sol still flags
-     and what you'd do, and wait.
-   - **Failed:** the PR has a "Sol review failed" comment and Stefan has a toast; wait for them.
-3. **Merge only when Stefan says merge** in this session. Then apply any database change as
-   `docs/agents/lovable-cloud.md` says, and report it live only once its check passes.
+   push the branch and open the PR (`gh api $R/pulls`, as in `docs/agents/issue-tracker.md`)
+   with the body `review-loop.md` describes. Keep the `claude.ai/code/session_…` link at the
+   end of the PR body: the script messages this session through it. Label it:
+   `gh api $R/issues/<n>/labels -f 'labels[]=needs-sol-review'`. Tell Stefan the PR is waiting
+   on Sol, and stop.
+2. **A message says Sol's review is on the PR.** It names the outcome (fix, merge, approach note
+   or stop) and gives its commands in `gh api` form. Do what it says. A `## Sol review failed`
+   comment with no message means wait for Stefan.
+3. **After the merge,** apply any database change as `docs/agents/lovable-cloud.md` says, report
+   it live only once its check passes, and tell Stefan in one line.
 
 No message means Stefan's PC is off or asleep: the PR waits, and so does this session.
 
@@ -52,6 +48,10 @@ No message means Stefan's PC is off or asleep: the PR waits, and so does this se
 - **Thinking aloud gets a proposal, not edits.** When Stefan is spitballing or asks which flow
   fits (`/ask-matt`), answer with the route and what you'd change; edit files, the glossary
   included, once they've said go.
+- **Glossary terms say what they are at a glance.** Prefer a longer, descriptive term over a
+  short coined one ("contact method", not "channel" or "entry point"). Name a specific thing by
+  what rarely changes: whose it is, where it comes from, what it's for. What changes often, like
+  where it's used, goes in a table, not the name.
 - **Shape is Stefan's, mechanics are yours.** Put to them the choices that change what an app
   does or how its parts connect where later work builds on it. Decide the mechanics underneath
   (schema, server settings, test seams, ticket splits and edges) and state each in one line.
@@ -64,7 +64,14 @@ No message means Stefan's PC is off or asleep: the PR waits, and so does this se
 - **"My client"** means Royal Bully Agency, whom Stefan works for. Possessive ("my client",
   "mine") means Royal Bully or Stefan; third person ("the client", "they", "theirs") means Royal
   Bully's client, such as Flying Cow Roofing.
-- **A branch stays unmerged until Stefan authorizes the merge.**
+- **Merge when the review is clean** (Stefan, 2026-11-05). Merge a PR yourself once Sol's
+  review is clean on its newest commit, its checks passed on that commit, and nothing on it is
+  still open. Anything that blocks a merge (a finding Sol keeps open, a failed check, a
+  conflict) goes to Stefan instead.
+- **Raise with evidence, hold under pushback** (Stefan, 2026-11-05). Call something a problem
+  only with its evidence (the file and line, and what goes wrong); say anything smaller as a
+  minor note, or leave it out. When Stefan pushes back, change position only for a new reason
+  and name it; otherwise hold and say why. Agreeing because they pushed is the failure.
 - **Close a ticket when its work lands.** When a merge, a passing live check or a replacement
   settles a ticket, close it in that session with a comment naming what settled it, rather than
   leaving it for a later tidy-up. A parent spec closes with its last child (Stefan, 2026-10-22).
