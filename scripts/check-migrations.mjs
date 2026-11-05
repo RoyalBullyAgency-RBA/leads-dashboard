@@ -23,6 +23,10 @@
 //   arriving at a Client with each value it has, one leaving with its forwarding, a change within
 //   one Client field by field; a truncate of a logged table, and a Client's removal or new id, are
 //   refused (#108);
+// - a signed-in user adds and changes the Global recipients, and no Client's, and removes none; an
+//   address or number is checked for shape; each change to a recipient, and every kind of write
+//   outside the app, is logged under its Client, or under no Client for Global; Michael is seeded
+//   from the Global forward the server read found, once (#115);
 // - the CallSling connection row isn't readable at all (#84), and since Health took over its
 //   checks it holds only the last refused delivery, with no status function over it (#101);
 // - `authenticated` may TRUNCATE no public table, since row-level security doesn't cover it, and
@@ -103,6 +107,10 @@ const BEFORE = {
        'CallSling''s recording page answered HTTP 404.'),
       ('960004', 'https://callsling.com/recording-960004', now() - interval '2 days', 7, now(),
        'CallSling''s recording page has no audio player.')`,
+  // The Global forward the server read found, before the Global recipients start from it (#115).
+  "_global_recipients.sql": `
+    insert into public.global_settings (forward_to, origin, origin_date)
+    values ('{michael@agency.example}', 'server read', '2026-10-29')`,
 };
 
 for (const file of readdirSync(dir)
@@ -792,6 +800,44 @@ if (failures.length === 0) {
     // refused, as it should be
   }
 
+  // The Global recipients start with Michael: email to the Global forward the server read found,
+  // every Channel, on, logged under no Client as added outside the app (#115). The row is then
+  // removed, so the checks below start Global again.
+  try {
+    const seeded = await db.query(
+      `select name, how, address, channels, switched_on from public.recipients
+       where client_id is null`,
+    );
+    const got = JSON.stringify(seeded.rows);
+    const want = JSON.stringify([
+      {
+        name: "Michael",
+        how: "email",
+        address: "michael@agency.example",
+        channels: ["call", "text", "email", "form", "chat"],
+        switched_on: true,
+      },
+    ]);
+    if (got !== want) fail(`the Global recipients started as ${got}, not ${want}`);
+    const logged = await db.query(
+      `select change, field, after, changed_by from public.config_changes
+       where client_id is null and table_name = 'recipients'`,
+    );
+    const gotLog = JSON.stringify(logged.rows);
+    const wantLog = JSON.stringify([
+      {
+        change: "added",
+        field: "recipient",
+        after: "Michael · email michael@agency.example · call, text, email, form, chat · on",
+        changed_by: null,
+      },
+    ]);
+    if (gotLog !== wantLog) fail(`Michael's seed was logged as ${gotLog}, not ${wantLog}`);
+    await db.query(`delete from public.global_settings`);
+  } catch (error) {
+    fail(`the Global recipients' seed failed: ${error.message}`);
+  }
+
   // "Global" is one set of settings, so a second row is refused, whatever its id.
   const globalRow = (id) =>
     `insert into public.global_settings (id, origin, origin_date)
@@ -1431,6 +1477,272 @@ if (failures.length === 0) {
     } catch {
       // refused, as it should be
     }
+  }
+
+  // The recipients (#115): who gets a Client's Messages, or every Client's for a Global recipient
+  // (no Client). A signed-in user adds and changes the Global recipients, and nothing else: no
+  // Client's recipient, no removal (a recipient is switched off instead). An address or number is
+  // checked for shape, and a recipient has a name and at least one known Channel. Each change is
+  // logged under its Client, or under no Client for a Global recipient, with who and when.
+  const recipientsLog = async (since) =>
+    (
+      await db.query(
+        `select client_id, change, field, before, after, changed_by from public.config_changes
+         where id > $1 and table_name = 'recipients' order by id`,
+        [since],
+      )
+    ).rows;
+  const lastEntry = async () =>
+    (await db.query(`select coalesce(max(id), 0) as id from public.config_changes`)).rows[0].id;
+  const asText = (e) =>
+    [
+      e.client_id === null ? "Global" : (named[e.client_id] ?? e.client_id),
+      e.change,
+      e.field,
+      e.before,
+      e.after,
+    ].join(" | ");
+  try {
+    const since = await lastEntry();
+    const added = await signedIn(
+      `insert into public.recipients (name, how, address, channels)
+       values ('Sam', 'text', '(214) 555-0199', '{call,text}') returning id`,
+    );
+    const id = added.rows[0].id;
+    await signedIn(`update public.recipients set channels = '{call,text,form}' where id = $1`, [
+      id,
+    ]);
+    await signedIn(`update public.recipients set switched_on = false where id = $1`, [id]);
+    const rows = await recipientsLog(since);
+    const got = JSON.stringify(rows.map(asText));
+    const want = JSON.stringify([
+      "Global | added | recipient |  | Sam · text (214) 555-0199 · call, text · on",
+      "Global | changed | channels | Sam (call, text) | Sam (call, text, form)",
+      "Global | changed | switched_on | Sam (on) | Sam (off)",
+    ]);
+    if (got !== want) fail(`a Global recipient's History from the browser is ${got}, not ${want}`);
+    if (rows.some((e) => e.changed_by !== "stefan@example.com"))
+      fail("a Global recipient's change from the browser didn't name who made it");
+  } catch (error) {
+    fail(`a signed-in user couldn't add and change a Global recipient: ${error.message}`);
+  }
+  try {
+    await db.query(`insert into public.recipients (client_id, name, how, address)
+      values ('${A}', 'Owner A', 'email', 'owner@a.example')`);
+  } catch (error) {
+    fail(`a Client's recipient couldn't be added outside the app: ${error.message}`);
+  }
+  await refusedFromBrowser(
+    `insert into public.recipients (client_id, name, how, address)
+     values ('${A}', 'Owner', 'email', 'owner2@a.example')`,
+    "add a Client's recipient",
+  );
+  await refusedFromBrowser(
+    `update public.recipients set switched_on = false where name = 'Owner A'`,
+    "change a Client's recipient",
+  );
+  await refusedFromBrowser(
+    `update public.recipients set client_id = '${A}' where name = 'Sam'`,
+    "move a Global recipient to a Client",
+  );
+  await refusedFromBrowser(
+    `update public.recipients set created_at = now() where name = 'Sam'`,
+    "change when a recipient was added",
+  );
+  await refusedFromBrowser(
+    `delete from public.recipients where name = 'Sam'`,
+    "remove a recipient",
+  );
+  for (const [what, values] of [
+    ["an email address with no @", "'email', 'michael.agency.example', '{email}'"],
+    ["an email address with a space", "'email', 'michael @agency.example', '{email}'"],
+    ["a phone number of 9 digits", "'text', '214 555 019', '{text}'"],
+    ["a phone number of words", "'text', 'call Michael', '{text}'"],
+    ["no Channel", "'email', 'm2@agency.example', '{}'"],
+    ["an unknown Channel", "'email', 'm3@agency.example', '{fax}'"],
+    ["no name", "'email', 'm4@agency.example', '{email}'"],
+  ]) {
+    try {
+      const name = what === "no name" ? "'  '" : "'Bad'";
+      await signedIn(
+        `insert into public.recipients (name, how, address, channels) values (${name}, ${values})`,
+      );
+      fail(`a recipient with ${what} was saved`);
+    } catch {
+      // refused, as it should be
+    }
+  }
+
+  // Every kind of write to every logged column, made outside the app. The logged columns are
+  // name, how, address, channels and switched_on; where a recipient is, its Client (none for
+  // Global) and id; not created_at. A recipient that arrives, added or moved from elsewhere, is
+  // logged as added with all it has; one that leaves, removed or moved away, as removed with all
+  // it had. Within one place, a change is logged column by column, before and after.
+  const recipient = (name, client = null) =>
+    `insert into public.recipients (client_id, name, how, address, channels)
+     values (${client ? `'${client}'` : "null"}, '${name}', 'email', '${name}@r.example', '{form}')`;
+  const recipientWrites = [
+    [
+      "a Global recipient added",
+      [],
+      recipient("r1"),
+      ["Global | added | recipient |  | r1 · email r1@r.example · form · on"],
+    ],
+    [
+      "a Client's recipient added, switched off, with every Channel by default",
+      [],
+      `insert into public.recipients (client_id, name, how, address, switched_on)
+       values ('${A}', 'r2', 'text', '2145550102', false)`,
+      ["A | added | recipient |  | r2 · text 2145550102 · call, text, email, form, chat · off"],
+    ],
+    [
+      "a recipient renamed",
+      [recipient("r3")],
+      `update public.recipients set name = 'r3b' where name = 'r3'`,
+      ["Global | changed | name | r3 | r3b"],
+    ],
+    [
+      "a recipient's address changed",
+      [recipient("r4")],
+      `update public.recipients set address = 'r4b@r.example' where name = 'r4'`,
+      ["Global | changed | address | r4 (r4@r.example) | r4 (r4b@r.example)"],
+    ],
+    [
+      "a recipient's Channels changed",
+      [recipient("r5")],
+      `update public.recipients set channels = '{form,chat}' where name = 'r5'`,
+      ["Global | changed | channels | r5 (form) | r5 (form, chat)"],
+    ],
+    [
+      "a Client's recipient switched off",
+      [recipient("r6", A)],
+      `update public.recipients set switched_on = false where name = 'r6'`,
+      ["A | changed | switched_on | r6 (on) | r6 (off)"],
+    ],
+    [
+      "every column of a recipient changed at once",
+      [recipient("r7")],
+      `update public.recipients set name = 'r7b', how = 'text', address = '(214) 555-0107',
+         channels = '{text}', switched_on = false
+       where name = 'r7'`,
+      [
+        "Global | changed | name | r7 | r7b",
+        "Global | changed | how | r7 (email) | r7b (text)",
+        "Global | changed | address | r7 (r7@r.example) | r7b ((214) 555-0107)",
+        "Global | changed | channels | r7 (form) | r7b (text)",
+        "Global | changed | switched_on | r7 (on) | r7b (off)",
+      ],
+    ],
+    [
+      "a Global recipient moved to a Client",
+      [recipient("r8")],
+      `update public.recipients set client_id = '${A}' where name = 'r8'`,
+      [
+        "Global | removed | recipient | r8 · email r8@r.example · form · on | ",
+        "A | added | recipient |  | r8 · email r8@r.example · form · on",
+      ],
+    ],
+    [
+      "a Client's recipient moved to Global and switched off",
+      [recipient("r9", A)],
+      `update public.recipients set client_id = null, switched_on = false where name = 'r9'`,
+      [
+        "A | removed | recipient | r9 · email r9@r.example · form · on | ",
+        "Global | added | recipient |  | r9 · email r9@r.example · form · off",
+      ],
+    ],
+    [
+      "a recipient moved to another Client and renamed",
+      [recipient("r10", A)],
+      `update public.recipients set client_id = '${B}', name = 'r10b' where name = 'r10'`,
+      [
+        "A | removed | recipient | r10 · email r10@r.example · form · on | ",
+        "B | added | recipient |  | r10b · email r10@r.example · form · on",
+      ],
+    ],
+    [
+      "a recipient given a new id",
+      [recipient("r11")],
+      `update public.recipients set id = gen_random_uuid() where name = 'r11'`,
+      [
+        "Global | removed | recipient | r11 · email r11@r.example · form · on | ",
+        "Global | added | recipient |  | r11 · email r11@r.example · form · on",
+      ],
+    ],
+    [
+      "when a recipient was added changed",
+      [recipient("r12")],
+      `update public.recipients set created_at = now() - interval '1 day' where name = 'r12'`,
+      [],
+    ],
+    [
+      "a recipient written again as it was",
+      [recipient("r13")],
+      `update public.recipients set name = name, how = how, address = address,
+         channels = channels, switched_on = switched_on
+       where name = 'r13'`,
+      [],
+    ],
+    [
+      "a Global recipient removed",
+      [recipient("r14")],
+      `delete from public.recipients where name = 'r14'`,
+      ["Global | removed | recipient | r14 · email r14@r.example · form · on | "],
+    ],
+    [
+      "a Client's recipient removed",
+      [recipient("r15", B)],
+      `delete from public.recipients where name = 'r15'`,
+      ["B | removed | recipient | r15 · email r15@r.example · form · on | "],
+    ],
+  ];
+  for (const [what, setup, write, want] of recipientWrites) {
+    try {
+      for (const sql of setup) await db.query(sql);
+      const since = await lastEntry();
+      await db.query(write);
+      const rows = await recipientsLog(since);
+      const got = JSON.stringify(rows.map(asText));
+      if (got !== JSON.stringify(want))
+        fail(`${what} was logged as ${got}, not ${JSON.stringify(want)}`);
+      if (rows.some((e) => e.changed_by !== null)) fail(`${what} named someone, outside the app`);
+    } catch (error) {
+      fail(`${what} failed: ${error.message}`);
+    }
+  }
+  try {
+    await db.query("truncate public.recipients");
+    fail("the recipients truncated wasn't refused, and goes unlogged");
+  } catch {
+    // refused, as it should be
+  }
+
+  // Michael is seeded when the server read finds a Global forward while Global has no recipient:
+  // once, so a later read adds no one, and never over recipients already there.
+  try {
+    await db.query(`delete from public.recipients where client_id is null`);
+    await db.query(`update public.global_settings set forward_to = '{}'`);
+    const none = await db.query(`select 1 from public.recipients where client_id is null`);
+    if (none.rows.length) fail("an empty Global forward seeded a recipient");
+    await db.query(`update public.global_settings set forward_to = '{copies@agency.example}'`);
+    await db.query(`update public.global_settings set forward_to = '{other@agency.example}'`);
+    const seeded = await db.query(
+      `select name, how, address, channels, switched_on from public.recipients
+       where client_id is null`,
+    );
+    const got = JSON.stringify(seeded.rows);
+    const want = JSON.stringify([
+      {
+        name: "Michael",
+        how: "email",
+        address: "copies@agency.example",
+        channels: ["call", "text", "email", "form", "chat"],
+        switched_on: true,
+      },
+    ]);
+    if (got !== want) fail(`the server read seeded the Global recipients as ${got}, not ${want}`);
+  } catch (error) {
+    fail(`the server read's Global forward didn't seed the recipients: ${error.message}`);
   }
 }
 
