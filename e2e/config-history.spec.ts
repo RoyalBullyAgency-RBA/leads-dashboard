@@ -184,7 +184,7 @@ test("renaming a Client shows in its History", async ({ page }) => {
   await signedInWith(page, []);
   await page.goto(`/clients/${CLIENT_IDS.northDallas}/config`);
   await page.getByLabel("Name of North Dallas Roofing").fill("Home Base Roofing");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(entries(page)).toHaveText([
     /Name changed from North Dallas Roofing to Home Base Roofing.*stefan@example\.com/,
   ]);

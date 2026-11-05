@@ -352,6 +352,9 @@ const FIELD_LABELS: Record<string, string> = {
   name: "Name",
   flag: "Flag",
   callsling_company: "CallSling company",
+  jobs_crm: "Jobs CRM",
+  jobs_intake: "How Jobs come in",
+  jobs_access: "Our access to the Jobs CRM",
 };
 
 // A Client's History, newest first; two entries of one moment in the order they were written.
@@ -366,6 +369,8 @@ function changeText({ table_name, field, change, before, after }: ConfigChangeRo
   if (change === "server read") return `Read from our servers, ${dayMonth(after ?? "")}`;
   if (table_name === "clients" && field === "name" && change === "added")
     return `Added as a Client named ${after}`;
+  // The database logs a key as "set" or "removed", never the key itself (#118).
+  if (field === "jobs_crm_key") return `Jobs CRM key ${change === "removed" ? "removed" : "set"}`;
   const label = FIELD_LABELS[field ?? ""] ?? field ?? "Config";
   if (change === "added") return `${label} added: ${after}`;
   if (change === "removed") return `${label} removed: ${before}`;

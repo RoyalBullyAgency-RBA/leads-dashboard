@@ -5,7 +5,8 @@
 // emails and their forwards are only shown too (#53): a dated read of our servers (#122). Its
 // Facade phones are every number CallSling lists for its CallSling companies, active or inactive,
 // under campaign and company (#110), so they mirror CallSling.
-// So is what it gets from Global (#56), which is changed only where the Global page says.
+// So is what it gets from Global (#56), which is changed only where the Global page says. Its Jobs
+// CRM is edited here, and its key set but never shown again (#118).
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { useId, type ReactNode } from "react";
@@ -13,6 +14,7 @@ import { AppShell } from "@/components/app-shell";
 import { ClientFlag } from "@/components/client-flag";
 import { ClientNameForm } from "@/components/client-name-form";
 import { GlobalSettingsList } from "@/components/global-settings";
+import { JobsCrmSettings } from "@/components/jobs-crm";
 import { LoadError } from "@/components/message-list";
 import { NotAClient } from "@/components/not-a-client";
 import { OwnContacts } from "@/components/own-contacts";
@@ -108,6 +110,12 @@ function ConfigPage() {
           settings={view?.fromGlobal ?? null}
           error={viewError ? errorMessage(viewError) : null}
         />
+        <Field
+          label="Jobs CRM"
+          hint="Where the Client keeps its own work, how its Jobs reach us, and our access."
+        >
+          <JobsCrmSettings client={client} />
+        </Field>
         <HistoryField clientId={client.id} />
       </div>
     );

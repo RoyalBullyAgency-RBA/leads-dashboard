@@ -19,6 +19,7 @@ import {
 } from "@/lib/clients";
 import { getGlobalSettings, listClientContacts, listConfigChanges } from "@/lib/contacts";
 import { healthChanges, healthRows } from "@/lib/health";
+import { getJobsCrmKeySet } from "@/lib/jobs-crm";
 import { routeMessages, type Routing } from "@/lib/routing";
 
 export const queryKeys = {
@@ -30,6 +31,7 @@ export const queryKeys = {
   recordings: ["callsling_recordings"],
   clientContacts: ["client_contacts"],
   configChanges: ["config_changes"],
+  jobsCrmKeys: ["jobs_crm_keys"],
   globalSettings: ["global_settings"],
   health: ["health"],
   healthChanges: ["health_changes"],
@@ -79,6 +81,15 @@ export function useConfigChanges(clientId: string) {
   return useQuery({
     queryKey: [...queryKeys.configChanges, clientId],
     queryFn: () => listConfigChanges(clientId),
+    retry: false,
+  });
+}
+
+// When a Client's Jobs CRM key was set and by whom, or null for none (#118); never the key.
+export function useJobsCrmKeySet(clientId: string) {
+  return useQuery({
+    queryKey: [...queryKeys.jobsCrmKeys, clientId],
+    queryFn: () => getJobsCrmKeySet(clientId),
     retry: false,
   });
 }

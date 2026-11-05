@@ -3,17 +3,21 @@
 // by its company ID (#67). See supabase/migrations/*_clients.sql and *_by_company_id.sql.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import type { JobsCrm } from "@/lib/jobs-crm";
 
 // The generated Database types don't know these tables yet; Lovable regenerates them on sync.
 const db = () => supabase as unknown as SupabaseClient;
 
-export type Client = {
+// With its Jobs CRM, how its Jobs come in and our access (#118).
+export type Client = JobsCrm & {
   id: string;
   name: string;
   // An open question about the Client, shown as a flag until it is settled.
   flag: string | null;
   created_at: string;
 };
+
+const CLIENT_COLUMNS = "id, name, flag, created_at, jobs_crm, jobs_intake, jobs_access";
 
 // Keyed by CallSling's company ID (#67): API calls carry a tracking number but no campaign, and a
 // tracking number names its company. The campaign is the one CallSling last named for it, if any.
@@ -39,7 +43,7 @@ export type CallSlingNumber = {
 
 // Alphabetical, as the switcher and the Clients list show them.
 export async function listClients(): Promise<Client[]> {
-  const { data, error } = await db().from("clients").select("id, name, flag, created_at");
+  const { data, error } = await db().from("clients").select(CLIENT_COLUMNS);
   if (error) throw error;
   return ((data as Client[] | null) ?? []).sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -80,7 +84,7 @@ export async function addClient(name: string): Promise<Client> {
   const { data, error } = await db()
     .from("clients")
     .insert({ name: tidyName(name) })
-    .select("id, name, flag, created_at")
+    .select(CLIENT_COLUMNS)
     .single();
   if (error) throw writeError(error, name);
   return data as Client;
