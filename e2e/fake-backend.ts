@@ -1,8 +1,8 @@
 // A signed-in browser with canned data. Every request to the Supabase project is answered here, so
 // a test needs no account and nothing reaches the live backend. Tables are held in memory: reads
-// see the rows, and inserts and updates change them and are recorded in `writes` for the test.
-// A write lands some time after the click that sent it, so a spec waits for what it asserts here,
-// `await expect.poll(() => backend.writes)…`; the lint refuses a synchronous read (#133).
+// see the rows, and inserts, updates and removals change them and are recorded in `writes` for the
+// test. A write lands some time after the click that sent it, so a spec waits for what it asserts
+// here, `await expect.poll(() => backend.writes)…`; the lint refuses a synchronous read (#133).
 import type { Page, Route } from "@playwright/test";
 
 const PROJECT_REF = "qvlbxkbnzshkpoogcdil";
@@ -122,16 +122,32 @@ function silentWav(seconds = 1): Buffer {
   return wav;
 }
 
-// A Client's contact, read from our servers (supabase/migrations/*_client_contacts.sql and
-// *_contacts_from_server_read.sql).
+// A Client's contact, read from our servers or typed in the app (supabase/migrations/
+// *_client_contacts.sql, *_contacts_from_server_read.sql and *_config_history.sql). A test may
+// leave the id out; the fake gives each row one.
 export type FakeContact = {
+  id?: string;
   client_id: string;
   kind: "facade_email" | "own_email" | "own_phone";
   value: string;
   forwards_to: string[];
   status: "confirmed" | "unconfirmed";
-  origin: "server read";
+  origin: "server read" | "app";
   origin_date: string;
+};
+
+// An entry of a Client's History, as the database's triggers write it (*_config_history.sql).
+export type FakeConfigChange = {
+  id: number;
+  client_id: string;
+  table_name: string;
+  row_id: string | null;
+  field: string | null;
+  change: "added" | "changed" | "removed" | "server read";
+  before: string | null;
+  after: string | null;
+  changed_by: string | null;
+  changed_at: string;
 };
 
 // The one row of Global settings, read with the contacts (*_global_settings.sql).
@@ -174,8 +190,12 @@ export type FakeTables = {
   // delivery names (supabase/migrations/*_callsling_numbers.sql); the app doesn't rely on it, so
   // an empty table here also stands for a number seen only in the browser.
   callsling_numbers: FakeNumber[];
-  // Empty unless a test gives it rows: the browser can't write to it (#53).
+  // Empty unless a test gives it rows. The browser adds, changes and removes Own emails and Own
+  // phones typed in the app, and nothing else (#108).
   client_contacts: FakeContact[];
+  // Written only as the database's triggers would: a write to a contact or a Client logs here,
+  // and the server read a test gives starts each of its Clients' History (#108).
+  config_changes: FakeConfigChange[];
   // Empty unless a test gives it its row: the browser can't write to it either (#56).
   global_settings: FakeGlobalSettings[];
   // Empty unless a test gives it rows, as before the history is loaded (#68). Read-only too.
@@ -191,7 +211,7 @@ export type FakeTables = {
 
 export type FakeWrite = {
   table: string;
-  method: "POST" | "PATCH";
+  method: "POST" | "PATCH" | "DELETE";
   // The PostgREST filters the write was limited to, e.g. { id: "eq.…" }.
   filters: Record<string, string>;
   body: unknown;
@@ -348,6 +368,106 @@ export function seededCompanies(): FakeCompany[] {
 // let the calls age out of it.
 export const E2E_NOW = new Date("2026-10-20T17:00:00Z");
 
+// The signed-in user every test is, whose email the History names (#108).
+const SIGNED_IN_EMAIL = "stefan@example.com";
+
+// When the database stamps a change made in a test: its own clock, not the browser's fixed "now",
+// and after the server read the tests give (29 Oct). Noon Central on Wednesday 4 Nov 2026.
+export const E2E_CHANGED_AT = new Date("2026-11-04T18:00:00Z");
+
+// The most rows the database returns for one request (Supabase's max rows).
+const MAX_ROWS = 1000;
+
+// The server read's entry for each Client and day its rows hold, as the migration enters the reads
+// already held.
+function serverReadHistory(contacts: FakeContact[]): FakeConfigChange[] {
+  const reads = new Map<string, FakeContact>();
+  for (const c of contacts)
+    if (c.origin === "server read") reads.set(`${c.client_id} ${c.origin_date}`, c);
+  return [...reads.values()].map((c, i) => ({
+    id: i + 1,
+    client_id: c.client_id,
+    table_name: "client_contacts",
+    row_id: null,
+    field: null,
+    change: "server read",
+    before: null,
+    after: c.origin_date,
+    changed_by: null,
+    changed_at: `${c.origin_date}T18:00:00Z`,
+  }));
+}
+
+// What the database's triggers log for a write to a contact, a Client or a CallSling company's
+// link (*_config_history.sql), stamped at E2E_CHANGED_AT. `before` and `after` are a row as it was
+// and is; one of them is missing for a row added or removed.
+function logConfigChange(backend: FakeBackend, table: string, before?: Row, after?: Row) {
+  const log = backend.tables.config_changes;
+  const row = (after ?? before)!;
+  const entry = (
+    clientId: unknown,
+    field: string,
+    change: FakeConfigChange["change"],
+    from: unknown,
+    to: unknown,
+  ) =>
+    log.push({
+      id: Math.max(0, ...log.map((e) => e.id)) + 1,
+      client_id: String(clientId),
+      table_name: table,
+      row_id: String(row["id"] ?? row["company_id"]),
+      field,
+      change,
+      before: from == null ? null : String(from),
+      after: to == null ? null : String(to),
+      changed_by: SIGNED_IN_EMAIL,
+      changed_at: E2E_CHANGED_AT.toISOString(),
+    });
+  if (table === "client_contacts") {
+    const kind = String(row["kind"]);
+    if (!before) entry(row["client_id"], kind, "added", null, after!["value"]);
+    else if (!after) entry(row["client_id"], kind, "removed", before["value"], null);
+    else if (before["value"] !== after["value"])
+      entry(row["client_id"], kind, "changed", before["value"], after["value"]);
+  }
+  if (table === "clients") {
+    if (!before) {
+      entry(row["id"], "name", "added", null, after!["name"]);
+      if (after!["flag"] != null) entry(row["id"], "flag", "changed", null, after!["flag"]);
+    } else
+      for (const field of ["name", "flag"])
+        if (before[field] !== after![field])
+          entry(row["id"], field, "changed", before[field], after![field]);
+  }
+  if (table === "callsling_companies" && before?.["client_id"] !== row["client_id"]) {
+    const company = `${String(row["company_name"])} (Company ${String(row["company_id"])})`;
+    if (before?.["client_id"])
+      entry(before["client_id"], "callsling_company", "removed", company, null);
+    if (row["client_id"]) entry(row["client_id"], "callsling_company", "added", null, company);
+  }
+}
+
+// The contacts' row-level security: the browser writes only the Own emails and Own phones typed in
+// the app. A row it may not write is hidden from a change or removal, as Postgres hides it.
+const browserWrites = (table: string, row: Row) =>
+  table !== "client_contacts" ||
+  (["own_email", "own_phone"].includes(String(row["kind"])) && row["origin"] === "app");
+
+// The database's grants, where they are narrower than the table: the browser names a contact's
+// Client, kind and value and later changes its value alone, and only reads the History, which its
+// triggers write (*_config_history.sql). Postgres refuses the whole write.
+const CONTACT_COLUMNS: Record<string, string[]> = {
+  POST: ["client_id", "kind", "value"],
+  PATCH: ["value"],
+};
+// A read never gets here.
+function refusedByGrant(table: string, method: string, body: unknown): boolean {
+  if (table === "config_changes") return true;
+  if (table !== "client_contacts" || !CONTACT_COLUMNS[method]) return false;
+  const rows = (Array.isArray(body) ? body : [body ?? {}]) as Row[];
+  return rows.some((row) => Object.keys(row).some((c) => !CONTACT_COLUMNS[method]!.includes(c)));
+}
+
 // Deliveries, plus any table a test wants to differ from the seed.
 export async function signedInWith(
   page: Page,
@@ -356,12 +476,12 @@ export async function signedInWith(
 ): Promise<FakeBackend> {
   await page.clock.setFixedTime(E2E_NOW);
   let held: Promise<void> | null = null;
+  const contacts = (tables.client_contacts ?? []).map((c) => ({ id: crypto.randomUUID(), ...c }));
   const backend: FakeBackend = {
     tables: {
       clients: seededClients(),
       callsling_companies: seededCompanies(),
       callsling_numbers: [],
-      client_contacts: [],
       global_settings: [],
       callsling_api_rows: [],
       callsling_sync: [],
@@ -369,6 +489,8 @@ export async function signedInWith(
       health: [],
       health_changes: [],
       ...tables,
+      client_contacts: contacts,
+      config_changes: tables.config_changes ?? serverReadHistory(contacts),
       callsling_deliveries: deliveries,
     },
     writes: [],
@@ -387,7 +509,7 @@ export async function signedInWith(
     id: "00000000-0000-4000-8000-000000000001",
     aud: "authenticated",
     role: "authenticated",
-    email: "stefan@example.com",
+    email: SIGNED_IN_EMAIL,
     user_metadata: { full_name: "Stefan" },
     app_metadata: {},
   };
@@ -451,7 +573,8 @@ function answerStorage(route: Route, backend: FakeBackend, url: URL) {
 }
 
 // Enough of PostgREST for what the app sends: `col=eq.value` and `col=in.(a,b)` filters, offset
-// and limit paging, inserts, upserts (`on_conflict` with merge-duplicates) and updates. Any other
+// and limit paging, inserts, upserts (`on_conflict` with merge-duplicates), updates, and removals
+// of contacts. Any other
 // filter is refused, so a test can't pass on rows the real database wouldn't send (Sol's review
 // of #88: texts were filtered out live, but not here). Rows come back in `order`'s order
 // (`col.desc,other`), so a limited read gets the rows the database would send (#96: Health's latest
@@ -484,11 +607,18 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
 
   if (method === "GET" || method === "HEAD") {
     const offset = Number(url.searchParams.get("offset") ?? 0);
-    const limit = Number(url.searchParams.get("limit") ?? rows.length);
+    // Lovable Cloud answers a read with 1000 rows at most, however many it asks for.
+    const limit = Math.min(Number(url.searchParams.get("limit") ?? rows.length), MAX_ROWS);
     const found = ordered(rows.filter(matches), url.searchParams.get("order"));
     return answer(found.slice(offset, offset + limit));
   }
   const body: unknown = request.postDataJSON();
+  const refused = refusedByGrant(table, method, body);
+  if (refused)
+    return route.fulfill({
+      status: 403,
+      json: { code: "42501", message: `permission denied for table ${table}` },
+    });
   const clash = uniqueClash(table, rows, body, (row) => method === "PATCH" && matches(row));
   if (clash) return route.fulfill({ status: 409, json: clash });
   if (method === "POST") {
@@ -513,16 +643,51 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
             created_at: new Date().toISOString(),
           }
         : {}),
+      // The defaults of a contact typed in the app.
+      ...(table === "client_contacts"
+        ? {
+            id: crypto.randomUUID(),
+            forwards_to: [],
+            status: "confirmed",
+            origin: "app",
+            origin_date: E2E_CHANGED_AT.toISOString().slice(0, 10),
+          }
+        : {}),
       ...row,
     }));
+    if (!added.every((row) => browserWrites(table, row))) {
+      backend.writes.pop();
+      return route.fulfill({
+        status: 403,
+        json: {
+          code: "42501",
+          message: `new row violates row-level security policy for table "${table}"`,
+        },
+      });
+    }
     rows.push(...added);
+    for (const row of added) logConfigChange(backend, table, undefined, row);
     return answer(added);
   }
   if (method === "PATCH") {
     backend.writes.push({ table, method, filters, body });
-    const changed = rows.filter(matches);
-    for (const row of changed) Object.assign(row, body);
+    const changed = rows.filter((row) => matches(row) && browserWrites(table, row));
+    for (const row of changed) {
+      const before = { ...row };
+      Object.assign(row, body);
+      logConfigChange(backend, table, before, row);
+    }
     return answer(changed);
+  }
+  // Only the contacts' policy lets the browser remove a row (#108).
+  if (method === "DELETE" && table === "client_contacts") {
+    backend.writes.push({ table, method, filters, body: null });
+    const removed = rows.filter((row) => matches(row) && browserWrites(table, row));
+    for (const row of removed) {
+      rows.splice(rows.indexOf(row), 1);
+      logConfigChange(backend, table, row, undefined);
+    }
+    return answer(removed);
   }
   return route.fulfill({ status: 405, json: { message: `${method} isn't faked` } });
 }
