@@ -428,8 +428,10 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       entry(row["client_id"], kind, "changed", before["value"], after["value"]);
   }
   if (table === "clients") {
-    if (!before) entry(row["id"], "name", "added", null, after!["name"]);
-    else
+    if (!before) {
+      entry(row["id"], "name", "added", null, after!["name"]);
+      if (after!["flag"] != null) entry(row["id"], "flag", "changed", null, after!["flag"]);
+    } else
       for (const field of ["name", "flag"])
         if (before[field] !== after![field])
           entry(row["id"], field, "changed", before[field], after![field]);

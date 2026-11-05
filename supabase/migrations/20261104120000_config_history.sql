@@ -13,6 +13,8 @@
 -- together. A Client's first read is the starting point every later change compares with; a later
 -- read's rows are also logged as added, so what it brought in is kept. Any later change, move or
 -- removal of a row is logged like any other, with no one named when it is made outside the app.
+-- A truncate, which fires no row trigger, is refused on the logged tables, and so are a Client's
+-- removal and a new id for it, since its History is filed under it.
 --
 -- Signed-in users add, change and remove a Client's Own email and Own phone, which start empty
 -- (#122); where they are first filled from is to be discussed later (Stefan, 2026-10-29). The
@@ -98,11 +100,14 @@ from public.client_contacts
 where origin = 'server read'
 group by client_id, origin_date;
 
--- A contact is logged as added, changed or removed, its field being its kind; a Facade email's
--- forwards as a change of its forwarding ("info@… → owner@…"), and its status likewise. A row moved
--- to another Client or kind is removed from the one and added to the other. The rows a server read
--- adds are logged once per Client and run, as the read, and after a Client's first read each also
--- as added.
+-- A contact's logged fields are its value (as its kind), its forwarding and its status; its
+-- Client, kind and id say where it is. Where it came from (origin, origin_date, created_at) isn't
+-- logged. A row that arrives at a Client, added or moved from another, is logged as added, with
+-- its forwarding ("info@… → nowhere" to "info@… → owner@…") and its status when unconfirmed. One
+-- that leaves, removed or moved to another, is logged with its forwarding ending, and as removed.
+-- Within one Client, a row given another kind or id is removed and added; each field that changes
+-- is logged before and after. The rows a server read adds are logged once per Client and run, as
+-- the read, and after a Client's first read each also as arriving.
 create function public.log_client_contact_change()
 returns trigger
 language plpgsql security definer
@@ -110,22 +115,29 @@ set search_path = ''
 as $$
 declare
   who text := nullif(auth.jwt() ->> 'email', '');
-  added boolean := tg_op = 'INSERT' and new.origin <> 'server read';
+  moved boolean := tg_op = 'UPDATE' and old.client_id is distinct from new.client_id;
+  arriving boolean := (tg_op = 'INSERT' and new.origin <> 'server read') or moved;
 begin
   if tg_op = 'INSERT' and new.origin = 'server read' then
-    added := exists (select 1 from public.config_changes
+    arriving := exists (select 1 from public.config_changes
       where client_id = new.client_id and change = 'server read' and changed_at < now());
     insert into public.config_changes (client_id, table_name, change, after)
       values (new.client_id, 'client_contacts', 'server read', new.origin_date::text)
       on conflict (client_id, changed_at) where change = 'server read' do nothing;
-  elsif tg_op = 'UPDATE'
-      and (old.client_id is distinct from new.client_id or old.kind is distinct from new.kind) then
+  end if;
+  if tg_op = 'DELETE' or moved then
+    if cardinality(old.forwards_to) > 0 then
+      insert into public.config_changes
+        (client_id, table_name, row_id, field, change, before, after, changed_by)
+        values (old.client_id, 'client_contacts', old.id::text, 'forwards_to', 'changed',
+          old.value || ' → ' || array_to_string(old.forwards_to, ', '), old.value || ' → nowhere',
+          who);
+    end if;
     insert into public.config_changes
       (client_id, table_name, row_id, field, change, before, changed_by)
       values (old.client_id, 'client_contacts', old.id::text, old.kind, 'removed', old.value, who);
-    added := true;
   end if;
-  if added then
+  if arriving then
     insert into public.config_changes
       (client_id, table_name, row_id, field, change, after, changed_by)
       values (new.client_id, 'client_contacts', new.id::text, new.kind, 'added', new.value, who);
@@ -136,12 +148,22 @@ begin
           new.value || ' → nowhere',
           new.value || ' → ' || array_to_string(new.forwards_to, ', '), who);
     end if;
-  elsif tg_op = 'DELETE' then
-    insert into public.config_changes
-      (client_id, table_name, row_id, field, change, before, changed_by)
-      values (old.client_id, 'client_contacts', old.id::text, old.kind, 'removed', old.value, who);
+    if new.status <> 'confirmed' then
+      insert into public.config_changes
+        (client_id, table_name, row_id, field, change, after, changed_by)
+        values (new.client_id, 'client_contacts', new.id::text, 'status', 'changed',
+          new.value || ' (' || new.status || ')', who);
+    end if;
   elsif tg_op = 'UPDATE' then
-    if old.value is distinct from new.value then
+    if old.kind is distinct from new.kind or old.id is distinct from new.id then
+      insert into public.config_changes
+        (client_id, table_name, row_id, field, change, before, changed_by)
+        values (old.client_id, 'client_contacts', old.id::text, old.kind, 'removed', old.value,
+          who);
+      insert into public.config_changes
+        (client_id, table_name, row_id, field, change, after, changed_by)
+        values (new.client_id, 'client_contacts', new.id::text, new.kind, 'added', new.value, who);
+    elsif old.value is distinct from new.value then
       insert into public.config_changes
         (client_id, table_name, row_id, field, change, before, after, changed_by)
         values (new.client_id, 'client_contacts', new.id::text, new.kind, 'changed', old.value,
@@ -155,13 +177,12 @@ begin
           new.value || ' → ' || coalesce(nullif(array_to_string(new.forwards_to, ', '), ''), 'nowhere'),
           who);
     end if;
-  end if;
-  -- A status change is logged whatever else the update did, a move included.
-  if tg_op = 'UPDATE' and old.status is distinct from new.status then
-    insert into public.config_changes
-      (client_id, table_name, row_id, field, change, before, after, changed_by)
-      values (new.client_id, 'client_contacts', new.id::text, 'status', 'changed',
-        new.value || ' (' || old.status || ')', new.value || ' (' || new.status || ')', who);
+    if old.status is distinct from new.status then
+      insert into public.config_changes
+        (client_id, table_name, row_id, field, change, before, after, changed_by)
+        values (new.client_id, 'client_contacts', new.id::text, 'status', 'changed',
+          old.value || ' (' || old.status || ')', new.value || ' (' || new.status || ')', who);
+    end if;
   end if;
   return null;
 end;
@@ -171,7 +192,38 @@ create trigger log_client_contact_change
   after insert or update or delete on public.client_contacts
   for each row execute function public.log_client_contact_change();
 
--- A Client added, renamed, or its flag set or cleared. Clients are never removed.
+-- A truncate fires no row trigger, so it would change a Client's config unlogged: the logged
+-- tables refuse it. Their rows are removed one by one, as the data step does.
+create function public.refuse_unlogged_config_change()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  raise exception 'A change to % would go unlogged in its Client''s History: % is refused',
+    tg_table_name, tg_op;
+end;
+$$;
+revoke all on function public.refuse_unlogged_config_change() from public, anon, authenticated;
+create trigger refuse_client_contacts_truncate
+  before truncate on public.client_contacts
+  for each statement execute function public.refuse_unlogged_config_change();
+create trigger refuse_callsling_companies_truncate
+  before truncate on public.callsling_companies
+  for each statement execute function public.refuse_unlogged_config_change();
+-- A Client is never removed and keeps its id, which its History is filed under.
+create trigger refuse_clients_removal
+  before delete on public.clients
+  for each row execute function public.refuse_unlogged_config_change();
+create trigger refuse_clients_new_id
+  before update on public.clients
+  for each row when (old.id is distinct from new.id)
+  execute function public.refuse_unlogged_config_change();
+create trigger refuse_clients_truncate
+  before truncate on public.clients
+  for each statement execute function public.refuse_unlogged_config_change();
+
+-- A Client added, renamed, or its flag set or cleared, a flag it is added with included.
 create function public.log_client_change()
 returns trigger
 language plpgsql security definer
@@ -184,6 +236,11 @@ begin
     insert into public.config_changes
       (client_id, table_name, row_id, field, change, after, changed_by)
       values (new.id, 'clients', new.id::text, 'name', 'added', new.name, who);
+    if new.flag is not null then
+      insert into public.config_changes
+        (client_id, table_name, row_id, field, change, after, changed_by)
+        values (new.id, 'clients', new.id::text, 'flag', 'changed', new.flag, who);
+    end if;
     return null;
   end if;
   if old.name is distinct from new.name then
@@ -205,7 +262,9 @@ create trigger log_client_change
   for each row execute function public.log_client_change();
 
 -- A CallSling company linked to a Client or unlinked from it, on the CallSling page (#30): its
--- numbers become or stop being the Client's Facade phones. A move is logged for both Clients.
+-- numbers become or stop being the Client's Facade phones. The link is logged; the company, by
+-- its name and ID as they were. A move, a new company ID or a removal outside the app is logged as
+-- the link leaving one Client and arriving at the other. CallSling's campaign isn't logged.
 create function public.log_callsling_link_change()
 returns trigger
 language plpgsql security definer
@@ -213,27 +272,27 @@ set search_path = ''
 as $$
 declare
   who text := nullif(auth.jwt() ->> 'email', '');
-  company text := new.company_name || ' (Company ' || new.company_id || ')';
 begin
-  if tg_op = 'UPDATE' and old.client_id is not distinct from new.client_id then
+  if tg_op = 'UPDATE' and old.client_id is not distinct from new.client_id
+      and old.company_id is not distinct from new.company_id then
     return null;
   end if;
-  if tg_op = 'UPDATE' and old.client_id is not null then
+  if tg_op <> 'INSERT' and old.client_id is not null then
     insert into public.config_changes
       (client_id, table_name, row_id, field, change, before, changed_by)
-      values (old.client_id, 'callsling_companies', new.company_id, 'callsling_company',
-        'removed', company, who);
+      values (old.client_id, 'callsling_companies', old.company_id, 'callsling_company',
+        'removed', old.company_name || ' (Company ' || old.company_id || ')', who);
   end if;
-  if new.client_id is not null then
+  if tg_op <> 'DELETE' and new.client_id is not null then
     insert into public.config_changes
       (client_id, table_name, row_id, field, change, after, changed_by)
       values (new.client_id, 'callsling_companies', new.company_id, 'callsling_company',
-        'added', company, who);
+        'added', new.company_name || ' (Company ' || new.company_id || ')', who);
   end if;
   return null;
 end;
 $$;
 revoke all on function public.log_callsling_link_change() from public, anon, authenticated;
 create trigger log_callsling_link_change
-  after insert or update on public.callsling_companies
+  after insert or update or delete on public.callsling_companies
   for each row execute function public.log_callsling_link_change();

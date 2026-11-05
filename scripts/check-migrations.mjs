@@ -19,6 +19,10 @@
 //   once per Client and run, and a later read's rows also as added; a contact moved to another
 //   Client or kind is removed from one and added to the other; nobody changes or removes an entry,
 //   whoever asks; the browser only reads the log (#108);
+// - every kind of write outside the app to every logged column is logged as it happened: a row
+//   arriving at a Client with each value it has, one leaving with its forwarding, a change within
+//   one Client field by field; a truncate of a logged table, and a Client's removal or new id, are
+//   refused (#108);
 // - the CallSling connection row isn't readable at all (#84), and since Health took over its
 //   checks it holds only the last refused delivery, with no status function over it (#101);
 // - `authenticated` may TRUNCATE no public table, since row-level security doesn't cover it, and
@@ -956,6 +960,7 @@ if (failures.length === 0) {
       ),
     );
     const want = JSON.stringify([
+      "this | changed | forwards_to | lsa@cow.example → boss@cow.example | lsa@cow.example → nowhere | ",
       "this | removed | facade_email | lsa@cow.example |  | ",
       "other | added | facade_email |  | lsa@cow.example | ",
       "other | changed | forwards_to | lsa@cow.example → nowhere | lsa@cow.example → boss@cow.example | ",
@@ -964,7 +969,7 @@ if (failures.length === 0) {
       "this | changed | status | office@cow.example (confirmed) | office@cow.example (unconfirmed) | ",
       "this | removed | own_email | office@cow.example |  | ",
       "this | added | own_phone |  | (214) 555-0199 | ",
-      "this | changed | status | (214) 555-0199 (unconfirmed) | (214) 555-0199 (confirmed) | ",
+      "this | changed | status | office@cow.example (unconfirmed) | (214) 555-0199 (confirmed) | ",
     ]);
     if (got !== want)
       fail(`moving a contact or changing its status was logged as ${got}, not ${want}`);
@@ -1070,6 +1075,349 @@ if (failures.length === 0) {
     if (got !== want) fail(`a later server read was logged as ${got}, not ${want}`);
   } catch (error) {
     fail(`a server read's History entry failed: ${error.message}`);
+  }
+
+  // Every kind of write to every logged column, made outside the app, as Claude's data step may
+  // (#108, reviews 2 to 4). The logged tables and columns:
+  // - client_contacts: value (as its kind), forwards_to and status; where the row is, its Client,
+  //   kind and id; not origin, origin_date or created_at, which say where it came from;
+  // - clients: name and flag; its id never changes and it is never removed;
+  // - callsling_companies: client_id, the link, named by company_name and company_id, which also
+  //   say where it is; not the campaign or created_at, which are CallSling's.
+  // A row that arrives at a Client, added or moved from another, is logged with each of its values
+  // that isn't empty; one that leaves, removed or moved away, with its forwarding and its removal.
+  // Within one Client, a change is logged field by field, before and after. A truncate, which
+  // fires no row trigger, is refused. Each case makes its rows, then makes one write and compares
+  // what it logged; the rows' Clients are A and B.
+  const A = "00000000-0000-0000-0000-00000000a108";
+  const B = "00000000-0000-0000-0000-00000000b108";
+  const K = "00000000-0000-0000-0000-00000000c108";
+  const L = "00000000-0000-0000-0000-00000000d108";
+  const named = { [A]: "A", [B]: "B", [K]: "K", [L]: "L" };
+  const contact = (value, { kind = "facade_email", forwards = "{}", status = "confirmed" } = {}) =>
+    `insert into public.client_contacts (client_id, kind, value, forwards_to, status)
+     values ('${A}', '${kind}', '${value}', '${forwards}', '${status}')`;
+  const company = (id, client) =>
+    `insert into public.callsling_companies (company_id, company_name, client_id)
+     values ('${id}', 'H${id}', ${client ? `'${client}'` : "null"})`;
+  const writes = [
+    [
+      "a Facade email added with its forwarding, unconfirmed",
+      [],
+      contact("c1@a.example", { forwards: "{o@a.example}", status: "unconfirmed" }),
+      [
+        "A | added | facade_email |  | c1@a.example",
+        "A | changed | forwards_to | c1@a.example → nowhere | c1@a.example → o@a.example",
+        "A | changed | status |  | c1@a.example (unconfirmed)",
+      ],
+    ],
+    [
+      "an Own phone added",
+      [],
+      contact("(214) 555-0102", { kind: "own_phone" }),
+      ["A | added | own_phone |  | (214) 555-0102"],
+    ],
+    [
+      "a contact's value changed",
+      [contact("c3@a.example", { kind: "own_email" })],
+      `update public.client_contacts set value = 'c3b@a.example' where value = 'c3@a.example'`,
+      ["A | changed | own_email | c3@a.example | c3b@a.example"],
+    ],
+    [
+      "a Facade email's forwarding changed",
+      [contact("c4@a.example", { forwards: "{a@a.example}" })],
+      `update public.client_contacts set forwards_to = '{b@a.example}' where value = 'c4@a.example'`,
+      ["A | changed | forwards_to | c4@a.example → a@a.example | c4@a.example → b@a.example"],
+    ],
+    [
+      "a Facade email's forwarding cleared",
+      [contact("c5@a.example", { forwards: "{a@a.example}" })],
+      `update public.client_contacts set forwards_to = '{}' where value = 'c5@a.example'`,
+      ["A | changed | forwards_to | c5@a.example → a@a.example | c5@a.example → nowhere"],
+    ],
+    [
+      "a contact's status changed",
+      [contact("c6@a.example", { kind: "own_email" })],
+      `update public.client_contacts set status = 'unconfirmed' where value = 'c6@a.example'`,
+      ["A | changed | status | c6@a.example (confirmed) | c6@a.example (unconfirmed)"],
+    ],
+    [
+      "a Facade email's value, forwarding and status changed at once",
+      [contact("c7@a.example", { forwards: "{a@a.example}" })],
+      `update public.client_contacts
+       set value = 'c7b@a.example', forwards_to = '{b@a.example}', status = 'unconfirmed'
+       where value = 'c7@a.example'`,
+      [
+        "A | changed | facade_email | c7@a.example | c7b@a.example",
+        "A | changed | forwards_to | c7@a.example → a@a.example | c7b@a.example → b@a.example",
+        "A | changed | status | c7@a.example (confirmed) | c7b@a.example (unconfirmed)",
+      ],
+    ],
+    [
+      "a Facade email turned into an Own email, its forwarding cleared",
+      [contact("c8@a.example", { forwards: "{a@a.example}" })],
+      `update public.client_contacts set kind = 'own_email', forwards_to = '{}'
+       where value = 'c8@a.example'`,
+      [
+        "A | removed | facade_email | c8@a.example | ",
+        "A | added | own_email |  | c8@a.example",
+        "A | changed | forwards_to | c8@a.example → a@a.example | c8@a.example → nowhere",
+      ],
+    ],
+    [
+      "an Own email turned into a Facade email that forwards",
+      [contact("c9@a.example", { kind: "own_email" })],
+      `update public.client_contacts set kind = 'facade_email', forwards_to = '{b@a.example}'
+       where value = 'c9@a.example'`,
+      [
+        "A | removed | own_email | c9@a.example | ",
+        "A | added | facade_email |  | c9@a.example",
+        "A | changed | forwards_to | c9@a.example → nowhere | c9@a.example → b@a.example",
+      ],
+    ],
+    [
+      "a Facade email moved to another Client",
+      [contact("c10@a.example", { forwards: "{a@a.example}" })],
+      `update public.client_contacts set client_id = '${B}' where value = 'c10@a.example'`,
+      [
+        "A | changed | forwards_to | c10@a.example → a@a.example | c10@a.example → nowhere",
+        "A | removed | facade_email | c10@a.example | ",
+        "B | added | facade_email |  | c10@a.example",
+        "B | changed | forwards_to | c10@a.example → nowhere | c10@a.example → a@a.example",
+      ],
+    ],
+    [
+      "a Facade email moved to another Client, its forwarding cleared",
+      [contact("c11@a.example", { forwards: "{a@a.example}" })],
+      `update public.client_contacts set client_id = '${B}', forwards_to = '{}'
+       where value = 'c11@a.example'`,
+      [
+        "A | changed | forwards_to | c11@a.example → a@a.example | c11@a.example → nowhere",
+        "A | removed | facade_email | c11@a.example | ",
+        "B | added | facade_email |  | c11@a.example",
+      ],
+    ],
+    [
+      "a Facade email moved to another Client, its forwarding changed",
+      [contact("c12@a.example", { forwards: "{a@a.example}" })],
+      `update public.client_contacts set client_id = '${B}', forwards_to = '{b@a.example}'
+       where value = 'c12@a.example'`,
+      [
+        "A | changed | forwards_to | c12@a.example → a@a.example | c12@a.example → nowhere",
+        "A | removed | facade_email | c12@a.example | ",
+        "B | added | facade_email |  | c12@a.example",
+        "B | changed | forwards_to | c12@a.example → nowhere | c12@a.example → b@a.example",
+      ],
+    ],
+    [
+      "an unconfirmed contact moved to another Client",
+      [contact("c13@a.example", { kind: "own_email", status: "unconfirmed" })],
+      `update public.client_contacts set client_id = '${B}' where value = 'c13@a.example'`,
+      [
+        "A | removed | own_email | c13@a.example | ",
+        "B | added | own_email |  | c13@a.example",
+        "B | changed | status |  | c13@a.example (unconfirmed)",
+      ],
+    ],
+    [
+      "a contact moved to another Client and confirmed",
+      [contact("c14@a.example", { kind: "own_email", status: "unconfirmed" })],
+      `update public.client_contacts set client_id = '${B}', status = 'confirmed'
+       where value = 'c14@a.example'`,
+      ["A | removed | own_email | c14@a.example | ", "B | added | own_email |  | c14@a.example"],
+    ],
+    [
+      "a Facade email moved to another Client and kind, its value, forwarding and status changed",
+      [contact("c15@a.example", { forwards: "{a@a.example}" })],
+      `update public.client_contacts set client_id = '${B}', kind = 'own_phone',
+         value = '(214) 555-0115', forwards_to = '{}', status = 'unconfirmed'
+       where value = 'c15@a.example'`,
+      [
+        "A | changed | forwards_to | c15@a.example → a@a.example | c15@a.example → nowhere",
+        "A | removed | facade_email | c15@a.example | ",
+        "B | added | own_phone |  | (214) 555-0115",
+        "B | changed | status |  | (214) 555-0115 (unconfirmed)",
+      ],
+    ],
+    [
+      "a contact given a new id",
+      [contact("c16@a.example", { kind: "own_email" })],
+      `update public.client_contacts set id = gen_random_uuid() where value = 'c16@a.example'`,
+      ["A | removed | own_email | c16@a.example | ", "A | added | own_email |  | c16@a.example"],
+    ],
+    [
+      "where a contact came from changed",
+      [contact("c17@a.example", { kind: "own_email" })],
+      `update public.client_contacts
+       set origin = 'server read', origin_date = '2026-10-01', created_at = now() - interval '1 day'
+       where value = 'c17@a.example'`,
+      [],
+    ],
+    [
+      "a contact written again as it was",
+      [contact("c18@a.example", { forwards: "{a@a.example}" })],
+      `update public.client_contacts set value = value, forwards_to = forwards_to, status = status
+       where value = 'c18@a.example'`,
+      [],
+    ],
+    [
+      "an Own email removed",
+      [contact("c19@a.example", { kind: "own_email", status: "unconfirmed" })],
+      `delete from public.client_contacts where value = 'c19@a.example'`,
+      ["A | removed | own_email | c19@a.example | "],
+    ],
+    [
+      "a Facade email that forwards removed",
+      [contact("c20@a.example", { forwards: "{a@a.example}" })],
+      `delete from public.client_contacts where value = 'c20@a.example'`,
+      [
+        "A | changed | forwards_to | c20@a.example → a@a.example | c20@a.example → nowhere",
+        "A | removed | facade_email | c20@a.example | ",
+      ],
+    ],
+    [
+      "a Client added",
+      [],
+      `insert into public.clients (id, name) values ('${K}', 'History K')`,
+      ["K | added | name |  | History K"],
+    ],
+    [
+      "a Client added with a flag",
+      [],
+      `insert into public.clients (id, name, flag) values ('${L}', 'History L', 'Which number?')`,
+      ["L | added | name |  | History L", "L | changed | flag |  | Which number?"],
+    ],
+    [
+      "a Client's flag set",
+      [],
+      `update public.clients set flag = 'Q1' where id = '${A}'`,
+      ["A | changed | flag |  | Q1"],
+    ],
+    [
+      "a Client renamed and its flag changed at once",
+      [`update public.clients set flag = 'Q1' where id = '${A}'`],
+      `update public.clients set name = 'History A, renamed', flag = 'Q2' where id = '${A}'`,
+      ["A | changed | name | History A | History A, renamed", "A | changed | flag | Q1 | Q2"],
+    ],
+    [
+      "a Client's flag cleared",
+      [`update public.clients set flag = 'Q2' where id = '${A}'`],
+      `update public.clients set flag = null where id = '${A}'`,
+      ["A | changed | flag | Q2 | "],
+    ],
+    [
+      "when a Client was added changed",
+      [],
+      `update public.clients set created_at = now() - interval '1 day' where id = '${A}'`,
+      [],
+    ],
+    ["a CallSling company added, linked to none", [], company("910001", null), []],
+    [
+      "a CallSling company added, linked to a Client",
+      [],
+      company("910002", A),
+      ["A | added | callsling_company |  | H910002 (Company 910002)"],
+    ],
+    [
+      "a CallSling company linked",
+      [company("910003", null)],
+      `update public.callsling_companies set client_id = '${A}' where company_id = '910003'`,
+      ["A | added | callsling_company |  | H910003 (Company 910003)"],
+    ],
+    [
+      "a CallSling company unlinked",
+      [company("910004", A)],
+      `update public.callsling_companies set client_id = null where company_id = '910004'`,
+      ["A | removed | callsling_company | H910004 (Company 910004) | "],
+    ],
+    [
+      "a CallSling company moved to another Client and renamed at once",
+      [company("910005", A)],
+      `update public.callsling_companies set client_id = '${B}', company_name = 'H910005 renamed'
+       where company_id = '910005'`,
+      [
+        "A | removed | callsling_company | H910005 (Company 910005) | ",
+        "B | added | callsling_company |  | H910005 renamed (Company 910005)",
+      ],
+    ],
+    [
+      "a linked CallSling company given another company ID",
+      [company("910006", A)],
+      `update public.callsling_companies set company_id = '910016' where company_id = '910006'`,
+      [
+        "A | removed | callsling_company | H910006 (Company 910006) | ",
+        "A | added | callsling_company |  | H910006 (Company 910016)",
+      ],
+    ],
+    [
+      "a linked CallSling company renamed, with its campaign",
+      [company("910007", A)],
+      `update public.callsling_companies
+       set company_name = 'H910007 renamed', campaign_id = '1', campaign_name = 'C'
+       where company_id = '910007'`,
+      [],
+    ],
+    [
+      "a linked CallSling company removed",
+      [company("910008", A)],
+      `delete from public.callsling_companies where company_id = '910008'`,
+      ["A | removed | callsling_company | H910008 (Company 910008) | "],
+    ],
+    [
+      "a CallSling company linked to none removed",
+      [company("910009", null)],
+      `delete from public.callsling_companies where company_id = '910009'`,
+      [],
+    ],
+  ];
+  try {
+    await db.query(
+      `insert into public.clients (id, name) values ($1, 'History A'), ($2, 'History B')`,
+      [A, B],
+    );
+  } catch (error) {
+    fail(`adding the History check's Clients failed: ${error.message}`);
+  }
+  for (const [what, setup, write, want] of writes) {
+    try {
+      for (const sql of setup) await db.query(sql);
+      const since = (await db.query(`select max(id) as id from public.config_changes`)).rows[0].id;
+      await db.query(write);
+      const { rows } = await db.query(
+        `select client_id, change, field, before, after, changed_by from public.config_changes
+         where id > $1 order by id`,
+        [since],
+      );
+      const got = JSON.stringify(
+        rows.map((e) =>
+          [named[e.client_id] ?? e.client_id, e.change, e.field, e.before, e.after].join(" | "),
+        ),
+      );
+      if (got !== JSON.stringify(want))
+        fail(`${what} was logged as ${got}, not ${JSON.stringify(want)}`);
+      if (rows.some((e) => e.changed_by !== null)) fail(`${what} named someone, outside the app`);
+    } catch (error) {
+      fail(`${what} failed: ${error.message}`);
+    }
+  }
+  // Each refused, so nothing goes unlogged. SVI Insurance Group, seeded with no contacts, links or
+  // History, is the Client nothing else would stop.
+  for (const [what, write] of [
+    ["a Client removed", `delete from public.clients where name = 'SVI Insurance Group'`],
+    [
+      "a Client given a new id",
+      `update public.clients set id = gen_random_uuid() where name = 'SVI Insurance Group'`,
+    ],
+    ["the Clients truncated", "truncate public.clients"],
+    ["the contacts truncated", "truncate public.client_contacts"],
+    ["the CallSling companies truncated", "truncate public.callsling_companies"],
+  ]) {
+    try {
+      await db.query(write);
+      fail(`${what} wasn't refused, and goes unlogged`);
+    } catch {
+      // refused, as it should be
+    }
   }
 
   for (const change of [
