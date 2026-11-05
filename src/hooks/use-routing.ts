@@ -17,7 +17,12 @@ import {
   listClients,
   type CallSlingNumber,
 } from "@/lib/clients";
-import { getGlobalSettings, listClientContacts, listConfigChanges } from "@/lib/contacts";
+import {
+  getGlobalSettings,
+  listClientContacts,
+  listClientDomains,
+  listConfigChanges,
+} from "@/lib/contacts";
 import { healthChanges, healthRows } from "@/lib/health";
 import { routeMessages, type Routing } from "@/lib/routing";
 
@@ -30,6 +35,7 @@ export const queryKeys = {
   recordings: ["callsling_recordings"],
   clientContacts: ["client_contacts"],
   configChanges: ["config_changes"],
+  clientDomains: ["client_domains"],
   globalSettings: ["global_settings"],
   health: ["health"],
   healthChanges: ["health_changes"],
@@ -70,6 +76,15 @@ export function useClientContacts() {
   return useQuery({
     queryKey: queryKeys.clientContacts,
     queryFn: listClientContacts,
+    retry: false,
+  });
+}
+
+// Every Client's domains (#111), which reload after each change on a config page.
+export function useClientDomains() {
+  return useQuery({
+    queryKey: queryKeys.clientDomains,
+    queryFn: listClientDomains,
     retry: false,
   });
 }

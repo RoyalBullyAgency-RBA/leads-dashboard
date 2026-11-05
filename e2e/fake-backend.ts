@@ -150,6 +150,21 @@ export type FakeConfigChange = {
   changed_at: string;
 };
 
+// A Client's domain (*_client_domains.sql, #111).
+export type FakeDomain = {
+  id: string;
+  client_id: string;
+  name: string;
+  role: "client_site" | "facade_domain" | "both";
+  owner: FakeParty | null;
+  owner_company: string | null;
+  dns_control: FakeParty | null;
+  dns_company: string | null;
+  mail_host: FakeParty | null;
+  mail_company: string | null;
+};
+type FakeParty = "royal_bully" | "client" | "other";
+
 // The one row of Global settings, read with the contacts (*_global_settings.sql).
 export type FakeGlobalSettings = {
   forward_to: string[];
@@ -196,6 +211,8 @@ export type FakeTables = {
   // Written only as the database's triggers would: a write to a contact or a Client logs here,
   // and the server read a test gives starts each of its Clients' History (#108).
   config_changes: FakeConfigChange[];
+  // Empty unless a test gives it rows. The browser adds, changes and removes them (#111).
+  client_domains: FakeDomain[];
   // Empty unless a test gives it its row: the browser can't write to it either (#56).
   global_settings: FakeGlobalSettings[];
   // Empty unless a test gives it rows, as before the history is loaded (#68). Read-only too.
@@ -436,12 +453,51 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
         if (before[field] !== after![field])
           entry(row["id"], field, "changed", before[field], after![field]);
   }
+  if (table === "client_domains") {
+    const name = (r: Row) => String(r["name"]);
+    if (!before) entry(row["client_id"], "domain", "added", null, domainText(after!));
+    else if (!after) entry(row["client_id"], "domain", "removed", domainText(before), null);
+    else {
+      if (before["name"] !== after["name"])
+        entry(row["client_id"], "domain", "changed", before["name"], after["name"]);
+      for (const [field, text] of DOMAIN_FIELDS)
+        if (text(before) !== text(after))
+          entry(
+            row["client_id"],
+            field,
+            "changed",
+            `${name(before)} (${text(before)})`,
+            `${name(after)} (${text(after)})`,
+          );
+    }
+  }
   if (table === "callsling_companies" && before?.["client_id"] !== row["client_id"]) {
     const company = `${String(row["company_name"])} (Company ${String(row["company_id"])})`;
     if (before?.["client_id"])
       entry(before["client_id"], "callsling_company", "removed", company, null);
     if (row["client_id"]) entry(row["client_id"], "callsling_company", "added", null, company);
   }
+}
+
+// How the domains' trigger writes a domain and each of its fields (*_client_domains.sql).
+const ROLE_TEXT: Record<string, string> = {
+  client_site: "Client site",
+  facade_domain: "Facade domain",
+  both: "Client site and Facade domain",
+};
+const party = (column: string, company: string) => (r: Row) =>
+  ({ royal_bully: "Royal Bully", client: "the Client", other: String(r[company]) })[
+    String(r[column])
+  ] ?? "none yet";
+const DOMAIN_FIELDS: [string, (r: Row) => string][] = [
+  ["domain_role", (r) => ROLE_TEXT[String(r["role"])]!],
+  ["domain_owner", party("owner", "owner_company")],
+  ["domain_dns", party("dns_control", "dns_company")],
+  ["domain_mail", party("mail_host", "mail_company")],
+];
+function domainText(r: Row): string {
+  const [role, owner, dns, mail] = DOMAIN_FIELDS.map(([, text]) => text(r));
+  return `${String(r["name"])} (${role}; owner: ${owner}; DNS: ${dns}; mail: ${mail})`;
 }
 
 // The contacts' row-level security: the browser writes only the Own emails and Own phones typed in
@@ -452,17 +508,31 @@ const browserWrites = (table: string, row: Row) =>
 
 // The database's grants, where they are narrower than the table: the browser names a contact's
 // Client, kind and value and later changes its value alone, and only reads the History, which its
-// triggers write (*_config_history.sql). Postgres refuses the whole write.
-const CONTACT_COLUMNS: Record<string, string[]> = {
-  POST: ["client_id", "kind", "value"],
-  PATCH: ["value"],
+// triggers write (*_config_history.sql). It names a domain's Client when adding it, and never
+// changes it (*_client_domains.sql). Postgres refuses the whole write.
+const DOMAIN_FIELD_COLUMNS = [
+  "name",
+  "role",
+  "owner",
+  "owner_company",
+  "dns_control",
+  "dns_company",
+  "mail_host",
+  "mail_company",
+];
+const GRANTED_COLUMNS: Record<string, Record<string, string[]>> = {
+  client_contacts: { POST: ["client_id", "kind", "value"], PATCH: ["value"] },
+  client_domains: { POST: ["client_id", ...DOMAIN_FIELD_COLUMNS], PATCH: DOMAIN_FIELD_COLUMNS },
 };
+// The browser removes rows from these alone (#108, #111).
+const DELETABLE = ["client_contacts", "client_domains"];
 // A read never gets here.
 function refusedByGrant(table: string, method: string, body: unknown): boolean {
   if (table === "config_changes") return true;
-  if (table !== "client_contacts" || !CONTACT_COLUMNS[method]) return false;
+  const columns = GRANTED_COLUMNS[table]?.[method];
+  if (!columns) return false;
   const rows = (Array.isArray(body) ? body : [body ?? {}]) as Row[];
-  return rows.some((row) => Object.keys(row).some((c) => !CONTACT_COLUMNS[method]!.includes(c)));
+  return rows.some((row) => Object.keys(row).some((c) => !columns.includes(c)));
 }
 
 // Deliveries, plus any table a test wants to differ from the seed.
@@ -485,6 +555,7 @@ export async function signedInWith(
       callsling_recordings: [],
       health: [],
       health_changes: [],
+      client_domains: [],
       ...tables,
       client_contacts: contacts,
       config_changes: tables.config_changes ?? serverReadHistory(contacts),
@@ -615,7 +686,12 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
       status: 403,
       json: { code: "42501", message: `permission denied for table ${table}` },
     });
-  const clash = uniqueClash(table, rows, body, (row) => method === "PATCH" && matches(row));
+  const clash = uniqueClash(
+    table,
+    backend.tables,
+    body,
+    (row) => method === "PATCH" && matches(row),
+  );
   if (clash) return route.fulfill({ status: 409, json: clash });
   if (method === "POST") {
     backend.writes.push({ table, method, filters, body });
@@ -649,6 +725,17 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
             origin_date: E2E_CHANGED_AT.toISOString().slice(0, 10),
           }
         : {}),
+      ...(table === "client_domains"
+        ? {
+            id: crypto.randomUUID(),
+            owner: null,
+            owner_company: null,
+            dns_control: null,
+            dns_company: null,
+            mail_host: null,
+            mail_company: null,
+          }
+        : {}),
       ...row,
     }));
     if (!added.every((row) => browserWrites(table, row))) {
@@ -675,8 +762,8 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
     }
     return answer(changed);
   }
-  // Only the contacts' policy lets the browser remove a row (#108).
-  if (method === "DELETE" && table === "client_contacts") {
+  // Only the contacts' and the domains' policies let the browser remove a row (#108, #111).
+  if (method === "DELETE" && DELETABLE.includes(table)) {
     backend.writes.push({ table, method, filters, body: null });
     const removed = rows.filter((row) => matches(row) && browserWrites(table, row));
     for (const row of removed) {
@@ -713,10 +800,17 @@ function ordered(rows: Row[], order: string | null): Row[] {
 
 // The database's unique Client name (supabase/migrations/*_clients.sql), refused as PostgREST
 // does: a write giving a Client a name another Client already has, ignoring case and spacing as
-// the database's index does. Nothing is recorded. `updating` is the rows a PATCH changes, which
-// may keep their own name.
-function uniqueClash(table: string, rows: Row[], body: unknown, updating: (row: Row) => boolean) {
+// the database's index does, and a domain name another domain has (#111). Nothing is recorded.
+// `updating` is the rows a PATCH changes, which may keep their own name.
+function uniqueClash(
+  table: string,
+  tables: FakeTables,
+  body: unknown,
+  updating: (row: Row) => boolean,
+) {
+  if (table === "client_domains") return takenDomain(tables, body, updating);
   if (table !== "clients") return null;
+  const rows = tables.clients as Row[];
   const names = (Array.isArray(body) ? body : [body])
     .map((row: Row) => row["name"])
     .filter((name) => typeof name === "string")
@@ -727,6 +821,22 @@ function uniqueClash(table: string, rows: Row[], body: unknown, updating: (row: 
     code: "23505",
     message: 'duplicate key value violates unique constraint "clients_name_unique"',
   };
+}
+
+// A domain name another domain has, refused naming its Client as the domains' trigger does
+// (*_client_domains.sql).
+function takenDomain(tables: FakeTables, body: unknown, updating: (row: Row) => boolean) {
+  for (const row of (Array.isArray(body) ? body : [body]) as (Row | null)[]) {
+    // A removal has no body, and a change may keep the name.
+    if (typeof row?.["name"] !== "string") continue;
+    const taken = (tables.client_domains as Row[]).find(
+      (r) => r["name"] === row["name"] && !updating(r),
+    );
+    if (!taken) continue;
+    const holder = tables.clients.find((c) => c.id === taken["client_id"])?.name;
+    return { code: "23505", message: `${String(row["name"])} is already ${holder}'s domain.` };
+  }
+  return null;
 }
 
 // The index's expression, lower(btrim(regexp_replace(name, '\s+', ' ', 'g'))).

@@ -5,11 +5,14 @@
 // emails and their forwards are only shown too (#53): a dated read of our servers (#122). Its
 // Facade phones are every number CallSling lists for its CallSling companies, active or inactive,
 // under campaign and company (#110), so they mirror CallSling.
-// So is what it gets from Global (#56), which is changed only where the Global page says.
+// So is what it gets from Global (#56), which is changed only where the Global page says. Its
+// domains are edited here (#111), and its business details list its Client sites: its domains with
+// a Client-site role.
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { useId, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
+import { ClientDomains } from "@/components/client-domains";
 import { ClientFlag } from "@/components/client-flag";
 import { ClientNameForm } from "@/components/client-name-form";
 import { GlobalSettingsList } from "@/components/global-settings";
@@ -22,20 +25,23 @@ import {
   useCallSlingCompanies,
   useCallSlingNumbers,
   useClientContacts,
+  useClientDomains,
   useClients,
   useConfigChanges,
   useGlobalSettings,
   useRouting,
 } from "@/hooks/use-routing";
-import type { CallSlingCompany } from "@/lib/clients";
+import type { CallSlingCompany, Client } from "@/lib/clients";
 import {
   clientContacts,
+  clientDomains,
   configHistory,
   readFrom,
   type CallSlingPlace,
   type ClientContactView,
   type Contact,
   type ContactField,
+  type DomainRow,
   type GlobalSettings,
 } from "@/lib/contacts";
 import { cn } from "@/lib/utils";
@@ -54,6 +60,7 @@ function ConfigPage() {
   const global = useGlobalSettings();
   const apiRows = useApiRows();
   const numbers = useCallSlingNumbers();
+  const domains = useClientDomains();
   const { routing, error: routingError } = useRouting();
   const client = clients.data?.find((c) => c.id === clientId);
   // The contacts, the Facade phones CallSling lists or routing has seen, and what the Client gets
@@ -95,6 +102,11 @@ function ConfigPage() {
         <Field label="Name" hint="Royal Bully's name for the Client, not CallSling's.">
           <ClientNameForm client={client} clients={clients.data} />
         </Field>
+        <BusinessDetailsField
+          clientId={client.id}
+          domains={domains.data ?? null}
+          error={domains.error ? errorMessage(domains.error) : null}
+        />
         <CallSlingField
           companies={companies.data?.filter((c) => c.client_id === client.id) ?? null}
           error={companies.error ? errorMessage(companies.error) : null}
@@ -107,6 +119,12 @@ function ConfigPage() {
         <FromGlobalField
           settings={view?.fromGlobal ?? null}
           error={viewError ? errorMessage(viewError) : null}
+        />
+        <DomainsField
+          clientId={client.id}
+          domains={domains.data ?? null}
+          clients={clients.data}
+          error={domains.error ? errorMessage(domains.error) : null}
         />
         <HistoryField clientId={client.id} />
       </div>
@@ -261,6 +279,74 @@ function FromGlobalField({
       >
         See the Global page
       </Link>
+    </Field>
+  );
+}
+
+// Who the Client is (#102, story 8): its Client sites, the domains with a Client-site role, or
+// "None yet" for a Client with none, which is as complete a page as any.
+function BusinessDetailsField({
+  clientId,
+  domains,
+  error,
+}: {
+  clientId: string;
+  domains: DomainRow[] | null;
+  error: string | null;
+}) {
+  let sites: ReactNode;
+  if (error) sites = <LoadError message={error} />;
+  else if (!domains) sites = <p className="text-sm text-zinc-400">Loading…</p>;
+  else {
+    const { clientSites } = clientDomains(domains, clientId);
+    sites =
+      clientSites.length === 0 ? (
+        <p className="text-sm italic text-zinc-500">None yet</p>
+      ) : (
+        <ul className="space-y-1">
+          {clientSites.map((site) => (
+            <li key={site} className="font-mono text-sm wrap-break-word">
+              {site}
+            </li>
+          ))}
+        </ul>
+      );
+  }
+  return (
+    <Field label="Business details" hint="Who the Client is.">
+      <dl className="grid gap-x-4 gap-y-1.5 sm:grid-cols-[10rem_minmax(0,1fr)]">
+        <dt className="text-sm font-medium">Client sites</dt>
+        <dd className="min-w-0">{sites}</dd>
+      </dl>
+      <p className="mt-3 text-sm text-zinc-500">
+        Its domains with a Client-site role, changed under Domains.
+      </p>
+    </Field>
+  );
+}
+
+// The Client's domains, edited here (#111), with who to ask before changing one.
+function DomainsField({
+  clientId,
+  domains,
+  clients,
+  error,
+}: {
+  clientId: string;
+  domains: DomainRow[] | null;
+  clients: Client[];
+  error: string | null;
+}) {
+  let shown: ReactNode;
+  if (error) shown = <LoadError message={error} />;
+  else if (!domains) shown = <p className="text-sm text-zinc-400">Loading…</p>;
+  else shown = <ClientDomains clientId={clientId} rows={domains} clients={clients} />;
+  return (
+    <Field
+      label="Domains"
+      hint="Who owns each one, controls its DNS and hosts its mail: who to ask before changing it. Edited here, and each change is kept in History."
+    >
+      {shown}
     </Field>
   );
 }

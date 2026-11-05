@@ -23,11 +23,14 @@
 //   arriving at a Client with each value it has, one leaving with its forwarding, a change within
 //   one Client field by field; a truncate of a logged table, and a Client's removal or new id, are
 //   refused (#108);
+// - a Client's domains are in its History the same way, each kind of write outside the app and
+//   signed in; a domain name is one Client's, and one another Client has is refused naming that
+//   Client; the browser doesn't move a domain to another Client (#111);
 // - the CallSling connection row isn't readable at all (#84), and since Health took over its
 //   checks it holds only the last refused delivery, with no status function over it (#101);
 // - `authenticated` may TRUNCATE no public table, since row-level security doesn't cover it, and
-//   may DELETE none but the contacts, whose policy limits it to Own email and Own phone (#84,
-//   #108);
+//   may DELETE none but the contacts, whose policy limits it to Own email and Own phone, and a
+//   Client's domains (#84, #108, #111);
 // - the Global settings hold one row at most (#56), and a contact read from our servers is
 //   confirmed (#122);
 // - the sync's state is read-only from the browser, and its tickets aren't readable at all; a
@@ -83,8 +86,8 @@ const READ_ONLY = [
   "health_changes",
 ];
 // The browser removes rows from these alone, as their policies allow: an Own email or Own phone
-// (#108).
-const DELETABLE = ["client_contacts"];
+// (#108), and a Client's domain (#111).
+const DELETABLE = ["client_contacts", "client_domains"];
 // No browser reads these.
 const HIDDEN = ["callsling_sync_tickets", "callsling_connection", "callsling_recording_tries"];
 
@@ -1417,6 +1420,234 @@ if (failures.length === 0) {
       fail(`${what} wasn't refused, and goes unlogged`);
     } catch {
       // refused, as it should be
+    }
+  }
+
+  // A Client's domains (#111), in its History like the rest of its config: every kind of write,
+  // outside the app and signed in. A domain arriving at a Client, added or moved from another, is
+  // logged with each of its values in one entry, and one leaving with each of its values in its
+  // removal; within one Client, each field is logged before and after, under the domain's name.
+  const domain = (name, more = {}) => {
+    const row = { client_id: A, role: "client_site", ...more };
+    const columns = ["name", ...Object.keys(row)];
+    const values = [name, ...Object.values(row)].map((v) => (v === null ? "null" : `'${v}'`));
+    return `insert into public.client_domains (${columns.join(", ")}) values (${values.join(", ")})`;
+  };
+  const unknown = "owner: none yet; DNS: none yet; mail: none yet";
+  const domainWrites = [
+    [
+      "a domain added",
+      [],
+      domain("d1.example"),
+      [`A | added | domain |  | d1.example (Client site; ${unknown})`],
+    ],
+    [
+      "a domain added with who owns it, controls its DNS and hosts its mail",
+      [],
+      domain("d2.example", {
+        role: "both",
+        owner: "client",
+        dns_control: "other",
+        dns_company: "Cloudflare",
+        mail_host: "royal_bully",
+      }),
+      [
+        "A | added | domain |  | d2.example (Client site and Facade domain; owner: the Client; DNS: Cloudflare; mail: Royal Bully)",
+      ],
+    ],
+    [
+      "a domain renamed",
+      [domain("d3.example")],
+      `update public.client_domains set name = 'd3b.example' where name = 'd3.example'`,
+      ["A | changed | domain | d3.example | d3b.example"],
+    ],
+    [
+      "a domain's role changed",
+      [domain("d4.example")],
+      `update public.client_domains set role = 'facade_domain' where name = 'd4.example'`,
+      ["A | changed | domain_role | d4.example (Client site) | d4.example (Facade domain)"],
+    ],
+    [
+      "who owns a domain set",
+      [domain("d5.example")],
+      `update public.client_domains set owner = 'royal_bully' where name = 'd5.example'`,
+      ["A | changed | domain_owner | d5.example (none yet) | d5.example (Royal Bully)"],
+    ],
+    [
+      "the other company that controls a domain's DNS renamed",
+      [domain("d6.example", { dns_control: "other", dns_company: "GoDaddy" })],
+      `update public.client_domains set dns_company = 'Cloudflare' where name = 'd6.example'`,
+      ["A | changed | domain_dns | d6.example (GoDaddy) | d6.example (Cloudflare)"],
+    ],
+    [
+      "where a domain's mail is hosted cleared",
+      [domain("d7.example", { mail_host: "other", mail_company: "Google Workspace" })],
+      `update public.client_domains set mail_host = null, mail_company = null where name = 'd7.example'`,
+      ["A | changed | domain_mail | d7.example (Google Workspace) | d7.example (none yet)"],
+    ],
+    [
+      "a domain renamed, its role, owner, DNS and mail host changed at once",
+      [domain("d8.example", { owner: "client" })],
+      `update public.client_domains set name = 'd8b.example', role = 'both', owner = 'royal_bully',
+         dns_control = 'client', mail_host = 'other', mail_company = 'Zoho'
+       where name = 'd8.example'`,
+      [
+        "A | changed | domain | d8.example | d8b.example",
+        "A | changed | domain_role | d8.example (Client site) | d8b.example (Client site and Facade domain)",
+        "A | changed | domain_owner | d8.example (the Client) | d8b.example (Royal Bully)",
+        "A | changed | domain_dns | d8.example (none yet) | d8b.example (the Client)",
+        "A | changed | domain_mail | d8.example (none yet) | d8b.example (Zoho)",
+      ],
+    ],
+    [
+      "a domain moved to another Client",
+      [domain("d9.example", { owner: "client" })],
+      `update public.client_domains set client_id = '${B}' where name = 'd9.example'`,
+      [
+        "A | removed | domain | d9.example (Client site; owner: the Client; DNS: none yet; mail: none yet) | ",
+        "B | added | domain |  | d9.example (Client site; owner: the Client; DNS: none yet; mail: none yet)",
+      ],
+    ],
+    [
+      "a domain moved to another Client, renamed and its role and owner changed at once",
+      [domain("d10.example", { owner: "client" })],
+      `update public.client_domains set client_id = '${B}', name = 'd10b.example',
+         role = 'facade_domain', owner = null
+       where name = 'd10.example'`,
+      [
+        "A | removed | domain | d10.example (Client site; owner: the Client; DNS: none yet; mail: none yet) | ",
+        `B | added | domain |  | d10b.example (Facade domain; ${unknown})`,
+      ],
+    ],
+    [
+      "a domain given a new id",
+      [domain("d11.example")],
+      `update public.client_domains set id = gen_random_uuid() where name = 'd11.example'`,
+      [
+        `A | removed | domain | d11.example (Client site; ${unknown}) | `,
+        `A | added | domain |  | d11.example (Client site; ${unknown})`,
+      ],
+    ],
+    [
+      "when a domain was added changed",
+      [domain("d12.example")],
+      `update public.client_domains set created_at = now() - interval '1 day' where name = 'd12.example'`,
+      [],
+    ],
+    [
+      "a domain written again as it was",
+      [domain("d13.example", { owner: "other", owner_company: "Wix" })],
+      `update public.client_domains set name = name, role = role, owner = owner,
+         owner_company = owner_company where name = 'd13.example'`,
+      [],
+    ],
+    [
+      "a domain removed",
+      [domain("d14.example", { role: "facade_domain", mail_host: "royal_bully" })],
+      `delete from public.client_domains where name = 'd14.example'`,
+      [
+        "A | removed | domain | d14.example (Facade domain; owner: none yet; DNS: none yet; mail: Royal Bully) | ",
+      ],
+    ],
+  ];
+  for (const [what, setup, write, want] of domainWrites) {
+    try {
+      for (const sql of setup) await db.query(sql);
+      const since = (await db.query(`select max(id) as id from public.config_changes`)).rows[0].id;
+      await db.query(write);
+      const { rows } = await db.query(
+        `select client_id, change, field, before, after, changed_by from public.config_changes
+         where id > $1 order by id`,
+        [since],
+      );
+      const got = JSON.stringify(
+        rows.map((e) =>
+          [named[e.client_id] ?? e.client_id, e.change, e.field, e.before, e.after].join(" | "),
+        ),
+      );
+      if (got !== JSON.stringify(want))
+        fail(`${what} was logged as ${got}, not ${JSON.stringify(want)}`);
+      if (rows.some((e) => e.changed_by !== null)) fail(`${what} named someone, outside the app`);
+    } catch (error) {
+      fail(`${what} failed: ${error.message}`);
+    }
+  }
+
+  // Signed in, a domain is added, changed and removed, each logged with who; its Client and when
+  // it was added aren't the browser's to write.
+  try {
+    const since = (await db.query(`select max(id) as id from public.config_changes`)).rows[0].id;
+    await signedIn(
+      `insert into public.client_domains (client_id, name, role, owner)
+       values ($1, 'signed-in.example', 'client_site', 'royal_bully')`,
+      [A],
+    );
+    await signedIn(
+      `update public.client_domains set role = 'both', mail_host = 'other', mail_company = 'Zoho'
+       where name = 'signed-in.example'`,
+    );
+    await signedIn(`delete from public.client_domains where name = 'signed-in.example'`);
+    const { rows } = await db.query(
+      `select change, field, after, changed_by from public.config_changes
+       where id > $1 and table_name = 'client_domains' order by id`,
+      [since],
+    );
+    const got = JSON.stringify(rows.map((e) => [e.change, e.field, e.changed_by].join(" | ")));
+    const want = JSON.stringify([
+      "added | domain | stefan@example.com",
+      "changed | domain_role | stefan@example.com",
+      "changed | domain_mail | stefan@example.com",
+      "removed | domain | stefan@example.com",
+    ]);
+    if (got !== want) fail(`a domain changed signed in was logged as ${got}, not ${want}`);
+  } catch (error) {
+    fail(`adding, changing or removing a domain signed in failed: ${error.message}`);
+  }
+  try {
+    await db.query(domain("browser.example"));
+  } catch (error) {
+    fail(`adding a domain outside the app failed: ${error.message}`);
+  }
+  await refusedFromBrowser(
+    `update public.client_domains set client_id = '${B}' where name = 'browser.example'`,
+    "move a domain to another Client",
+  );
+  await refusedFromBrowser(
+    `insert into public.client_domains (client_id, name, role, created_at)
+     values ('${A}', 'old.example', 'client_site', now() - interval '1 year')`,
+    "say when a domain was added",
+  );
+
+  // A domain is one Client's (#102, story 43): a name another Client has is refused naming it,
+  // whoever writes it. A name is kept lowercase, and another company is always named.
+  for (const [what, write, says] of [
+    [
+      "a domain another Client has",
+      domain("browser.example", { client_id: B }),
+      "browser.example is already History A, renamed's domain.",
+    ],
+    [
+      "a domain renamed to one another Client has",
+      `update public.client_domains set name = 'browser.example' where name = 'd9.example'`,
+      "browser.example is already History A, renamed's domain.",
+    ],
+    ["a domain in capitals", domain("Capitals.example"), null],
+    ["a domain that isn't a name", domain("not a domain"), null],
+    ["another company not named", domain("unnamed.example", { owner: "other" }), null],
+    [
+      "a company named for Royal Bully",
+      domain("named.example", { owner: "royal_bully", owner_company: "Wix" }),
+      null,
+    ],
+    ["a role that isn't one", domain("role.example", { role: "landing" }), null],
+    ["the domains truncated", "truncate public.client_domains", null],
+  ]) {
+    try {
+      await db.query(write);
+      fail(`${what} wasn't refused`);
+    } catch (error) {
+      if (says && error.message !== says)
+        fail(`${what} was refused saying "${error.message}", not "${says}"`);
     }
   }
 

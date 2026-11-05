@@ -29,7 +29,7 @@ The published app is at `https://royal-bully-lead-hub.lovable.app` (2026-10-22, 
   one answers its own 401 "Sign in first", and a missing one answers 404 `NOT_FOUND`.
 - **The published app doesn't update on merge either** (#69, 2026-10-22): after the merge it still
   served the build before it. The connector's `deploy_project`, with `name:
-  "royal-bully-lead-hub"` so the address stays, published the latest build (no credits). The
+"royal-bully-lead-hub"` so the address stays, published the latest build (no credits). The
   response's `x-deployment-id` header names the deployment serving.
 - **A fix to live rows** goes straight through the connector's `query_database` (2026-10-18:
   clearing Art Electric & HVAC's flag once Stefan answered it). Seed migrations stay as they are,
@@ -58,8 +58,8 @@ Report the merge as done only once it passes. Until then, report it as merged bu
   ticket with its own 401 "Only the sync's timer may start it"; missing, it answers 404.
 - Check it with `query_database`: `select jobname, schedule, active from cron.job`, then, after a
   quarter hour, `select status, return_message, start_time from cron.job_run_details order by
-  start_time desc limit 5` and `select status_code, content from net._http_response order by
-  created desc limit 5`. Health's "15-minute sync" row shows each run's result.
+start_time desc limit 5` and `select status_code, content from net._http_response order by
+created desc limit 5`. Health's "15-minute sync" row shows each run's result.
 - Lovable Cloud allowed both extensions when the file was applied on 2026-10-22, and the first
   run (11:30 UTC) succeeded. Spec #64's fallback, a cron on our server calling the function with
   a secret of its own, wasn't needed and isn't built.
@@ -76,9 +76,9 @@ Report the merge as done only once it passes. Until then, report it as merged bu
 - It doesn't go through the relay: a recording page answered Lovable Cloud directly on
   2026-10-22 (from `net.http_get`), and the audio is on CallSling's S3 bucket.
 - Check it with `query_database`: `select count(*) filter (where stored_at is not null) as kept,
-  count(*) filter (where last_error is not null and stored_at is null) as failing, count(*) from
-  public.callsling_recordings`, and `select status_code, content from net._http_response order
-  by created desc limit 5` for each run's result. A run keeps about 50 recordings, so the history
+count(*) filter (where last_error is not null and stored_at is null) as failing, count(*) from
+public.callsling_recordings`, and `select status_code, content from net._http_response order
+by created desc limit 5` for each run's result. A run keeps about 50 recordings, so the history
   is in within a few hours, about 1.7 GB in the bucket.
 - `*_callsling_recordings_gone.sql` (#99) marks gone the recordings CallSling no longer has (the 17
   that had answered 404 on every try, 2026-10-23), skips them when handing recordings out, and adds
@@ -95,10 +95,12 @@ Report the merge as done only once it passes. Until then, report it as merged bu
   - every public table has row-level security;
   - the anon role is granted nothing;
   - `authenticated` may TRUNCATE no public table (#84), and may DELETE none but
-    `client_contacts`, whose policy limits it to Own email and Own phone (#108);
+    `client_contacts`, whose policy limits it to Own email and Own phone (#108), and
+    `client_domains`, a Client's domains (#111);
   - a CallSling delivery is always stored, whatever its payload.
 
   CI runs it on every push.
+
 - Supabase grants every new public table to anon and authenticated, TRUNCATE included, and
   row-level security doesn't cover TRUNCATE. So a new table's migration revokes all from
   `public, anon, authenticated`, then grants `authenticated` only what the browser uses.
@@ -115,11 +117,11 @@ Report the merge as done only once it passes. Until then, report it as merged bu
   `query_database`, in order.
 - Check it with `query_database`: `select jobname, schedule, active from cron.job`, then, after 5
   minutes, `select key, status, message, checked_at from public.health` and `select * from
-  public.health_changes order by id desc limit 10`.
+public.health_changes order by id desc limit 10`.
 - Until the sync, the recordings step and "Check now" record their rows (#98, #99, #100, each a
   function Lovable must deploy), the page shows those rows as "Not checked yet".
 - The sync records the CallSling chain and the signature-key row at the end of each run (#98).
   Apply `*_health_sync_cause.sql` through `query_database`, then ask Lovable to redeploy
   `callsling-sync` unchanged. Deployed, it still answers a request without a ticket with its 401;
   within 15 minutes `select key, status from public.health where key in ('server', 'api-key',
-  'signature-key')` has rows.
+'signature-key')` has rows.
