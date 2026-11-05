@@ -18,14 +18,18 @@ const LEASE_SECONDS = 300;
 const REQUEST_TIMEOUT_MS = 30_000;
 
 type SyncRow = {
+  recent_cycle: SyncState["recent"];
   daily_cycle: SyncState["daily"];
+  daily_first: boolean;
   daily_read_at: string | null;
   last_request_at: string | null;
   paused_until: string | null;
 };
 
 const columnsOf = (state: SyncState) => ({
+  recent_cycle: state.recent,
   daily_cycle: state.daily,
+  daily_first: state.dailyFirst,
   daily_read_at: state.dailyReadAt,
   last_request_at: state.lastRequestAt,
   paused_until: state.pausedUntil,
@@ -49,7 +53,9 @@ Deno.serve((request) =>
       const row = (data as SyncRow[] | null)?.[0];
       if (!row) return null;
       return {
+        recent: row.recent_cycle,
         daily: row.daily_cycle,
+        dailyFirst: row.daily_first,
         dailyReadAt: row.daily_read_at,
         lastRequestAt: row.last_request_at,
         pausedUntil: row.paused_until,

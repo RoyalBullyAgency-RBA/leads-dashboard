@@ -21,7 +21,8 @@
 // - the Global settings hold one row at most (#56), and a contact read from our servers is
 //   confirmed (#122);
 // - the sync's state is read-only from the browser, and its tickets aren't readable at all; a
-//   ticket is good once (#69);
+//   ticket is good once (#69); a run claims the whole state, its place in today's and yesterday's
+//   reads included, one run at a time (#156);
 // - a tracking number or company the sync reads that the app lacks is added, and one the app has
 //   keeps what it has, its Client above all (#69);
 // - a call whose API row names a recording is queued for download once, the row is stored
@@ -314,6 +315,21 @@ if (failures.length === 0) {
     if (await redeem("made-up")) fail("a ticket the timer didn't issue was taken");
   } catch (error) {
     fail(`the sync's tickets failed: ${error.message}`);
+  }
+
+  // A run claims the whole state, with where it stopped in today's and yesterday's reads and
+  // whether the daily read goes first; one run at a time (#156).
+  try {
+    const claim = async () =>
+      (await db.query(`select * from public.claim_callsling_sync(300)`)).rows[0];
+    const held = await claim();
+    if (!held) fail("the first run couldn't claim the sync's state");
+    else if (!("recent_cycle" in held) || held.daily_first !== false)
+      fail(`a run claimed ${JSON.stringify(held)}, without recent_cycle, or daily_first not false`);
+    if (await claim()) fail("a second run claimed the sync's state while the first held it");
+    await db.query(`update public.callsling_sync set running_until = null where id`);
+  } catch (error) {
+    fail(`claiming the sync's state failed: ${error.message}`);
   }
 
   // A call the API names a recording for waits in the recordings queue once, whatever else its row
