@@ -87,8 +87,8 @@ const READ_ONLY = [
   "health_changes",
 ];
 // The browser removes rows from these alone, as their policies allow: an Own email or Own phone
-// (#108).
-const DELETABLE = ["client_contacts"];
+// (#108), a Client's own recipient, and a Global recipient's switch-off for one Client (#116).
+const DELETABLE = ["client_contacts", "recipients", "global_recipients_off"];
 // No browser reads these.
 const HIDDEN = ["callsling_sync_tickets", "callsling_connection", "callsling_recording_tries"];
 
@@ -111,6 +111,12 @@ const BEFORE = {
   "_global_recipients.sql": `
     insert into public.global_settings (forward_to, origin, origin_date)
     values ('{michael@agency.example}', 'server read', '2026-10-29')`,
+  // A Client whose Own email was set before its recipient list existed (#116).
+  "_client_recipients.sql": `
+    insert into public.clients (id, name)
+    values ('00000000-0000-0000-0000-00000000e116', 'Own email before the list');
+    insert into public.client_contacts (client_id, kind, value)
+    values ('00000000-0000-0000-0000-00000000e116', 'own_email', 'owner@e116.example')`,
 };
 
 for (const file of readdirSync(dir)
@@ -1480,10 +1486,11 @@ if (failures.length === 0) {
   }
 
   // The recipients (#115): who gets a Client's Messages, or every Client's for a Global recipient
-  // (no Client). A signed-in user adds and changes the Global recipients, and nothing else: no
-  // Client's recipient, no removal (a recipient is switched off instead). An address or number is
-  // checked for shape, and a recipient has a name and at least one known Channel. Each change is
-  // logged under its Client, or under no Client for a Global recipient, with who and when.
+  // (no Client). A signed-in user adds and changes the Global recipients, never removes one (a
+  // Global recipient is switched off instead), and never moves one to a Client; a Client's own are
+  // checked below (#116). An address or number is checked for shape, and a recipient has a name and
+  // at least one known Channel. Each change is logged under its Client, or under no Client for a
+  // Global recipient, with who and when.
   const recipientsLog = async (since) =>
     (
       await db.query(
@@ -1533,15 +1540,6 @@ if (failures.length === 0) {
     fail(`a Client's recipient couldn't be added outside the app: ${error.message}`);
   }
   await refusedFromBrowser(
-    `insert into public.recipients (client_id, name, how, address)
-     values ('${A}', 'Owner', 'email', 'owner2@a.example')`,
-    "add a Client's recipient",
-  );
-  await refusedFromBrowser(
-    `update public.recipients set switched_on = false where name = 'Owner A'`,
-    "change a Client's recipient",
-  );
-  await refusedFromBrowser(
     `update public.recipients set client_id = '${A}' where name = 'Sam'`,
     "move a Global recipient to a Client",
   );
@@ -1551,7 +1549,7 @@ if (failures.length === 0) {
   );
   await refusedFromBrowser(
     `delete from public.recipients where name = 'Sam'`,
-    "remove a recipient",
+    "remove a Global recipient",
   );
   for (const [what, values] of [
     ["an email address with no @", "'email', 'michael.agency.example', '{email}'"],
@@ -1743,6 +1741,270 @@ if (failures.length === 0) {
     if (got !== want) fail(`the server read seeded the Global recipients as ${got}, not ${want}`);
   } catch (error) {
     fail(`the server read's Global forward didn't seed the recipients: ${error.message}`);
+  }
+
+  // A Client's recipients (#116). A signed-in user adds, changes and removes a Client's own
+  // recipients, and switches a Global recipient off for one Client: a row per Client and Global
+  // recipient that is off. A Client's list gains the Client (email to its Own email, form only, on)
+  // when an Own email is added while the Client has no recipient of its own. Each change is logged
+  // under the Client, with who and when.
+  const C = "00000000-0000-0000-0000-00000000e116";
+  const D = "00000000-0000-0000-0000-00000000f116";
+  named[C] = "C";
+  named[D] = "D";
+  const clientRecipientsLog = async (since) =>
+    (
+      await db.query(
+        `select client_id, change, field, before, after, changed_by from public.config_changes
+         where id > $1 and table_name in ('recipients', 'global_recipients_off') order by id`,
+        [since],
+      )
+    ).rows;
+  const ownRecipients = async (client) =>
+    (
+      await db.query(
+        `select name, how, address, channels, switched_on from public.recipients
+         where client_id = $1 order by created_at, name`,
+        [client],
+      )
+    ).rows;
+  const theClient = (address) => ({
+    name: "the Client",
+    how: "email",
+    address,
+    channels: ["form"],
+    switched_on: true,
+  });
+
+  // An Own email set before the list existed gives the Client its recipient, outside the app.
+  try {
+    const got = JSON.stringify(await ownRecipients(C));
+    const want = JSON.stringify([theClient("owner@e116.example")]);
+    if (got !== want)
+      fail(`a Client with an Own email started its recipients as ${got}, not ${want}`);
+    const logged = JSON.stringify(
+      (await clientRecipientsLog(0)).filter((e) => e.client_id === C).map(asText),
+    );
+    const wantLog = JSON.stringify([
+      "C | added | recipient |  | the Client · email owner@e116.example · form · on",
+    ]);
+    if (logged !== wantLog) fail(`the Client's recipient was logged as ${logged}, not ${wantLog}`);
+  } catch (error) {
+    fail(`a Client's recipient from its Own email failed: ${error.message}`);
+  }
+
+  // An Own email added in the app gives the Client its recipient, once; an Own phone gives none.
+  try {
+    await db.query(`insert into public.clients (id, name) values ($1, 'Recipients D')`, [D]);
+    const since = await lastEntry();
+    await signedIn(
+      `insert into public.client_contacts (client_id, kind, value)
+       values ($1, 'own_email', 'owner@d.example')`,
+      [D],
+    );
+    await signedIn(
+      `insert into public.client_contacts (client_id, kind, value)
+       values ($1, 'own_email', 'boss@d.example'), ($1, 'own_phone', '(214) 555-0161')`,
+      [D],
+    );
+    const rows = await clientRecipientsLog(since);
+    const got = JSON.stringify(rows.map(asText));
+    const want = JSON.stringify([
+      "D | added | recipient |  | the Client · email owner@d.example · form · on",
+    ]);
+    if (got !== want) fail(`an Own email added in the app gave the recipients ${got}, not ${want}`);
+    if (rows.some((e) => e.changed_by !== "stefan@example.com"))
+      fail("the Client's recipient from an Own email added in the app didn't name who added it");
+    const list = JSON.stringify(await ownRecipients(D));
+    if (list !== JSON.stringify([theClient("owner@d.example")]))
+      fail(`a second Own email or an Own phone changed the Client's recipients to ${list}`);
+  } catch (error) {
+    fail(`an Own email added in the app didn't give the Client its recipient: ${error.message}`);
+  }
+
+  // A signed-in user adds, changes and removes a Client's own recipient.
+  try {
+    const since = await lastEntry();
+    const added = await signedIn(
+      `insert into public.recipients (client_id, name, how, address, channels)
+       values ($1, 'Office', 'text', '(214) 555-0160', '{call,text}') returning id`,
+      [D],
+    );
+    const id = added.rows[0].id;
+    await signedIn(`update public.recipients set channels = '{text}' where id = $1`, [id]);
+    await signedIn(`update public.recipients set switched_on = false where id = $1`, [id]);
+    await signedIn(`delete from public.recipients where id = $1`, [id]);
+    const rows = await clientRecipientsLog(since);
+    const got = JSON.stringify(rows.map(asText));
+    const want = JSON.stringify([
+      "D | added | recipient |  | Office · text (214) 555-0160 · call, text · on",
+      "D | changed | channels | Office (call, text) | Office (text)",
+      "D | changed | switched_on | Office (on) | Office (off)",
+      "D | removed | recipient | Office · text (214) 555-0160 · text · off | ",
+    ]);
+    if (got !== want)
+      fail(`a Client's recipient's History from the browser is ${got}, not ${want}`);
+    if (rows.some((e) => e.changed_by !== "stefan@example.com"))
+      fail("a Client's recipient's change from the browser didn't name who made it");
+  } catch (error) {
+    fail(`a signed-in user couldn't add, change and remove a Client's recipient: ${error.message}`);
+  }
+  await refusedFromBrowser(
+    `update public.recipients set client_id = '${B}' where client_id = '${D}'`,
+    "move a Client's recipient to another Client",
+  );
+  await refusedFromBrowser(
+    `update public.recipients set client_id = null where client_id = '${D}'`,
+    "make a Client's recipient Global",
+  );
+
+  // A signed-in user switches a Global recipient off for one Client, and back on.
+  try {
+    const since = await lastEntry();
+    await signedIn(
+      `insert into public.global_recipients_off (client_id, recipient_id)
+       select $1, id from public.recipients where client_id is null and name = 'Michael'`,
+      [D],
+    );
+    await signedIn(`delete from public.global_recipients_off where client_id = $1`, [D]);
+    const rows = await clientRecipientsLog(since);
+    const got = JSON.stringify(rows.map(asText));
+    const want = JSON.stringify([
+      "D | changed | from_global | Michael (on) | Michael (off)",
+      "D | changed | from_global | Michael (off) | Michael (on)",
+    ]);
+    if (got !== want) fail(`switching Michael off for a Client was logged as ${got}, not ${want}`);
+    if (rows.some((e) => e.changed_by !== "stefan@example.com"))
+      fail("switching a Global recipient off for a Client didn't name who did it");
+  } catch (error) {
+    fail(`a signed-in user couldn't switch a Global recipient off for a Client: ${error.message}`);
+  }
+  await refusedFromBrowser(
+    `insert into public.global_recipients_off (client_id, recipient_id)
+     select '${D}', id from public.recipients where client_id = '${D}'`,
+    "switch a Client's own recipient off as if it were Global",
+  );
+  try {
+    await db.query(`insert into public.global_recipients_off (client_id, recipient_id)
+      select '${D}', id from public.recipients where client_id is null and name = 'Michael'`);
+  } catch (error) {
+    fail(`a Global recipient couldn't be switched off outside the app: ${error.message}`);
+  }
+  await refusedFromBrowser(
+    `update public.global_recipients_off set client_id = '${B}' where client_id = '${D}'`,
+    "move a Global recipient's switch-off to another Client",
+  );
+
+  // Every kind of write to the switch-offs, made outside the app. Each row is a Client and a Global
+  // recipient, named in History as the recipient is now; created_at isn't logged. A row that
+  // arrives is the recipient switched off for its Client; one that leaves, switched back on.
+  const global = (name) =>
+    `insert into public.recipients (name, how, address) values ('${name}', 'email', '${name}@g.example')`;
+  const off = (client, name) =>
+    `insert into public.global_recipients_off (client_id, recipient_id)
+     select '${client}', id from public.recipients where name = '${name}'`;
+  const offWrites = [
+    [
+      "a Global recipient switched off for a Client",
+      [global("g1")],
+      off(A, "g1"),
+      ["A | changed | from_global | g1 (on) | g1 (off)"],
+    ],
+    [
+      "a Global recipient switched back on for a Client",
+      [global("g2"), off(A, "g2")],
+      `delete from public.global_recipients_off
+       where recipient_id = (select id from public.recipients where name = 'g2')`,
+      ["A | changed | from_global | g2 (off) | g2 (on)"],
+    ],
+    [
+      "a switch-off moved to another Client",
+      [global("g3"), off(A, "g3")],
+      `update public.global_recipients_off set client_id = '${B}'
+       where recipient_id = (select id from public.recipients where name = 'g3')`,
+      [
+        "A | changed | from_global | g3 (off) | g3 (on)",
+        "B | changed | from_global | g3 (on) | g3 (off)",
+      ],
+    ],
+    [
+      "a switch-off pointed at another Global recipient",
+      [global("g4"), global("g5"), off(A, "g4")],
+      `update public.global_recipients_off
+       set recipient_id = (select id from public.recipients where name = 'g5')
+       where recipient_id = (select id from public.recipients where name = 'g4')`,
+      [
+        "A | changed | from_global | g4 (off) | g4 (on)",
+        "A | changed | from_global | g5 (on) | g5 (off)",
+      ],
+    ],
+    [
+      "a switch-off moved to another Client and recipient at once",
+      [global("g6"), global("g7"), off(A, "g6")],
+      `update public.global_recipients_off
+       set client_id = '${B}', recipient_id = (select id from public.recipients where name = 'g7')
+       where recipient_id = (select id from public.recipients where name = 'g6')`,
+      [
+        "A | changed | from_global | g6 (off) | g6 (on)",
+        "B | changed | from_global | g7 (on) | g7 (off)",
+      ],
+    ],
+    [
+      "when a switch-off was made changed",
+      [global("g8"), off(A, "g8")],
+      `update public.global_recipients_off set created_at = now() - interval '1 day'
+       where recipient_id = (select id from public.recipients where name = 'g8')`,
+      [],
+    ],
+    [
+      "a switch-off written again as it was",
+      [global("g9"), off(A, "g9")],
+      `update public.global_recipients_off set client_id = client_id, recipient_id = recipient_id
+       where recipient_id = (select id from public.recipients where name = 'g9')`,
+      [],
+    ],
+  ];
+  for (const [what, setup, write, want] of offWrites) {
+    try {
+      for (const sql of setup) await db.query(sql);
+      const since = await lastEntry();
+      await db.query(write);
+      const rows = await clientRecipientsLog(since);
+      const got = JSON.stringify(rows.map(asText));
+      if (got !== JSON.stringify(want))
+        fail(`${what} was logged as ${got}, not ${JSON.stringify(want)}`);
+      if (rows.some((e) => e.changed_by !== null)) fail(`${what} named someone, outside the app`);
+    } catch (error) {
+      fail(`${what} failed: ${error.message}`);
+    }
+  }
+  // Each refused: a switch-off is only ever for a Global recipient, once per Client, and the
+  // recipient it names stays Global and stays.
+  for (const [what, write] of [
+    ["a Client's own recipient switched off as if Global", off(A, "Owner A")],
+    [
+      "a switch-off pointed at a Client's own recipient",
+      `update public.global_recipients_off
+       set recipient_id = (select id from public.recipients where name = 'Owner A')
+       where recipient_id = (select id from public.recipients where name = 'g1')`,
+    ],
+    ["a Global recipient switched off twice for one Client", off(A, "g1")],
+    [
+      "a Global recipient that is off for a Client removed",
+      `delete from public.recipients where name = 'g1'`,
+    ],
+    [
+      "a Global recipient that is off for a Client moved to a Client",
+      `update public.recipients set client_id = '${B}' where name = 'g1'`,
+    ],
+    ["the switch-offs truncated", "truncate public.global_recipients_off"],
+  ]) {
+    try {
+      await db.query(write);
+      fail(`${what} wasn't refused`);
+    } catch {
+      // refused, as it should be
+    }
   }
 }
 

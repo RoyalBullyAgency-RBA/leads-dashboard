@@ -1,6 +1,7 @@
 // The Global settings as a list (#56): the Global page shows them, and each Client's config page
-// shows the same list as what the Client gets from Global. The recipients are the Global page's to
-// change (#115), so each page passes its own view of them; the spam check is only shown.
+// shows the same list as what the Client gets from Global. The Global page passes its recipients,
+// which it changes (#115); a Client's config page lists them under its own Recipients instead
+// (#116). The spam check is only shown.
 import { useId, type ReactNode } from "react";
 import type { GlobalSettings } from "@/lib/contacts";
 
@@ -14,22 +15,24 @@ export function GlobalSettingsList({
   recipients,
 }: {
   settings: GlobalSettings;
-  recipients: ReactNode;
+  recipients?: ReactNode;
 }) {
   return (
     <div className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
-      <Setting
-        label="Global recipients"
-        note="Nothing is sent by these settings yet: today's forward is still set on each Facade on our server."
-      >
-        {recipients}
-        {/* Michael was seeded from the forward the server read found (#122). */}
-        {settings.asOf && (
-          <p className="mt-2 text-xs text-zinc-500">
-            Michael was first set from the forward our servers had on {settings.asOf.label}.
-          </p>
-        )}
-      </Setting>
+      {recipients && (
+        <Setting
+          label="Global recipients"
+          note="Nothing is sent by these settings yet: today's forward is still set on each Facade on our server."
+        >
+          {recipients}
+          {/* Michael was seeded from the forward the server read found (#122). */}
+          {settings.asOf && (
+            <p className="mt-2 text-xs text-zinc-500">
+              Michael was first set from the forward our servers had on {settings.asOf.label}.
+            </p>
+          )}
+        </Setting>
+      )}
       <Setting label="Spam check" note={SPAM_CHECK[settings.spamCheck].note}>
         <p className="text-sm">{SPAM_CHECK[settings.spamCheck].shown}</p>
       </Setting>

@@ -171,6 +171,9 @@ export type FakeRecipient = {
   created_at: string;
 };
 
+// A Global recipient switched off for one Client (*_client_recipients.sql, #116).
+export type FakeGlobalRecipientOff = { client_id: string; recipient_id: string };
+
 // A Health row (supabase/migrations/*_health.sql, #96).
 export type FakeHealth = {
   system: string;
@@ -213,8 +216,11 @@ export type FakeTables = {
   // Empty unless a test gives it its row: the browser can't write to it either (#56).
   global_settings: FakeGlobalSettings[];
   // Michael, seeded from the Global forward as the database seeds him, unless a test gives rows.
-  // The browser adds and changes Global recipients, and nothing else (#115).
+  // The browser adds and changes recipients, and removes a Client's own (#115, #116). An Own email
+  // added while its Client has no recipient of its own adds the Client, as the database does.
   recipients: FakeRecipient[];
+  // Empty unless a test gives it rows. The browser adds and removes them (#116).
+  global_recipients_off: FakeGlobalRecipientOff[];
   // Empty unless a test gives it rows, as before the history is loaded (#68). Read-only too.
   callsling_api_rows: FakeApiRow[];
   // Empty unless a test gives it its row, as when the browser can't read it yet. Read-only (#69).
@@ -470,7 +476,7 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       id: Math.max(0, ...log.map((e) => e.id)) + 1,
       client_id: clientId == null ? null : String(clientId),
       table_name: table,
-      row_id: String(row["id"] ?? row["company_id"]),
+      row_id: String(row["id"] ?? row["company_id"] ?? row["recipient_id"]),
       field,
       change,
       before: from == null ? null : String(from),
@@ -501,8 +507,9 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
     if (row["client_id"]) entry(row["client_id"], "callsling_company", "added", null, company);
   }
   if (table === "recipients") {
-    if (!before) {
-      entry(row["client_id"], "recipient", "added", null, recipientText(row));
+    if (!before || !after) {
+      if (after) entry(row["client_id"], "recipient", "added", null, recipientText(row));
+      else entry(row["client_id"], "recipient", "removed", recipientText(row), null);
       return;
     }
     const name = (r: Row) => String(r["name"]);
@@ -517,13 +524,38 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       if (JSON.stringify(before[field]) !== JSON.stringify(after![field]))
         entry(row["client_id"], field, "changed", show(before), show(after!));
   }
+  if (table === "global_recipients_off") {
+    const name = backend.tables.recipients.find((r) => r.id === row["recipient_id"])?.name;
+    const [from, to] = before ? ["off", "on"] : ["on", "off"];
+    entry(row["client_id"], "from_global", "changed", `${name} (${from})`, `${name} (${to})`);
+  }
+}
+
+// The Client as its own recipient, from an Own email added while it has none of its own, as the
+// database's trigger adds it (*_client_recipients.sql), and logged after the Own email.
+function seedClientRecipient(backend: FakeBackend, table: string, row: Row) {
+  if (table !== "client_contacts" || row["kind"] !== "own_email") return;
+  const recipients = backend.tables.recipients;
+  if (recipients.some((r) => r.client_id === row["client_id"])) return;
+  const recipient: FakeRecipient = {
+    id: crypto.randomUUID(),
+    client_id: String(row["client_id"]),
+    name: "the Client",
+    how: "email",
+    address: String(row["value"]),
+    channels: ["form"],
+    switched_on: true,
+    created_at: E2E_CHANGED_AT.toISOString(),
+  };
+  recipients.push(recipient);
+  logConfigChange(backend, "recipients", undefined, recipient);
 }
 
 // The contacts' row-level security: the browser writes only the Own emails and Own phones typed in
-// the app; the recipients': only Global's (#115). A row it may not write is hidden from a change or
-// removal, as Postgres hides it.
-const browserWrites = (table: string, row: Row) => {
-  if (table === "recipients") return row["client_id"] == null;
+// the app; the recipients': any, but it removes only a Client's own (#116). A row it may not write
+// is hidden from a change or removal, as Postgres hides it.
+const browserWrites = (table: string, row: Row, method: string) => {
+  if (table === "recipients") return method !== "DELETE" || row["client_id"] != null;
   return (
     table !== "client_contacts" ||
     (["own_email", "own_phone"].includes(String(row["kind"])) && row["origin"] === "app")
@@ -531,14 +563,17 @@ const browserWrites = (table: string, row: Row) => {
 };
 
 // The database's grants, where they are narrower than the table: the browser names a contact's
-// Client, kind and value and later changes its value alone; it names no recipient's Client
-// (#115); and it only reads the History, which its triggers write (*_config_history.sql).
-// Postgres refuses the whole write.
+// Client, kind and value and later changes its value alone; it names a new recipient's Client but
+// never changes one's (#116); it adds a switch-off by its Client and recipient; and it only reads
+// the History, which its triggers write (*_config_history.sql). Postgres refuses the whole write.
 const RECIPIENT_COLUMNS = ["name", "how", "address", "channels", "switched_on"];
 const GRANTED_COLUMNS: Record<string, Record<string, string[]>> = {
   client_contacts: { POST: ["client_id", "kind", "value"], PATCH: ["value"] },
-  recipients: { POST: RECIPIENT_COLUMNS, PATCH: RECIPIENT_COLUMNS },
+  recipients: { POST: ["client_id", ...RECIPIENT_COLUMNS], PATCH: RECIPIENT_COLUMNS },
+  global_recipients_off: { POST: ["client_id", "recipient_id"], PATCH: [] },
 };
+// Their policies let the browser remove rows (#108, #116).
+const DELETABLE = ["client_contacts", "recipients", "global_recipients_off"];
 // A read never gets here.
 function refusedByGrant(table: string, method: string, body: unknown): boolean {
   if (table === "config_changes") return true;
@@ -569,6 +604,7 @@ export async function signedInWith(
       callsling_recordings: [],
       health: [],
       health_changes: [],
+      global_recipients_off: [],
       ...tables,
       client_contacts: contacts,
       recipients: tables.recipients ?? seeded,
@@ -752,7 +788,7 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
         : {}),
       ...row,
     }));
-    if (!added.every((row) => browserWrites(table, row))) {
+    if (!added.every((row) => browserWrites(table, row, method))) {
       backend.writes.pop();
       return route.fulfill({
         status: 403,
@@ -763,12 +799,15 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
       });
     }
     rows.push(...added);
-    for (const row of added) logConfigChange(backend, table, undefined, row);
+    for (const row of added) {
+      logConfigChange(backend, table, undefined, row);
+      seedClientRecipient(backend, table, row);
+    }
     return answer(added);
   }
   if (method === "PATCH") {
     backend.writes.push({ table, method, filters, body });
-    const changed = rows.filter((row) => matches(row) && browserWrites(table, row));
+    const changed = rows.filter((row) => matches(row) && browserWrites(table, row, method));
     for (const row of changed) {
       const before = { ...row };
       Object.assign(row, body);
@@ -776,10 +815,9 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
     }
     return answer(changed);
   }
-  // Only the contacts' policy lets the browser remove a row (#108).
-  if (method === "DELETE" && table === "client_contacts") {
+  if (method === "DELETE" && DELETABLE.includes(table)) {
     backend.writes.push({ table, method, filters, body: null });
-    const removed = rows.filter((row) => matches(row) && browserWrites(table, row));
+    const removed = rows.filter((row) => matches(row) && browserWrites(table, row, method));
     for (const row of removed) {
       rows.splice(rows.indexOf(row), 1);
       logConfigChange(backend, table, row, undefined);

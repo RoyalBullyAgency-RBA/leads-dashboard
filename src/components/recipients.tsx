@@ -1,12 +1,15 @@
-// The Global recipients (#115): who gets every Client's Messages. The Global page adds them,
-// changes them and switches them on or off; each Client's config page lists them as they are. No
-// one is removed: switching one off keeps their settings. The database logs each change in
-// Global's History.
+// The recipients (#115, #116): who gets a Client's Messages, and the Global recipients, who get
+// every Client's. The Global page adds the Global recipients, changes them and switches them on or
+// off; none is removed, since switching one off keeps their settings. A Client's config page adds,
+// changes, switches and removes the Client's own, and lists every Global recipient "from Global"
+// with one switch: off for this Client. The database logs each change in History.
 import { useState, type FormEvent } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import {
-  useAddGlobalRecipient,
+  useAddRecipient,
   useChangeRecipient,
+  useRemoveRecipient,
+  useSwitchGlobalRecipientForClient,
   useSwitchRecipient,
 } from "@/hooks/use-client-writes";
 import { errorMessage } from "@/hooks/use-routing";
@@ -15,6 +18,7 @@ import {
   channelsText,
   recipientProblem,
   type Channel,
+  type ClientRecipients as ClientRecipientsView,
   type RecipientInput,
   type RecipientRow,
 } from "@/lib/recipients";
@@ -29,20 +33,6 @@ const SECONDARY =
 const LINK =
   "text-xs font-medium text-zinc-700 underline-offset-2 hover:underline disabled:opacity-40";
 
-// As each Client's config page shows them: read-only.
-export function RecipientList({ recipients }: { recipients: RecipientRow[] }) {
-  if (recipients.length === 0) return <p className="text-sm italic text-zinc-500">None yet</p>;
-  return (
-    <ul className="space-y-1.5">
-      {recipients.map((r) => (
-        <li key={r.id} aria-label={r.name}>
-          <Summary recipient={r} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 // As the Global page shows them: each one changed or switched in place, and another added.
 export function GlobalRecipients({ recipients }: { recipients: RecipientRow[] }) {
   return (
@@ -56,12 +46,65 @@ export function GlobalRecipients({ recipients }: { recipients: RecipientRow[] })
           ))}
         </ul>
       )}
-      <AddRecipient />
+      <AddRecipient clientId={null} label="Add a Global recipient" />
     </div>
   );
 }
 
-function Summary({ recipient: r }: { recipient: RecipientRow }) {
+// As a Client's config page shows them: its own, changed in place and removable, another added,
+// then every Global recipient with its switch for this Client.
+export function ClientRecipients({
+  clientId,
+  view,
+}: {
+  clientId: string;
+  view: ClientRecipientsView;
+}) {
+  return (
+    <div className="space-y-4">
+      {view.own.length === 0 ? (
+        <p className="text-sm italic text-zinc-500">None of its own yet</p>
+      ) : (
+        <ul aria-label="Its own" className="space-y-2">
+          {view.own.map((r) => (
+            <EditableRecipient key={r.id} recipient={r} removable />
+          ))}
+        </ul>
+      )}
+      <AddRecipient clientId={clientId} label="Add a recipient" />
+      <div>
+        <h3 className="text-xs font-medium text-zinc-600">From Global</h3>
+        {view.fromGlobal.length === 0 ? (
+          <p className="mt-1 text-sm italic text-zinc-500">None yet</p>
+        ) : (
+          <ul aria-label="From Global" className="mt-1 space-y-2">
+            {view.fromGlobal.map(({ recipient, offHere }) => (
+              <FromGlobal
+                key={recipient.id}
+                clientId={clientId}
+                recipient={recipient}
+                offHere={offHere}
+              />
+            ))}
+          </ul>
+        )}
+        <p className="mt-1 text-xs text-zinc-500">
+          Set on the Global page; only whether one is off for this Client is set here.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// `offLabel` shows the recipient off for another reason, such as off for this Client alone.
+function Summary({
+  recipient: r,
+  offLabel,
+}: {
+  recipient: RecipientRow;
+  offLabel?: string | undefined;
+}) {
+  const on = r.switched_on && !offLabel;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
       <span className="font-medium">{r.name}</span>
@@ -72,28 +115,81 @@ function Summary({ recipient: r }: { recipient: RecipientRow }) {
       <span
         className={cn(
           "rounded px-1.5 py-0.5 text-xs",
-          r.switched_on
+          on
             ? "bg-emerald-50 text-emerald-900 ring-1 ring-emerald-100"
             : "bg-zinc-100 text-zinc-600",
         )}
       >
-        {r.switched_on ? "On" : "Off"}
+        {on ? "On" : (offLabel ?? "Off")}
       </span>
     </div>
   );
 }
 
-function EditableRecipient({ recipient: r }: { recipient: RecipientRow }) {
-  const [editing, setEditing] = useState(false);
+function FromGlobal({
+  clientId,
+  recipient: r,
+  offHere,
+}: {
+  clientId: string;
+  recipient: RecipientRow;
+  offHere: boolean;
+}) {
   const [problem, setProblem] = useState<string | null>(null);
-  const change = useChangeRecipient();
-  const switchIt = useSwitchRecipient();
-  const busy = change.isPending || switchIt.isPending;
+  const switchHere = useSwitchGlobalRecipientForClient();
 
   async function flip() {
     setProblem(null);
     try {
-      await switchIt.mutateAsync({ id: r.id, on: !r.switched_on });
+      await switchHere.mutateAsync({ clientId, recipientId: r.id, off: !offHere });
+    } catch (error) {
+      setProblem(errorMessage(error));
+    }
+  }
+
+  return (
+    <li aria-label={r.name}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {/* Off here wins over Global's own switch, so one state shows. */}
+        <Summary recipient={r} offLabel={offHere ? "Off for this Client" : undefined} />
+        <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-600">from Global</span>
+        <button
+          type="button"
+          aria-label={`Switch ${r.name} ${offHere ? "back on" : "off"} for this Client`}
+          disabled={switchHere.isPending}
+          onClick={() => void flip()}
+          className={LINK}
+        >
+          {switchHere.isPending
+            ? "Switching…"
+            : offHere
+              ? "Switch back on for this Client"
+              : "Switch off for this Client"}
+        </button>
+      </div>
+      {problem && <FieldProblem message={problem} />}
+    </li>
+  );
+}
+
+function EditableRecipient({
+  recipient: r,
+  removable = false,
+}: {
+  recipient: RecipientRow;
+  removable?: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const change = useChangeRecipient();
+  const switchIt = useSwitchRecipient();
+  const remove = useRemoveRecipient();
+  const busy = change.isPending || switchIt.isPending || remove.isPending;
+
+  async function run(write: () => Promise<unknown>) {
+    setProblem(null);
+    try {
+      await write();
     } catch (error) {
       setProblem(errorMessage(error));
     }
@@ -132,30 +228,41 @@ function EditableRecipient({ recipient: r }: { recipient: RecipientRow }) {
           type="button"
           aria-label={`Switch ${r.name} ${r.switched_on ? "off" : "on"}`}
           disabled={busy}
-          onClick={() => void flip()}
+          onClick={() => void run(() => switchIt.mutateAsync({ id: r.id, on: !r.switched_on }))}
           className={LINK}
         >
           {switchIt.isPending ? "Switching…" : `Switch ${r.switched_on ? "off" : "on"}`}
         </button>
+        {removable && (
+          <button
+            type="button"
+            aria-label={`Remove ${r.name}`}
+            disabled={busy}
+            onClick={() => void run(() => remove.mutateAsync(r.id))}
+            className="text-xs font-medium text-red-700 underline-offset-2 hover:underline disabled:opacity-40"
+          >
+            {remove.isPending ? "Removing…" : "Remove"}
+          </button>
+        )}
       </div>
       {problem && <FieldProblem message={problem} />}
     </li>
   );
 }
 
-function AddRecipient() {
-  const add = useAddGlobalRecipient();
+function AddRecipient({ clientId, label }: { clientId: string | null; label: string }) {
+  const add = useAddRecipient();
   // A new key empties the form once a recipient is added.
   const [round, setRound] = useState(0);
   return (
     <RecipientForm
       key={round}
-      label="Add a Global recipient"
+      label={label}
       initial={{ name: "", how: "email", address: "", channels: [...CHANNELS] }}
       submit={add.isPending ? "Adding…" : "Add recipient"}
       pending={add.isPending}
       save={async (input) => {
-        await add.mutateAsync(input);
+        await add.mutateAsync({ clientId, ...input });
         setRound((n) => n + 1);
       }}
     />
