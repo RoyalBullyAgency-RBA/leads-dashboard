@@ -6,9 +6,11 @@ import {
   configHistory,
   globalSettings,
   ownContactProblem,
+  ringToCheck,
   type ConfigChangeRow,
   type ContactRow,
   type GlobalRow,
+  type RingToRow,
 } from "@/lib/contacts";
 import { routeMessages } from "@/lib/routing";
 import { apiRow, callPayload, delivery } from "./fixtures/deliveries";
@@ -38,7 +40,7 @@ function row(
 }
 
 // A Client with no CallSling, for the tests about the server read.
-const NO_CALLSLING = { companies: [], seenNumbers: [], apiRows: [], numbers: [] };
+const NO_CALLSLING = { companies: [], seenNumbers: [], apiRows: [], numbers: [], ringTos: [] };
 
 function globalRow(more: Partial<GlobalRow> = {}): GlobalRow {
   return {
@@ -391,6 +393,31 @@ describe("configHistory", () => {
     ]);
   });
 
+  it("says when a Facade phone's ring-to number was set, changed or cleared", () => {
+    const ringTo = { table_name: "facade_phone_ring_tos", row_id: "501", field: "ring_to" };
+    const history = configHistory(
+      [
+        entry(1, {
+          ...ringTo,
+          change: "changed",
+          before: "+15550100001 → not set",
+          after: "+15550100001 → (214) 555-0100",
+        }),
+        entry(2, {
+          ...ringTo,
+          change: "changed",
+          before: "+15550100001 → (214) 555-0100",
+          after: "+15550100001 → not set",
+        }),
+      ],
+      FLYING_COW,
+    );
+    expect(history.map((e) => e.what)).toEqual([
+      "Ring-to number changed from +15550100001 → (214) 555-0100 to +15550100001 → not set",
+      "Ring-to number changed from +15550100001 → not set to +15550100001 → (214) 555-0100",
+    ]);
+  });
+
   it("says when a contact's status changed, outside the app", () => {
     const history = configHistory(
       [
@@ -500,18 +527,23 @@ function contactViewFor(
   deliveries = CALLS,
   apiRows: StoredApiRow[] = [],
   numbers: CallSlingNumber[] = [],
+  { rows = [], ringTos = [] }: { rows?: ContactRow[]; ringTos?: RingToRow[] } = {},
 ) {
   const { numbers: seenNumbers } = routeMessages({ deliveries, apiRows, companies, numbers });
   return clientContacts({
     clientId,
-    rows: [],
+    rows,
     global: null,
     companies,
     seenNumbers,
     apiRows,
     numbers,
+    ringTos,
   });
 }
+
+// A Facade phone with no ring-to number typed yet.
+const NOT_SET = { ringTo: { value: null, check: "not set" } };
 
 // A number's row in the numbers table, which gives routing its company.
 function numberRow(id: number, phone: string, companyId: string): CallSlingNumber {
@@ -561,6 +593,7 @@ describe("clientContacts' Facade phones", () => {
           listed: true,
           status: "active",
         },
+        ...NOT_SET,
       },
       {
         value: "+15550100003",
@@ -573,6 +606,7 @@ describe("clientContacts' Facade phones", () => {
           listed: true,
           status: "inactive",
         },
+        ...NOT_SET,
       },
     ]);
   });
@@ -602,6 +636,7 @@ describe("clientContacts' Facade phones", () => {
             listed: false,
             status: null,
           },
+          ...NOT_SET,
         },
         {
           value: "+15550100001",
@@ -614,6 +649,7 @@ describe("clientContacts' Facade phones", () => {
             listed: true,
             status: "active",
           },
+          ...NOT_SET,
         },
       ],
     });
@@ -753,6 +789,77 @@ describe("clientContacts' Facade phones", () => {
       empty: "None yet",
       contacts: [],
     });
+  });
+});
+
+describe("ringToCheck", () => {
+  it("matches the Own phone by digits only, however either is written", () => {
+    expect(ringToCheck("(214) 555-0100", ["2145550100"])).toBe("matches");
+    expect(ringToCheck("214.555.0100", ["(214) 555-0100"])).toBe("matches");
+    // CallSling writes numbers with the country code; staff often don't.
+    expect(ringToCheck("+1 214 555 0100", ["(214) 555-0100"])).toBe("matches");
+  });
+
+  it("matches when any one of the Client's Own phones is the number", () => {
+    expect(ringToCheck("(214) 555-0101", ["(214) 555-0100", "(214) 555-0101"])).toBe("matches");
+  });
+
+  it("differs from every Own phone, or when the Client has no Own phone to match", () => {
+    expect(ringToCheck("(214) 555-0199", ["(214) 555-0100"])).toBe("differs");
+    expect(ringToCheck("(214) 555-0199", [])).toBe("differs");
+  });
+
+  it("is not set when no ring-to number is typed", () => {
+    expect(ringToCheck(null, ["(214) 555-0100"])).toBe("not set");
+    expect(ringToCheck(null, [])).toBe("not set");
+  });
+});
+
+describe("clientContacts' ring-to numbers", () => {
+  const companies = [company("100", FLYING_COW), company("200", NU_SUNN)];
+  const apiRows = [
+    trackingNumber(501, 100, 10, "+15550100001"),
+    trackingNumber(503, 100, 10, "+15550100003"),
+    trackingNumber(504, 100, 10, "+15550100004"),
+  ];
+  const ringTo = (id: number, value: string | null, clientId = FLYING_COW): RingToRow => ({
+    tracking_number_id: String(id),
+    client_id: clientId,
+    phone_number: `+1555010000${id % 10}`,
+    ring_to: value,
+  });
+  const ringTosOf = (rows: ContactRow[], ringTos: RingToRow[]) =>
+    facadePhone(
+      contactViewFor(FLYING_COW, companies, [], apiRows, [], { rows, ringTos }),
+    )?.contacts.map((c) => [c.value, c.ringTo]);
+
+  it("give each Facade phone where it rings, checked against the Client's Own phones", () => {
+    expect(
+      ringTosOf(
+        [row(FLYING_COW, "own_phone", "(214) 555-0100", { origin: "app" })],
+        [ringTo(501, "214-555-0100"), ringTo(503, "(214) 555-0199")],
+      ),
+    ).toEqual([
+      ["+15550100001", { value: "214-555-0100", check: "matches" }],
+      ["+15550100003", { value: "(214) 555-0199", check: "differs" }],
+      ["+15550100004", { value: null, check: "not set" }],
+    ]);
+  });
+
+  it("compare with this Client's Own phones only, not another Client's", () => {
+    expect(
+      ringTosOf(
+        [row(NU_SUNN, "own_phone", "(214) 555-0100", { origin: "app" })],
+        [ringTo(501, "(214) 555-0100")],
+      )?.[0],
+    ).toEqual(["+15550100001", { value: "(214) 555-0100", check: "differs" }]);
+  });
+
+  it("say not set for a number whose ring-to was typed for another Client, before it moved here", () => {
+    expect(ringTosOf([], [ringTo(501, "(214) 555-0100", NU_SUNN)])?.[0]).toEqual([
+      "+15550100001",
+      { value: null, check: "not set" },
+    ]);
   });
 });
 

@@ -150,6 +150,15 @@ export type FakeConfigChange = {
   changed_at: string;
 };
 
+// Where a Facade phone rings, typed on the config page (*_facade_phone_ring_to.sql, #113): one row
+// per tracking number, for the Client it was typed for; null is cleared.
+export type FakeRingTo = {
+  tracking_number_id: string;
+  client_id: string;
+  phone_number: string;
+  ring_to: string | null;
+};
+
 // The one row of Global settings, read with the contacts (*_global_settings.sql).
 export type FakeGlobalSettings = {
   forward_to: string[];
@@ -193,8 +202,11 @@ export type FakeTables = {
   // Empty unless a test gives it rows. The browser adds, changes and removes Own emails and Own
   // phones typed in the app, and nothing else (#108).
   client_contacts: FakeContact[];
-  // Written only as the database's triggers would: a write to a contact or a Client logs here,
-  // and the server read a test gives starts each of its Clients' History (#108).
+  // Empty unless a test gives it rows. The browser sets, changes and clears them, and removes
+  // none (#113).
+  facade_phone_ring_tos: FakeRingTo[];
+  // Written only as the database's triggers would: a write to a contact, a Client or a ring-to
+  // number logs here, and the server read a test gives starts each of its Clients' History (#108).
   config_changes: FakeConfigChange[];
   // Empty unless a test gives it its row: the browser can't write to it either (#56).
   global_settings: FakeGlobalSettings[];
@@ -395,8 +407,9 @@ function serverReadHistory(contacts: FakeContact[]): FakeConfigChange[] {
   }));
 }
 
-// What the database's triggers log for a write to a contact, a Client or a CallSling company's
-// link (*_config_history.sql), stamped at E2E_CHANGED_AT. `before` and `after` are a row as it was
+// What the database's triggers log for a write to a contact, a Client, a CallSling company's link
+// (*_config_history.sql) or a ring-to number (*_facade_phone_ring_to.sql), stamped at
+// E2E_CHANGED_AT. `before` and `after` are a row as it was
 // and is; one of them is missing for a row added or removed.
 function logConfigChange(backend: FakeBackend, table: string, before?: Row, after?: Row) {
   const log = backend.tables.config_changes;
@@ -412,7 +425,7 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       id: Math.max(0, ...log.map((e) => e.id)) + 1,
       client_id: String(clientId),
       table_name: table,
-      row_id: String(row["id"] ?? row["company_id"]),
+      row_id: String(row["id"] ?? row["company_id"] ?? row["tracking_number_id"]),
       field,
       change,
       before: from == null ? null : String(from),
@@ -442,6 +455,29 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       entry(before["client_id"], "callsling_company", "removed", company, null);
     if (row["client_id"]) entry(row["client_id"], "callsling_company", "added", null, company);
   }
+  if (table === "facade_phone_ring_tos") {
+    const rings = (r: Row | undefined) =>
+      `${String(r?.["phone_number"])} → ${r?.["ring_to"] == null ? "not set" : String(r["ring_to"])}`;
+    const moved = before?.["client_id"] !== after?.["client_id"];
+    if (before?.["ring_to"] != null && moved)
+      entry(
+        before["client_id"],
+        "ring_to",
+        "changed",
+        rings(before),
+        rings({ ...before, ring_to: null }),
+      );
+    if (after?.["ring_to"] != null && moved)
+      entry(
+        after["client_id"],
+        "ring_to",
+        "changed",
+        rings({ ...after, ring_to: null }),
+        rings(after),
+      );
+    else if (before && after && !moved && before["ring_to"] !== after["ring_to"])
+      entry(after["client_id"], "ring_to", "changed", rings(before), rings(after));
+  }
 }
 
 // The contacts' row-level security: the browser writes only the Own emails and Own phones typed in
@@ -452,17 +488,22 @@ const browserWrites = (table: string, row: Row) =>
 
 // The database's grants, where they are narrower than the table: the browser names a contact's
 // Client, kind and value and later changes its value alone, and only reads the History, which its
-// triggers write (*_config_history.sql). Postgres refuses the whole write.
-const CONTACT_COLUMNS: Record<string, string[]> = {
-  POST: ["client_id", "kind", "value"],
-  PATCH: ["value"],
+// triggers write (*_config_history.sql). It names a ring-to number's four columns, adding or
+// upserting it (*_facade_phone_ring_to.sql). Postgres refuses the whole write.
+const GRANTED_COLUMNS: Record<string, Record<string, string[]>> = {
+  client_contacts: { POST: ["client_id", "kind", "value"], PATCH: ["value"] },
+  facade_phone_ring_tos: {
+    POST: ["tracking_number_id", "client_id", "phone_number", "ring_to"],
+    PATCH: ["tracking_number_id", "client_id", "phone_number", "ring_to"],
+  },
 };
 // A read never gets here.
 function refusedByGrant(table: string, method: string, body: unknown): boolean {
   if (table === "config_changes") return true;
-  if (table !== "client_contacts" || !CONTACT_COLUMNS[method]) return false;
+  const columns = GRANTED_COLUMNS[table]?.[method];
+  if (!columns) return false;
   const rows = (Array.isArray(body) ? body : [body ?? {}]) as Row[];
-  return rows.some((row) => Object.keys(row).some((c) => !CONTACT_COLUMNS[method]!.includes(c)));
+  return rows.some((row) => Object.keys(row).some((c) => !columns.includes(c)));
 }
 
 // Deliveries, plus any table a test wants to differ from the seed.
@@ -485,6 +526,7 @@ export async function signedInWith(
       callsling_recordings: [],
       health: [],
       health_changes: [],
+      facade_phone_ring_tos: [],
       ...tables,
       client_contacts: contacts,
       config_changes: tables.config_changes ?? serverReadHistory(contacts),
@@ -619,14 +661,21 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
   if (clash) return route.fulfill({ status: 409, json: clash });
   if (method === "POST") {
     backend.writes.push({ table, method, filters, body });
-    // An upsert changes the row its conflict column matches, and adds the rest.
+    // An upsert changes the row its conflict column matches, and adds the rest; either is logged
+    // as the database's triggers would.
     const conflict = url.searchParams.get("on_conflict");
     const merge = (request.headers()["prefer"] ?? "").includes("resolution=merge-duplicates");
     if (conflict && merge) {
       const upserted = (Array.isArray(body) ? body : [body]).map((row: Row) => {
         const existing = rows.find((r) => r[conflict] === row[conflict]);
-        if (existing) return Object.assign(existing, row);
+        if (existing) {
+          const before = { ...existing };
+          Object.assign(existing, row);
+          logConfigChange(backend, table, before, existing);
+          return existing;
+        }
         rows.push({ ...row });
+        logConfigChange(backend, table, undefined, row);
         return row;
       });
       return answer(upserted);

@@ -23,6 +23,10 @@
 //   arriving at a Client with each value it has, one leaving with its forwarding, a change within
 //   one Client field by field; a truncate of a logged table, and a Client's removal or new id, are
 //   refused (#108);
+// - a signed-in user sets, changes and clears where a Facade phone rings, and removes none; each
+//   write to a ring-to number, in the app or outside it, is logged in its Client's History as the
+//   contacts' forwarding is, and a truncate is refused; the database's 5-minute check rates
+//   Health's ring-to row by digits only against the Client's Own phones (#113);
 // - the CallSling connection row isn't readable at all (#84), and since Health took over its
 //   checks it holds only the last refused delivery, with no status function over it (#101);
 // - `authenticated` may TRUNCATE no public table, since row-level security doesn't cover it, and
@@ -1083,7 +1087,9 @@ if (failures.length === 0) {
   //   kind and id; not origin, origin_date or created_at, which say where it came from;
   // - clients: name and flag; its id never changes and it is never removed;
   // - callsling_companies: client_id, the link, named by company_name and company_id, which also
-  //   say where it is; not the campaign or created_at, which are CallSling's.
+  //   say where it is; not the campaign or created_at, which are CallSling's;
+  // - facade_phone_ring_tos (#113): ring_to, named by phone_number; where the row is, its Client
+  //   and tracking_number_id; not phone_number alone, which is CallSling's, or created_at.
   // A row that arrives at a Client, added or moved from another, is logged with each of its values
   // that isn't empty; one that leaves, removed or moved away, with its forwarding and its removal.
   // Within one Client, a change is logged field by field, before and after. A truncate, which
@@ -1100,6 +1106,9 @@ if (failures.length === 0) {
   const company = (id, client) =>
     `insert into public.callsling_companies (company_id, company_name, client_id)
      values ('${id}', 'H${id}', ${client ? `'${client}'` : "null"})`;
+  const ringTo = (id, ring, client = A) =>
+    `insert into public.facade_phone_ring_tos (tracking_number_id, client_id, phone_number, ring_to)
+     values ('${id}', '${client}', '+1555${id}', ${ring ? `'${ring}'` : "null"})`;
   const writes = [
     [
       "a Facade email added with its forwarding, unconfirmed",
@@ -1369,6 +1378,119 @@ if (failures.length === 0) {
       `delete from public.callsling_companies where company_id = '910009'`,
       [],
     ],
+    [
+      "a ring-to number set for a Facade phone",
+      [],
+      ringTo("920001", "(214) 555-0101"),
+      ["A | changed | ring_to | +1555920001 → not set | +1555920001 → (214) 555-0101"],
+    ],
+    ["a Facade phone's row added with no ring-to number", [], ringTo("920002", null), []],
+    [
+      "a ring-to number changed",
+      [ringTo("920003", "(214) 555-0101")],
+      `update public.facade_phone_ring_tos set ring_to = '(214) 555-0102'
+       where tracking_number_id = '920003'`,
+      ["A | changed | ring_to | +1555920003 → (214) 555-0101 | +1555920003 → (214) 555-0102"],
+    ],
+    [
+      "a ring-to number cleared",
+      [ringTo("920004", "(214) 555-0101")],
+      `update public.facade_phone_ring_tos set ring_to = null where tracking_number_id = '920004'`,
+      ["A | changed | ring_to | +1555920004 → (214) 555-0101 | +1555920004 → not set"],
+    ],
+    [
+      "a cleared ring-to number set again",
+      [ringTo("920005", null)],
+      `update public.facade_phone_ring_tos set ring_to = '(214) 555-0101'
+       where tracking_number_id = '920005'`,
+      ["A | changed | ring_to | +1555920005 → not set | +1555920005 → (214) 555-0101"],
+    ],
+    [
+      "a Facade phone's number changed alone",
+      [ringTo("920006", "(214) 555-0101")],
+      `update public.facade_phone_ring_tos set phone_number = '+1555920016'
+       where tracking_number_id = '920006'`,
+      [],
+    ],
+    [
+      "a Facade phone's number and ring-to number changed at once",
+      [ringTo("920007", "(214) 555-0101")],
+      `update public.facade_phone_ring_tos
+       set phone_number = '+1555920017', ring_to = '(214) 555-0102'
+       where tracking_number_id = '920007'`,
+      ["A | changed | ring_to | +1555920007 → (214) 555-0101 | +1555920017 → (214) 555-0102"],
+    ],
+    [
+      "a ring-to number moved to another Client",
+      [ringTo("920008", "(214) 555-0101")],
+      `update public.facade_phone_ring_tos set client_id = '${B}'
+       where tracking_number_id = '920008'`,
+      [
+        "A | changed | ring_to | +1555920008 → (214) 555-0101 | +1555920008 → not set",
+        "B | changed | ring_to | +1555920008 → not set | +1555920008 → (214) 555-0101",
+      ],
+    ],
+    [
+      "a ring-to number moved to another Client and changed",
+      [ringTo("920009", "(214) 555-0101")],
+      `update public.facade_phone_ring_tos set client_id = '${B}', ring_to = '(214) 555-0102'
+       where tracking_number_id = '920009'`,
+      [
+        "A | changed | ring_to | +1555920009 → (214) 555-0101 | +1555920009 → not set",
+        "B | changed | ring_to | +1555920009 → not set | +1555920009 → (214) 555-0102",
+      ],
+    ],
+    [
+      "a ring-to number moved to another Client and cleared",
+      [ringTo("920010", "(214) 555-0101")],
+      `update public.facade_phone_ring_tos set client_id = '${B}', ring_to = null
+       where tracking_number_id = '920010'`,
+      ["A | changed | ring_to | +1555920010 → (214) 555-0101 | +1555920010 → not set"],
+    ],
+    [
+      "a Facade phone's row with no ring-to number moved to another Client and set",
+      [ringTo("920011", null)],
+      `update public.facade_phone_ring_tos set client_id = '${B}', ring_to = '(214) 555-0101'
+       where tracking_number_id = '920011'`,
+      ["B | changed | ring_to | +1555920011 → not set | +1555920011 → (214) 555-0101"],
+    ],
+    [
+      "a Facade phone's row with no ring-to number moved to another Client",
+      [ringTo("920012", null)],
+      `update public.facade_phone_ring_tos set client_id = '${B}'
+       where tracking_number_id = '920012'`,
+      [],
+    ],
+    [
+      "a ring-to number given another tracking number",
+      [ringTo("920013", "(214) 555-0101")],
+      `update public.facade_phone_ring_tos set tracking_number_id = '920023'
+       where tracking_number_id = '920013'`,
+      [
+        "A | changed | ring_to | +1555920013 → (214) 555-0101 | +1555920013 → not set",
+        "A | changed | ring_to | +1555920013 → not set | +1555920013 → (214) 555-0101",
+      ],
+    ],
+    [
+      "a ring-to number written again as it was, and when it was added changed",
+      [ringTo("920014", "(214) 555-0101")],
+      `update public.facade_phone_ring_tos
+       set ring_to = ring_to, client_id = client_id, created_at = now() - interval '1 day'
+       where tracking_number_id = '920014'`,
+      [],
+    ],
+    [
+      "a ring-to number removed",
+      [ringTo("920015", "(214) 555-0101")],
+      `delete from public.facade_phone_ring_tos where tracking_number_id = '920015'`,
+      ["A | changed | ring_to | +1555920015 → (214) 555-0101 | +1555920015 → not set"],
+    ],
+    [
+      "a Facade phone's row with no ring-to number removed",
+      [ringTo("920016", null)],
+      `delete from public.facade_phone_ring_tos where tracking_number_id = '920016'`,
+      [],
+    ],
   ];
   try {
     await db.query(
@@ -1411,6 +1533,7 @@ if (failures.length === 0) {
     ["the Clients truncated", "truncate public.clients"],
     ["the contacts truncated", "truncate public.client_contacts"],
     ["the CallSling companies truncated", "truncate public.callsling_companies"],
+    ["the ring-to numbers truncated", "truncate public.facade_phone_ring_tos"],
   ]) {
     try {
       await db.query(write);
@@ -1418,6 +1541,104 @@ if (failures.length === 0) {
     } catch {
       // refused, as it should be
     }
+  }
+
+  // A ring-to number typed on the config page (#113): the browser sets it as PostgREST upserts,
+  // every column it names updated on a conflict, then changes and clears it, each logged with who,
+  // and removes none.
+  try {
+    const set = (id, ring, client = A) =>
+      signedIn(
+        `insert into public.facade_phone_ring_tos
+           (tracking_number_id, client_id, phone_number, ring_to)
+         values ($1, $2, $3, $4)
+         on conflict (tracking_number_id) do update set
+           tracking_number_id = excluded.tracking_number_id, client_id = excluded.client_id,
+           phone_number = excluded.phone_number, ring_to = excluded.ring_to`,
+        [id, client, `+1555${id}`, ring],
+      );
+    const since = (await db.query(`select max(id) as id from public.config_changes`)).rows[0].id;
+    await set("930001", "(214) 555-0101");
+    await set("930001", "(214) 555-0102");
+    await set("930001", null);
+    await set("930001", "(214) 555-0103", B);
+    const { rows } = await db.query(
+      `select client_id, before, after, changed_by from public.config_changes
+       where id > $1 and table_name = 'facade_phone_ring_tos' order by id`,
+      [since],
+    );
+    const got = JSON.stringify(
+      rows.map((e) => [named[e.client_id], e.before, e.after, e.changed_by].join(" | ")),
+    );
+    const want = JSON.stringify([
+      "A | +1555930001 → not set | +1555930001 → (214) 555-0101 | stefan@example.com",
+      "A | +1555930001 → (214) 555-0101 | +1555930001 → (214) 555-0102 | stefan@example.com",
+      "A | +1555930001 → (214) 555-0102 | +1555930001 → not set | stefan@example.com",
+      "B | +1555930001 → not set | +1555930001 → (214) 555-0103 | stefan@example.com",
+    ]);
+    if (got !== want) fail(`the browser's ring-to writes were logged as ${got}, not ${want}`);
+    await refusedFromBrowser(
+      `delete from public.facade_phone_ring_tos where tracking_number_id = '930001'`,
+      "remove a ring-to number's row",
+    );
+    await refusedFromBrowser(
+      `update public.facade_phone_ring_tos set created_at = now()`,
+      "change when a ring-to number's row was added",
+    );
+  } catch (error) {
+    fail(`setting a ring-to number in the app failed: ${error.message}`);
+  }
+
+  // Health's ring-to row (#113): the database's 5-minute check fails it when a ring-to number
+  // differs from every Own phone of its Client, by digits only; all matching or unset is OK.
+  try {
+    const expectRingTo = async (status, text, when) => {
+      await db.query(`select public.check_callsling_health()`);
+      const found = (
+        await db.query(
+          `select status, message from public.health where system = 'callsling' and key = 'ring-to'`,
+        )
+      ).rows[0];
+      if (found?.status !== status || !found.message?.includes(text))
+        fail(
+          `Health's ring-to row ${when} is ${JSON.stringify(found)}, not ${status} with "${text}"`,
+        );
+    };
+    await db.query(`delete from public.facade_phone_ring_tos`);
+    await db.query(ringTo("940001", null));
+    await expectRingTo("ok", "No ring-to number is set yet.", "with none set");
+
+    await db.query(
+      `insert into public.client_contacts (client_id, kind, value)
+       values ('${A}', 'own_phone', '(214) 555-0141'), ('${A}', 'own_phone', '214.555.0142')`,
+    );
+    await db.query(ringTo("940002", "+1 214 555 0142"));
+    await db.query(ringTo("940003", "2145550141"));
+    await expectRingTo(
+      "ok",
+      "2 set, each matching an Own phone of its Client.",
+      "with each matching, however written",
+    );
+
+    await db.query(ringTo("940004", "(214) 555-0199"));
+    await expectRingTo(
+      "failed",
+      "1 of 3 set differs: History A, renamed's +1555940004 rings (214) 555-0199, not an Own phone.",
+      "with one differing",
+    );
+    // K has no Own phone, so its ring-to number matches none.
+    await db.query(ringTo("940005", "(214) 555-0141", K));
+    await expectRingTo(
+      "failed",
+      "History K's +1555940005 rings (214) 555-0141, and History K has no Own phone yet.",
+      "with one whose Client has no Own phone",
+    );
+    await expectRingTo("failed", "2 of 4 set differ: ", "with two differing");
+
+    await db.query(`delete from public.facade_phone_ring_tos where ring_to is not null`);
+    await expectRingTo("ok", "No ring-to number is set yet.", "once each is removed");
+  } catch (error) {
+    fail(`Health's ring-to check failed: ${error.message}`);
   }
 
   for (const change of [

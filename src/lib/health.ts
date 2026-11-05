@@ -56,6 +56,8 @@ export const HEALTH_SYSTEMS: {
       { key: "webhook", label: "Webhook" },
       { key: "refused-deliveries", label: "Refused deliveries" },
       { key: "signature-key", label: "Signature key" },
+      // Where each Facade phone rings, typed on the config page, against its Client's Own phones (#113).
+      { key: "ring-to", label: "Ring-to numbers" },
     ],
   },
 ];

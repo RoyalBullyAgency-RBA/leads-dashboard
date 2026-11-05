@@ -17,7 +17,12 @@ import {
   listClients,
   type CallSlingNumber,
 } from "@/lib/clients";
-import { getGlobalSettings, listClientContacts, listConfigChanges } from "@/lib/contacts";
+import {
+  getGlobalSettings,
+  listClientContacts,
+  listConfigChanges,
+  listRingTos,
+} from "@/lib/contacts";
 import { healthChanges, healthRows } from "@/lib/health";
 import { routeMessages, type Routing } from "@/lib/routing";
 
@@ -30,6 +35,7 @@ export const queryKeys = {
   recordings: ["callsling_recordings"],
   clientContacts: ["client_contacts"],
   configChanges: ["config_changes"],
+  ringTos: ["facade_phone_ring_tos"],
   globalSettings: ["global_settings"],
   health: ["health"],
   healthChanges: ["health_changes"],
@@ -72,6 +78,11 @@ export function useClientContacts() {
     queryFn: listClientContacts,
     retry: false,
   });
+}
+
+// Where each Facade phone rings, typed on the config page (#113); it reloads after each change there.
+export function useRingTos() {
+  return useQuery({ queryKey: queryKeys.ringTos, queryFn: listRingTos, retry: false });
 }
 
 // A Client's History (#108), newest first; it reloads after each change made in the app.
