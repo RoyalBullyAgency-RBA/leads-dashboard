@@ -404,18 +404,27 @@ export async function removeOwnContact(id: string) {
   if (error) throw error;
 }
 
-// A Client's History, newest first (#108).
+// A Client's History, newest first (#108), a page at a time like the deliveries: the database
+// returns at most 1000 rows per request. An entry logged mid-read shifts the pages down, so a row
+// can come back twice; keyed by id, it is kept once.
 export async function listConfigChanges(clientId: string): Promise<ConfigChangeRow[]> {
-  const { data, error } = await db()
-    .from("config_changes")
-    .select(
-      "id, client_id, table_name, row_id, field, change, before, after, changed_by, changed_at",
-    )
-    .eq("client_id", clientId)
-    .order("changed_at", { ascending: false })
-    .order("id", { ascending: false });
-  if (error) throw error;
-  return (data as ConfigChangeRow[] | null) ?? [];
+  const page = 1000;
+  const all = new Map<number, ConfigChangeRow>();
+  for (let from = 0; ; from += page) {
+    const { data, error } = await db()
+      .from("config_changes")
+      .select(
+        "id, client_id, table_name, row_id, field, change, before, after, changed_by, changed_at",
+      )
+      .eq("client_id", clientId)
+      .order("changed_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, from + page - 1);
+    if (error) throw error;
+    const rows = (data as ConfigChangeRow[] | null) ?? [];
+    for (const row of rows) all.set(row.id, row);
+    if (rows.length < page) return [...all.values()];
+  }
 }
 
 // The one row, or null before Global is read.
