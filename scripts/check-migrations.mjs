@@ -240,8 +240,8 @@ if (failures.length === 0) {
   // Deduplication is lossless (#147): a text holding a NUL and one holding a literal U+FFFD have
   // different bodies but the same payload, since jsonb can't hold the NUL. Both are kept, whether
   // read at once or one after the other; a body that really is the same is kept once.
-  const NUL = " ";
-  const REPLACEMENT = "�";
+  const NUL = "\u0000";
+  const REPLACEMENT = "\uFFFD";
   const textRow = (id, text, readAt) => ({
     kind: "text",
     callsling_id: id,
