@@ -203,7 +203,8 @@ function sentenceOf(messages: Message[]): string {
   const last = answered[0];
   if (!last) parts.push("never answered");
   else {
-    const length = last.durationSec ? ` for ${formatDuration(last.durationSec)}` : "";
+    // A stored 0 is a length, "0:00"; only a missing one says nothing.
+    const length = last.durationSec !== null ? ` for ${formatDuration(last.durationSec)}` : "";
     parts.push(`last talked ${DATE.format(last.at)}${length}`);
   }
   return parts.join(" · ");
