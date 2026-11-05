@@ -1,13 +1,15 @@
 // Applies every migration in supabase/migrations, in order, to a throwaway Postgres (PGlite, in
 // memory) and checks the rules the app relies on. Run with `npm run check:migrations`; CI runs it
-// on every push. Supabase's roles and auth.uid() are stubbed, so nothing here reaches Lovable Cloud.
+// on every push; `node scripts/check-migrations.mjs <dir>` checks another folder's (the tests' probes).
+// Supabase's roles and auth.uid() are stubbed, so nothing here reaches Lovable Cloud.
 // Added after the #27 review (2026-10-18): its migrations could only be checked by reading them.
 //
 // Rules checked:
 // - every migration applies;
-// - every public table has row-level security, and the anon role is granted nothing on it;
+// - every public table has row-level security, and the anon role can do nothing on it or its
+//   columns, through PUBLIC included (#146);
 // - a CallSling delivery is always stored, whatever its payload: triggers on that table may
-//   enrich other rows but must never refuse the delivery (#30, #32);
+//   enrich other rows but must never refuse or drop the delivery (#30, #32, #146);
 // - a CallSling API row is always stored, whatever its payload, and storing the same rows again
 //   stores nothing; a stored one is never changed or removed (#68);
 // - the contact config tables, the API rows and the webhook deliveries are read-only from the
@@ -44,7 +46,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-const dir = "supabase/migrations";
+const dir = process.argv[2] ?? "supabase/migrations";
 const failures = [];
 const fail = (message) => failures.push(message);
 
@@ -110,12 +112,19 @@ if (failures.length === 0) {
   for (const { name, rls } of tables.rows)
     if (!rls) fail(`public.${name} has no row-level security`);
 
+  // What anon can actually do, whether granted to it, to PUBLIC or on a column (#146).
   const anon = await db.query(
-    `select table_name, privilege_type from information_schema.role_table_grants
-     where table_schema = 'public' and grantee = 'anon'`,
+    `select c.relname as name, p as privilege,
+       has_table_privilege('anon', c.oid, p) as on_table,
+       p in ('SELECT', 'INSERT', 'UPDATE', 'REFERENCES')
+         and has_any_column_privilege('anon', c.oid, p) as on_column
+     from pg_class c join pg_namespace n on n.oid = c.relnamespace,
+       unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) p
+     where n.nspname = 'public' and c.relkind = 'r'`,
   );
-  for (const { table_name, privilege_type } of anon.rows)
-    fail(`anon is granted ${privilege_type} on public.${table_name}`);
+  for (const { name, privilege, on_table, on_column } of anon.rows)
+    if (on_table) fail(`anon can ${privilege} public.${name}`);
+    else if (on_column) fail(`anon can ${privilege} a column of public.${name}`);
 
   for (const { name } of tables.rows)
     for (const privilege of ["TRUNCATE", "DELETE"]) {
@@ -192,13 +201,18 @@ if (failures.length === 0) {
     },
     "no payload": null,
   };
+  // Counted, as a trigger returning null would drop the delivery without an error (#146).
+  const deliveries = async () =>
+    (await db.query(`select count(*)::int as n from public.callsling_deliveries`)).rows[0].n;
   for (const [name, payload] of Object.entries(payloads)) {
     const json = payload === null ? null : JSON.stringify(payload);
     try {
+      const before = await deliveries();
       await db.query(
         `insert into public.callsling_deliveries (headers, body, payload) values ('{}', $1, $2::jsonb)`,
         [json ?? "", json],
       );
+      if ((await deliveries()) !== before + 1) fail(`a delivery with ${name} wasn't stored`);
     } catch (error) {
       fail(`a delivery with ${name} was refused: ${error.message}`);
     }
