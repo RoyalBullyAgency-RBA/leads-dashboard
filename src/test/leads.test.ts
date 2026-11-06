@@ -162,6 +162,12 @@ describe("clientLeads", () => {
       [[3, "completed", null]],
       "Called once · last talked Oct 17",
     ],
+    // A stored 0 is a length, not a missing one (#155).
+    [
+      "one answered call of 0 seconds",
+      [[3, "completed", 0]],
+      "Called once · last talked Oct 17 for 0:00",
+    ],
     ["one missed call", [[3, "missed", null]], "Called once · missed once · never answered"],
     ["one call with no status", [[3, null, null]], "Called once · never answered"],
     [
