@@ -382,6 +382,14 @@ export function clientDomains(
   };
 }
 
+// "Royal Bully", "the Client" and "none yet", whatever the case or spacing, as the database
+// refuses them for another company.
+function isFixedChoice(company: string): boolean {
+  return ["royal bully", "the client", "none yet"].includes(
+    company.trim().replace(/\s+/g, " ").toLowerCase(),
+  );
+}
+
 function partyLabel(party: DomainParty | null, company: string | null): string {
   if (party === "royal_bully") return "Royal Bully";
   if (party === "client") return "the Client";
@@ -457,7 +465,12 @@ export function domainProblem(
   const unnamed = DOMAIN_PARTIES.find(
     ({ party, company }) => input[party] === "other" && !input[company]?.trim(),
   );
-  return unnamed ? `Name the company that ${unnamed.what}.` : null;
+  if (unnamed) return `Name the company that ${unnamed.what}.`;
+  // History says another company by its name, so it can't read as a fixed choice (review 1, F1).
+  const fixed = DOMAIN_PARTIES.map(({ party, company }) =>
+    input[party] === "other" ? input[company]!.trim() : "",
+  ).find((company) => isFixedChoice(company));
+  return fixed ? `${fixed} is one of the choices: pick it instead of Another company.` : null;
 }
 
 // One entry of a Client's History, as the database's triggers write it
@@ -551,15 +564,25 @@ export async function removeOwnContact(id: string) {
   if (error) throw error;
 }
 
-// Every Client's domains, since a name is checked against all of them (#111).
+// Every Client's domains, since a name is checked against all of them (#111). A page at a time,
+// by id, as the History is read: the database returns at most 1000 rows per request (review 1,
+// F2). A domain added mid-read can shift the pages; keyed by id, each is kept once.
 export async function listClientDomains(): Promise<DomainRow[]> {
-  const { data, error } = await db()
-    .from("client_domains")
-    .select(
-      "id, client_id, name, role, owner, owner_company, dns_control, dns_company, mail_host, mail_company",
-    );
-  if (error) throw error;
-  return (data as DomainRow[] | null) ?? [];
+  const page = 1000;
+  const all = new Map<string, DomainRow>();
+  for (let from = 0; ; from += page) {
+    const { data, error } = await db()
+      .from("client_domains")
+      .select(
+        "id, client_id, name, role, owner, owner_company, dns_control, dns_company, mail_host, mail_company",
+      )
+      .order("id", { ascending: true })
+      .range(from, from + page - 1);
+    if (error) throw error;
+    const rows = (data as DomainRow[] | null) ?? [];
+    for (const row of rows) all.set(row.id, row);
+    if (rows.length < page) return [...all.values()];
+  }
 }
 
 // The name as the database keeps it, and no company for a "who" that isn't another company. Its

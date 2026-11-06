@@ -141,6 +141,42 @@ describe("domainProblem", () => {
     );
   });
 
+  // Review 1, F1: History says another company by its name, so it can't read as a fixed choice.
+  it("refuses another company named as one of the choices, whatever its case or spacing", () => {
+    expect(
+      domainProblem(
+        typed("new.example", { owner: "other", owner_company: "Royal  bully" }),
+        rows,
+        clients,
+        FLYING_COW,
+      ),
+    ).toBe("Royal  bully is one of the choices: pick it instead of Another company.");
+    expect(
+      domainProblem(
+        typed("new.example", { dns_control: "other", dns_company: "THE CLIENT" }),
+        rows,
+        clients,
+        FLYING_COW,
+      ),
+    ).toBe("THE CLIENT is one of the choices: pick it instead of Another company.");
+    expect(
+      domainProblem(
+        typed("new.example", { mail_host: "other", mail_company: "none yet" }),
+        rows,
+        clients,
+        FLYING_COW,
+      ),
+    ).toBe("none yet is one of the choices: pick it instead of Another company.");
+    expect(
+      domainProblem(
+        typed("new.example", { owner: "other", owner_company: "Royal Bully Hosting" }),
+        rows,
+        clients,
+        FLYING_COW,
+      ),
+    ).toBeNull();
+  });
+
   it("refuses another company that isn't named", () => {
     expect(
       domainProblem(

@@ -463,8 +463,9 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
     else {
       if (before["name"] !== after["name"])
         entry(row["client_id"], "domain", "changed", before["name"], after["name"]);
-      for (const [field, text] of DOMAIN_FIELDS)
-        if (text(before) !== text(after))
+      // Compared by the stored values, as the trigger does (review 1, F1).
+      for (const [field, text, columns] of DOMAIN_FIELDS)
+        if (columns.some((c) => before[c] !== after[c]))
           entry(
             row["client_id"],
             field,
@@ -492,11 +493,11 @@ const party = (column: string, company: string) => (r: Row) =>
   ({ royal_bully: "Royal Bully", client: "the Client", other: String(r[company]) })[
     String(r[column])
   ] ?? "none yet";
-const DOMAIN_FIELDS: [string, (r: Row) => string][] = [
-  ["domain_role", (r) => ROLE_TEXT[String(r["role"])]!],
-  ["domain_owner", party("owner", "owner_company")],
-  ["domain_dns", party("dns_control", "dns_company")],
-  ["domain_mail", party("mail_host", "mail_company")],
+const DOMAIN_FIELDS: [string, (r: Row) => string, string[]][] = [
+  ["domain_role", (r) => ROLE_TEXT[String(r["role"])]!, ["role"]],
+  ["domain_owner", party("owner", "owner_company"), ["owner", "owner_company"]],
+  ["domain_dns", party("dns_control", "dns_company"), ["dns_control", "dns_company"]],
+  ["domain_mail", party("mail_host", "mail_company"), ["mail_host", "mail_company"]],
 ];
 function domainText(r: Row): string {
   const [role, owner, dns, mail] = DOMAIN_FIELDS.map(([, text]) => text(r));

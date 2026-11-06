@@ -1720,6 +1720,28 @@ if (failures.length === 0) {
       null,
     ],
     ["a role that isn't one", domain("role.example", { role: "landing" }), null],
+    // Review 1, F1: History says another company by its name, so a name that reads as one of the
+    // fixed choices would make two different values read the same; it is refused.
+    [
+      "another company named Royal Bully",
+      domain("rb.example", { owner: "other", owner_company: "Royal Bully" }),
+      null,
+    ],
+    [
+      "another company named the Client, in capitals and spaced",
+      domain("tc.example", { dns_control: "other", dns_company: " THE  CLIENT " }),
+      null,
+    ],
+    [
+      "another company named none yet",
+      domain("ny.example", { mail_host: "other", mail_company: "None yet" }),
+      null,
+    ],
+    [
+      "a company renamed to Royal Bully",
+      `update public.client_domains set owner_company = 'royal bully' where name = 'd13.example'`,
+      null,
+    ],
     ["the domains truncated", "truncate public.client_domains", null],
   ]) {
     try {

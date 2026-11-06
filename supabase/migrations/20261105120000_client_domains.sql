@@ -36,7 +36,14 @@ create table public.client_domains (
   check (case when dns_control = 'other' then nullif(btrim(dns_company), '') is not null
     else dns_company is null end),
   check (case when mail_host = 'other' then nullif(btrim(mail_company), '') is not null
-    else mail_company is null end)
+    else mail_company is null end),
+  -- History says another company by its name, so it never reads as a fixed choice (review 1, F1).
+  check (lower(regexp_replace(btrim(owner_company), '\s+', ' ', 'g'))
+    not in ('royal bully', 'the client', 'none yet')),
+  check (lower(regexp_replace(btrim(dns_company), '\s+', ' ', 'g'))
+    not in ('royal bully', 'the client', 'none yet')),
+  check (lower(regexp_replace(btrim(mail_company), '\s+', ' ', 'g'))
+    not in ('royal bully', 'the client', 'none yet'))
 );
 alter table public.client_domains enable row level security;
 create policy "Signed-in users read domains" on public.client_domains
@@ -110,8 +117,10 @@ declare
   who text := nullif(auth.jwt() ->> 'email', '');
   moved boolean := tg_op = 'UPDATE'
     and (old.client_id is distinct from new.client_id or old.id is distinct from new.id);
-  -- Each field, as the old and the new row have it.
+  -- Each field, as the old and the new row have it. Whether one changed is read from the
+  -- stored values, not from how History says them (review 1, F1).
   fields text[] := array['domain_role', 'domain_owner', 'domain_dns', 'domain_mail'];
+  changed boolean[];
   was text[];
   now_is text[];
 begin
@@ -149,8 +158,12 @@ begin
       public.domain_party_text(new.owner, new.owner_company),
       public.domain_party_text(new.dns_control, new.dns_company),
       public.domain_party_text(new.mail_host, new.mail_company)];
+    changed := array[old.role is distinct from new.role,
+      (old.owner, old.owner_company) is distinct from (new.owner, new.owner_company),
+      (old.dns_control, old.dns_company) is distinct from (new.dns_control, new.dns_company),
+      (old.mail_host, old.mail_company) is distinct from (new.mail_host, new.mail_company)];
     for i in 1 .. array_length(fields, 1) loop
-      if was[i] is distinct from now_is[i] then
+      if changed[i] then
         insert into public.config_changes
           (client_id, table_name, row_id, field, change, before, after, changed_by)
           values (new.client_id, 'client_domains', new.id::text, fields[i], 'changed',
