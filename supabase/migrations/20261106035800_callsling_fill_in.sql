@@ -90,10 +90,12 @@ exception when others then
 end;
 $$;
 
--- Adds what the triggers would have: each company CallSling's list or a tracking number names,
--- and each number a tracking-number row or a delivery names, by the newest row naming it. CallSling's
--- list comes before the deliveries, as it is the newer record of a number's company. Returns how
--- many rows it added or filled in, so a run that finds nothing returns 0.
+-- Replays every write the two triggers make, for the rows whose trigger missed it: each company
+-- CallSling's list or a tracking number names, each number a tracking-number row or a delivery
+-- names with its phone number, and the company each would give a number that has none. The
+-- newest row decides; CallSling's list comes before the deliveries, as it is the newer record of
+-- a number's company. Returns how many rows it added or filled in, so a run that finds nothing
+-- returns 0.
 create function public.fill_in_callsling_numbers_and_companies()
 returns integer
 language plpgsql volatile security definer
@@ -136,6 +138,8 @@ begin
   get diagnostics changed = row_count;
   filled := filled + changed;
 
+  -- A number each trigger would have added: one a tracking-number row or a delivery names with
+  -- its phone number, by the newest such row.
   insert into public.callsling_numbers (tracking_number_id, phone_number, company_id)
   select distinct on (n.number_id) n.number_id, n.phone_number, n.company_id
   from (
@@ -148,9 +152,7 @@ begin
   ) n
   where n.number_id is not null and n.phone_number is not null
   order by n.number_id, n.read_at desc, n.stored_at desc
-  on conflict (tracking_number_id) do update
-    set company_id = excluded.company_id
-    where public.callsling_numbers.company_id is null and excluded.company_id is not null;
+  on conflict (tracking_number_id) do nothing;
   get diagnostics changed = row_count;
   filled := filled + changed;
 
@@ -165,9 +167,46 @@ begin
   ) n
   where n.number_id is not null and n.phone_number is not null
   order by n.number_id, n.received_at desc
-  on conflict (tracking_number_id) do update
-    set company_id = excluded.company_id
-    where public.callsling_numbers.company_id is null and excluded.company_id is not null;
+  on conflict (tracking_number_id) do nothing;
+  get diagnostics changed = row_count;
+  filled := filled + changed;
+
+  -- A company each trigger would have given a number that has none: the newest row naming one,
+  -- even when a newer row names none. A tracking-number row counts only with its phone number, as
+  -- the sync's trigger needs it; a delivery counts without, as the webhook's trigger doesn't.
+  update public.callsling_numbers n
+    set company_id = seen.company_id
+    from (
+      select distinct on (s.number_id) s.number_id, s.company_id
+      from (
+        select nullif(btrim(r.payload ->> 'tracking_number_id'), '') as number_id,
+          nullif(nullif(btrim(r.payload ->> 'company_id'), ''), '0') as company_id,
+          r.read_at, r.stored_at
+        from public.callsling_api_rows r
+        where r.kind = 'tracking_number'
+          and nullif(btrim(r.payload ->> 'tracking_phone_number'), '') is not null
+      ) s
+      where s.number_id is not null and s.company_id is not null
+      order by s.number_id, s.read_at desc, s.stored_at desc
+    ) seen
+    where n.tracking_number_id = seen.number_id and n.company_id is null;
+  get diagnostics changed = row_count;
+  filled := filled + changed;
+
+  update public.callsling_numbers n
+    set company_id = seen.company_id
+    from (
+      select distinct on (s.number_id) s.number_id, s.company_id
+      from (
+        select nullif(btrim(d.payload #>> '{call,tracking_number_id}'), '') as number_id,
+          nullif(nullif(btrim(d.payload #>> '{call,company,company_id}'), ''), '0') as company_id,
+          d.received_at
+        from public.callsling_deliveries d
+      ) s
+      where s.number_id is not null and s.company_id is not null
+      order by s.number_id, s.received_at desc
+    ) seen
+    where n.tracking_number_id = seen.number_id and n.company_id is null;
   get diagnostics changed = row_count;
   filled := filled + changed;
 
