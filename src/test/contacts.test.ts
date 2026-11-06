@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { StoredApiRow } from "@/lib/callsling";
 import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
-import { clientContacts, globalSettings, type ContactRow, type GlobalRow } from "@/lib/contacts";
+import {
+  clientContacts,
+  configHistory,
+  globalSettings,
+  ownContactProblem,
+  type ConfigChangeRow,
+  type ContactRow,
+  type GlobalRow,
+} from "@/lib/contacts";
 import { routeMessages } from "@/lib/routing";
 import { apiRow, callPayload, delivery } from "./fixtures/deliveries";
 
@@ -17,6 +25,7 @@ function row(
   more: Partial<ContactRow> = {},
 ): ContactRow {
   return {
+    id: `${clientId}-${kind}-${value}`,
     client_id: clientId,
     kind,
     value,
@@ -60,6 +69,7 @@ describe("clientContacts", () => {
         kind: "facade_email",
         label: "Facade email",
         ownership: "ours",
+        editable: false,
         origin: "Server read, 29 Oct",
         empty: "None yet",
         contacts: [
@@ -75,7 +85,8 @@ describe("clientContacts", () => {
         kind: "own_email",
         label: "Own email",
         ownership: "theirs",
-        origin: null,
+        editable: true,
+        origin: "Edited here",
         empty: "None yet",
         contacts: [],
       },
@@ -83,6 +94,7 @@ describe("clientContacts", () => {
         kind: "facade_phone",
         label: "Facade phone",
         ownership: "ours",
+        editable: false,
         origin: "CallSling",
         empty: "No CallSling",
         contacts: [],
@@ -91,7 +103,8 @@ describe("clientContacts", () => {
         kind: "own_phone",
         label: "Own phone",
         ownership: "theirs",
-        origin: null,
+        editable: true,
+        origin: "Edited here",
         empty: "None yet",
         contacts: [],
       },
@@ -109,9 +122,9 @@ describe("clientContacts", () => {
 
     expect(view.fields.map((f) => [f.label, f.origin, f.contacts])).toEqual([
       ["Facade email", null, []],
-      ["Own email", null, []],
+      ["Own email", "Edited here", []],
       ["Facade phone", "CallSling", []],
-      ["Own phone", null, []],
+      ["Own phone", "Edited here", []],
     ]);
     // The read still has a date, so the page can say when it was read.
     expect(view.asOf).toEqual({ date: "2026-10-29", label: "29 Oct" });
@@ -180,6 +193,251 @@ describe("clientContacts", () => {
       forwardTo: [],
       spamCheck: "not yet",
     });
+  });
+});
+
+// Own email and Own phone are edited on the config page (#108): they start "none yet", and a
+// value typed there can be changed or removed.
+describe("clientContacts' Own email and Own phone", () => {
+  it("list what was typed in the app, each with what changing or removing it needs, under the read's date", () => {
+    const view = clientContacts({
+      ...NO_CALLSLING,
+      clientId: FLYING_COW,
+      global: null,
+      rows: [
+        row(FLYING_COW, "facade_email", "info@cow.example"),
+        row(FLYING_COW, "own_email", "owner@cow.example", {
+          id: "contact-1",
+          origin: "app",
+          origin_date: "2026-11-04",
+        }),
+        row(FLYING_COW, "own_phone", "(214) 555-0100", {
+          id: "contact-2",
+          origin: "app",
+          origin_date: "2026-11-04",
+        }),
+        row(NU_SUNN, "own_email", "owner@sun.example", {
+          origin: "app",
+          origin_date: "2026-11-04",
+        }),
+      ],
+    });
+
+    const own = view.fields.filter((f) => f.editable);
+    expect(own.map((f) => [f.label, f.origin, f.contacts])).toEqual([
+      [
+        "Own email",
+        "Edited here",
+        [{ id: "contact-1", value: "owner@cow.example", forwardsTo: [], unconfirmed: false }],
+      ],
+      [
+        "Own phone",
+        "Edited here",
+        [{ id: "contact-2", value: "(214) 555-0100", forwardsTo: [], unconfirmed: false }],
+      ],
+    ]);
+    // What was typed in the app isn't a read of our servers.
+    expect(view.asOf).toEqual({ date: "2026-10-29", label: "29 Oct" });
+  });
+
+  it("are the only fields edited here", () => {
+    const view = clientContacts({ ...NO_CALLSLING, clientId: FLYING_COW, global: null, rows: [] });
+    expect(view.fields.map((f) => [f.label, f.editable])).toEqual([
+      ["Facade email", false],
+      ["Own email", true],
+      ["Facade phone", false],
+      ["Own phone", true],
+    ]);
+  });
+});
+
+describe("ownContactProblem", () => {
+  const typed = [
+    { id: "contact-1", value: "Owner@Cow.example", forwardsTo: [], unconfirmed: false },
+  ];
+  const phones = [{ id: "contact-2", value: "(214) 555-0100", forwardsTo: [], unconfirmed: false }];
+
+  it("takes an email address and a phone number of ten digits or more", () => {
+    expect(ownContactProblem("own_email", " office@cow.example ", typed)).toBeNull();
+    expect(ownContactProblem("own_phone", "+1 469 555 0101", phones)).toBeNull();
+  });
+
+  it("refuses an empty value, an email with no @ and domain, and a phone with too few digits", () => {
+    expect(ownContactProblem("own_email", "  ", [])).toBe("Type an email address.");
+    expect(ownContactProblem("own_email", "owner.cow.example", [])).toBe(
+      "That isn't an email address.",
+    );
+    expect(ownContactProblem("own_email", "owner@cow", [])).toBe("That isn't an email address.");
+    expect(ownContactProblem("own_phone", "", [])).toBe("Type a phone number.");
+    expect(ownContactProblem("own_phone", "555-0100", [])).toBe(
+      "A phone number needs at least 10 digits.",
+    );
+  });
+
+  it("refuses one the Client already has, ignoring case and how a number is written", () => {
+    expect(ownContactProblem("own_email", "owner@cow.EXAMPLE", typed)).toBe(
+      "Own email already has owner@cow.EXAMPLE.",
+    );
+    expect(ownContactProblem("own_phone", "214.555.0100", phones)).toBe(
+      "Own phone already has 214.555.0100.",
+    );
+  });
+
+  it("takes the value a contact already has when that contact is the one being changed", () => {
+    expect(ownContactProblem("own_email", "owner@cow.example", typed, "contact-1")).toBeNull();
+  });
+});
+
+// A Client's History (#108): every change to its config, newest first, with who and when.
+describe("configHistory", () => {
+  function entry(id: number, more: Partial<ConfigChangeRow>): ConfigChangeRow {
+    return {
+      id,
+      client_id: FLYING_COW,
+      table_name: "client_contacts",
+      row_id: "contact-1",
+      field: "own_email",
+      change: "added",
+      before: null,
+      after: null,
+      changed_by: "stefan@example.com",
+      changed_at: `2026-11-04T15:0${id}:00Z`,
+      ...more,
+    };
+  }
+
+  it("says what changed, who changed it and when, newest first, for this Client only", () => {
+    const history = configHistory(
+      [
+        entry(1, {
+          table_name: "client_contacts",
+          row_id: null,
+          field: null,
+          change: "server read",
+          after: "2026-10-29",
+          changed_by: null,
+          changed_at: "2026-10-29T18:00:00Z",
+        }),
+        entry(2, { change: "added", after: "owner@cow.example" }),
+        entry(3, { change: "changed", before: "owner@cow.example", after: "boss@cow.example" }),
+        entry(4, { field: "own_phone", change: "added", after: "(214) 555-0100" }),
+        entry(5, { change: "removed", before: "boss@cow.example" }),
+        entry(6, { client_id: NU_SUNN, after: "owner@sun.example" }),
+      ],
+      FLYING_COW,
+    );
+
+    expect(history).toEqual([
+      {
+        id: 5,
+        at: "2026-11-04T15:05:00Z",
+        who: "stefan@example.com",
+        what: "Own email removed: boss@cow.example",
+      },
+      {
+        id: 4,
+        at: "2026-11-04T15:04:00Z",
+        who: "stefan@example.com",
+        what: "Own phone added: (214) 555-0100",
+      },
+      {
+        id: 3,
+        at: "2026-11-04T15:03:00Z",
+        who: "stefan@example.com",
+        what: "Own email changed from owner@cow.example to boss@cow.example",
+      },
+      {
+        id: 2,
+        at: "2026-11-04T15:02:00Z",
+        who: "stefan@example.com",
+        what: "Own email added: owner@cow.example",
+      },
+      { id: 1, at: "2026-10-29T18:00:00Z", who: null, what: "Read from our servers, 29 Oct" },
+    ]);
+  });
+
+  it("keeps the order the database wrote two entries of the same moment in", () => {
+    const at = "2026-11-04T15:00:00Z";
+    const history = configHistory(
+      [
+        entry(7, { change: "added", after: "a@cow.example", changed_at: at }),
+        entry(8, { change: "added", after: "b@cow.example", changed_at: at }),
+      ],
+      FLYING_COW,
+    );
+    expect(history.map((e) => e.id)).toEqual([8, 7]);
+  });
+
+  it("says when a CallSling company was linked or unlinked, and a Facade email's forwarding changed", () => {
+    const link = { table_name: "callsling_companies", row_id: "43373", field: "callsling_company" };
+    const history = configHistory(
+      [
+        entry(1, { ...link, change: "added", after: "Flying Cow Roofing (Company 43373)" }),
+        entry(2, { ...link, change: "removed", before: "Flying Cow Roofing (Company 43373)" }),
+        entry(3, {
+          field: "forwards_to",
+          change: "changed",
+          before: "info@cow.example → nowhere",
+          after: "info@cow.example → owner@cow.example",
+          changed_by: null,
+        }),
+      ],
+      FLYING_COW,
+    );
+    expect(history.map((e) => e.what)).toEqual([
+      "Facade email forwarding changed from info@cow.example → nowhere to info@cow.example → owner@cow.example",
+      "CallSling company removed: Flying Cow Roofing (Company 43373)",
+      "CallSling company added: Flying Cow Roofing (Company 43373)",
+    ]);
+  });
+
+  it("says when a contact's status changed, outside the app", () => {
+    const history = configHistory(
+      [
+        entry(1, {
+          field: "status",
+          change: "changed",
+          before: "office@cow.example (confirmed)",
+          after: "office@cow.example (unconfirmed)",
+          changed_by: null,
+        }),
+      ],
+      FLYING_COW,
+    );
+    expect(history.map((e) => e.what)).toEqual([
+      "Status changed from office@cow.example (confirmed) to office@cow.example (unconfirmed)",
+    ]);
+  });
+
+  it("says how a Client was added, renamed and flagged", () => {
+    const client = { table_name: "clients", row_id: FLYING_COW } as const;
+    const history = configHistory(
+      [
+        entry(1, { ...client, field: "name", change: "added", after: "WB Roofing" }),
+        entry(2, {
+          ...client,
+          field: "name",
+          change: "changed",
+          before: "WB Roofing",
+          after: "Flying Cow Roofing",
+        }),
+        entry(3, { ...client, field: "flag", change: "changed", after: "Which phone?" }),
+        entry(4, {
+          ...client,
+          field: "flag",
+          change: "changed",
+          before: "Which phone?",
+          changed_by: null,
+        }),
+      ],
+      FLYING_COW,
+    );
+    expect(history.map((e) => [e.what, e.who])).toEqual([
+      ["Flag cleared, was Which phone?", null],
+      ["Flag set to Which phone?", "stefan@example.com"],
+      ["Name changed from WB Roofing to Flying Cow Roofing", "stefan@example.com"],
+      ["Added as a Client named WB Roofing", "stefan@example.com"],
+    ]);
   });
 });
 
@@ -328,6 +586,7 @@ describe("clientContacts' Facade phones", () => {
       kind: "facade_phone",
       label: "Facade phone",
       ownership: "ours",
+      editable: false,
       origin: "CallSling",
       empty: "None yet",
       contacts: [

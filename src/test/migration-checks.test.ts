@@ -165,6 +165,17 @@ describe("check-migrations", () => {
     expect(code).toBe(1);
   }, 60_000);
 
+  it("fails when a trigger quietly drops CallSling API rows the function still counts", async () => {
+    const { code, output } = await check(`
+      create function public.drop_api_row() returns trigger language plpgsql as $$
+      begin return null; end $$;
+      create trigger drop_api_row before insert on public.callsling_api_rows
+        for each row execute function public.drop_api_row();`);
+
+    expect(output).toContain("store_callsling_api_rows reported 6 row(s) stored, but 0 were");
+    expect(code).toBe(1);
+  }, 60_000);
+
   it("fails when anon is granted a table through PUBLIC", async () => {
     const { code, output } = await check("grant select on public.callsling_deliveries to public;");
 

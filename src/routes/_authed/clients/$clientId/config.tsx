@@ -1,12 +1,13 @@
-// A Client's config page (#29), in the agency view. Only the name is changed here. Its CallSling
-// company is only shown, since links are changed on the CallSling page alone, so each link has one
-// place (#27, story 13). Its contacts are only shown too (#53): its Facade emails and their
-// forwards are a dated read of our servers (#122), and its Own email and Own phone start empty,
-// until editing exists in the app (#102). Its Facade phones are every number CallSling lists for
-// its CallSling companies, active or inactive, under campaign and company (#110), so they mirror
-// CallSling.
+// A Client's config page (#29), in the agency view; nothing of it shows in a Client's view. Its
+// name, Own email and Own phone are changed here (#108), and every change to its config is in its
+// History, newest first, with who and when. Its CallSling company is only shown, since links are
+// changed on the CallSling page alone, so each link has one place (#27, story 13). Its Facade
+// emails and their forwards are only shown too (#53): a dated read of our servers (#122). Its
+// Facade phones are every number CallSling lists for its CallSling companies, active or inactive,
+// under campaign and company (#110), so they mirror CallSling.
 // So is what it gets from Global (#56), which is changed only where the Global page says.
 import { Link, createFileRoute } from "@tanstack/react-router";
+import { format } from "date-fns";
 import { useId, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ClientFlag } from "@/components/client-flag";
@@ -14,6 +15,7 @@ import { ClientNameForm } from "@/components/client-name-form";
 import { GlobalSettingsList } from "@/components/global-settings";
 import { LoadError } from "@/components/message-list";
 import { NotAClient } from "@/components/not-a-client";
+import { OwnContacts } from "@/components/own-contacts";
 import {
   errorMessage,
   useApiRows,
@@ -21,12 +23,14 @@ import {
   useCallSlingNumbers,
   useClientContacts,
   useClients,
+  useConfigChanges,
   useGlobalSettings,
   useRouting,
 } from "@/hooks/use-routing";
 import type { CallSlingCompany } from "@/lib/clients";
 import {
   clientContacts,
+  configHistory,
   readFrom,
   type CallSlingPlace,
   type ClientContactView,
@@ -95,11 +99,16 @@ function ConfigPage() {
           companies={companies.data?.filter((c) => c.client_id === client.id) ?? null}
           error={companies.error ? errorMessage(companies.error) : null}
         />
-        <ContactsField view={view} error={viewError ? errorMessage(viewError) : null} />
+        <ContactsField
+          clientId={client.id}
+          view={view}
+          error={viewError ? errorMessage(viewError) : null}
+        />
         <FromGlobalField
           settings={view?.fromGlobal ?? null}
           error={viewError ? errorMessage(viewError) : null}
         />
+        <HistoryField clientId={client.id} />
       </div>
     );
 
@@ -187,9 +196,17 @@ function CallSlingField({
   );
 }
 
-// Read-only (#52, story 16): nothing here changes a contact, and the database refuses the
-// browser's writes to them anyway.
-function ContactsField({ view, error }: { view: ClientContactView | null; error: string | null }) {
+// Own email and Own phone are edited here (#108). The rest is read-only (#52, story 16): nothing
+// here changes them, and the database refuses the browser's writes to them anyway.
+function ContactsField({
+  clientId,
+  view,
+  error,
+}: {
+  clientId: string;
+  view: ClientContactView | null;
+  error: string | null;
+}) {
   const hint = view ? readFrom(view.asOf) : "Read from our servers.";
 
   let shown: ReactNode;
@@ -200,13 +217,14 @@ function ContactsField({ view, error }: { view: ClientContactView | null; error:
       <>
         <div className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
           {view.fields.map((field) => (
-            <ContactLine key={field.kind} field={field} />
+            <ContactLine key={field.kind} clientId={clientId} field={field} />
           ))}
         </div>
         <p className="mt-3 text-sm text-zinc-500">
-          Facade emails and their forwards are as our servers had them that day, and are changed on
-          the server until editing comes to the app. Facade phones mirror CallSling, active or
-          inactive, so they are changed in CallSling.
+          Own email and Own phone are edited here, and each change is kept in History. Facade emails
+          and their forwards are as our servers had them that day, and are changed on the server
+          until editing comes to the app. Facade phones mirror CallSling, active or inactive, so
+          they are changed in CallSling.
         </p>
       </>
     );
@@ -247,7 +265,41 @@ function FromGlobalField({
   );
 }
 
-function ContactLine({ field }: { field: ContactField }) {
+// Every change to the Client's config, newest first, with who and when (#108). The database
+// writes each entry, so a change made outside the app is here too, with no one named.
+function HistoryField({ clientId }: { clientId: string }) {
+  const changes = useConfigChanges(clientId);
+
+  let shown: ReactNode;
+  if (changes.error) shown = <LoadError message={errorMessage(changes.error)} />;
+  else if (!changes.data) shown = <p className="text-sm text-zinc-400">Loading…</p>;
+  else {
+    const entries = configHistory(changes.data, clientId);
+    shown =
+      entries.length === 0 ? (
+        <p className="text-sm italic text-zinc-500">None yet</p>
+      ) : (
+        <ol className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
+          {entries.map((entry) => (
+            <li key={entry.id} className="px-4 py-2.5 text-sm">
+              <p className="wrap-break-word">{entry.what}</p>
+              <p className="mt-0.5 text-xs text-zinc-500">
+                {entry.who ?? "Outside the app"} ·{" "}
+                <time dateTime={entry.at}>{format(new Date(entry.at), "d MMM yyyy, HH:mm")}</time>
+              </p>
+            </li>
+          ))}
+        </ol>
+      );
+  }
+  return (
+    <Field label="History" hint="Every change to this Client's config, newest first.">
+      {shown}
+    </Field>
+  );
+}
+
+function ContactLine({ clientId, field }: { clientId: string; field: ContactField }) {
   const heading = useId();
   return (
     <div
@@ -262,7 +314,9 @@ function ContactLine({ field }: { field: ContactField }) {
         <Ownership ownership={field.ownership} />
       </div>
       <div className="min-w-0">
-        {field.contacts.length === 0 ? (
+        {field.editable ? (
+          <OwnContacts clientId={clientId} field={field} />
+        ) : field.contacts.length === 0 ? (
           <p className="text-sm italic text-zinc-500">{field.empty}</p>
         ) : field.kind === "facade_phone" ? (
           <FacadePhones contacts={field.contacts} />

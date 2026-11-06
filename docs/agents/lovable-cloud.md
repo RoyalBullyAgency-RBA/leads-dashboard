@@ -95,7 +95,8 @@ Report the merge as done only once it passes. Until then, report it as merged bu
   listed at the top of `scripts/check-migrations.mjs`, among them:
   - every public table has row-level security;
   - the anon role can do nothing, through a grant to PUBLIC included;
-  - `authenticated` may TRUNCATE or DELETE no public table (#84);
+  - `authenticated` may TRUNCATE no public table (#84), and may DELETE none but
+    `client_contacts`, whose policy limits it to Own email and Own phone (#108);
   - a CallSling delivery is always stored, whatever its payload.
 
   CI runs it on every push.
