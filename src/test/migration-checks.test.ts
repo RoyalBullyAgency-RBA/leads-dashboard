@@ -183,6 +183,30 @@ describe("check-migrations", () => {
     expect(code).toBe(1);
   }, 60_000);
 
+  // Every kind of relation anon could be granted, not only ordinary tables (Sol's review 1, F1).
+  it.each([
+    ["a view", "create view public.exposed as select name from public.clients"],
+    ["a materialized view", "create materialized view public.exposed as select 1 as id"],
+    ["a partitioned table", "create table public.exposed (id int) partition by range (id)"],
+    [
+      "a foreign table",
+      `create foreign data wrapper probe_fdw;
+       create server probe_server foreign data wrapper probe_fdw;
+       create foreign table public.exposed (id int) server probe_server`,
+    ],
+  ])(
+    "fails when anon is granted %s",
+    async (_, create) => {
+      const { code, output } = await check(`${create};
+      revoke all on public.exposed from public, anon, authenticated;
+      grant select on public.exposed to anon;`);
+
+      expect(output).toContain("anon can SELECT public.exposed");
+      expect(code).toBe(1);
+    },
+    60_000,
+  );
+
   it("fails when anon is granted a column through PUBLIC", async () => {
     const { code, output } = await check("grant select (id) on public.clients to public;");
 

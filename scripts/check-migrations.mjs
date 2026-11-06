@@ -7,7 +7,7 @@
 // Rules checked:
 // - every migration applies;
 // - every public table has row-level security, and the anon role can do nothing on it or its
-//   columns, through PUBLIC included (#146);
+//   columns, through PUBLIC included, nor on any view, materialized view or foreign table (#146);
 // - a CallSling delivery is always stored, whatever its payload: triggers on that table may
 //   enrich other rows but must never refuse or drop the delivery (#30, #32, #146);
 // - a CallSling API row is always stored, whatever its payload, and storing the same rows again
@@ -131,7 +131,9 @@ if (failures.length === 0) {
   for (const { name, rls } of tables.rows)
     if (!rls) fail(`public.${name} has no row-level security`);
 
-  // What anon can actually do, whether granted to it, to PUBLIC or on a column (#146).
+  // What anon can actually do, whether granted to it, to PUBLIC or on a column (#146), on every
+  // kind of relation that takes these privileges: tables, partitioned tables, views, materialized
+  // views and foreign tables (Sol's review 1 of #149, F1).
   const anon = await db.query(
     `select c.relname as name, p as privilege,
        has_table_privilege('anon', c.oid, p) as on_table,
@@ -139,7 +141,7 @@ if (failures.length === 0) {
          and has_any_column_privilege('anon', c.oid, p) as on_column
      from pg_class c join pg_namespace n on n.oid = c.relnamespace,
        unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) p
-     where n.nspname = 'public' and c.relkind = 'r'`,
+     where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')`,
   );
   for (const { name, privilege, on_table, on_column } of anon.rows)
     if (on_table) fail(`anon can ${privilege} public.${name}`);
