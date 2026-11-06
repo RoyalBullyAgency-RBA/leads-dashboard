@@ -141,6 +141,26 @@ test("a Client's view opens on how its callers were handled, the last 30 days", 
   await shot(page, "3-where-from", page.getByText("8 calls came in"));
 });
 
+// #155: a stored length of 0 is shown as 0:00; only a call with no length stored shows none.
+test("a call of 0 seconds shows its length, and one with no length shows none", async ({
+  page,
+}) => {
+  const caller = "+15550100406";
+  await signedInWith(page, [
+    call(caller, 1, "completed", { call_duration: 0 }),
+    call(caller, 2, "completed", { call_duration: null }),
+  ]);
+  await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
+
+  const row = rows(page).filter({ hasText: "(555) 010-0406" });
+  await expect(row).toContainText("last talked Oct 19 for 0:00");
+  await row.click();
+  const calls = lead(page).getByRole("listitem");
+  await expect(calls).toHaveCount(2);
+  await expect(calls.nth(0)).toHaveText(/^Answered\(Completed\)0:00Oct 19, 12:00 PM/);
+  await expect(calls.nth(1)).toHaveText(/^Answered\(Completed\)Oct 18, 12:00 PM/);
+});
+
 test("the New leads and Follow-ups tabs narrow the list, kept in the address", async ({ page }) => {
   await open(page);
 

@@ -1,16 +1,19 @@
 // Applies every migration in supabase/migrations, in order, to a throwaway Postgres (PGlite, in
 // memory) and checks the rules the app relies on. Run with `npm run check:migrations`; CI runs it
-// on every push. Supabase's roles and auth.uid() are stubbed, so nothing here reaches Lovable Cloud.
+// on every push; `node scripts/check-migrations.mjs <dir>` checks another folder's (the tests' probes).
+// Supabase's roles and auth.uid() are stubbed, so nothing here reaches Lovable Cloud.
 // Added after the #27 review (2026-10-18): its migrations could only be checked by reading them.
 //
 // Rules checked:
 // - every migration applies;
-// - every public table has row-level security, and the anon role is granted nothing on it;
+// - every public table has row-level security, and the anon role can do nothing on it or its
+//   columns, through PUBLIC included, nor on any view, materialized view or foreign table (#146);
 // - a CallSling delivery is always stored, whatever its payload: triggers on that table may
-//   enrich other rows but must never refuse the delivery (#30, #32);
+//   enrich other rows but must never refuse or drop the delivery (#30, #32, #146);
 // - a CallSling API row is always stored, whatever its payload, and storing the same rows again
 //   stores nothing; a stored one is never changed or removed (#68). Two different bodies are both
-//   kept, even when their payloads are the same (#147);
+//   kept, even when their payloads are the same (#147). Stored rows are counted in the table, not
+//   taken from the function's own count (#146);
 // - the Global settings, the API rows and the webhook deliveries are read-only from the browser:
 //   `authenticated` may read them and is granted no write (#52, #56, #68, #84). The Global row is
 //   written by Claude's data step only, API rows and deliveries by the edge functions;
@@ -57,7 +60,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-const dir = "supabase/migrations";
+const dir = process.argv[2] ?? "supabase/migrations";
 const failures = [];
 const fail = (message) => failures.push(message);
 
@@ -130,12 +133,21 @@ if (failures.length === 0) {
   for (const { name, rls } of tables.rows)
     if (!rls) fail(`public.${name} has no row-level security`);
 
+  // What anon can actually do, whether granted to it, to PUBLIC or on a column (#146), on every
+  // kind of relation that takes these privileges: tables, partitioned tables, views, materialized
+  // views and foreign tables (Sol's review 1 of #149, F1).
   const anon = await db.query(
-    `select table_name, privilege_type from information_schema.role_table_grants
-     where table_schema = 'public' and grantee = 'anon'`,
+    `select c.relname as name, p as privilege,
+       has_table_privilege('anon', c.oid, p) as on_table,
+       p in ('SELECT', 'INSERT', 'UPDATE', 'REFERENCES')
+         and has_any_column_privilege('anon', c.oid, p) as on_column
+     from pg_class c join pg_namespace n on n.oid = c.relnamespace,
+       unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) p
+     where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')`,
   );
-  for (const { table_name, privilege_type } of anon.rows)
-    fail(`anon is granted ${privilege_type} on public.${table_name}`);
+  for (const { name, privilege, on_table, on_column } of anon.rows)
+    if (on_table) fail(`anon can ${privilege} public.${name}`);
+    else if (on_column) fail(`anon can ${privilege} a column of public.${name}`);
 
   for (const { name } of tables.rows)
     for (const privilege of ["TRUNCATE", "DELETE"]) {
@@ -213,13 +225,18 @@ if (failures.length === 0) {
     },
     "no payload": null,
   };
+  // Counted, as a trigger returning null would drop the delivery without an error (#146).
+  const deliveries = async () =>
+    (await db.query(`select count(*)::int as n from public.callsling_deliveries`)).rows[0].n;
   for (const [name, payload] of Object.entries(payloads)) {
     const json = payload === null ? null : JSON.stringify(payload);
     try {
+      const before = await deliveries();
       await db.query(
         `insert into public.callsling_deliveries (headers, body, payload) values ('{}', $1, $2::jsonb)`,
         [json ?? "", json],
       );
+      if ((await deliveries()) !== before + 1) fail(`a delivery with ${name} wasn't stored`);
     } catch (error) {
       fail(`a delivery with ${name} was refused: ${error.message}`);
     }
@@ -241,17 +258,26 @@ if (failures.length === 0) {
     body: JSON.stringify(payload),
     payload,
   }));
-  const storeApiRows = async () =>
-    (
+  // Counted, as a trigger returning null would drop a row the function still reports (#146).
+  const apiRowCount = async () =>
+    (await db.query(`select count(*)::int as n from public.callsling_api_rows`)).rows[0].n;
+  const storeApiRows = async (rows) => {
+    const before = await apiRowCount();
+    const { stored } = (
       await db.query(`select public.store_callsling_api_rows($1::jsonb) as stored`, [
-        JSON.stringify(apiRows),
+        JSON.stringify(rows),
       ])
-    ).rows[0].stored;
+    ).rows[0];
+    const added = (await apiRowCount()) - before;
+    if (added !== stored)
+      fail(`store_callsling_api_rows reported ${stored} row(s) stored, but ${added} were`);
+    return added;
+  };
   try {
-    const first = await storeApiRows();
+    const first = await storeApiRows(apiRows);
     if (first !== apiRows.length)
       fail(`store_callsling_api_rows stored ${first} of ${apiRows.length} API rows`);
-    const again = await storeApiRows();
+    const again = await storeApiRows(apiRows);
     if (again !== 0) fail(`storing the same API rows again stored ${again}`);
   } catch (error) {
     fail(`an API row was refused: ${error.message}`);
@@ -270,26 +296,20 @@ if (failures.length === 0) {
     body: JSON.stringify({ text_id: id, text_body: text }),
     payload: { text_id: id, text_body: text.replaceAll(NUL, REPLACEMENT) },
   });
-  const storeRows = async (rows) =>
-    (
-      await db.query(`select public.store_callsling_api_rows($1::jsonb) as stored`, [
-        JSON.stringify(rows),
-      ])
-    ).rows[0].stored;
   try {
-    const sameRead = await storeRows([
+    const sameRead = await storeApiRows([
       textRow("1470", `a${NUL}b`, "2026-11-05T10:00:00Z"),
       textRow("1470", `a${REPLACEMENT}b`, "2026-11-05T10:00:00Z"),
     ]);
     if (sameRead !== 2)
       fail(`two bodies with the same payload, read at once, stored ${sameRead} of 2`);
-    await storeRows([textRow("1471", `a${REPLACEMENT}b`, "2026-11-05T10:00:00Z")]);
-    const changed = await storeRows([textRow("1471", `a${NUL}b`, "2026-11-05T10:15:00Z")]);
+    await storeApiRows([textRow("1471", `a${REPLACEMENT}b`, "2026-11-05T10:00:00Z")]);
+    const changed = await storeApiRows([textRow("1471", `a${NUL}b`, "2026-11-05T10:15:00Z")]);
     if (changed !== 1)
       fail(
         `a body changed since the read before it, with the same payload, stored ${changed} of 1`,
       );
-    const unchanged = await storeRows([
+    const unchanged = await storeApiRows([
       textRow("1471", `a${NUL}b`, "2026-11-05T10:30:00Z"),
       textRow("1471", `a${NUL}b`, "2026-11-05T10:15:00Z"),
     ]);
