@@ -9,7 +9,8 @@
 // - a CallSling delivery is always stored, whatever its payload: triggers on that table may
 //   enrich other rows but must never refuse the delivery (#30, #32);
 // - a CallSling API row is always stored, whatever its payload, and storing the same rows again
-//   stores nothing; a stored one is never changed or removed (#68);
+//   stores nothing; a stored one is never changed or removed (#68). Two different bodies are both
+//   kept, even when their payloads are the same (#147);
 // - the Global settings, the API rows and the webhook deliveries are read-only from the browser:
 //   `authenticated` may read them and is granted no write (#52, #56, #68, #84). The Global row is
 //   written by Claude's data step only, API rows and deliveries by the edge functions;
@@ -250,6 +251,47 @@ if (failures.length === 0) {
       fail(`store_callsling_api_rows stored ${first} of ${apiRows.length} API rows`);
     const again = await storeApiRows();
     if (again !== 0) fail(`storing the same API rows again stored ${again}`);
+  } catch (error) {
+    fail(`an API row was refused: ${error.message}`);
+  }
+
+  // Deduplication is lossless (#147): a text holding a NUL and one holding a literal U+FFFD have
+  // different bodies but the same payload, since jsonb can't hold the NUL. Both are kept, whether
+  // read at once or one after the other; a body that really is the same is kept once.
+  const NUL = "\u0000";
+  const REPLACEMENT = "\uFFFD";
+  const textRow = (id, text, readAt) => ({
+    kind: "text",
+    callsling_id: id,
+    feed: "sync",
+    read_at: readAt,
+    body: JSON.stringify({ text_id: id, text_body: text }),
+    payload: { text_id: id, text_body: text.replaceAll(NUL, REPLACEMENT) },
+  });
+  const storeRows = async (rows) =>
+    (
+      await db.query(`select public.store_callsling_api_rows($1::jsonb) as stored`, [
+        JSON.stringify(rows),
+      ])
+    ).rows[0].stored;
+  try {
+    const sameRead = await storeRows([
+      textRow("1470", `a${NUL}b`, "2026-11-05T10:00:00Z"),
+      textRow("1470", `a${REPLACEMENT}b`, "2026-11-05T10:00:00Z"),
+    ]);
+    if (sameRead !== 2)
+      fail(`two bodies with the same payload, read at once, stored ${sameRead} of 2`);
+    await storeRows([textRow("1471", `a${REPLACEMENT}b`, "2026-11-05T10:00:00Z")]);
+    const changed = await storeRows([textRow("1471", `a${NUL}b`, "2026-11-05T10:15:00Z")]);
+    if (changed !== 1)
+      fail(
+        `a body changed since the read before it, with the same payload, stored ${changed} of 1`,
+      );
+    const unchanged = await storeRows([
+      textRow("1471", `a${NUL}b`, "2026-11-05T10:30:00Z"),
+      textRow("1471", `a${NUL}b`, "2026-11-05T10:15:00Z"),
+    ]);
+    if (unchanged !== 0) fail(`a body the same as the one before it stored ${unchanged}`);
   } catch (error) {
     fail(`an API row was refused: ${error.message}`);
   }
