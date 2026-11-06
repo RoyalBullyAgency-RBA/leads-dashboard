@@ -78,7 +78,7 @@ function fakeCallSling(data: Record<string, Rows>, answer: (n: number) => Answer
 }
 
 // Stores as store_callsling_api_rows does: a row is kept unless the version of the same kind and
-// ID read before it says the same.
+// ID read before it has the same body.
 function fakeStore() {
   const stored: ApiRow[] = [];
   return {
@@ -89,7 +89,7 @@ function fakeStore() {
         const before = stored
           .filter((v) => v.kind === row.kind && v.callsling_id === row.callsling_id)
           .at(-1);
-        if (before && JSON.stringify(before.payload) === JSON.stringify(row.payload)) continue;
+        if (before && before.body === row.body) continue;
         stored.push(row);
         fresh++;
       }

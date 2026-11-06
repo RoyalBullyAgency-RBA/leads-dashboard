@@ -25,7 +25,10 @@ request line (the endpoint), status and time, never a body or header.
 
 Its tests are `src/test/callsling-relay.test.ts`. They run it with `php -S` in front of a fake
 CallSling, with `.user.ini`'s settings passed in and `CALLSLING_RELAY_TEST_PLAIN_HTTP` set,
-since PHP's own server speaks only plain HTTP.
+since PHP's own server speaks only plain HTTP. PHP's own server ignores `.htaccess`, so
+`src/test/callsling-relay-apache.test.ts` runs the relay under Apache in Docker (`php:8.3-apache`)
+and checks that every path, the docroot's own files included, gets the relay's refusal (#158).
+It is skipped where Docker isn't running, except in CI.
 
 ## Where it runs
 
@@ -81,6 +84,7 @@ or read; Stefan copies it into Lovable.
    R=https://callsling-relay.royalbully.net
    curl -sS -i -X POST $R/all-calls | grep -i -e '^HTTP' -e '^x-callsling-relay'      # 401, refused
    curl -sS -i -X POST http://callsling-relay.royalbully.net/all-calls | grep -i -e '^HTTP' -e '^x-callsling-relay'   # 403, refused
+   curl -sS -i $R/.user.ini | grep -i -e '^HTTP' -e '^x-callsling-relay'                 # 401, refused, not the file
    curl -sS -i -X POST -H @<(printf 'X-CallSling-Relay-Secret: %s' "$(cat /home/royalbully/callsling-relay.secret)") \
      -H 'Content-Type: application/json' -d '{"page":1,"per_page":1,"date_range":"today"}' $R/all-calls \
      | grep -i -e '^HTTP' -e '^x-callsling-relay' -e 'message'                         # forwarded, CallSling's no-key answer
