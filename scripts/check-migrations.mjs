@@ -37,7 +37,9 @@
 // - the sync's state is read-only from the browser, and its tickets aren't readable at all; a
 //   ticket is good once (#69);
 // - a tracking number or company the sync reads that the app lacks is added, and one the app has
-//   keeps what it has, its Client above all (#69);
+//   keeps what it has, its Client above all (#69); a tracking number's company is added as Not
+//   assigned, and the fill-in finds a number or company the triggers missed in the stored
+//   deliveries and API rows, overwriting no company ID, Source label, name or Client (#157);
 // - a call whose API row names a recording is queued for download once, the row is stored
 //   whatever it says, and a queued recording goes to one download run at a time (#71). The
 //   recordings queue is read-only from the browser. A recording marked gone at CallSling is never
@@ -1493,6 +1495,179 @@ if (failures.length === 0) {
     } catch {
       // refused, as it should be
     }
+  }
+
+  // A tracking number's company is added as Not assigned, and the fill-in finds a number or
+  // company a trigger missed in the stored deliveries and API rows (#157). Nothing already
+  // recorded is overwritten: a number's company ID or Source label, a company's name or Client.
+  const syncRow = (kind, id, payload, readAt = "2026-11-06T09:00:00Z") => ({
+    kind,
+    callsling_id: id,
+    feed: "sync",
+    read_at: readAt,
+    body: JSON.stringify(payload),
+    payload,
+  });
+  const numberRow = (id, company, readAt) =>
+    syncRow(
+      "tracking_number",
+      id,
+      { tracking_number_id: Number(id), tracking_phone_number: `+1555${id}`, company_id: company },
+      readAt,
+    );
+  const companyRow = (id, name, readAt) =>
+    syncRow("company", id, { company_id: Number(id), company_name: name }, readAt);
+  const storeSynced = async (rows) =>
+    (
+      await db.query(`select public.store_callsling_api_rows($1::jsonb) as stored`, [
+        JSON.stringify(rows),
+      ])
+    ).rows[0].stored;
+  // A webhook call on the number, naming the company ("0" is CallSling's none). A delivery may
+  // leave out the phone number, and may be dated, so a test can say which is newest.
+  const deliver = (number, company, companyName, { phone = true, receivedAt = null } = {}) => {
+    const json = JSON.stringify({
+      event: "user.call",
+      call: {
+        tracking_number_id: Number(number),
+        ...(phone ? { tracking_phone_number: `+1555${number}` } : {}),
+        company: { company_name: companyName, company_id: Number(company) },
+      },
+    });
+    return db.query(
+      `insert into public.callsling_deliveries (headers, body, payload, received_at)
+       values ('{}', $1, $2::jsonb, coalesce($3::timestamptz, now()))`,
+      [json, json, receivedAt],
+    );
+  };
+  const companyOf = async (id) =>
+    (
+      await db.query(
+        `select company_name, client_id from public.callsling_companies where company_id = $1`,
+        [id],
+      )
+    ).rows[0] ?? null;
+  const numberOf = async (id) =>
+    (
+      await db.query(
+        `select phone_number, company_id, source from public.callsling_numbers
+         where tracking_number_id = $1`,
+        [id],
+      )
+    ).rows[0] ?? null;
+  const fillIn = async () =>
+    (await db.query(`select public.fill_in_callsling_numbers_and_companies() as filled`)).rows[0]
+      .filled;
+
+  // As it is stored: an unknown company named by a tracking number is added, by the name the
+  // newest delivery gives it, else as "Company <ID>" until CallSling's company list names it.
+  try {
+    await deliver("1570002", "157002", "Delivered Co");
+    const stored = await storeSynced([
+      numberRow("1570001", 157001),
+      numberRow("1570002", 157002),
+      numberRow("1570003", 43639),
+    ]);
+    if (stored !== 3) fail(`tracking numbers naming companies stored ${stored} of 3`);
+    const unknown = JSON.stringify(await companyOf("157001"));
+    if (unknown !== JSON.stringify({ company_name: "Company 157001", client_id: null }))
+      fail(`a tracking number's unknown company was added as ${unknown}`);
+    const delivered = JSON.stringify(await companyOf("157002"));
+    if (delivered !== JSON.stringify({ company_name: "Delivered Co", client_id: null }))
+      fail(`a company a delivery named was added as ${delivered}`);
+    const linked = await companyOf("43639");
+    if (linked?.company_name !== "Drainiacz" || !linked?.client_id)
+      fail(`a tracking number changed a linked company: ${JSON.stringify(linked)}`);
+    if ((await numberOf("1570001"))?.company_id !== "157001")
+      fail("a tracking number wasn't given its company");
+
+    await storeSynced([companyRow("157001", "Listed Co", "2026-11-06T10:00:00Z")]);
+    const named = JSON.stringify(await companyOf("157001"));
+    if (named !== JSON.stringify({ company_name: "Listed Co", client_id: null }))
+      fail(`CallSling's company list didn't replace the stand-in name: ${named}`);
+    await storeSynced([companyRow("157002", "Other Name", "2026-11-06T10:00:00Z")]);
+    if ((await companyOf("157002"))?.company_name !== "Delivered Co")
+      fail("a company's recorded name was overwritten");
+  } catch (error) {
+    fail(`a tracking number's company wasn't added: ${error.message}`);
+  }
+
+  // A number or company the triggers missed is filled in later, from what was stored.
+  try {
+    await db.exec(`alter table public.callsling_deliveries disable trigger record_callsling_number;
+      alter table public.callsling_api_rows disable trigger record_callsling_api_number_or_company;`);
+    await deliver("1570010", "157010", "Missed Delivery Co");
+    const missed = [numberRow("1570011", 157011), companyRow("157012", "Missed API Co")];
+    await storeSynced(missed);
+    // Every write the triggers make is replayed, not only adding a number (Sol's review 1, F1):
+    // - a delivery with no phone number still gives a number with no company its company;
+    // - an older row naming the company counts when a newer one names none, for an API row and
+    //   for a delivery alike;
+    // - a delivery with no phone number adds no number, as the trigger wouldn't.
+    await db.query(`insert into public.callsling_numbers (tracking_number_id, phone_number, source)
+      values ('1570030', '+15550000030', 'Call tracking'), ('1570031', '+15550000031', null)`);
+    await deliver("1570030", "157030", "No Phone Co", { phone: false });
+    await storeSynced([numberRow("1570031", 157031, "2026-11-06T09:00:00Z")]);
+    await deliver("1570032", "157032", "Older Co", { receivedAt: "2026-11-06T09:00:00Z" });
+    await deliver("1570033", "157033", "Nowhere Co", { phone: false });
+    await db.exec(`alter table public.callsling_deliveries enable trigger record_callsling_number;
+      alter table public.callsling_api_rows enable trigger record_callsling_api_number_or_company;`);
+    // Newer rows naming no company, recorded by the triggers as they came.
+    await storeSynced([numberRow("1570031", 0, "2026-11-06T10:00:00Z")]);
+    await deliver("1570032", "0", null, { receivedAt: "2026-11-06T10:00:00Z" });
+    if ((await numberOf("1570032"))?.company_id !== null)
+      fail("the check's newer delivery for 1570032 already gave it a company");
+    // Read again unchanged, the rows are skipped as duplicates, so their trigger doesn't run.
+    if ((await storeSynced(missed)) !== 0) fail("the missed API rows were stored again");
+    if (await numberOf("1570011")) fail("the check's missed number was there before the fill-in");
+
+    // Already recorded, so kept: a company ID, a Source label, a phone number.
+    await db.query(`insert into public.callsling_numbers (tracking_number_id, phone_number,
+        company_id, source) values ('1570020', '+15550000020', '157020', 'Google Organic'),
+        ('1570021', '+15550000021', null, 'Yard sign')`);
+    await deliver("1570020", "157099", "Moved Co");
+    await storeSynced([numberRow("1570020", 157098), numberRow("1570021", 157022)]);
+
+    const filled = await fillIn();
+    if (!(filled > 0)) fail(`the fill-in filled in ${filled}`);
+    const want = {
+      1570010: { phone_number: "+15551570010", company_id: "157010", source: null },
+      1570011: { phone_number: "+15551570011", company_id: "157011", source: null },
+      1570020: { phone_number: "+15550000020", company_id: "157020", source: "Google Organic" },
+      1570021: { phone_number: "+15550000021", company_id: "157022", source: "Yard sign" },
+      1570030: { phone_number: "+15550000030", company_id: "157030", source: "Call tracking" },
+      1570031: { phone_number: "+15550000031", company_id: "157031", source: null },
+      1570032: { phone_number: "+15551570032", company_id: "157032", source: null },
+    };
+    for (const [id, number] of Object.entries(want)) {
+      const got = JSON.stringify(await numberOf(id));
+      if (got !== JSON.stringify(number)) fail(`after the fill-in, number ${id} is ${got}`);
+    }
+    for (const [id, name] of [
+      ["157011", "Company 157011"],
+      ["157012", "Missed API Co"],
+    ]) {
+      const got = JSON.stringify(await companyOf(id));
+      if (got !== JSON.stringify({ company_name: name, client_id: null }))
+        fail(`after the fill-in, company ${id} is ${got}`);
+    }
+    if (await numberOf("1570033")) fail("the fill-in added a number with no phone number");
+    if ((await companyOf("43639"))?.company_name !== "Drainiacz")
+      fail("the fill-in renamed a linked company");
+    const again = await fillIn();
+    if (again !== 0) fail(`the fill-in run again filled in ${again}`);
+  } catch (error) {
+    fail(`the fill-in failed: ${error.message}`);
+  }
+  try {
+    const { rows } = await db.query(
+      `select has_function_privilege('authenticated', $1, 'execute') as signed_in,
+              has_function_privilege('anon', $1, 'execute') as anon`,
+      ["public.fill_in_callsling_numbers_and_companies()"],
+    );
+    if (rows[0].signed_in || rows[0].anon) fail("a browser role can run the fill-in");
+  } catch (error) {
+    fail(`the fill-in's grants couldn't be read: ${error.message}`);
   }
 }
 
