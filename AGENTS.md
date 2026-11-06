@@ -49,12 +49,17 @@ clone with `git config core.hooksPath scripts/hooks`.
 
 ## Pull requests
 
+Opening a PR, or acting on a Sol review's message: read `docs/agents/review-loop.md`. Every PR
+goes through that loop. In this repo, `/implement`'s step "call the Skill tool with code-review"
+becomes: open the PR labelled `needs-sol-review` and stop, as that doc says (the plugin's skill
+text can't be edited, so the override lives here).
+
 **A PR shows its review history** (Stefan, 2026-11-04). Before a merge, the PR body has a
 `## Review` section after Evidence that reads as a history: one row per step in time order, each
-with its time (UTC), the commit it covered, the verdict, and what was fixed or declined, plus the
-paths of Sol's full replies. The merge and the Check on `main` are its last rows. A PR merged
-without one gets it in its body afterwards, opening with where it came from. A cloud PR's
-`## Sol review N` comments (see `docs/agents/cloud-sessions.md`) already count as its history.
+with its time (UTC), the commit it covered, the verdict, and what was fixed or declined. The
+review script appends one row per Sol review, linking its comment; the session writes the first
+row, and the merge and the Check on `main` as the last rows. A PR merged without one gets it in
+its body afterwards, opening with where it came from.
 
 ## Cloud integration
 

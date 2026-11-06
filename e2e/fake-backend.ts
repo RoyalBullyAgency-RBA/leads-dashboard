@@ -392,6 +392,9 @@ const SIGNED_IN_EMAIL = "stefan@example.com";
 // and after the server read the tests give (29 Oct). Noon Central on Wednesday 4 Nov 2026.
 export const E2E_CHANGED_AT = new Date("2026-11-04T18:00:00Z");
 
+// The most rows the database returns for one request (Supabase's max rows).
+const MAX_ROWS = 1000;
+
 // The server read's entry for each Client and day its rows hold, as the migration enters the reads
 // already held.
 function serverReadHistory(contacts: FakeContact[]): FakeConfigChange[] {
@@ -675,7 +678,8 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
 
   if (method === "GET" || method === "HEAD") {
     const offset = Number(url.searchParams.get("offset") ?? 0);
-    const limit = Number(url.searchParams.get("limit") ?? rows.length);
+    // Lovable Cloud answers a read with 1000 rows at most, however many it asks for.
+    const limit = Math.min(Number(url.searchParams.get("limit") ?? rows.length), MAX_ROWS);
     const found = ordered(rows.filter(matches), url.searchParams.get("order"));
     return answer(found.slice(offset, offset + limit));
   }

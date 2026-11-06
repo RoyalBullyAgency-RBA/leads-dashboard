@@ -31,6 +31,12 @@ export const RATE_LIMIT_PAUSE_MS = 10 * 60_000;
 // storing time to finish.
 export const RUN_BUDGET_MS = 90_000;
 
+// Counted from when the function is called. Storing a page or the run's progress waits for the
+// database this long at most, and keeping the run's result and Health's rows this long, so a run
+// the database holds up still ends inside the 150 s and says why (#156).
+export const STORE_DEADLINE_MS = 135_000;
+export const FINISH_DEADLINE_MS = 145_000;
+
 // One read of an endpoint, page after page.
 export type Read = { endpoint: Endpoint; body: Record<string, unknown> };
 
@@ -39,8 +45,13 @@ export type Cycle = { plannedAt: string; reads: Read[]; next: { read: number; pa
 
 // What a run leaves for the next, kept between runs (public.callsling_sync).
 export type SyncState = {
+  // Today's and yesterday's reads, if a run stopped part way through them; the next run resumes
+  // them there.
+  recent: Cycle | null;
   // The daily read, if a run stopped part way through it; the next run resumes it there.
   daily: Cycle | null;
+  // The last run ran out of time before the daily read had a page, so the next run starts with it.
+  dailyFirst: boolean;
   // When the last finished daily read was planned; it is due again on a later UTC day.
   dailyReadAt: string | null;
   // When the last request was made, so the next run keeps the pace too.
@@ -50,7 +61,7 @@ export type SyncState = {
 };
 
 export function emptySyncState(): SyncState {
-  return { daily: null, dailyReadAt: null, lastRequestAt: null, pausedUntil: null };
+  return { recent: null, daily: null, dailyFirst: false, dailyReadAt: null, lastRequestAt: null, pausedUntil: null };
 }
 
 export type SyncDeps = {
@@ -81,7 +92,11 @@ export type SyncRun = {
   lastAnswer: CallSlingAnswer | null;
 };
 
-// Every run, from the first page: they are short, and re-reading them is how a run catches up.
+// Every run, from the first page, unless the run before stopped part way through them: then from
+// where it stopped, so a day with more pages than a run has room for is still read to its end (#156).
+// A run that finishes them starts the next round in the run after. CallSling pages newest first, as
+// with the daily read, so a resumed page repeats rows and skips none; one resumed after midnight
+// reads the new day's page, and the daily read catches what that misses.
 const RECENT: Read[] = [
   { endpoint: "all-calls", body: { date_range: "today" } },
   { endpoint: "all-calls", body: { date_range: "yesterday" } },
@@ -116,6 +131,10 @@ export async function runSync(
   const startedAt = deps.now();
   const state = structuredClone(start);
   const run = { requests: 0, rows: 0, stored: 0 };
+  // Pages of the daily read this run, so one that got none goes first next time.
+  let dailyPages = 0;
+  const dailyDue = () =>
+    !state.dailyReadAt || state.dailyReadAt.slice(0, 10) < new Date(deps.now()).toISOString().slice(0, 10);
   let lastAnswer: CallSlingAnswer | null = null;
   const end = (outcome: SyncOutcome, message: string): SyncRun => ({
     outcome,
@@ -136,12 +155,16 @@ export async function runSync(
       const page = cycle.next.page;
       const due = state.lastRequestAt ? Date.parse(state.lastRequestAt) + REQUEST_GAP_MS : 0;
       if (Math.max(due, deps.now()) - startedAt >= budgetMs) {
+        // Today's and yesterday's reads went first and filled the run, so the daily read goes first
+        // next time; otherwise a busy day would hold it up for good.
+        state.dailyFirst = dailyPages === 0 && (state.daily !== null || dailyDue());
         return end("out-of-time", `Stopped at the run's time limit after ${describeRun(run)} The next run resumes there.`);
       }
       if (due > deps.now()) await deps.sleep(due - deps.now());
       state.lastRequestAt = new Date(deps.now()).toISOString();
       const answer = await deps.call(read.endpoint, { ...read.body, page, per_page: PER_PAGE });
       run.requests++;
+      if (cycle === state.daily) dailyPages++;
       lastAnswer = answer;
       const readAt = new Date(deps.now()).toISOString();
 
@@ -177,18 +200,32 @@ export async function runSync(
     return null;
   }
 
-  // Today and yesterday first, every run, so a daily read that keeps failing never holds them up.
-  const recent = await work(cycleOf(RECENT, deps.now()));
-  if (recent) return recent;
+  async function recentTurn(): Promise<SyncRun | null> {
+    state.recent ??= cycleOf(RECENT, deps.now());
+    const stopped = await work(state.recent);
+    if (stopped) return stopped;
+    state.recent = null;
+    return null;
+  }
 
-  const due = !state.dailyReadAt || state.dailyReadAt.slice(0, 10) < new Date(deps.now()).toISOString().slice(0, 10);
-  if (!state.daily && due) state.daily = cycleOf(DAILY, deps.now());
-  if (state.daily) {
-    const daily = await work(state.daily);
-    if (daily) return daily;
+  async function dailyTurn(): Promise<SyncRun | null> {
+    if (!state.daily && dailyDue()) state.daily = cycleOf(DAILY, deps.now());
+    if (!state.daily) return null;
+    const stopped = await work(state.daily);
+    if (stopped) return stopped;
     state.dailyReadAt = state.daily.plannedAt;
     state.daily = null;
     await deps.save(state);
+    return null;
+  }
+
+  // Today and yesterday first, so a daily read that keeps failing never holds them up; the daily
+  // read first when the run before left it no time.
+  const turns = state.dailyFirst ? [dailyTurn, recentTurn] : [recentTurn, dailyTurn];
+  state.dailyFirst = false;
+  for (const turn of turns) {
+    const stopped = await turn();
+    if (stopped) return stopped;
   }
   return end("done", `Read ${describeRun(run)}`);
 }
@@ -223,6 +260,9 @@ export type SyncRequestDeps = Omit<SyncDeps, "call"> & {
 // The timer calls this every 15 minutes with a fresh ticket, and nothing else can: the address is
 // public (the gateway's JWT check is off for it), so a ticket is its credential.
 export async function handleSyncRequest(request: Request, deps: SyncRequestDeps): Promise<Response> {
+  const calledAt = deps.now();
+  const storeBy = <T>(work: Promise<T>) => answerBy(calledAt + STORE_DEADLINE_MS, deps.now, work);
+  const finishBy = <T>(work: Promise<T>) => answerBy(calledAt + FINISH_DEADLINE_MS, deps.now, work);
   if (request.method !== "POST") return json(405, { error: "Only POST is accepted" });
   const sent: unknown = await request.json().catch(() => null);
   const ticket = isObject(sent) ? sent["ticket"] : undefined;
@@ -244,11 +284,12 @@ export async function handleSyncRequest(request: Request, deps: SyncRequestDeps)
     // What was last kept, so a run that breaks off doesn't undo its progress.
     let saved = state;
     const save = async (next: SyncState) => {
-      await deps.save(next);
+      await storeBy(deps.save(next));
       saved = structuredClone(next);
     };
+    const store = (rows: ApiRow[]) => storeBy(deps.store(rows));
     try {
-      run = await runSync(state, { ...deps, save, call: relay.call });
+      run = await runSync(state, { ...deps, save, store, call: relay.call });
     } catch (cause) {
       run = {
         outcome: "failed",
@@ -263,10 +304,14 @@ export async function handleSyncRequest(request: Request, deps: SyncRequestDeps)
   }
   const { state: left, lastAnswer: _, ...rest } = run;
   const result = { ...rest, message: secrets.reduce((text, secret) => redactKey(text, secret), rest.message), startedAt };
-  await deps.finish(left, result);
+  try {
+    await finishBy(deps.finish(left, result));
+  } catch (cause) {
+    return json(500, { error: `The run's result wasn't recorded: ${reasonOf(cause)}` });
+  }
   // Health is a report on the run: failing to record it doesn't fail the run.
   try {
-    await deps.record([...healthOf(run, relay, secrets), signatureKeyResult(deps.signatureKeySet())]);
+    await finishBy(deps.record([...healthOf(run, relay, secrets), signatureKeyResult(deps.signatureKeySet())]));
   } catch (cause) {
     console.error("Could not record Health", cause);
   }
@@ -309,6 +354,19 @@ function ourSideOf(answer: Exclude<CallSlingAnswer, { kind: "answered" }>): stri
     case "no-relay":
       return answer.reason;
   }
+}
+
+// The database's answer, unless it hasn't come by `at` (on the run's clock): then the run goes on
+// without it, as if the database had failed.
+function answerBy<T>(at: number, now: () => number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error("the database didn't answer within the run's time limit")),
+      Math.max(0, at - now()),
+    );
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
 function reasonOf(cause: unknown): string {

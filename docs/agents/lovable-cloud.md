@@ -45,7 +45,8 @@ The published app is at `https://royal-bully-lead-hub.lovable.app` (2026-10-22, 
 ## A merge is done when the live check passes
 
 After any merge that adds a migration, run `npm run check:live-schema`. It reads every table the
-migrations create through the public API (read-only) and names any table that isn't live yet.
+migrations create through the public API (read-only) and names any table that isn't live yet, or
+whose answer doesn't show either way (an invalid key, an error page).
 Report the merge as done only once it passes. Until then, report it as merged but not live.
 
 ## The CallSling sync's timer
@@ -88,12 +89,25 @@ by created desc limit 5` for each run's result. A run keeps about 50 recordings,
   `select count(*) from public.callsling_recordings where gone_at is not null` (17), and after 5
   minutes `select status, message from public.health where key = 'recordings'`.
 
+## The CallSling fill-in
+
+- `*_callsling_fill_in.sql` (#157) adds a tracking number's company as Not assigned when the
+  sync stores the number, and `fill_in_callsling_numbers_and_companies()`, which adds any number
+  or company the triggers missed from the stored deliveries and API rows. The file runs it once.
+  `*_callsling_fill_in_timer.sql` schedules it as the job `callsling-fill-in` at 7 past every
+  hour, straight in SQL: no function to deploy, no ticket. Apply both through `query_database`,
+  in order.
+- Check it with `query_database`: `select jobname, schedule, active from cron.job where jobname
+= 'callsling-fill-in'`, then after the hour `select status, return_message from
+cron.job_run_details where command like '%fill_in_callsling%' order by start_time desc limit
+3`. A run that finds nothing returns 0.
+
 ## Migrations
 
 - `npm run check:migrations` applies every migration to a throwaway Postgres and checks the rules
   listed at the top of `scripts/check-migrations.mjs`, among them:
   - every public table has row-level security;
-  - the anon role is granted nothing;
+  - the anon role can do nothing, through a grant to PUBLIC included;
   - `authenticated` may TRUNCATE no public table (#84), and may DELETE none but
     `client_contacts`, whose policy limits it to Own email and Own phone (#108), and
     `client_domains`, a Client's domains (#111);
