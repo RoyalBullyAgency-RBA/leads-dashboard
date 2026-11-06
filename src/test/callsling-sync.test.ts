@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { CallSlingAnswer } from "../../supabase/functions/_shared/callsling-api";
 import type { HealthResult } from "../../supabase/functions/_shared/callsling-health";
@@ -300,6 +300,90 @@ describe("a run's time limit", () => {
     expect(second).toMatchObject({ outcome: "done", stored: PER_PAGE + 1 });
     expect(second.state).toMatchObject({ daily: null, dailyReadAt: first.state.daily?.plannedAt });
     expect(stored).toHaveLength(PER_PAGE * 3 + 1);
+  });
+
+  it("resumes today's and yesterday's reads where a run stopped, so a busy day's last page, the texts and the daily read all come", async () => {
+    // Ten pages of today's calls: more than a run has room for.
+    const callsling = fakeCallSling({
+      ...DAILY_DATA(),
+      "all-calls today": calls(range(1, PER_PAGE * 9 + 5)),
+      "all-calls yesterday": calls([2000]),
+      "all-text today": texts([7]),
+      "all-text yesterday": texts([8]),
+    });
+    const { stored, store } = fakeStore();
+
+    const runs = [];
+    let state = emptySyncState();
+    for (let n = 0; n < 3; n++) {
+      const run = await runSync(state, callsling.deps(store));
+      runs.push(run.outcome);
+      state = run.state;
+      callsling.wait(15 * 60_000);
+    }
+
+    const todays = (from: number, to: number) =>
+      range(from, to - from + 1).map((page) => `all-calls today ${page}`);
+    expect(callsling.requests.map(readOf)).toEqual([
+      // The first run: nine of today's pages, then out of time.
+      ...todays(1, 9),
+      // The second: the daily read, which the first run left no time for, then today's last page.
+      "all-calls last_30_days 1",
+      "all-calls last_30_days 2",
+      "all-calls last_30_days 3",
+      "all-text last_30_days 1",
+      "tracking-numbers 1",
+      "all-companies 1",
+      "all-campaigns 1",
+      "all-calls today 10",
+      "all-calls yesterday 1",
+      // The third: the texts, where the second stopped.
+      "all-text today 1",
+      "all-text yesterday 1",
+    ]);
+    expect(runs).toEqual(["out-of-time", "out-of-time", "done"]);
+    const held = new Set(stored.map((row) => `${row.kind} ${row.callsling_id}`));
+    expect(range(1, PER_PAGE * 9 + 5).every((id) => held.has(`call ${id}`))).toBe(true);
+    expect(["call 2000", "text 7", "text 8"].every((row) => held.has(row))).toBe(true);
+    expect(state).toMatchObject({ recent: null, daily: null });
+  });
+
+  it("gives the daily read the next run's first turn when today's and yesterday's reads fill a run", async () => {
+    // Nine pages in all, just what a run has room for.
+    const callsling = fakeCallSling({
+      ...DAILY_DATA(),
+      "all-calls today": calls(range(1, PER_PAGE * 5 + 1)),
+      "all-calls yesterday": calls([2000]),
+      "all-text today": texts([7]),
+      "all-text yesterday": texts([8]),
+    });
+    const { store } = fakeStore();
+
+    const first = await runSync(emptySyncState(), callsling.deps(store));
+    callsling.wait(15 * 60_000);
+    const second = await runSync(first.state, callsling.deps(store));
+
+    expect(callsling.requests.map(readOf)).toEqual([
+      ...range(1, 6).map((page) => `all-calls today ${page}`),
+      "all-calls yesterday 1",
+      "all-text today 1",
+      "all-text yesterday 1",
+      "all-calls last_30_days 1",
+      "all-calls last_30_days 2",
+      "all-calls last_30_days 3",
+      "all-text last_30_days 1",
+      "tracking-numbers 1",
+      "all-companies 1",
+      "all-campaigns 1",
+      "all-calls today 1",
+      "all-calls today 2",
+    ]);
+    expect(second.outcome).toBe("out-of-time");
+    expect(second.state).toMatchObject({
+      daily: null,
+      dailyFirst: false,
+      recent: { next: { read: 0, page: 3 } },
+    });
   });
 
   it("misses nothing when the daily read resumes after CallSling's newest calls have pushed the pages down", async () => {
@@ -625,6 +709,54 @@ describe("the sync function", () => {
       message: "the database went away",
     });
     expect(recorded[0]!.state.daily?.next).toEqual({ read: 0, page: 2 });
+  });
+
+  describe("when the database stops answering", () => {
+    // The platform ends an edge function at 150 s (Supabase's lowest plan).
+    const PLATFORM_LIMIT_MS = 150_000;
+    const never = () => new Promise<never>(() => {});
+
+    function heldUp() {
+      vi.useFakeTimers({ now: START });
+      const db = fakeDatabase(
+        fakeCallSling({ "all-calls today": calls([1]) }).deps(fakeStore().store).call,
+      );
+      db.deps.now = () => Date.now();
+      db.deps.store = never;
+      return db;
+    }
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("ends the run inside the time limit, and records why", async () => {
+      const { deps, recorded } = heldUp();
+
+      const answered = handleSyncRequest(post({ ticket: "ticket-1" }), deps);
+      await vi.advanceTimersByTimeAsync(PLATFORM_LIMIT_MS);
+
+      expect(recorded[0]?.result).toMatchObject({
+        outcome: "failed",
+        message:
+          "all-calls today page 1 wasn't stored: the database didn't answer within the run's time limit",
+      });
+      expect((await answered).status).toBe(200);
+    });
+
+    it("answers inside the time limit even when the run's result can't be recorded", async () => {
+      const { deps } = heldUp();
+      deps.finish = never;
+
+      let response: Response | undefined;
+      void handleSyncRequest(post({ ticket: "ticket-1" }), deps).then((r) => (response = r));
+      await vi.advanceTimersByTimeAsync(PLATFORM_LIMIT_MS);
+
+      expect(response?.status).toBe(500);
+      expect(await response?.json()).toEqual({
+        error:
+          "The run's result wasn't recorded: the database didn't answer within the run's time limit",
+      });
+    });
   });
 
   it("never records the API key or the relay secret, even when an answer echoes them", async () => {
