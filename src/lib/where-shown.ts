@@ -1,4 +1,4 @@
-// Where a Facade phone is shown (#112, spec #102 stories 24-28): a Client site (with its domain),
+// Where a Facade phone or a Facade email is shown (#112, #114, spec #102 stories 24-28, 33-34): a Client site (with its domain),
 // the Google Business Profile, an ad, social media, or somewhere else named, each with a free note.
 // Its entries are its Source (Stefan, 2026-10-24): one credits its Messages to that place; several
 // credit them to all of them together, as one Source, since a call can't say which place it came
@@ -12,9 +12,11 @@ const db = () => supabase as unknown as SupabaseClient;
 export type WhereShownKind =
   "client_site" | "google_business_profile" | "ad" | "social_media" | "other";
 
+// One of tracking_number_id (a Facade phone) and contact_id (a Facade email) is set.
 export type WhereShownRow = {
   id: string;
-  tracking_number_id: string;
+  tracking_number_id: string | null;
+  contact_id: string | null;
   kind: WhereShownKind;
   // The Client site's domain, for a Client site; null if it isn't set.
   domain_id: string | null;
@@ -63,15 +65,17 @@ export function sourceName(entries: WhereShownRow[]): string | null {
 // Each number's Source by its tracking number ID, for the numbers shown somewhere.
 export function numberSources(rows: WhereShownRow[]): Map<string, string> {
   const byNumber = new Map<string, WhereShownRow[]>();
-  for (const row of rows)
-    byNumber.set(row.tracking_number_id, [...(byNumber.get(row.tracking_number_id) ?? []), row]);
+  for (const row of rows) {
+    const id = row.tracking_number_id;
+    if (id) byNumber.set(id, [...(byNumber.get(id) ?? []), row]);
+  }
   return new Map([...byNumber].map(([id, entries]) => [id, sourceName(entries)!]));
 }
 
 export async function listWhereShown(): Promise<WhereShownRow[]> {
   const { data, error } = await db()
     .from("where_shown")
-    .select("id, tracking_number_id, kind, domain_id, note");
+    .select("id, tracking_number_id, contact_id, kind, domain_id, note");
   if (error) throw error;
   return (data as WhereShownRow[] | null) ?? [];
 }
@@ -92,6 +96,7 @@ export async function addWhereShown(input: WhereShownInput) {
     .from("where_shown")
     .insert({
       tracking_number_id: input.tracking_number_id,
+      contact_id: input.contact_id,
       kind: input.kind,
       domain_id: input.kind === "client_site" ? input.domain_id : null,
       note: input.note?.trim() || null,

@@ -39,6 +39,7 @@ function shown(
   return {
     id: `e${++next}`,
     tracking_number_id: trackingNumberId,
+    contact_id: null,
     kind,
     domain_id: null,
     note: null,
@@ -48,8 +49,8 @@ function shown(
 
 const view = (rows: WhereShownRow[]) =>
   whereShown({
-    trackingNumberId: "501",
-    phone: "+15550100001",
+    target: { trackingNumberId: "501" },
+    value: "+15550100001",
     rows,
     domains: DOMAINS,
     clients: CLIENTS,

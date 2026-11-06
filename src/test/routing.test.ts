@@ -196,6 +196,7 @@ function shown(
   return {
     id: `${id}-${kind}-${note ?? ""}-${domainId ?? ""}`,
     tracking_number_id: String(id),
+    contact_id: null,
     kind,
     domain_id: domainId,
     note,

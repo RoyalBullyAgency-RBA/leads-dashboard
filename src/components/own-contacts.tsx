@@ -3,11 +3,7 @@
 // discussed (Stefan, 2026-10-29). The database logs each change in the Client's History.
 import { useState, type FormEvent } from "react";
 import { FieldProblem } from "@/components/field-problem";
-import {
-  useAddOwnContact,
-  useChangeOwnContact,
-  useRemoveOwnContact,
-} from "@/hooks/use-client-writes";
+import { useAddContact, useChangeContact, useRemoveContact } from "@/hooks/use-client-writes";
 import { errorMessage } from "@/hooks/use-routing";
 import { ownContactProblem, type Contact, type ContactField, type OwnKind } from "@/lib/contacts";
 
@@ -56,8 +52,8 @@ function OwnContact({
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(contact.value);
   const [problem, setProblem] = useState<string | null>(null);
-  const change = useChangeOwnContact();
-  const remove = useRemoveOwnContact();
+  const change = useChangeContact();
+  const remove = useRemoveContact();
   const busy = change.isPending || remove.isPending;
 
   async function save(event: FormEvent) {
@@ -157,7 +153,7 @@ function AddOwnContact({
 }) {
   const [value, setValue] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
-  const add = useAddOwnContact();
+  const add = useAddContact();
 
   async function submit(event: FormEvent) {
     event.preventDefault();

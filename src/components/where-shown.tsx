@@ -1,5 +1,5 @@
-// Where a Facade phone is shown, set on its Client's config page (#112): each place with Remove,
-// the number's Source, its flags, and a place to add. Shown in two places, or on another Client's
+// Where a Facade phone or a Facade email is shown, set on its Client's config page (#112, #114):
+// each place with Remove, its Source, its flags, and a place to add. Shown in two places, or on another Client's
 // site, is flagged and still saved (#102, story 28). The database logs each change in the Client's
 // History.
 import { useState, type FormEvent } from "react";
@@ -7,7 +7,7 @@ import { FieldProblem } from "@/components/field-problem";
 import { useAddWhereShown, useRemoveWhereShown } from "@/hooks/use-client-writes";
 import { errorMessage } from "@/hooks/use-routing";
 import type { Client } from "@/lib/clients";
-import { whereShown, type DomainRow, type ShownPlace } from "@/lib/contacts";
+import { whereShown, type DomainRow, type ShownPlace, type ShownTarget } from "@/lib/contacts";
 import {
   WHERE_SHOWN_KINDS,
   whereShownProblem,
@@ -21,20 +21,21 @@ const LABEL = "flex min-w-0 flex-col gap-1 text-xs font-medium text-zinc-600";
 
 export type PlacesData = { rows: WhereShownRow[]; domains: DomainRow[]; clients: Client[] };
 
+// `value` is the number or address, which names the group and its controls.
 export function WhereShown({
-  trackingNumberId,
-  phone,
+  target,
+  value,
   clientId,
   data,
 }: {
-  trackingNumberId: string;
-  phone: string;
+  target: ShownTarget;
+  value: string;
   clientId: string;
   data: PlacesData;
 }) {
-  const shown = whereShown({ trackingNumberId, phone, clientId, ...data });
+  const shown = whereShown({ target, value, clientId, ...data });
   return (
-    <div role="group" aria-label={`Where ${phone} is shown`} className="mt-1 space-y-1.5 pl-1">
+    <div role="group" aria-label={`Where ${value} is shown`} className="mt-1 space-y-1.5 pl-1">
       <p className="text-xs text-zinc-500">
         Source: <span className="text-zinc-800">{shown.source}</span>
       </p>
@@ -51,16 +52,16 @@ export function WhereShown({
       ) : (
         <ul className="space-y-1">
           {shown.places.map((place) => (
-            <Place key={place.row.id} place={place} phone={phone} />
+            <Place key={place.row.id} place={place} value={value} />
           ))}
         </ul>
       )}
-      <AddPlace trackingNumberId={trackingNumberId} phone={phone} clientId={clientId} data={data} />
+      <AddPlace target={target} value={value} clientId={clientId} data={data} />
     </div>
   );
 }
 
-function Place({ place, phone }: { place: ShownPlace; phone: string }) {
+function Place({ place, value }: { place: ShownPlace; value: string }) {
   const remove = useRemoveWhereShown();
   const [problem, setProblem] = useState<string | null>(null);
   return (
@@ -68,7 +69,7 @@ function Place({ place, phone }: { place: ShownPlace; phone: string }) {
       <span className="wrap-break-word">{place.place}</span>{" "}
       <button
         type="button"
-        aria-label={`Remove ${place.place} from ${phone}`}
+        aria-label={`Remove ${place.place} from ${value}`}
         disabled={remove.isPending}
         onClick={() => {
           setProblem(null);
@@ -98,13 +99,13 @@ function siteChoices({ domains, clients }: PlacesData, clientId: string) {
 }
 
 function AddPlace({
-  trackingNumberId,
-  phone,
+  target,
+  value,
   clientId,
   data,
 }: {
-  trackingNumberId: string;
-  phone: string;
+  target: ShownTarget;
+  value: string;
   clientId: string;
   data: PlacesData;
 }) {
@@ -121,7 +122,8 @@ function AddPlace({
   async function submit(event: FormEvent) {
     event.preventDefault();
     const input = {
-      tracking_number_id: trackingNumberId,
+      tracking_number_id: "trackingNumberId" in target ? target.trackingNumberId : null,
+      contact_id: "contactId" in target ? target.contactId : null,
       kind,
       domain_id: kind === "client_site" ? site || null : null,
       note,
@@ -139,7 +141,7 @@ function AddPlace({
 
   return (
     <form
-      aria-label={`Add where ${phone} is shown`}
+      aria-label={`Add where ${value} is shown`}
       onSubmit={(event) => void submit(event)}
       className="flex flex-wrap items-end gap-2"
     >

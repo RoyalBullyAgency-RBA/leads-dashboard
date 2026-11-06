@@ -69,7 +69,8 @@ describe("clientContacts", () => {
         kind: "facade_email",
         label: "Facade email",
         ownership: "ours",
-        editable: false,
+        // Edited by Facade domain since #114.
+        editable: true,
         origin: "Server read, 29 Oct",
         empty: "None yet",
         contacts: [
@@ -110,6 +111,20 @@ describe("clientContacts", () => {
       },
     ]);
     expect(view.asOf).toEqual({ date: "2026-10-29", label: "29 Oct" });
+  });
+
+  it("date the Facade emails by the server read, and say an address typed here since is edited here", () => {
+    const fieldOf = (rows: ContactRow[]) =>
+      clientContacts({ ...NO_CALLSLING, clientId: FLYING_COW, global: null, rows }).fields[0]!;
+    const typed = row(FLYING_COW, "facade_email", "sales@cow.example", {
+      origin: "app",
+      origin_date: "2026-11-05",
+    });
+    expect(fieldOf([row(FLYING_COW, "facade_email", "info@cow.example"), typed]).origin).toBe(
+      "Server read, 29 Oct",
+    );
+    expect(fieldOf([typed]).origin).toBe("Edited here");
+    expect(fieldOf([]).origin).toBeNull();
   });
 
   it('gives a Client the server read found nothing for every field with no contacts, for "none yet"', () => {
@@ -223,7 +238,7 @@ describe("clientContacts' Own email and Own phone", () => {
       ],
     });
 
-    const own = view.fields.filter((f) => f.editable);
+    const own = view.fields.filter((f) => f.kind === "own_email" || f.kind === "own_phone");
     expect(own.map((f) => [f.label, f.origin, f.contacts])).toEqual([
       [
         "Own email",
@@ -240,10 +255,10 @@ describe("clientContacts' Own email and Own phone", () => {
     expect(view.asOf).toEqual({ date: "2026-10-29", label: "29 Oct" });
   });
 
-  it("are the only fields edited here", () => {
+  it("are edited here with the Facade emails (#114), and the Facade phones aren't", () => {
     const view = clientContacts({ ...NO_CALLSLING, clientId: FLYING_COW, global: null, rows: [] });
     expect(view.fields.map((f) => [f.label, f.editable])).toEqual([
-      ["Facade email", false],
+      ["Facade email", true],
       ["Own email", true],
       ["Facade phone", false],
       ["Own phone", true],

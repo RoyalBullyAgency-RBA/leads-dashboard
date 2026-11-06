@@ -38,11 +38,14 @@ export type FakeNumber = {
   company_id?: string | null;
 };
 
-// Where a Facade phone is shown, its Source (*_where_shown.sql, #112). A Source label typed on the
-// CallSling page before #112 is an entry of somewhere else, named as the label was: `labelled`.
+// Where a Facade phone is shown, its Source (*_where_shown.sql, #112), or a Facade email
+// (*_facade_emails.sql, #114). A Source label typed on the CallSling page before #112 is an entry
+// of somewhere else, named as the label was: `labelled`.
 export type FakeWhereShown = {
   id: string;
-  tracking_number_id: string;
+  tracking_number_id: string | null;
+  // A Facade email's place; a test of a Facade phone's may leave it out.
+  contact_id?: string | null;
   kind: "client_site" | "google_business_profile" | "ad" | "social_media" | "other";
   domain_id: string | null;
   note: string | null;
@@ -476,8 +479,11 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
           entry(row["id"], field, "changed", before[field], after![field]);
   }
   if (table === "where_shown") {
-    // Under the number's Client, its company's; a number no Client has is nobody's config.
+    // Under the number's Client, its company's, or the address's; a number no Client has is
+    // nobody's config.
     const clientOf = (r: Row) => {
+      const contact = backend.tables.client_contacts.find((c) => c.id === r["contact_id"]);
+      if (contact) return contact.client_id;
       const number = backend.tables.callsling_numbers.find(
         (n) => n.tracking_number_id === r["tracking_number_id"],
       );
@@ -486,7 +492,11 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
     };
     const was = before && clientOf(before);
     const now = after && clientOf(after);
-    const moved = before && after && before["tracking_number_id"] !== after["tracking_number_id"];
+    const moved =
+      before &&
+      after &&
+      (before["tracking_number_id"] !== after["tracking_number_id"] ||
+        before["contact_id"] !== after["contact_id"]);
     if (was && (!after || moved))
       entry(was, "where_shown", "removed", shownText(backend, before), null);
     if (now && (!before || moved))
@@ -528,9 +538,9 @@ const KIND_TEXT: Record<string, string> = {
   social_media: "Social media",
 };
 function shownText(backend: FakeBackend, r: Row): string {
-  const phone = backend.tables.callsling_numbers.find(
-    (n) => n.tracking_number_id === r["tracking_number_id"],
-  )?.phone_number;
+  const phone =
+    backend.tables.callsling_numbers.find((n) => n.tracking_number_id === r["tracking_number_id"])
+      ?.phone_number ?? backend.tables.client_contacts.find((c) => c.id === r["contact_id"])?.value;
   const domain = backend.tables.client_domains.find((d) => d.id === r["domain_id"])?.name;
   const place =
     r["kind"] === "other"
@@ -560,11 +570,18 @@ function domainText(r: Row): string {
   return `${String(r["name"])} (${role}; owner: ${owner}; DNS: ${dns}; mail: ${mail})`;
 }
 
-// The contacts' row-level security: the browser writes only the Own emails and Own phones typed in
-// the app. A row it may not write is hidden from a change or removal, as Postgres hides it.
-const browserWrites = (table: string, row: Row) =>
-  table !== "client_contacts" ||
-  (["own_email", "own_phone"].includes(String(row["kind"])) && row["origin"] === "app");
+// A Facade email on a domain that isn't one of its Client's Facade domains, refused as the
+// database's trigger does (*_facade_emails.sql, #114); null for any other contact.
+function offDomain(tables: FakeTables, row: Row): string | null {
+  if (row["kind"] !== "facade_email") return null;
+  const domain = String(row["value"]).split("@").at(-1)!.toLowerCase();
+  const ok = tables.client_domains.some(
+    (d) => d.client_id === row["client_id"] && d.role !== "client_site" && d.name === domain,
+  );
+  if (ok) return null;
+  const holder = tables.clients.find((c) => c.id === row["client_id"])?.name;
+  return `${domain} isn't one of ${holder}'s Facade domains.`;
+}
 
 // The database's grants, where they are narrower than the table: the browser names a contact's
 // Client, kind and value and later changes its value alone, and only reads the History, which its
@@ -584,7 +601,7 @@ const GRANTED_COLUMNS: Record<string, Record<string, string[]>> = {
   client_contacts: { POST: ["client_id", "kind", "value"], PATCH: ["value"] },
   client_domains: { POST: ["client_id", ...DOMAIN_FIELD_COLUMNS], PATCH: DOMAIN_FIELD_COLUMNS },
   where_shown: {
-    POST: ["tracking_number_id", "kind", "domain_id", "note"],
+    POST: ["tracking_number_id", "contact_id", "kind", "domain_id", "note"],
     PATCH: ["kind", "domain_id", "note"],
   },
 };
@@ -794,7 +811,15 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
             origin_date: E2E_CHANGED_AT.toISOString().slice(0, 10),
           }
         : {}),
-      ...(table === "where_shown" ? { id: crypto.randomUUID(), domain_id: null, note: null } : {}),
+      ...(table === "where_shown"
+        ? {
+            id: crypto.randomUUID(),
+            tracking_number_id: null,
+            contact_id: null,
+            domain_id: null,
+            note: null,
+          }
+        : {}),
       ...(table === "client_domains"
         ? {
             id: crypto.randomUUID(),
@@ -808,25 +833,24 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
         : {}),
       ...row,
     }));
-    if (!added.every((row) => browserWrites(table, row))) {
+    const refused =
+      table === "client_contacts" &&
+      added.map((row) => offDomain(backend.tables, row)).find(Boolean);
+    if (refused) {
       backend.writes.pop();
-      return route.fulfill({
-        status: 403,
-        json: {
-          code: "42501",
-          message: `new row violates row-level security policy for table "${table}"`,
-        },
-      });
+      return route.fulfill({ status: 400, json: { code: "23514", message: refused } });
     }
-    // A where-shown entry names a number the database has (its foreign key).
+    // A where-shown entry names a number or a contact the database has (its foreign keys).
     const unknownNumber =
       table === "where_shown" &&
-      added.some(
-        (row) =>
-          !backend.tables.callsling_numbers.some(
-            (n) => n.tracking_number_id === (row as Row)["tracking_number_id"],
-          ),
-      );
+      added.some((row) => {
+        const r = row as Row;
+        return r["contact_id"]
+          ? !backend.tables.client_contacts.some((c) => c.id === r["contact_id"])
+          : !backend.tables.callsling_numbers.some(
+              (n) => n.tracking_number_id === r["tracking_number_id"],
+            );
+      });
     if (unknownNumber) {
       backend.writes.pop();
       return route.fulfill({
@@ -843,7 +867,14 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
   }
   if (method === "PATCH") {
     backend.writes.push({ table, method, filters, body });
-    const changed = rows.filter((row) => matches(row) && browserWrites(table, row));
+    const changed = rows.filter(matches);
+    const refused =
+      table === "client_contacts" &&
+      changed.map((row) => offDomain(backend.tables, { ...row, ...(body as Row) })).find(Boolean);
+    if (refused) {
+      backend.writes.pop();
+      return route.fulfill({ status: 400, json: { code: "23514", message: refused } });
+    }
     for (const row of changed) {
       const before = { ...row };
       Object.assign(row, body);
@@ -854,8 +885,14 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
   // Only the contacts' and the domains' policies let the browser remove a row (#108, #111).
   if (method === "DELETE" && DELETABLE.includes(table)) {
     backend.writes.push({ table, method, filters, body: null });
-    const removed = rows.filter((row) => matches(row) && browserWrites(table, row));
+    const removed = rows.filter(matches);
     for (const row of removed) {
+      // A Facade email first loses its places (#114).
+      if (table === "client_contacts")
+        for (const shown of backend.tables.where_shown.filter((w) => w.contact_id === row["id"])) {
+          backend.tables.where_shown.splice(backend.tables.where_shown.indexOf(shown), 1);
+          logConfigChange(backend, "where_shown", shown, undefined);
+        }
       // A Client-site domain is first cleared from each entry that names it (#112).
       if (table === "client_domains")
         for (const shown of backend.tables.where_shown.filter((w) => w.domain_id === row["id"])) {

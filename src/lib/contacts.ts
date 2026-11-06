@@ -70,7 +70,8 @@ export type ContactField = {
   label: string;
   // Royal Bully's (a Facade) or the Client's own.
   ownership: "ours" | "theirs";
-  // Added, changed and removed on the config page: Own email and Own phone (#108).
+  // Added, changed and removed on the config page: Own email and Own phone (#108), and Facade
+  // emails by Facade domain (#114).
   editable: boolean;
   // Where the values came from: "Server read, 29 Oct", "CallSling" for the phones, or "Edited
   // here" for a field the page edits. null is nothing read for the field yet.
@@ -172,14 +173,15 @@ export function clientContacts({
         })),
         origin: "Edited here",
       };
-    const read = newestDate(kindRows);
+    // Dated by the server read; addresses typed here since are edited here.
+    const read = newestDate(kindRows.filter((r) => r.origin === "server read"));
     return {
       contacts: kindRows.map((r) => ({
         value: r.value,
         forwardsTo: r.forwards_to,
         unconfirmed: r.status === "unconfirmed",
       })),
-      origin: read && serverRead(read),
+      origin: read ? serverRead(read) : kindRows.length ? "Edited here" : null,
     };
   };
   return {
@@ -190,7 +192,7 @@ export function clientContacts({
       const { contacts, origin } = valuesOf(field.kind);
       return {
         ...field,
-        editable: OWN_KINDS.includes(field.kind),
+        editable: field.kind !== "facade_phone",
         origin,
         empty: field.kind === "facade_phone" && linked.size === 0 ? "No CallSling" : "None yet",
         // The table keeps no order, so they're listed by value, and phones under their campaign
@@ -390,8 +392,9 @@ function partyLabel(party: DomainParty | null, company: string | null): string {
   return "None yet";
 }
 
-// Where a Facade phone is shown (#112): each place, its Source, and two flags, worked out here and
-// never stored, that warn and never stop a save (#102, stories 26-28).
+// Where a Facade phone or a Facade email is shown (#112, #114): each place, its Source, and two
+// flags, worked out here and never stored, that warn and never stop a save (#102, stories 26-28,
+// 34).
 export type ShownPlace = {
   row: WhereShownRow;
   // "Client site flyingcow.com", "Ad: Spring mailer", or somewhere else by its name, "Van wrap".
@@ -400,29 +403,39 @@ export type ShownPlace = {
 
 export type NumberShown = {
   places: ShownPlace[];
-  // The places as one Source, or the number itself when it is shown nowhere.
+  // The places as one Source, or the number or address itself when it is shown nowhere.
   source: string;
   // "Shown in two places"; "On another Client's site: nusunn.com, Nu Sunn's".
   flags: string[];
 };
 
+// A Facade phone by its tracking number, or a Facade email by its contact row.
+export type ShownTarget = { trackingNumberId: string } | { contactId: string };
+
 export function whereShown({
-  trackingNumberId,
-  phone,
+  target,
+  value,
   rows,
   domains,
   clients,
   clientId,
 }: {
-  trackingNumberId: string;
-  phone: string;
+  target: ShownTarget;
+  // The number or address, its Source when it is shown nowhere.
+  value: string;
   // Every number's entries, and every Client's domains and names.
   rows: WhereShownRow[];
   domains: DomainRow[];
   clients: { id: string; name: string }[];
   clientId: string;
 }): NumberShown {
-  const mine = rows.filter((r) => r.tracking_number_id === trackingNumberId).sort(byPlace);
+  const mine = rows
+    .filter((r) =>
+      "contactId" in target
+        ? r.contact_id === target.contactId
+        : r.tracking_number_id === target.trackingNumberId,
+    )
+    .sort(byPlace);
   const domainOf = new Map(domains.map((d) => [d.id, d]));
   const flags = mine.length >= 2 ? ["Shown in two places"] : [];
   for (const row of mine) {
@@ -433,7 +446,7 @@ export function whereShown({
   }
   return {
     places: mine.map((row) => ({ row, place: placeText(row, domainOf) })),
-    source: sourceName(mine) ?? phone,
+    source: sourceName(mine) ?? value,
     flags,
   };
 }
@@ -444,6 +457,101 @@ function placeText(row: WhereShownRow, domainOf: Map<string, DomainRow>): string
   const domain = row.domain_id ? domainOf.get(row.domain_id)?.name : undefined;
   const place = domain ? `${WHERE_SHOWN_KINDS[row.kind]} ${domain}` : WHERE_SHOWN_KINDS[row.kind];
   return row.note ? `${place}: ${row.note}` : place;
+}
+
+// A Client's Facade emails, edited on its config page by Facade domain (#114, spec #102 stories
+// 33-39). Each belongs to one of its Client's Facade domains, where catch-all is on; beside each is
+// where it forwards on our server today, from the server read (#122) until the app forwards, and
+// the Facade email checks, which haven't run yet.
+export type FacadeEmail = {
+  id: string;
+  value: string;
+  // Today's forward on our server; empty is nowhere.
+  forwardsTo: string[];
+  unconfirmed: boolean;
+  checks: { forwarding: "not checked yet"; verified: "not checked yet" };
+};
+
+export type FacadeEmailGroup = {
+  domain: string;
+  // On for a Facade domain of the Client (#102, story 37).
+  catchAll: "on" | null;
+  // false for addresses whose domain isn't, or is no longer, one of the Client's Facade domains:
+  // the database refuses adding one, but a domain renamed, removed or made a Client site only
+  // since leaves them here.
+  ofClient: boolean;
+  addresses: FacadeEmail[];
+};
+
+// The Client's Facade domains by name, each with its addresses by value, then any address on
+// another domain, under that domain.
+export function facadeEmailGroups(
+  rows: ContactRow[],
+  domains: DomainRow[],
+  clientId: string,
+): FacadeEmailGroup[] {
+  const groups = new Map<string, FacadeEmailGroup>(
+    facadeDomainsOf(domains, clientId).map((name) => [
+      name,
+      { domain: name, catchAll: "on", ofClient: true, addresses: [] },
+    ]),
+  );
+  for (const row of rows) {
+    if (row.client_id !== clientId || row.kind !== "facade_email") continue;
+    const name = emailDomain(row.value);
+    const group = groups.get(name) ?? {
+      domain: name,
+      catchAll: null,
+      ofClient: false,
+      addresses: [],
+    };
+    group.addresses.push({
+      id: row.id,
+      value: row.value,
+      forwardsTo: row.forwards_to,
+      unconfirmed: row.status === "unconfirmed",
+      checks: { forwarding: "not checked yet", verified: "not checked yet" },
+    });
+    groups.set(name, group);
+  }
+  return [...groups.values()]
+    .map((g) => ({ ...g, addresses: g.addresses.sort((a, b) => a.value.localeCompare(b.value)) }))
+    .sort((a, b) => Number(b.ofClient) - Number(a.ofClient) || a.domain.localeCompare(b.domain));
+}
+
+function facadeDomainsOf(domains: DomainRow[], clientId: string): string[] {
+  return domains
+    .filter((d) => d.client_id === clientId && d.role !== "client_site")
+    .map((d) => d.name);
+}
+
+// The domain of an address, as the database compares it: "info@FlyingCow.com" is "flyingcow.com".
+export function emailDomain(value: string): string {
+  return value.trim().split("@").at(-1)!.toLowerCase();
+}
+
+// Why a Facade email can't be saved as typed, or null if it can. `mine` is the Client's Facade
+// emails; `changing` is the one being changed, which may keep its value.
+export function facadeEmailProblem(
+  value: string,
+  mine: { id: string; value: string }[],
+  domains: DomainRow[],
+  clients: { id: string; name: string }[],
+  clientId: string,
+  changing?: string,
+): string | null {
+  const typed = value.trim();
+  if (!typed) return "Type an email address.";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typed)) return "That isn't an email address.";
+  const domain = emailDomain(typed);
+  if (!facadeDomainsOf(domains, clientId).includes(domain)) {
+    const name = clients.find((c) => c.id === clientId)?.name ?? "this Client";
+    return `${domain} isn't one of ${name}'s Facade domains.`;
+  }
+  const taken = mine.some(
+    (c) => c.id !== changing && c.value.toLowerCase() === typed.toLowerCase(),
+  );
+  return taken ? `Facade email already has ${typed}.` : null;
 }
 
 // What the config page writes for a domain: everything but its Client and id.
@@ -587,16 +695,21 @@ export async function listClientContacts(): Promise<ContactRow[]> {
   return (data as ContactRow[] | null) ?? [];
 }
 
-// The database fills in the rest: typed in the app, today, confirmed. Its trigger logs each
-// change in the Client's History.
-export async function addOwnContact(input: { clientId: string; kind: OwnKind; value: string }) {
+// The database fills in the rest: typed in the app, today, confirmed. It refuses a Facade email
+// on a domain that isn't one of the Client's Facade domains (#114). Its trigger logs each change
+// in the Client's History; changing and removing are the same for every kind.
+export async function addContact(input: {
+  clientId: string;
+  kind: OwnKind | "facade_email";
+  value: string;
+}) {
   const { error } = await db()
     .from("client_contacts")
     .insert({ client_id: input.clientId, kind: input.kind, value: input.value.trim() });
   if (error) throw error;
 }
 
-export async function changeOwnContact(input: { id: string; value: string }) {
+export async function changeContact(input: { id: string; value: string }) {
   const { error } = await db()
     .from("client_contacts")
     .update({ value: input.value.trim() })
@@ -604,7 +717,7 @@ export async function changeOwnContact(input: { id: string; value: string }) {
   if (error) throw error;
 }
 
-export async function removeOwnContact(id: string) {
+export async function removeContact(id: string) {
   const { error } = await db().from("client_contacts").delete().eq("id", id);
   if (error) throw error;
 }

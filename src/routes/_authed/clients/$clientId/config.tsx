@@ -8,7 +8,7 @@
 // So is what it gets from Global (#56), which is changed only where the Global page says. Its
 // domains are edited here (#111), and its business details list its Client sites: its domains with
 // a Client-site role. Where each Facade phone is shown is set here too (#112): its Source, with the
-// two flags.
+// two flags. Its Facade emails are edited here by Facade domain (#114), each with today's forward.
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { useId, type ReactNode } from "react";
@@ -16,6 +16,7 @@ import { AppShell } from "@/components/app-shell";
 import { ClientDomains } from "@/components/client-domains";
 import { ClientFlag } from "@/components/client-flag";
 import { ClientNameForm } from "@/components/client-name-form";
+import { FacadeEmails } from "@/components/facade-emails";
 import { GlobalSettingsList } from "@/components/global-settings";
 import { LoadError } from "@/components/message-list";
 import { NotAClient } from "@/components/not-a-client";
@@ -44,6 +45,7 @@ import {
   type ClientContactView,
   type Contact,
   type ContactField,
+  type ContactRow,
   type DomainRow,
   type GlobalSettings,
 } from "@/lib/contacts";
@@ -124,6 +126,11 @@ function ConfigPage() {
           clientId={client.id}
           view={view}
           places={places}
+          facade={
+            contacts.data && domains.data
+              ? { rows: contacts.data, domains: domains.data, clients: clients.data }
+              : null
+          }
           error={viewError ? errorMessage(viewError) : null}
           placesError={shown.error ? errorMessage(shown.error) : null}
         />
@@ -225,18 +232,22 @@ function CallSlingField({
   );
 }
 
-// Own email and Own phone are edited here (#108). The rest is read-only (#52, story 16): nothing
-// here changes them, and the database refuses the browser's writes to them anyway.
+// Own email and Own phone are edited here (#108), and Facade emails by Facade domain (#114). Facade
+// phones are CallSling's (#110); where each is shown is set here (#112).
+type FacadeData = { rows: ContactRow[]; domains: DomainRow[]; clients: Client[] };
+
 function ContactsField({
   clientId,
   view,
   places,
+  facade,
   error,
   placesError,
 }: {
   clientId: string;
   view: ClientContactView | null;
   places: PlacesData | null;
+  facade: FacadeData | null;
   error: string | null;
   placesError: string | null;
 }) {
@@ -250,14 +261,20 @@ function ContactsField({
       <>
         <div className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
           {view.fields.map((field) => (
-            <ContactLine key={field.kind} clientId={clientId} field={field} places={places} />
+            <ContactLine
+              key={field.kind}
+              clientId={clientId}
+              field={field}
+              places={places}
+              facade={facade}
+            />
           ))}
         </div>
         <p className="mt-3 text-sm text-zinc-500">
-          Own email and Own phone are edited here, and each change is kept in History. Facade emails
-          and their forwards are as our servers had them that day, and are changed on the server
-          until editing comes to the app. Facade phones mirror CallSling, active or inactive, so
-          they are changed in CallSling; where each is shown, its Source, is set here.
+          Facade emails, Own email and Own phone are edited here, and each change is kept in
+          History. Where a Facade email forwards is as our servers had it that day, until the app
+          forwards. Facade phones mirror CallSling, active or inactive, so they are changed in
+          CallSling; where each is shown, its Source, is set here.
         </p>
         {placesError && <LoadError message={placesError} />}
       </>
@@ -405,10 +422,12 @@ function ContactLine({
   clientId,
   field,
   places,
+  facade,
 }: {
   clientId: string;
   field: ContactField;
   places: PlacesData | null;
+  facade: FacadeData | null;
 }) {
   const heading = useId();
   return (
@@ -424,31 +443,18 @@ function ContactLine({
         <Ownership ownership={field.ownership} />
       </div>
       <div className="min-w-0">
-        {field.editable ? (
+        {field.kind === "facade_email" ? (
+          facade ? (
+            <FacadeEmails clientId={clientId} places={places} {...facade} />
+          ) : (
+            <p className="text-sm text-zinc-400">Loading…</p>
+          )
+        ) : field.editable ? (
           <OwnContacts clientId={clientId} field={field} />
         ) : field.contacts.length === 0 ? (
           <p className="text-sm italic text-zinc-500">{field.empty}</p>
-        ) : field.kind === "facade_phone" ? (
-          <FacadePhones contacts={field.contacts} clientId={clientId} places={places} />
         ) : (
-          <ul className="space-y-1.5">
-            {field.contacts.map((contact) => (
-              <li key={contact.value} className="text-sm">
-                <span className="font-mono wrap-break-word">{contact.value}</span>
-                {contact.unconfirmed && (
-                  <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-900 ring-1 ring-amber-100">
-                    unconfirmed
-                  </span>
-                )}
-                {/* Only a Facade email forwards; one that forwards nowhere says so. */}
-                {field.kind === "facade_email" && (
-                  <p className="mt-0.5 text-xs wrap-break-word text-zinc-500">
-                    Forwards to {contact.forwardsTo.join(", ") || "none yet"}
-                  </p>
-                )}
-              </li>
-            ))}
-          </ul>
+          <FacadePhones contacts={field.contacts} clientId={clientId} places={places} />
         )}
         {/* "No CallSling" needs no note: there is no number to wait for. */}
         {field.empty === "None yet" && <WhenNumbersAppear field={field} />}
@@ -500,8 +506,8 @@ function FacadePhones({
                 </div>
                 {contact.callsling && places && (
                   <WhereShown
-                    trackingNumberId={contact.callsling.trackingNumberId}
-                    phone={contact.value}
+                    target={{ trackingNumberId: contact.callsling.trackingNumberId }}
+                    value={contact.value}
                     clientId={clientId}
                     data={places}
                   />

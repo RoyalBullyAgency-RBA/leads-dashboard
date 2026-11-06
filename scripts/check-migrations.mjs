@@ -13,8 +13,12 @@
 // - the Global settings, the API rows and the webhook deliveries are read-only from the browser:
 //   `authenticated` may read them and is granted no write (#52, #56, #68, #84). The Global row is
 //   written by Claude's data step only, API rows and deliveries by the edge functions;
-// - a signed-in user adds, changes and removes a Client's Own email and Own phone, and nothing else
-//   among its contacts: the Facade emails stay the server read's (#108);
+// - a signed-in user adds, changes and removes a Client's Own email and Own phone (#108), and its
+//   Facade emails (#114), and sets nothing else among its contacts: where a Facade email forwards
+//   stays the server read's;
+// - a Facade email is on one of its Client's Facade domains: one on any other domain is refused,
+//   added or changed, whoever writes it; the migration made the Facade domains the server-read
+//   addresses use, and where a Facade email is shown is logged as a Facade phone's is (#114);
 // - every change to a Client's config is logged in its History with who and when, a server read
 //   once per Client and run, and a later read's rows also as added; a contact moved to another
 //   Client or kind is removed from one and added to the other; nobody changes or removes an entry,
@@ -33,8 +37,8 @@
 // - the CallSling connection row isn't readable at all (#84), and since Health took over its
 //   checks it holds only the last refused delivery, with no status function over it (#101);
 // - `authenticated` may TRUNCATE no public table, since row-level security doesn't cover it, and
-//   may DELETE none but the contacts, whose policy limits it to Own email and Own phone, a
-//   Client's domains, and where a Facade phone is shown (#84, #108, #111, #112);
+//   may DELETE none but a Client's contacts, its domains, and where a Facade phone or Facade email
+//   is shown (#84, #108, #111, #112, #114);
 // - the Global settings hold one row at most (#56), and a contact read from our servers is
 //   confirmed (#122);
 // - the sync's state is read-only from the browser, and its tickets aren't readable at all; a
@@ -92,7 +96,8 @@ const READ_ONLY = [
   "callsling_numbers",
 ];
 // The browser removes rows from these alone, as their policies allow: an Own email or Own phone
-// (#108), a Client's domain (#111), and where a Facade phone is shown (#112).
+// (#108) or a Facade email (#114), a Client's domain (#111), and where a Facade phone or Facade
+// email is shown (#112, #114).
 const DELETABLE = ["client_contacts", "client_domains", "where_shown"];
 // No browser reads these.
 const HIDDEN = ["callsling_sync_tickets", "callsling_connection", "callsling_recording_tries"];
@@ -100,6 +105,27 @@ const HIDDEN = ["callsling_sync_tickets", "callsling_connection", "callsling_rec
 // Rows a migration finds already there, put in just before it runs, as they were live (#99: the
 // recordings CallSling no longer has, marked gone by the migration itself). Each is checked below.
 const BEFORE = {
+  // Facade emails the server read found (#122): two on a domain no Client has yet, one on the
+  // Client's own Client site, one on another Client's site. The migration makes the Facade
+  // domains they use (#114).
+  "_facade_emails.sql": `
+    insert into public.clients (id, name) values
+      ('00000000-0000-0000-0000-00000000114a', 'Facade read A'),
+      ('00000000-0000-0000-0000-00000000114b', 'Facade read B');
+    insert into public.client_domains (client_id, name, role) values
+      ('00000000-0000-0000-0000-00000000114a', 'readsite.example', 'client_site'),
+      ('00000000-0000-0000-0000-00000000114b', 'readother.example', 'client_site');
+    insert into public.client_contacts
+      (client_id, kind, value, forwards_to, status, origin, origin_date)
+    values
+      ('00000000-0000-0000-0000-00000000114a', 'facade_email', 'info@readcow.example',
+       '{owner@gmail.example}', 'confirmed', 'server read', '2026-10-29'),
+      ('00000000-0000-0000-0000-00000000114a', 'facade_email', 'lsa@ReadCow.example', '{}',
+       'confirmed', 'server read', '2026-10-29'),
+      ('00000000-0000-0000-0000-00000000114a', 'facade_email', 'jobs@readsite.example', '{}',
+       'confirmed', 'server read', '2026-10-29'),
+      ('00000000-0000-0000-0000-00000000114a', 'facade_email', 'x@readother.example', '{}',
+       'confirmed', 'server read', '2026-10-29')`,
   // Source labels typed on the CallSling page (#32), one on a number Drainiacz has, one on a
   // number of no company; they become where those numbers are shown (#112).
   "_where_shown.sql": `
@@ -790,6 +816,9 @@ if (failures.length === 0) {
   try {
     await db.query(`insert into public.clients (id, name)
       values ('00000000-0000-0000-0000-000000000122', 'Server read check')`);
+    // A Facade email is on one of its Client's Facade domains (#114).
+    await db.query(`insert into public.client_domains (client_id, name, role)
+      values ('00000000-0000-0000-0000-000000000122', 'cow.example', 'facade_domain')`);
     await db.query(`insert into public.client_contacts (client_id, kind, value, status, origin, origin_date)
       values ('00000000-0000-0000-0000-000000000122', 'facade_email', 'info@cow.example',
           'confirmed', 'server read', '2026-10-29'),
@@ -1032,20 +1061,8 @@ if (failures.length === 0) {
   if (facadeEmailColumn.rows.length)
     fail("public.clients still has the unused facade_email column");
 
-  // The Facade emails stay the server read's, and nothing but the trigger writes the History.
-  await refusedFromBrowser(
-    `insert into public.client_contacts (client_id, kind, value)
-     values ('${client}', 'facade_email', 'new@cow.example')`,
-    "add a Facade email",
-  );
-  await refusedFromBrowser(
-    `update public.client_contacts set value = 'x@cow.example' where kind = 'facade_email'`,
-    "change a Facade email",
-  );
-  await refusedFromBrowser(
-    `delete from public.client_contacts where kind = 'facade_email'`,
-    "remove a Facade email",
-  );
+  // Nothing but the trigger writes the History, and a contact can't be added as read from our
+  // servers or given another kind. Facade emails are edited in the app since #114 (below).
   await refusedFromBrowser(
     `insert into public.client_contacts (client_id, kind, value, origin, origin_date)
      values ('${client}', 'own_email', 'a@cow.example', 'server read', '2026-10-29')`,
@@ -1389,6 +1406,12 @@ if (failures.length === 0) {
     await db.query(
       `insert into public.clients (id, name) values ($1, 'History A'), ($2, 'History B')`,
       [A, B],
+    );
+    // The Facade emails below are on A's Facade domain (#114). Moved to B outside the app, one
+    // keeps its address: the database checks an address as it is added or changed.
+    await db.query(
+      `insert into public.client_domains (client_id, name, role) values ($1, 'a.example', 'facade_domain')`,
+      [A],
     );
   } catch (error) {
     fail(`adding the History check's Clients failed: ${error.message}`);
@@ -1877,6 +1900,219 @@ if (failures.length === 0) {
     if (column.rows.length) fail("public.callsling_numbers still has the source column");
   } catch (error) {
     fail(`moving the Source labels failed: ${error.message}`);
+  }
+
+  // A Client's Facade emails, edited in the app by Facade domain (#114). Each is on one of its
+  // Client's Facade domains: one on any other domain is refused, added or changed, whoever writes
+  // it. The migration made the Facade domains the server-read addresses use (see BEFORE).
+  const readA = "00000000-0000-0000-0000-00000000114a";
+  const readB = "00000000-0000-0000-0000-00000000114b";
+  try {
+    const { rows } = await db.query(
+      `select client_id, name, role from public.client_domains
+       where name like 'read%' order by name`,
+    );
+    const got = JSON.stringify(
+      rows.map((d) => [
+        d.client_id === readA ? "A" : d.client_id === readB ? "B" : d.client_id,
+        d.name,
+        d.role,
+      ]),
+    );
+    const want = JSON.stringify([
+      ["A", "readcow.example", "facade_domain"],
+      ["B", "readother.example", "client_site"],
+      ["A", "readsite.example", "both"],
+    ]);
+    if (got !== want) fail(`the server read's Facade domains were made as ${got}, not ${want}`);
+    const logged = await db.query(
+      `select change, field, before, after, changed_by from public.config_changes
+       where client_id = $1 and table_name = 'client_domains' order by id`,
+      [readA],
+    );
+    const gotLog = JSON.stringify(
+      logged.rows.map((e) => [e.change, e.field, e.before, e.after, e.changed_by].join(" | ")),
+    );
+    const wantLog = JSON.stringify([
+      "added | domain |  | readsite.example (Client site; owner: none yet; DNS: none yet; mail: none yet) | ",
+      "changed | domain_role | readsite.example (Client site) | readsite.example (Client site and Facade domain) | ",
+      "added | domain |  | readcow.example (Facade domain; owner: none yet; DNS: none yet; mail: none yet) | ",
+    ]);
+    if (gotLog !== wantLog)
+      fail(`making the Facade domains was logged as ${gotLog}, not ${wantLog}`);
+    // Every server-read address on a domain no other Client has is on a Facade domain of its own
+    // Client; one on another Client's domain is kept, for the page to flag.
+    const unlinked = await db.query(
+      `select c.value from public.client_contacts c
+       where c.kind = 'facade_email' and c.client_id in ($1, $2) and not exists (
+         select 1 from public.client_domains d where d.client_id = c.client_id
+           and d.role <> 'client_site' and d.name = lower(split_part(c.value, '@', 2)))
+       order by c.value`,
+      [readA, readB],
+    );
+    const gotUnlinked = JSON.stringify(unlinked.rows.map((r) => r.value));
+    if (gotUnlinked !== JSON.stringify(["x@readother.example"]))
+      fail(`the server-read addresses not on their Client's Facade domain are ${gotUnlinked}`);
+  } catch (error) {
+    fail(`making the server read's Facade domains failed: ${error.message}`);
+  }
+
+  try {
+    await db.query(`insert into public.client_contacts (client_id, kind, value)
+      values ('${readA}', 'own_email', 'o@gmail.example')`);
+    await db.query(`insert into public.client_domains (client_id, name, role)
+      values ('${readA}', 'readsiteonly.example', 'client_site')`);
+  } catch (error) {
+    fail(`adding an Own email failed: ${error.message}`);
+  }
+  const facade = (client, value) =>
+    `insert into public.client_contacts (client_id, kind, value) values ('${client}', 'facade_email', '${value}')`;
+  for (const [what, write, says] of [
+    [
+      "a Facade email on a Client site's domain",
+      facade(readA, "info@readsiteonly.example"),
+      "readsiteonly.example isn't one of Facade read A's Facade domains.",
+    ],
+    [
+      "a Facade email on another Client's domain",
+      facade(readA, "info@readother.example"),
+      "readother.example isn't one of Facade read A's Facade domains.",
+    ],
+    [
+      "a Facade email on a domain nobody has",
+      facade(readA, "info@nowhere.example"),
+      "nowhere.example isn't one of Facade read A's Facade domains.",
+    ],
+    [
+      "a Facade email changed onto another domain",
+      `update public.client_contacts set value = 'info@nowhere.example' where value = 'info@readcow.example'`,
+      "nowhere.example isn't one of Facade read A's Facade domains.",
+    ],
+    [
+      "an Own email on another domain turned into a Facade email",
+      `update public.client_contacts set kind = 'facade_email' where value = 'o@gmail.example'`,
+      "gmail.example isn't one of Facade read A's Facade domains.",
+    ],
+    ["a Facade email that isn't an address", facade(readA, "readcow.example"), null],
+  ]) {
+    try {
+      await db.query(write);
+      fail(`${what} wasn't refused`);
+    } catch (error) {
+      if (says && error.message !== says)
+        fail(`${what} was refused saying "${error.message}", not "${says}"`);
+    }
+  }
+  // A Facade email on the Client's Facade domain, in any case, is taken.
+  try {
+    await db.query(facade(readA, "Sales@ReadCow.example"));
+    await db.query(facade(readA, "jobs2@readsite.example"));
+  } catch (error) {
+    fail(`a Facade email on the Client's Facade domain was refused: ${error.message}`);
+  }
+
+  // Signed in, a Facade email is added, changed and removed, a server-read one included, each in
+  // History with who; it can't be added as read from our servers, nor its forwarding or status set.
+  try {
+    const since = (await db.query(`select max(id) as id from public.config_changes`)).rows[0].id;
+    await signedIn(facade(readA, "new@readcow.example"));
+    await signedIn(
+      `update public.client_contacts set value = 'office@readcow.example' where value = 'info@readcow.example'`,
+    );
+    await signedIn(`delete from public.client_contacts where value = 'lsa@ReadCow.example'`);
+    const { rows } = await db.query(
+      `select change, field, before, after, changed_by from public.config_changes
+       where id > $1 and table_name = 'client_contacts' and field = 'facade_email' order by id`,
+      [since],
+    );
+    const got = JSON.stringify(
+      rows.map((e) => [e.change, e.before, e.after, e.changed_by].join(" | ")),
+    );
+    const want = JSON.stringify([
+      "added |  | new@readcow.example | stefan@example.com",
+      "changed | info@readcow.example | office@readcow.example | stefan@example.com",
+      "removed | lsa@ReadCow.example |  | stefan@example.com",
+    ]);
+    if (got !== want) fail(`a Facade email changed signed in was logged as ${got}, not ${want}`);
+  } catch (error) {
+    fail(`adding, changing or removing a Facade email signed in failed: ${error.message}`);
+  }
+  await refusedFromBrowser(
+    facade(readA, "elsewhere@nowhere.example"),
+    "add a Facade email on a domain that isn't the Client's",
+  );
+  await refusedFromBrowser(
+    `insert into public.client_contacts (client_id, kind, value, origin, origin_date)
+     values ('${readA}', 'facade_email', 'read@readcow.example', 'server read', '2026-10-29')`,
+    "add a Facade email as read from our servers",
+  );
+  await refusedFromBrowser(
+    `update public.client_contacts set forwards_to = '{x@y.example}' where value = 'office@readcow.example'`,
+    "set where a Facade email forwards",
+  );
+
+  // Where a Facade email is shown, as a Facade phone (#112): logged under its Client with the
+  // address. A Facade email removed first loses its places, logged with the address.
+  try {
+    const since = (await db.query(`select max(id) as id from public.config_changes`)).rows[0].id;
+    await db.query(
+      `insert into public.where_shown (contact_id, kind, domain_id)
+       select c.id, 'client_site', d.id from public.client_contacts c, public.client_domains d
+       where c.value = 'office@readcow.example' and d.name = 'readsite.example'`,
+    );
+    await db.query(
+      `update public.where_shown set kind = 'ad', domain_id = null
+       where contact_id = (select id from public.client_contacts where value = 'office@readcow.example')`,
+    );
+    await db.query(
+      `insert into public.where_shown (contact_id, kind)
+       select id, 'social_media' from public.client_contacts where value = 'office@readcow.example'`,
+    );
+    await db.query(`delete from public.client_contacts where value = 'office@readcow.example'`);
+    const { rows } = await db.query(
+      `select client_id, change, field, before, after from public.config_changes
+       where id > $1 order by id`,
+      [since],
+    );
+    const got = JSON.stringify(
+      rows.map((e) =>
+        [e.client_id === readA ? "A" : e.client_id, e.change, e.field, e.before, e.after].join(
+          " | ",
+        ),
+      ),
+    );
+    const want = JSON.stringify([
+      "A | added | where_shown |  | office@readcow.example (Client site readsite.example)",
+      "A | changed | where_shown | office@readcow.example (Client site readsite.example) | office@readcow.example (Ad)",
+      "A | added | where_shown |  | office@readcow.example (Social media)",
+      "A | removed | where_shown | office@readcow.example (Ad) | ",
+      "A | removed | where_shown | office@readcow.example (Social media) | ",
+      "A | changed | forwards_to | office@readcow.example → owner@gmail.example | office@readcow.example → nowhere",
+      "A | removed | facade_email | office@readcow.example | ",
+    ]);
+    if (got !== want) fail(`where a Facade email is shown was logged as ${got}, not ${want}`);
+  } catch (error) {
+    fail(`where a Facade email is shown failed: ${error.message}`);
+  }
+  for (const [what, write] of [
+    [
+      "a place for both a number and an address",
+      `insert into public.where_shown (tracking_number_id, contact_id, kind)
+       select 'n1', id, 'ad' from public.client_contacts where value = 'new@readcow.example'`,
+    ],
+    ["a place for neither", `insert into public.where_shown (kind) values ('ad')`],
+    [
+      "a place for an Own email",
+      `insert into public.where_shown (contact_id, kind)
+       select id, 'ad' from public.client_contacts where value = 'o@gmail.example'`,
+    ],
+  ]) {
+    try {
+      await db.query(write);
+      fail(`${what} wasn't refused`);
+    } catch {
+      // refused, as it should be
+    }
   }
 
   for (const change of [
