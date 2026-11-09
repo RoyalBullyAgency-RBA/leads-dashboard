@@ -81,6 +81,29 @@ they share a phone number or an email; a shared name or address only suggests it
 decide.
 _Avoid_: Prospect, enquiry, contact
 
+## Whether a Lead was reached
+
+Each is worked out from the Lead's Messages as the app sees them. A call the Client returns
+from its own phone can't be seen.
+
+**Reached**:
+A Lead who has had two-way contact with the Client: an answered call, or a reply from the
+Client (a call, text or email) after the person reached out.
+_Avoid_: Contacted, called back
+
+**Never reached**:
+A Lead who has had no two-way contact with the Client.
+_Avoid_: Missed lead, lost lead
+
+**Back in touch**:
+A Reached Lead who reached out again after their first two-way contact.
+_Avoid_: Follow-up (for this sense), repeat caller
+
+**Needs follow-up**:
+A Reached Lead whose latest Message is from the person (a missed call, a text or an email), so
+the next move looks like the Client's.
+_Avoid_: Waiting on a call back, Back in touch
+
 ## The Client's side
 
 Leads are Royal Bully's own record. Jobs are the Client's, read from its Jobs CRM to see which
