@@ -95,14 +95,10 @@ _Avoid_: Contacted, called back
 A Lead who has had no two-way contact with the Client.
 _Avoid_: Missed lead, lost lead
 
-**Back in touch**:
-A Reached Lead who reached out again after their first two-way contact.
-_Avoid_: Follow-up (for this sense), repeat caller
-
 **Needs follow-up**:
 A Reached Lead whose latest Message is from the person (a missed call, a text or an email), so
 the next move looks like the Client's.
-_Avoid_: Waiting on a call back, Back in touch
+_Avoid_: Follow-up on its own, waiting on a call back
 
 ## The Client's side
 
