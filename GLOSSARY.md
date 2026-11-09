@@ -9,15 +9,32 @@ where those leads go. Definitions here govern dashboard work.
 A business Royal Bully Agency serves, such as Flying Cow Roofing.
 _Avoid_: Customer, account
 
+**Fact**:
+Something true about a Client that Royal Bully keeps once and uses wherever it's needed, such as
+its Legal business name, EIN or Services list. A fact either is typed in by staff or comes from
+the platform that holds it, such as a Client's numbers in Twilio. A fact with nothing in it is
+"None yet" if nobody has looked, or "None" if someone looked and there isn't one, with the
+reason ("site run by another vendor").
+_Avoid_: Field, setting, detail, info
+
 **Legal business name**:
-The name a Client is registered under, which its EIN and A2P registration carry, such as "John's
-Roofing and Gutters".
+The name a Client is registered under, which its EIN letter, A2P registration and other documents
+carry, and nothing else, such as "WB Roofing LLC".
 _Avoid_: Company name, entity name
 
 **Public business name**:
-The name a Client's site shows the public, which ads and the voice agent's greeting use too, such
-as "John's Roofing".
+The name a Client presents itself under to everyone: its site, ads, texts and the voice agent's
+greeting, such as "Flying Cow Roofing".
 _Avoid_: Stage name, brand name, DBA, display name
+
+**Authorized representative**:
+The person at a Client who vouches for its A2P registration, holding one of the positions Twilio
+accepts (Director, GM, VP, CEO, CFO, General Counsel). A Client has one, sometimes two.
+_Avoid_: Contact person, A2P contact, owner (who may not be the representative)
+
+**Services list**:
+The work a Client does, and the work it says no to, that its voice agent answers callers from.
+_Avoid_: Offerings, knowledge base
 
 **Client site**:
 A published Lovable project owned by a Client, not Royal Bully's own site or software, that the
