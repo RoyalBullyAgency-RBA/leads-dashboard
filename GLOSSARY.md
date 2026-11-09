@@ -17,6 +17,17 @@ the platform that holds it, such as a Client's numbers in Twilio. A fact with no
 reason ("site run by another vendor").
 _Avoid_: Field, setting, detail, info
 
+**Suggested fact**:
+A Fact found by research, kept with its source and proof (a link to open, or a document), that
+nobody at the Client has said yes to yet.
+_Avoid_: Unverified, guess, draft
+
+**Confirmed fact**:
+A Fact the Client, Michael or a document has said yes to, or a platform has accepted (Twilio
+approving an A2P registration confirms the facts it was filed with). Changing its value makes it
+a Suggested fact again.
+_Avoid_: Verified, approved, checked
+
 **Legal business name**:
 The name a Client is registered under, which its EIN letter, A2P registration and other documents
 carry, and nothing else, such as "WB Roofing LLC".
