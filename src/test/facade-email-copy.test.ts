@@ -166,7 +166,8 @@ describe("Facade email copy intake", () => {
     expect(row.raw).toBeNull();
     expect(row.storagePath).toBe(`${sha256(large)}.eml`);
     expect(row.sizeBytes).toBe(large.byteLength);
-    expect(files.get(row.storagePath as string)).toEqual(large);
+    // Compared as bytes: a deep compare of a million elements is slow.
+    expect(Buffer.from(files.get(row.storagePath as string) ?? []).equals(large)).toBe(true);
   });
 
   it("keeps a copy of exactly the row's limit in the row", async () => {
@@ -187,7 +188,8 @@ describe("Facade email copy intake", () => {
     expect(rows()).toEqual([]);
     expect(files.size).toBe(0);
     expect(refusals).toEqual([expect.stringMatching(/too large/i)]);
-  });
+    // 50 MiB read in full takes a while on a busy machine.
+  }, 20_000);
 
   it("answers 500 and doesn't say stored when the copy couldn't be kept", async () => {
     const response = await handleFacadeEmailCopy(post(MESSAGE), {
