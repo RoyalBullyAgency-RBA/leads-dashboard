@@ -82,7 +82,7 @@ function FactLine({ clientId, fact }: { clientId: string; fact: Fact }) {
           <>
             <FactShown fact={fact} />
             {mode === "confirm" && fact.row ? (
-              <ConfirmForm seen={fact.row} label={fact.label} done={done} />
+              <ConfirmForm opened={fact.row} label={fact.label} done={done} />
             ) : (
               <div className="mt-1.5 flex flex-wrap gap-3">
                 <button
@@ -210,7 +210,10 @@ function FactEditor({ clientId, fact, done }: { clientId: string; fact: Fact; do
   const saveValue = useSaveFactValue();
   const saveNone = useSaveFactNone();
   const pending = saveValue.isPending || saveNone.isPending;
-  const seen = fact.row;
+  // The row as it was when the editor opened: a refetch meanwhile may bring someone else's change,
+  // and the draft was typed over this one, so the write is guarded on it and refused if it moved
+  // (#204, F4). No row seen means a new Fact, refused if one was added meanwhile.
+  const [seen] = useState(fact.row);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -338,7 +341,17 @@ function Labelled({ label, children }: { label: string; children: ReactNode }) {
 }
 
 // Who said yes: the Client, Michael, a document. The database dates it.
-function ConfirmForm({ seen, label, done }: { seen: FactRow; label: string; done: () => void }) {
+// It confirms the row shown when it opened, not one a refetch brought meanwhile (#204, F4).
+function ConfirmForm({
+  opened,
+  label,
+  done,
+}: {
+  opened: FactRow;
+  label: string;
+  done: () => void;
+}) {
+  const [seen] = useState(opened);
   const [confirmedBy, setConfirmedBy] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const confirm = useConfirmFact();
