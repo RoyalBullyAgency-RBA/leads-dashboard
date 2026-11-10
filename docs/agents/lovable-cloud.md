@@ -138,3 +138,18 @@ public.health_changes order by id desc limit 10`.
   `callsling-sync` unchanged. Deployed, it still answers a request without a ticket with its 401;
   within 15 minutes `select key, status from public.health where key in ('server', 'api-key',
 'signature-key')` has rows.
+
+## The Facade email copy
+
+- `*_facade_email_copies.sql` (#200) adds the copies table, the intake's last refusal, the
+  functions the intake writes through, Health's `facade-email`/`copy` row (recorded once by the
+  file itself) and the private bucket `facade-email-copies` for copies over 1 MiB.
+  `*_facade_email_copies_timer.sql` schedules `facade-email-health` every 5 minutes, straight in
+  SQL: no function to deploy, no ticket. Apply both through `query_database`, in order.
+- `facade-email-copy` is a new function, so ask Lovable to deploy it. Deployed, it answers a `GET`
+  with its own 405 "Only POST is accepted"; missing, 404.
+- **Stefan sets the Lovable Cloud secret `FACADE_EMAIL_COPY_SECRET`**; until then every copy is
+  refused with 503. The value is the servers' shared secret (`facade-email/README.md`).
+- Check it with `query_database`: `select status, message from public.health where system =
+'facade-email'`, and `select jobname, schedule, active from cron.job where jobname =
+'facade-email-health'`.
