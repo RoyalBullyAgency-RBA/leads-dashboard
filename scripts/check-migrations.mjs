@@ -53,12 +53,19 @@
 //   since" is kept while a row stays failed; the database's own check rates the sync, webhook and
 //   refused-deliveries rows as spec #95 says (#96), and a failed sync run is "not reached" only when
 //   the chain's failure was recorded by that run or since (#98).
+// - a Facade email copy is kept word for word with its envelope recipient, and the same copy again
+//   keeps nothing new; it is tied to the Client with that Facade email, or the one Client using
+//   its domain, and kept with no Client otherwise. Health's Facade email copy row shows the last
+//   copy, the last refusal and the copies to unknown domains. The copies are read-only from the
+//   browser, the intake's last refusal isn't readable, and no browser role runs the intake's
+//   functions (#200).
 //
 // Supabase grants every new public table to anon and authenticated by default, and the stub does
 // the same. So a table whose migration forgets to revoke anon's grants fails here, and a read-only
 // table whose migration forgets to revoke the writes fails as it would be writable live (#63: the
 // two 2026-10-17 CallSling tables had kept anon's grants until *_callsling_tables_revoke_anon.sql).
 import { PGlite } from "@electric-sql/pglite";
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -89,12 +96,18 @@ const READ_ONLY = [
   "callsling_recordings",
   "health",
   "health_changes",
+  "facade_email_copies",
 ];
 // The browser removes rows from these alone, as their policies allow: an Own email or Own phone
 // (#108).
 const DELETABLE = ["client_contacts"];
 // No browser reads these.
-const HIDDEN = ["callsling_sync_tickets", "callsling_connection", "callsling_recording_tries"];
+const HIDDEN = [
+  "callsling_sync_tickets",
+  "callsling_connection",
+  "callsling_recording_tries",
+  "facade_email_intake",
+];
 
 // Rows a migration finds already there, put in just before it runs, as they were live (#99: the
 // recordings CallSling no longer has, marked gone by the migration itself). Each is checked below.
@@ -1767,6 +1780,121 @@ if (failures.length === 0) {
     if (rows[0].signed_in || rows[0].anon) fail("a browser role can run the fill-in");
   } catch (error) {
     fail(`the fill-in's grants couldn't be read: ${error.message}`);
+  }
+
+  // Facade email copies (#200): kept once, word for word, tied to their Client by the address, and
+  // Health's row follows them.
+  try {
+    await db.query(`insert into public.clients (id, name)
+      values ('00000000-0000-0000-0000-000000000200', 'Copy check roofing'),
+             ('00000000-0000-0000-0000-000000000201', 'Copy check gutters')`);
+    await db.query(`insert into public.client_contacts (client_id, kind, value, status, origin, origin_date)
+      values ('00000000-0000-0000-0000-000000000200', 'facade_email', ' Info@Roof-copy.example ',
+          'confirmed', 'server read', '2026-11-11'),
+        ('00000000-0000-0000-0000-000000000200', 'facade_email', 'quotes@shared-copy.example',
+          'confirmed', 'server read', '2026-11-11'),
+        ('00000000-0000-0000-0000-000000000201', 'facade_email', 'hello@shared-copy.example',
+          'confirmed', 'server read', '2026-11-11')`);
+    // A byte that isn't UTF-8, as mail may carry.
+    const raw = Buffer.from("From: a@b.example\r\nSubject: Caf\xe9\r\n\r\nbody", "latin1");
+    const store = async (recipient, bytes = raw, path = null) => {
+      const sha = createHash("sha256").update(bytes).digest("hex");
+      const { rows } = await db.query(
+        `select public.store_facade_email_copy($1, $2, $3, $4, $5) as outcome`,
+        [sha, recipient, bytes.length, path ? null : bytes, path],
+      );
+      return { outcome: rows[0].outcome, sha };
+    };
+    const copyOf = async (sha, recipient) =>
+      (
+        await db.query(
+          `select client_id, raw, storage_path, envelope_recipient from public.facade_email_copies
+           where sha256 = $1 and lower(envelope_recipient) = lower($2)`,
+          [sha, recipient],
+        )
+      ).rows;
+    const clientOf = async (sha, recipient) => (await copyOf(sha, recipient))[0]?.client_id;
+    const healthRow = async () =>
+      (
+        await db.query(
+          `select status, message from public.health where system = 'facade-email' and key = 'copy'`,
+        )
+      ).rows[0];
+
+    if (!(await healthRow())) fail("Health has no Facade email copy row before the first copy");
+
+    const first = await store("info@roof-copy.example");
+    const again = await store("INFO@roof-copy.example");
+    if (first.outcome !== "stored" || again.outcome !== "repeat")
+      fail(`the same Facade email copy twice was ${first.outcome}, then ${again.outcome}`);
+    const kept = await copyOf(first.sha, "info@roof-copy.example");
+    if (kept.length !== 1) fail(`the same Facade email copy twice kept ${kept.length} rows`);
+    else {
+      if (!Buffer.from(kept[0].raw).equals(raw))
+        fail("a Facade email copy wasn't kept word for word");
+      if (kept[0].envelope_recipient !== "info@roof-copy.example")
+        fail(`a Facade email copy kept ${kept[0].envelope_recipient} as its envelope recipient`);
+      if (kept[0].client_id !== "00000000-0000-0000-0000-000000000200")
+        fail("a copy to a Client's Facade email wasn't tied to that Client");
+    }
+
+    const catchAll = await store("made.up@roof-copy.example");
+    if (catchAll.outcome !== "stored")
+      fail("the same message to another address wasn't kept as its own copy");
+    if ((await clientOf(catchAll.sha, "made.up@roof-copy.example")) !==
+        "00000000-0000-0000-0000-000000000200")
+      fail("a catch-all copy wasn't tied to the one Client using its domain");
+
+    if ((await clientOf((await store("hello@shared-copy.example")).sha, "hello@shared-copy.example")) !==
+        "00000000-0000-0000-0000-000000000201")
+      fail("a copy to a shared domain wasn't tied to the Client with that exact Facade email");
+    if ((await clientOf((await store("nobody@shared-copy.example")).sha, "nobody@shared-copy.example")) !==
+        null)
+      fail("a catch-all copy to a domain two Clients use was tied to one of them");
+
+    let row = await healthRow();
+    if (row.status !== "warn" || !/^Last copy .*Z, to nobody@shared-copy\.example\./.test(row.message))
+      fail(`after copies, Health's Facade email copy row is ${JSON.stringify(row)}`);
+    if (!/None refused\./.test(row.message) || !/1 copy to a domain no Client/.test(row.message))
+      fail(`Health's Facade email copy row doesn't count the unknown domain: ${row.message}`);
+
+    const large = await store("info@unknown-copy.example", Buffer.from("large"), "abc.eml");
+    const largeRow = (await copyOf(large.sha, "info@unknown-copy.example"))[0];
+    if (largeRow?.raw !== null || largeRow?.storage_path !== "abc.eml" || largeRow?.client_id !== null)
+      fail(`a large copy to an unknown domain is ${JSON.stringify(largeRow)}`);
+    if (!/2 copies to a domain no Client/.test((await healthRow()).message))
+      fail("Health's Facade email copy row didn't count a second unknown domain");
+
+    await db.query(`select public.record_facade_email_refusal('No X-Facade-Email-Secret header')`);
+    row = await healthRow();
+    if (row.status !== "warn" || !/Last refusal .*Z: No X-Facade-Email-Secret header\./.test(row.message))
+      fail(`after a refusal, Health's Facade email copy row is ${JSON.stringify(row)}`);
+
+    // A week on from the unknown domains, with a copy since the refusal, it's for reading only.
+    await db.query(`update public.facade_email_copies set received_at = now() - interval '8 days'`);
+    await db.query(`update public.facade_email_intake set last_refused_at = now() - interval '9 days'`);
+    await db.query(`select public.check_facade_email_health()`);
+    if ((await healthRow()).status !== "info")
+      fail("Health's Facade email copy row stays amber after a quiet week");
+  } catch (error) {
+    fail(`Facade email copies failed: ${error.message}`);
+  }
+  try {
+    for (const fn of [
+      "public.store_facade_email_copy(text, text, integer, bytea, text)",
+      "public.record_facade_email_refusal(text)",
+      "public.check_facade_email_health()",
+      "public.facade_email_client(text)",
+    ]) {
+      const { rows } = await db.query(
+        `select has_function_privilege('authenticated', $1, 'execute') as signed_in,
+                has_function_privilege('anon', $1, 'execute') as anon`,
+        [fn],
+      );
+      if (rows[0].signed_in || rows[0].anon) fail(`a browser role can run ${fn}`);
+    }
+  } catch (error) {
+    fail(`the Facade email copy functions' grants couldn't be read: ${error.message}`);
   }
 }
 
