@@ -14,6 +14,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { StoredApiRow } from "@/lib/callsling";
 import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
+import { factHistoryLabels } from "@/lib/facts";
 import { trackingNumbersOf } from "@/lib/messages";
 import type { SeenNumber } from "@/lib/routing";
 
@@ -355,6 +356,8 @@ const FIELD_LABELS: Record<string, string> = {
   service_area: "Service area",
   owner_name: "Owner's name",
   callsling_company: "CallSling company",
+  // A Fact's value, status, source and proof link (#187).
+  ...factHistoryLabels(),
 };
 
 // A Client's History, newest first; two entries of one moment in the order they were written.
