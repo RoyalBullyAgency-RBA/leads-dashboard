@@ -32,7 +32,11 @@
 //   checks it holds only the last refused delivery, with no status function over it (#101);
 // - `authenticated` may TRUNCATE no public table, since row-level security doesn't cover it, and
 //   may DELETE none but the contacts, whose policy limits it to Own email and Own phone (#84,
-//   #108);
+//   #108), and the platform links, cleared back to None yet (#191);
+// - a Client's platform link (Twilio subaccount, GHL location, Vapi assistant) is an ID of its
+//   platform's shape or None with a reason; an ID another Client has is refused, naming that
+//   Client; each link set, changed, cleared or moved is logged in History, and the browser never
+//   moves one to another Client or platform (#191);
 // - the Global settings hold one row at most (#56), and a contact read from our servers is
 //   confirmed (#122);
 // - the sync's state is read-only from the browser, and its tickets aren't readable at all; a
@@ -91,8 +95,8 @@ const READ_ONLY = [
   "health_changes",
 ];
 // The browser removes rows from these alone, as their policies allow: an Own email or Own phone
-// (#108).
-const DELETABLE = ["client_contacts"];
+// (#108), and a platform link cleared back to None yet (#191).
+const DELETABLE = ["client_contacts", "client_platform_links"];
 // No browser reads these.
 const HIDDEN = ["callsling_sync_tickets", "callsling_connection", "callsling_recording_tries"];
 
@@ -1180,6 +1184,13 @@ if (failures.length === 0) {
   const contact = (value, { kind = "facade_email", forwards = "{}", status = "confirmed" } = {}) =>
     `insert into public.client_contacts (client_id, kind, value, forwards_to, status)
      values ('${A}', '${kind}', '${value}', '${forwards}', '${status}')`;
+  const SID1 = `AC${"1".repeat(32)}`;
+  const VAPI1 = "11111111-1111-4111-8111-111111111111";
+  const VAPI2 = "22222222-2222-4222-8222-222222222222";
+  const noLinks = "delete from public.client_platform_links";
+  const link = (client, platform, id, reason = null) =>
+    `insert into public.client_platform_links (client_id, platform, external_id, none_reason)
+     values ('${client}', '${platform}', ${id ? `'${id}'` : "null"}, ${reason ? `'${reason}'` : "null"})`;
   const company = (id, client) =>
     `insert into public.callsling_companies (company_id, company_name, client_id)
      values ('${id}', 'H${id}', ${client ? `'${client}'` : "null"})`;
@@ -1510,6 +1521,64 @@ if (failures.length === 0) {
       `delete from public.callsling_companies where company_id = '910009'`,
       [],
     ],
+    // A platform link (#191): set, changed, cleared, and moved outside the app. Each case starts
+    // with no links, so a Client's one link per platform is free.
+    [
+      "a Twilio subaccount linked",
+      [noLinks],
+      link(A, "twilio", SID1),
+      [`A | changed | twilio_link |  | ${SID1}`],
+    ],
+    [
+      "a GHL location marked None with a reason",
+      [noLinks],
+      link(A, "ghl", null, "not in GHL"),
+      ["A | changed | ghl_link |  | None (not in GHL)"],
+    ],
+    [
+      "a Vapi assistant's ID changed",
+      [noLinks, link(A, "vapi", VAPI1)],
+      `update public.client_platform_links set external_id = '${VAPI2}' where client_id = '${A}'`,
+      [`A | changed | vapi_link | ${VAPI1} | ${VAPI2}`],
+    ],
+    [
+      "a linked GHL location marked None",
+      [noLinks, link(A, "ghl", "LocA1")],
+      `update public.client_platform_links set external_id = null, none_reason = 'not in GHL'
+       where client_id = '${A}'`,
+      ["A | changed | ghl_link | LocA1 | None (not in GHL)"],
+    ],
+    [
+      "a None link's reason changed",
+      [noLinks, link(A, "twilio", null, "not texting yet")],
+      `update public.client_platform_links set none_reason = 'texts by another vendor'
+       where client_id = '${A}'`,
+      ["A | changed | twilio_link | None (not texting yet) | None (texts by another vendor)"],
+    ],
+    [
+      "a platform link cleared",
+      [noLinks, link(A, "twilio", SID1)],
+      `delete from public.client_platform_links where client_id = '${A}'`,
+      [`A | changed | twilio_link | ${SID1} | `],
+    ],
+    [
+      "a platform link moved to another Client",
+      [noLinks, link(A, "ghl", "LocA1")],
+      `update public.client_platform_links set client_id = '${B}' where client_id = '${A}'`,
+      ["A | changed | ghl_link | LocA1 | ", "B | changed | ghl_link |  | LocA1"],
+    ],
+    [
+      "a platform link moved to another platform",
+      [noLinks, link(A, "ghl", null, "not in GHL")],
+      `update public.client_platform_links set platform = 'vapi' where client_id = '${A}'`,
+      ["A | changed | ghl_link | None (not in GHL) | ", "A | changed | vapi_link |  | None (not in GHL)"],
+    ],
+    [
+      "a platform link written again as it was",
+      [noLinks, link(A, "twilio", SID1)],
+      `update public.client_platform_links set external_id = external_id, none_reason = none_reason`,
+      [],
+    ],
   ];
   try {
     await db.query(
@@ -1563,6 +1632,106 @@ if (failures.length === 0) {
       // refused, as it should be
     }
   }
+  // A platform link (#191): an ID another Client has is refused naming that Client; a link is an
+  // ID of its platform's shape or None with a reason, never blank, both or neither. The browser
+  // sets, changes and clears a link, logged as the signed-in user, and never moves one.
+  try {
+    await db.query(noLinks);
+    await db.query(link(A, "twilio", SID1));
+    try {
+      await db.query(link(B, "twilio", SID1));
+      fail("a Twilio subaccount already linked to another Client was linked again");
+    } catch (error) {
+      const { rows } = await db.query(`select name from public.clients where id = $1`, [A]);
+      const want = `Twilio subaccount ${SID1} is already linked to ${rows[0].name}.`;
+      if (error.message !== want)
+        fail(`a shared Twilio subaccount was refused as "${error.message}", not "${want}"`);
+    }
+  } catch (error) {
+    fail(`checking a shared Twilio subaccount failed: ${error.message}`);
+  }
+  try {
+    await db.query(noLinks);
+    await db.query(link(A, "ghl", "LocA1"));
+    try {
+      await db.query(
+        `insert into public.client_platform_links (client_id, platform, external_id)
+         values ('${B}', 'ghl', 'LocB2')`,
+      );
+      await db.query(
+        `update public.client_platform_links set external_id = 'LocA1' where client_id = '${B}'`,
+      );
+      fail("a GHL location already linked to another Client was given to a second");
+    } catch (error) {
+      if (!/^GHL location LocA1 is already linked to History A\b/.test(error.message))
+        fail(`changing to a shared GHL location was refused as "${error.message}"`);
+    }
+    // The same ID on two platforms isn't a clash: the index is per platform.
+    await db.query(link(A, "vapi", VAPI1));
+    await db.query(noLinks);
+  } catch (error) {
+    fail(`checking a shared GHL location failed: ${error.message}`);
+  }
+  for (const [what, platform, id, reason] of [
+    ["a blank ID", "ghl", "  ", null],
+    ["a blank reason", "ghl", null, "  "],
+    ["neither an ID nor a reason", "ghl", null, null],
+    ["both an ID and a reason", "ghl", "LocA1", "not in GHL"],
+    ["a Twilio Auth token as a SID", "twilio", "1".repeat(32), null],
+    ["an Account SID with uppercase hex", "twilio", `AC${"A".repeat(32)}`, null],
+    ["a Vapi assistant ID that isn't a UUID", "vapi", "assistant-1", null],
+    ["a GHL location ID with spaces", "ghl", "Loc A1", null],
+    ["an unknown platform", "callsling", "123", null],
+  ]) {
+    try {
+      await db.query(noLinks);
+      await db.query(link(A, platform, id, reason));
+      fail(`a platform link with ${what} wasn't refused`);
+    } catch {
+      // refused, as it should be
+    }
+  }
+  try {
+    await db.query(noLinks);
+    const since = (await db.query(`select max(id) as id from public.config_changes`)).rows[0].id;
+    await signedIn(
+      `insert into public.client_platform_links (client_id, platform, external_id)
+       values ($1, 'twilio', $2)`,
+      [A, SID1],
+    );
+    await signedIn(
+      `update public.client_platform_links set external_id = null, none_reason = 'not texting'
+       where client_id = $1 and platform = 'twilio'`,
+      [A],
+    );
+    await signedIn(`delete from public.client_platform_links where client_id = $1`, [A]);
+    const { rows } = await db.query(
+      `select change, field, before, after, changed_by from public.config_changes
+       where id > $1 order by id`,
+      [since],
+    );
+    const got = JSON.stringify(
+      rows.map((e) => [e.change, e.field, e.before, e.after, e.changed_by].join(" | ")),
+    );
+    const want = JSON.stringify([
+      `changed | twilio_link |  | ${SID1} | stefan@example.com`,
+      `changed | twilio_link | ${SID1} | None (not texting) | stefan@example.com`,
+      "changed | twilio_link | None (not texting) |  | stefan@example.com",
+    ]);
+    if (got !== want) fail(`a signed-in user's platform links were logged as ${got}, not ${want}`);
+    await db.query(link(A, "ghl", "LocA1"));
+    await refusedFromBrowser(
+      `update public.client_platform_links set client_id = '${B}' where client_id = '${A}'`,
+      "move a platform link to another Client",
+    );
+    await refusedFromBrowser(
+      `update public.client_platform_links set platform = 'vapi' where client_id = '${A}'`,
+      "move a platform link to another platform",
+    );
+    await db.query(noLinks);
+  } catch (error) {
+    fail(`a signed-in user's platform link failed: ${error.message}`);
+  }
   // Each refused, so nothing goes unlogged. SVI Insurance Group, seeded with no contacts, links or
   // History, is the Client nothing else would stop.
   for (const [what, write] of [
@@ -1574,6 +1743,7 @@ if (failures.length === 0) {
     ["the Clients truncated", "truncate public.clients"],
     ["the contacts truncated", "truncate public.client_contacts"],
     ["the CallSling companies truncated", "truncate public.callsling_companies"],
+    ["the platform links truncated", "truncate public.client_platform_links"],
   ]) {
     try {
       await db.query(write);
