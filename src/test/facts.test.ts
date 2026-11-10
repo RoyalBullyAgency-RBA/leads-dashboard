@@ -134,9 +134,7 @@ describe("a Fact's value as typed", () => {
   });
 
   it("None needs a reason, and confirming needs who confirmed it", () => {
-    expect(factNoneProblem("  ")).toBe(
-      'Say why it\'s None, such as "site run by another vendor".',
-    );
+    expect(factNoneProblem("  ")).toBe('Say why it\'s None, such as "site run by another vendor".');
     expect(factNoneProblem("site run by another vendor")).toBeNull();
     expect(confirmationProblem("")).toBe("Say who confirmed it, such as Michael or the Client.");
     expect(confirmationProblem("Michael")).toBeNull();

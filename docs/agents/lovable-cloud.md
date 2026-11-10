@@ -109,7 +109,8 @@ cron.job_run_details where command like '%fill_in_callsling%' order by start_tim
   - every public table has row-level security;
   - the anon role can do nothing, through a grant to PUBLIC included;
   - `authenticated` may TRUNCATE no public table (#84), and may DELETE none but
-    `client_contacts`, whose policy limits it to Own email and Own phone (#108);
+    `client_contacts`, whose policy limits it to Own email and Own phone (#108), and
+    `client_facts`, where removing a Fact makes it None yet again (#187);
   - a CallSling delivery is always stored, whatever its payload.
 
   CI runs it on every push.

@@ -32,7 +32,12 @@
 //   checks it holds only the last refused delivery, with no status function over it (#101);
 // - `authenticated` may TRUNCATE no public table, since row-level security doesn't cover it, and
 //   may DELETE none but the contacts, whose policy limits it to Own email and Own phone (#84,
-//   #108);
+//   #108), and a Client's Facts (#187);
+// - a Client's Fact is a value or None with a reason; a value written by anyone, the app or
+//   outside it, is Suggested, and a changed one goes back to Suggested with its confirmation
+//   cleared; Confirmed names who confirmed it; who entered it and when are the database's; each
+//   add, change and removal, the status change included, is logged in the Client's History; a
+//   Fact never moves to another Client or key, and the table is never truncated (#187);
 // - the Global settings hold one row at most (#56), and a contact read from our servers is
 //   confirmed (#122);
 // - the sync's state is read-only from the browser, and its tickets aren't readable at all; a
@@ -91,8 +96,8 @@ const READ_ONLY = [
   "health_changes",
 ];
 // The browser removes rows from these alone, as their policies allow: an Own email or Own phone
-// (#108).
-const DELETABLE = ["client_contacts"];
+// (#108), and a Fact, which makes it None yet again (#187).
+const DELETABLE = ["client_contacts", "client_facts"];
 // No browser reads these.
 const HIDDEN = ["callsling_sync_tickets", "callsling_connection", "callsling_recording_tries"];
 
@@ -1767,6 +1772,248 @@ if (failures.length === 0) {
     if (rows[0].signed_in || rows[0].anon) fail("a browser role can run the fill-in");
   } catch (error) {
     fail(`the fill-in's grants couldn't be read: ${error.message}`);
+  }
+
+  // A Client's Facts (#187). Client F's Facts are written from the app and outside it; after each
+  // write the Fact's state is compared, and at the end its History.
+  const F = "00000000-0000-0000-0000-00000000f187";
+  const fact = async (key) =>
+    (
+      await db.query(
+        `select value #>> '{}' as value, none_reason, status, source, proof_url, confirmed_by,
+           confirmed_at is not null as dated, entered_by
+         from public.client_facts where client_id = $1 and key = $2`,
+        [F, key],
+      )
+    ).rows[0] ?? null;
+  const factIs = async (what, key, want) => {
+    const got = await fact(key);
+    const shown = got && { ...got, confirmed_at: undefined };
+    if (JSON.stringify(shown) !== JSON.stringify(want && { ...want, confirmed_at: undefined }))
+      fail(`${what}: the Fact is ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
+  };
+  const suggested = (value, over = {}) => ({
+    value,
+    none_reason: null,
+    status: "suggested",
+    source: null,
+    proof_url: null,
+    confirmed_by: null,
+    dated: false,
+    entered_by: "stefan@example.com",
+    ...over,
+  });
+  const factId = async (key) =>
+    (
+      await db.query(`select id from public.client_facts where client_id = $1 and key = $2`, [
+        F,
+        key,
+      ])
+    ).rows[0].id;
+  try {
+    await db.query(`insert into public.clients (id, name) values ($1, 'Facts F')`, [F]);
+  } catch (error) {
+    fail(`adding the Facts check's Client failed: ${error.message}`);
+  }
+  try {
+    // From the app.
+    await refusedFromBrowser(
+      `insert into public.client_facts (client_id, key, value, status, confirmed_by)
+       values ('${F}', 'ein', '"12-3456789"', 'confirmed', 'Michael')`,
+      "add a Fact already Confirmed",
+    );
+    await signedIn(
+      `insert into public.client_facts (client_id, key, value, source, proof_url)
+       values ($1, 'legal_business_name', '"Example Roofing LLC"', 'Texas Comptroller',
+         'https://comptroller.example/1')`,
+      [F],
+    );
+    await factIs(
+      "a value added in the app",
+      "legal_business_name",
+      suggested("Example Roofing LLC", {
+        source: "Texas Comptroller",
+        proof_url: "https://comptroller.example/1",
+      }),
+    );
+    const legal = await factId("legal_business_name");
+    await signedIn(
+      `update public.client_facts set status = 'confirmed', confirmed_by = 'Michael'
+       where id = $1`,
+      [legal],
+    );
+    await factIs(
+      "a value confirmed in the app",
+      "legal_business_name",
+      suggested("Example Roofing LLC", {
+        status: "confirmed",
+        confirmed_by: "Michael",
+        dated: true,
+        source: "Texas Comptroller",
+        proof_url: "https://comptroller.example/1",
+      }),
+    );
+    await signedIn(`update public.client_facts set source = 'EIN letter' where id = $1`, [legal]);
+    if ((await fact("legal_business_name")).status !== "confirmed")
+      fail("a Confirmed Fact's new source made it Suggested; only a new value should");
+    await signedIn(
+      `update public.client_facts set value = '"Example Roofing and Gutters LLC"' where id = $1`,
+      [legal],
+    );
+    await factIs(
+      "a Confirmed value changed in the app",
+      "legal_business_name",
+      suggested("Example Roofing and Gutters LLC", {
+        source: "EIN letter",
+        proof_url: "https://comptroller.example/1",
+      }),
+    );
+    await signedIn(
+      `update public.client_facts
+       set value = null, none_reason = 'Not registered yet', source = null, proof_url = null
+       where id = $1`,
+      [legal],
+    );
+    await factIs("a value made None in the app", "legal_business_name", {
+      value: null,
+      none_reason: "Not registered yet",
+      status: null,
+      source: null,
+      proof_url: null,
+      confirmed_by: null,
+      dated: false,
+      entered_by: "stefan@example.com",
+    });
+    await signedIn(`delete from public.client_facts where id = $1`, [legal]);
+    await factIs("a Fact removed in the app", "legal_business_name", null);
+    await refusedFromBrowser(
+      `update public.client_facts set entered_by = 'someone@example.com'`,
+      "say who entered a Fact",
+    );
+  } catch (error) {
+    fail(`writing a Client's Facts in the app failed: ${error.message}`);
+  }
+  try {
+    // Outside the app, as Claude's data step may: a value written straight to the database is
+    // Suggested all the same, entered by no one named.
+    await db.query(
+      `insert into public.client_facts
+         (client_id, key, value, status, confirmed_by, confirmed_at, entered_by)
+       values ($1, 'ein', '"12-3456789"', 'confirmed', 'Michael', now(), 'someone@example.com')`,
+      [F],
+    );
+    await factIs(
+      "a value added already Confirmed outside the app",
+      "ein",
+      suggested("12-3456789", { entered_by: null }),
+    );
+    await db.query(
+      `update public.client_facts set status = 'confirmed', confirmed_by = 'The EIN letter'
+       where client_id = $1 and key = 'ein'`,
+      [F],
+    );
+    await db.query(
+      `update public.client_facts set value = '"98-7654321"', status = 'confirmed'
+       where client_id = $1 and key = 'ein'`,
+      [F],
+    );
+    await factIs(
+      "a Confirmed value changed outside the app",
+      "ein",
+      suggested("98-7654321", { entered_by: null }),
+    );
+  } catch (error) {
+    fail(`writing a Client's Facts outside the app failed: ${error.message}`);
+  }
+  try {
+    const { rows } = await db.query(
+      `select field, change, before, after, changed_by from public.config_changes
+       where client_id = $1 and table_name = 'client_facts' order by id`,
+      [F],
+    );
+    const got = rows.map((e) => [e.field, e.change, e.before, e.after, e.changed_by].join(" | "));
+    const want = [
+      "legal_business_name | added |  | Example Roofing LLC | stefan@example.com",
+      "legal_business_name/status | changed |  | Suggested | stefan@example.com",
+      "legal_business_name/source | changed |  | Texas Comptroller | stefan@example.com",
+      "legal_business_name/proof_url | changed |  | https://comptroller.example/1 | stefan@example.com",
+      "legal_business_name/status | changed | Suggested | Confirmed by Michael | stefan@example.com",
+      "legal_business_name/source | changed | Texas Comptroller | EIN letter | stefan@example.com",
+      "legal_business_name | changed | Example Roofing LLC | Example Roofing and Gutters LLC | stefan@example.com",
+      "legal_business_name/status | changed | Confirmed by Michael | Suggested | stefan@example.com",
+      "legal_business_name | changed | Example Roofing and Gutters LLC | None: Not registered yet | stefan@example.com",
+      "legal_business_name/status | changed | Suggested |  | stefan@example.com",
+      "legal_business_name/source | changed | EIN letter |  | stefan@example.com",
+      "legal_business_name/proof_url | changed | https://comptroller.example/1 |  | stefan@example.com",
+      "legal_business_name | removed | None: Not registered yet |  | stefan@example.com",
+      "ein | added |  | 12-3456789 | ",
+      "ein/status | changed |  | Suggested | ",
+      "ein/status | changed | Suggested | Confirmed by The EIN letter | ",
+      "ein | changed | 12-3456789 | 98-7654321 | ",
+      "ein/status | changed | Confirmed by The EIN letter | Suggested | ",
+    ];
+    if (JSON.stringify(got) !== JSON.stringify(want))
+      fail(`a Client's Facts were logged as ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
+  } catch (error) {
+    fail(`reading the History of a Client's Facts failed: ${error.message}`);
+  }
+  // Each refused, so a Fact has one state and nothing goes unlogged.
+  for (const [what, write] of [
+    [
+      "a Fact with neither a value nor a reason",
+      `insert into public.client_facts (client_id, key) values ('${F}', 'trade_x')`,
+    ],
+    [
+      "a Fact with a value and a reason",
+      `insert into public.client_facts (client_id, key, value, none_reason)
+       values ('${F}', 'trade_x', '"Roofing"', 'none')`,
+    ],
+    [
+      "a blank value",
+      `insert into public.client_facts (client_id, key, value) values ('${F}', 'trade_x', '" "')`,
+    ],
+    [
+      "a JSON null value",
+      `insert into public.client_facts (client_id, key, value) values ('${F}', 'trade_x', 'null')`,
+    ],
+    [
+      "a blank reason",
+      `insert into public.client_facts (client_id, key, none_reason) values ('${F}', 'trade_x', ' ')`,
+    ],
+    [
+      "a None with a source",
+      `insert into public.client_facts (client_id, key, none_reason, source)
+       values ('${F}', 'trade_x', 'none', 'Google')`,
+    ],
+    [
+      "a proof link that isn't a web address",
+      `insert into public.client_facts (client_id, key, value, proof_url)
+       values ('${F}', 'trade_x', '"Roofing"', 'the EIN letter')`,
+    ],
+    [
+      "a second row for one Client and key",
+      `insert into public.client_facts (client_id, key, value) values ('${F}', 'ein', '"1"')`,
+    ],
+    [
+      "a Fact Confirmed by no one",
+      `update public.client_facts set status = 'confirmed' where client_id = '${F}' and key = 'ein'`,
+    ],
+    [
+      "a Fact moved to another Client",
+      `update public.client_facts set client_id = '${A}' where client_id = '${F}'`,
+    ],
+    [
+      "a Fact given another key",
+      `update public.client_facts set key = 'legal_business_name' where client_id = '${F}'`,
+    ],
+    ["the Facts truncated", "truncate public.client_facts"],
+  ]) {
+    try {
+      const { affectedRows } = await db.query(write);
+      if (affectedRows || write.startsWith("truncate")) fail(`${what} wasn't refused`);
+    } catch {
+      // refused, as it should be
+    }
   }
 }
 

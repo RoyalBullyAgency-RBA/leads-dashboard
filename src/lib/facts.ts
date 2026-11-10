@@ -16,11 +16,7 @@ import { tidyName } from "@/lib/clients";
 const db = () => supabase as unknown as SupabaseClient;
 
 export type FactKey =
-  | "legal_business_name"
-  | "public_business_name"
-  | "business_type"
-  | "ein"
-  | "street_address";
+  "legal_business_name" | "public_business_name" | "business_type" | "ein" | "street_address";
 
 // Twilio's business types for a Standard registration, as its Console names them, and a Client
 // with no EIN, which can only register as a Sole proprietor (#182). A Client with an EIN is never a

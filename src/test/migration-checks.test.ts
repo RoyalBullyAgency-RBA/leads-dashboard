@@ -176,6 +176,42 @@ describe("check-migrations", () => {
     expect(code).toBe(1);
   }, 60_000);
 
+  // A changed value must go back to Suggested, however it is written (#187).
+  it("fails when a Confirmed Fact keeps its status after its value changes", async () => {
+    const { code, output } = await check(`
+      create or replace function public.set_client_fact_status() returns trigger
+      language plpgsql security definer set search_path = '' as $$
+      begin
+        if tg_op = 'INSERT' then
+          new.status := case when new.value is null then null else 'suggested' end;
+          new.confirmed_by := null;
+          new.confirmed_at := null;
+          new.entered_by := nullif(auth.jwt() ->> 'email', '');
+          new.entered_at := now();
+        else
+          new.entered_by := old.entered_by;
+          new.entered_at := old.entered_at;
+          if new.status = 'confirmed' then
+            new.confirmed_at := coalesce(old.confirmed_at, now());
+          end if;
+        end if;
+        return new;
+      end $$;`);
+
+    expect(output).toContain("a Confirmed value changed in the app");
+    expect(output).toContain("a Confirmed value changed outside the app");
+    expect(code).toBe(1);
+  }, 60_000);
+
+  it("fails when a Fact's status change goes unlogged", async () => {
+    const { code, output } = await check(
+      "drop trigger log_client_fact_change on public.client_facts;",
+    );
+
+    expect(output).toContain("a Client's Facts were logged as []");
+    expect(code).toBe(1);
+  }, 60_000);
+
   it("fails when anon is granted a table through PUBLIC", async () => {
     const { code, output } = await check("grant select on public.callsling_deliveries to public;");
 
