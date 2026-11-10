@@ -139,7 +139,7 @@ test("picking a Message in Activity opens its Lead's thread on Leads", async ({ 
   await expect(turns.nth(0)).toHaveAccessibleName("Them, call");
   await expect(turns.nth(1)).toHaveAccessibleName("The Client, text");
   await expect(turns.nth(1)).toContainText("Sorry we missed you, can we call at 3?");
-  await shot(page, "3-thread");
+  await shot(page, "3-thread", turns.nth(1));
 
   // The test call between our own numbers made no Lead.
   await expect(leadRows(page)).toHaveCount(2);
