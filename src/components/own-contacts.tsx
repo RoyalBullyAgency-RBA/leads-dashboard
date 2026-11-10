@@ -124,7 +124,11 @@ function OwnContact({
           type="button"
           aria-label={`Change ${contact.value}`}
           disabled={busy}
-          onClick={() => setEditing(true)}
+          // From the value shown now: the contacts may have reloaded since the row was first drawn.
+          onClick={() => {
+            setValue(contact.value);
+            setEditing(true);
+          }}
           className="text-xs font-medium text-zinc-700 underline-offset-2 hover:underline disabled:opacity-40"
         >
           Change
