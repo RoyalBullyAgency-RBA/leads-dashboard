@@ -894,10 +894,17 @@ describe("clientContacts' ring-to numbers", () => {
     ).toEqual(["+15550100001", { value: "(214) 555-0100", check: "differs" }]);
   });
 
-  it("say not set for a number whose ring-to was typed for another Client, before it moved here", () => {
-    expect(ringTosOf([], [ringTo(501, "(214) 555-0100", NU_SUNN)])?.[0]).toEqual([
+  // Review of #152, F1: a number belongs to the Client its company is linked to now. One whose
+  // company was relinked here keeps where it rings, checked against this Client's Own phones.
+  it("show a number's ring-to typed for another Client before its company moved here, checked against this Client's Own phones", () => {
+    const own = [row(FLYING_COW, "own_phone", "(214) 555-0199", { origin: "app" })];
+    expect(ringTosOf(own, [ringTo(501, "(214) 555-0199", NU_SUNN)])?.[0]).toEqual([
       "+15550100001",
-      { value: null, check: "not set" },
+      { value: "(214) 555-0199", check: "matches" },
+    ]);
+    expect(ringTosOf(own, [ringTo(501, "(214) 555-0100", NU_SUNN)])?.[0]).toEqual([
+      "+15550100001",
+      { value: "(214) 555-0100", check: "differs" },
     ]);
   });
 });

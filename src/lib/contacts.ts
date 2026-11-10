@@ -53,8 +53,9 @@ export type Contact = {
 };
 
 // The number CallSling rings for a Facade phone, typed on the config page (#113), as the database
-// keeps it (supabase/migrations/*_facade_phone_ring_to.sql): one per tracking number, for the
-// Client it was typed for. A ring-to cleared on the page is null.
+// keeps it (supabase/migrations/*_facade_phone_ring_to.sql): one per tracking number, with the
+// Client it was last typed for, which History logs it under. Which Client it is checked for is
+// the one its company is linked to now. A ring-to cleared on the page is null.
 export type RingToRow = {
   tracking_number_id: string;
   client_id: string;
@@ -180,12 +181,10 @@ export function clientContacts({
   const valuesOf = (kind: ContactKind): Pick<ContactField, "contacts" | "origin"> => {
     if (kind === "facade_phone") {
       const ownPhones = clientRows.filter((r) => r.kind === "own_phone").map((r) => r.value);
-      // A ring-to typed for another Client, before the number moved here, isn't this Client's.
-      const ringToOf = new Map(
-        ringTos
-          .filter((r) => r.client_id === clientId)
-          .map((r) => [r.tracking_number_id, r.ring_to]),
-      );
+      // A number is this Client's while its company is linked here, so where it rings is too,
+      // even if it was typed for another Client before the company moved (review of #152, F1).
+      // The database's Health check follows the same link (public.facade_phone_client).
+      const ringToOf = new Map(ringTos.map((r) => [r.tracking_number_id, r.ring_to]));
       const contacts = facadePhones(linked, apiRows, numbers, seenNumbers).map((c) => {
         const value = ringToOf.get(c.callsling!.trackingNumberId) ?? null;
         return { ...c, ringTo: { value, check: ringToCheck(value, ownPhones) } };
@@ -497,8 +496,9 @@ export async function listRingTos(): Promise<RingToRow[]> {
 }
 
 // Sets or clears where a Facade phone rings, for the Client whose config page it was typed on.
-// One row per number, so a number that moved here from another Client takes its row along. The
-// database's trigger logs each change in the Client's History.
+// One row per number, so saving it for a number that moved here from another Client takes its
+// row along: the database's trigger logs it cleared there and set here, and each other change in
+// the Client's History.
 export async function setRingTo(input: {
   clientId: string;
   trackingNumberId: string;
