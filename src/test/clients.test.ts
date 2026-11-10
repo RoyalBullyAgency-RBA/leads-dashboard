@@ -1,0 +1,52 @@
+// A Client's business details on its config page (#109, spec #102 stories 6–9, 11, 15).
+import { describe, expect, it } from "vitest";
+import { businessDetails, tidyDetail, type Client } from "@/lib/clients";
+
+function client(more: Partial<Client> = {}): Client {
+  return {
+    id: "client-flying-cow",
+    name: "Flying Cow Roofing",
+    flag: null,
+    active: true,
+    trade: null,
+    service_area: null,
+    owner_name: null,
+    created_at: "2026-10-18T12:00:00Z",
+    ...more,
+  };
+}
+
+describe("businessDetails", () => {
+  it("reads None yet for each business detail nobody has typed", () => {
+    expect(businessDetails(client())).toEqual([
+      { key: "trade", label: "Trade", value: null, shown: "None yet" },
+      { key: "service_area", label: "Service area", value: null, shown: "None yet" },
+      { key: "owner_name", label: "Owner's name", value: null, shown: "None yet" },
+    ]);
+  });
+
+  it("shows each detail that has a value, and None yet for the rest", () => {
+    const details = businessDetails(client({ trade: "Roofing", owner_name: "Pat Example" }));
+    expect(details.map((d) => [d.label, d.shown])).toEqual([
+      ["Trade", "Roofing"],
+      ["Service area", "None yet"],
+      ["Owner's name", "Pat Example"],
+    ]);
+  });
+
+  it("gives an inactive Client the same details, so its page is as complete", () => {
+    const details = businessDetails(client({ active: false, service_area: "Dallas–Fort Worth" }));
+    expect(details.map((d) => d.shown)).toEqual(["None yet", "Dallas–Fort Worth", "None yet"]);
+  });
+});
+
+describe("tidyDetail", () => {
+  it("trims a typed detail and closes up runs of spaces", () => {
+    expect(tidyDetail("  Dallas   Fort Worth ")).toBe("Dallas Fort Worth");
+  });
+
+  it("reads a detail left blank as none, so it shows None yet again", () => {
+    expect(tidyDetail("   ")).toBeNull();
+    expect(tidyDetail("")).toBeNull();
+  });
+});

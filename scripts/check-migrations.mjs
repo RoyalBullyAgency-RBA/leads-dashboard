@@ -20,7 +20,8 @@
 // - a signed-in user adds, changes and removes a Client's Own email and Own phone, and nothing else
 //   among its contacts: the Facade emails stay the server read's (#108);
 // - every change to a Client's config is logged in its History with who and when, a server read
-//   once per Client and run, and a later read's rows also as added; a contact moved to another
+//   once per Client and run, and a later read's rows also as added; a Client's name, flag, whether
+//   it is active and its business details field by field (#109); a contact moved to another
 //   Client or kind is removed from one and added to the other; nobody changes or removes an entry,
 //   whoever asks; the browser only reads the log (#108);
 // - every kind of write outside the app to every logged column is logged as it happened: a row
@@ -1161,7 +1162,8 @@ if (failures.length === 0) {
   // (#108, reviews 2 to 4). The logged tables and columns:
   // - client_contacts: value (as its kind), forwards_to and status; where the row is, its Client,
   //   kind and id; not origin, origin_date or created_at, which say where it came from;
-  // - clients: name and flag; its id never changes and it is never removed;
+  // - clients: name, flag, active, trade, service_area and owner_name (#109); its id never changes
+  //   and it is never removed;
   // - callsling_companies: client_id, the link, named by company_name and company_id, which also
   //   say where it is; not the campaign or created_at, which are CallSling's.
   // A row that arrives at a Client, added or moved from another, is logged with each of its values
@@ -1173,7 +1175,8 @@ if (failures.length === 0) {
   const B = "00000000-0000-0000-0000-00000000b108";
   const K = "00000000-0000-0000-0000-00000000c108";
   const L = "00000000-0000-0000-0000-00000000d108";
-  const named = { [A]: "A", [B]: "B", [K]: "K", [L]: "L" };
+  const M = "00000000-0000-0000-0000-00000000e109";
+  const named = { [A]: "A", [B]: "B", [K]: "K", [L]: "L", [M]: "M" };
   const contact = (value, { kind = "facade_email", forwards = "{}", status = "confirmed" } = {}) =>
     `insert into public.client_contacts (client_id, kind, value, forwards_to, status)
      values ('${A}', '${kind}', '${value}', '${forwards}', '${status}')`;
@@ -1386,6 +1389,64 @@ if (failures.length === 0) {
       ["A | changed | flag | Q2 | "],
     ],
     [
+      "a Client added inactive, with its business details",
+      [],
+      `insert into public.clients (id, name, active, trade, service_area, owner_name)
+       values ('${M}', 'History M', false, 'Roofing', 'Dallas', 'Pat')`,
+      [
+        "M | added | name |  | History M",
+        "M | changed | active |  | inactive",
+        "M | changed | trade |  | Roofing",
+        "M | changed | service_area |  | Dallas",
+        "M | changed | owner_name |  | Pat",
+      ],
+    ],
+    [
+      "a Client marked inactive",
+      [],
+      `update public.clients set active = false where id = '${A}'`,
+      ["A | changed | active | active | inactive"],
+    ],
+    [
+      "a Client marked active again",
+      [`update public.clients set active = false where id = '${A}'`],
+      `update public.clients set active = true where id = '${A}'`,
+      ["A | changed | active | inactive | active"],
+    ],
+    [
+      "a Client's business details set",
+      [],
+      `update public.clients set trade = 'Roofing', service_area = 'Dallas', owner_name = 'Pat'
+       where id = '${A}'`,
+      [
+        "A | changed | trade |  | Roofing",
+        "A | changed | service_area |  | Dallas",
+        "A | changed | owner_name |  | Pat",
+      ],
+    ],
+    [
+      "a Client's business details changed and cleared, and it marked inactive, at once",
+      [
+        `update public.clients set active = true, trade = 'Roofing', service_area = 'Dallas',
+         owner_name = 'Pat' where id = '${A}'`,
+      ],
+      `update public.clients set active = false, trade = 'Plumbing', service_area = null,
+       owner_name = 'Sam' where id = '${A}'`,
+      [
+        "A | changed | active | active | inactive",
+        "A | changed | trade | Roofing | Plumbing",
+        "A | changed | service_area | Dallas | ",
+        "A | changed | owner_name | Pat | Sam",
+      ],
+    ],
+    [
+      "a Client's business details written again as they were",
+      [],
+      `update public.clients set active = active, trade = trade, service_area = service_area,
+       owner_name = owner_name where id = '${A}'`,
+      [],
+    ],
+    [
       "when a Client was added changed",
       [],
       `update public.clients set created_at = now() - interval '1 day' where id = '${A}'`,
@@ -1478,6 +1539,26 @@ if (failures.length === 0) {
       if (rows.some((e) => e.changed_by !== null)) fail(`${what} named someone, outside the app`);
     } catch (error) {
       fail(`${what} failed: ${error.message}`);
+    }
+  }
+  // Every Client the migrations seeded starts active, with no business details, and a blank detail
+  // is refused, so None yet has one spelling (#109).
+  try {
+    const { rows } = await db.query(
+      `select count(*)::int as n from public.clients
+       where name = 'SVI Insurance Group' and active and trade is null and service_area is null
+         and owner_name is null`,
+    );
+    if (rows[0].n !== 1) fail("a seeded Client didn't start active with no business details");
+  } catch (error) {
+    fail(`reading a seeded Client's business details failed: ${error.message}`);
+  }
+  for (const column of ["trade", "service_area", "owner_name"]) {
+    try {
+      await db.query(`update public.clients set ${column} = '  ' where name = 'SVI Insurance Group'`);
+      fail(`a blank ${column} wasn't refused`);
+    } catch {
+      // refused, as it should be
     }
   }
   // Each refused, so nothing goes unlogged. SVI Insurance Group, seeded with no contacts, links or
