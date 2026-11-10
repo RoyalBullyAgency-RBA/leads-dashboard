@@ -18,6 +18,7 @@ import {
   type CallSlingNumber,
 } from "@/lib/clients";
 import { getGlobalSettings, listClientContacts, listConfigChanges } from "@/lib/contacts";
+import { listClientFacts } from "@/lib/facts";
 import { healthChanges, healthRows } from "@/lib/health";
 import { routeMessages, type Routing } from "@/lib/routing";
 
@@ -29,6 +30,7 @@ export const queryKeys = {
   apiRows: ["callsling_api_rows"],
   recordings: ["callsling_recordings"],
   clientContacts: ["client_contacts"],
+  clientFacts: ["client_facts"],
   configChanges: ["config_changes"],
   globalSettings: ["global_settings"],
   health: ["health"],
@@ -72,6 +74,11 @@ export function useClientContacts() {
     queryFn: listClientContacts,
     retry: false,
   });
+}
+
+// Every Client's Facts (#187); they reload after each change on a config page.
+export function useClientFacts() {
+  return useQuery({ queryKey: queryKeys.clientFacts, queryFn: listClientFacts, retry: false });
 }
 
 // A Client's History (#108), newest first; it reloads after each change made in the app.

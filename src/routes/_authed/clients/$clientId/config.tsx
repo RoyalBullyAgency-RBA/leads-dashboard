@@ -7,11 +7,13 @@
 // Facade phones are every number CallSling lists for its CallSling companies, active or inactive,
 // under campaign and company (#110), so they mirror CallSling.
 // So is what it gets from Global (#56), which is changed only where the Global page says.
+// Its Facts (#187), what its A2P registration needs, are typed here, each Suggested or Confirmed.
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { useId, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { BusinessDetails, InactiveBadge } from "@/components/business-details";
+import { ClientFacts } from "@/components/client-facts";
 import { ClientFlag } from "@/components/client-flag";
 import { ClientNameForm } from "@/components/client-name-form";
 import { GlobalSettingsList } from "@/components/global-settings";
@@ -24,6 +26,7 @@ import {
   useCallSlingCompanies,
   useCallSlingNumbers,
   useClientContacts,
+  useClientFacts,
   useClients,
   useConfigChanges,
   useGlobalSettings,
@@ -40,6 +43,7 @@ import {
   type ContactField,
   type GlobalSettings,
 } from "@/lib/contacts";
+import { clientFacts } from "@/lib/facts";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/clients/$clientId/config")({
@@ -103,6 +107,7 @@ function ConfigPage() {
         >
           <BusinessDetails client={client} />
         </Field>
+        <FactsField clientId={client.id} />
         <CallSlingField
           companies={companies.data?.filter((c) => c.client_id === client.id) ?? null}
           error={companies.error ? errorMessage(companies.error) : null}
@@ -162,6 +167,24 @@ function Field({ label, hint, children }: { label: string; hint: string; childre
       <p className="mt-0.5 text-sm text-zinc-500">{hint}</p>
       <div className="mt-3">{children}</div>
     </section>
+  );
+}
+
+// What the A2P registration needs, each kept once (#187). A value is Suggested until someone
+// confirms it, and goes back to Suggested when it changes.
+function FactsField({ clientId }: { clientId: string }) {
+  const facts = useClientFacts();
+  let shown: ReactNode;
+  if (facts.error && !facts.data) shown = <LoadError message={errorMessage(facts.error)} />;
+  else if (!facts.data) shown = <p className="text-sm text-zinc-400">Loading…</p>;
+  else shown = <ClientFacts clientId={clientId} facts={clientFacts(facts.data, clientId)} />;
+  return (
+    <Field
+      label="Facts"
+      hint="What the A2P registration needs, each kept once. A value is Suggested until someone confirms it, and Suggested again once it changes. Each change is kept in History."
+    >
+      {shown}
+    </Field>
   );
 }
 
