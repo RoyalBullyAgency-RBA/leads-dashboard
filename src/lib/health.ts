@@ -33,8 +33,8 @@ export type HealthChange = {
   message: string | null;
 };
 
-// Each system's section, in the page's order, with its rows in theirs. A later effort (Facade
-// email's mail pipe, Resend) adds its system here and records its rows under it.
+// Each system's section, in the page's order, with its rows in theirs. A later effort (Resend) adds
+// its system here and records its rows under it.
 export const HEALTH_SYSTEMS: {
   system: string;
   label: string;
@@ -57,6 +57,13 @@ export const HEALTH_SYSTEMS: {
       { key: "refused-deliveries", label: "Refused deliveries" },
       { key: "signature-key", label: "Signature key" },
     ],
+  },
+  {
+    system: "facade-email",
+    label: "Facade email",
+    // The last copy received, the last refusal and the copies to unknown domains
+    // (check_facade_email_health(), *_facade_email_copies.sql, #200).
+    rows: [{ key: "copy", label: "Facade email copy" }],
   },
 ];
 

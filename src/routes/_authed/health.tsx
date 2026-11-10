@@ -40,7 +40,7 @@ function HealthPage() {
       session={session}
       view={{ kind: "agency", page: "health" }}
       title="Health"
-      subtitle="Every part calls and texts pass through on their way into the dashboard, and whether it's working. Checked every 5 minutes and on every sync; this page re-reads every 10 seconds."
+      subtitle="Every part calls, texts and emails pass through on their way into the dashboard, and whether it's working. Checked every 5 minutes and on every sync; this page re-reads every 10 seconds."
     >
       <div className="mx-auto max-w-3xl space-y-6">
         {health.error && (

@@ -112,6 +112,39 @@ test("each row shows its status, message, when it was checked, and since when it
   await shot(page, "1-health");
 });
 
+// #200: the Facade email copy's row, after CallSling's. Screenshot to
+// .scratch/leads-dashboard/screens/200/. Its times are midday in UTC, so the day shows the same in any
+// time zone.
+test("the Facade email copy row shows the last copy, the last refusal and unknown domains", async ({
+  page,
+}) => {
+  await signedInWith(page, [], {
+    health: [
+      ...rows,
+      {
+        ...result(
+          "copy",
+          "warn",
+          "Last copy 2026-10-20T10:40:00Z, to info@flyingcowroofing.com. Last refusal 2026-10-20T10:50:00Z: Secret does not match the one set in Lovable Cloud. 2 copies to a domain no Client's Facade email uses, the latest 2026-10-20T10:30:00Z, to info@unknown.example.",
+        ),
+        system: "facade-email",
+      },
+    ],
+  });
+  await page.goto("/health");
+
+  const regions = page.getByRole("region");
+  await expect(regions.first()).toHaveAccessibleName("CallSling");
+  const section = page.getByRole("region", { name: "Facade email" });
+  await expect(section.getByRole("listitem")).toHaveText([/^Facade email copy/]);
+  const copy = row(page, "Facade email copy");
+  await expect(copy.getByLabel("Needs attention")).toBeVisible();
+  await expect(copy).toContainText(/Last copy 20 Oct, \d\d:40:00, to info@flyingcowroofing\.com\./);
+  await expect(copy).toContainText(/Last refusal 20 Oct, \d\d:50:00: Secret does not match/);
+  await expect(copy).toContainText("2 copies to a domain no Client's Facade email uses");
+  await screenshots(200)(page, "1-health-facade-email", section);
+});
+
 test("a rate-limit pause is amber, with when the sync retries", async ({ page }) => {
   await signedInWith(page, [], {
     health: [
@@ -129,11 +162,11 @@ test("a rate-limit pause is amber, with when the sync retries", async ({ page })
 
 test("a row recorded under a key the page doesn't know still shows", async ({ page }) => {
   await signedInWith(page, [], {
-    health: [{ ...result("mail-pipe", "ok", "Mail arrives."), system: "facade-email" }],
+    health: [{ ...result("sending", "ok", "Mail sends."), system: "resend" }],
   });
   await page.goto("/health");
 
-  await expect(page.getByRole("region", { name: "facade-email" })).toContainText("Mail arrives.");
+  await expect(page.getByRole("region", { name: "resend" })).toContainText("Mail sends.");
 });
 
 test("the page re-reads on its own, so a fix shows without reloading", async ({ page }) => {
@@ -177,7 +210,7 @@ test("with nothing recorded yet, every row says so", async ({ page }) => {
   await signedInWith(page, []);
   await page.goto("/health");
 
-  await expect(page.getByLabel("Not checked yet")).toHaveCount(10);
+  await expect(page.getByLabel("Not checked yet")).toHaveCount(11);
   await expect(page.getByText("No changes yet.")).toBeVisible();
 });
 
