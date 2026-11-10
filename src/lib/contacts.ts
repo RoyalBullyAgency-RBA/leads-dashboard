@@ -16,6 +16,7 @@ import type { StoredApiRow } from "@/lib/callsling";
 import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
 import { trackingNumbersOf } from "@/lib/messages";
 import type { SeenNumber } from "@/lib/routing";
+import { PLATFORM_LINK_FIELD_LABELS } from "@/lib/platform-links";
 
 // The generated Database types don't know this table yet; Lovable regenerates them on sync.
 const db = () => supabase as unknown as SupabaseClient;
@@ -355,6 +356,8 @@ const FIELD_LABELS: Record<string, string> = {
   service_area: "Service area",
   owner_name: "Owner's name",
   callsling_company: "CallSling company",
+  // A platform link, logged as its ID or "None (<reason>)" (#191).
+  ...PLATFORM_LINK_FIELD_LABELS,
 };
 
 // A Client's History, newest first; two entries of one moment in the order they were written.

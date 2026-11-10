@@ -409,6 +409,38 @@ describe("configHistory", () => {
     ]);
   });
 
+  it("says when a Client's Twilio, GHL and Vapi links were set, changed and cleared (#191)", () => {
+    const link = (platform: string) =>
+      ({
+        table_name: "client_platform_links",
+        row_id: platform,
+        field: `${platform}_link`,
+      }) as const;
+    const sid = `AC${"0".repeat(32)}`;
+    const history = configHistory(
+      [
+        entry(1, { ...link("twilio"), change: "changed", after: sid }),
+        entry(2, { ...link("ghl"), change: "changed", after: "LocFlyingCow1" }),
+        entry(3, {
+          ...link("ghl"),
+          change: "changed",
+          before: "LocFlyingCow1",
+          after: "None (not in GHL)",
+        }),
+        entry(4, { ...link("vapi"), change: "changed", after: "None (no voice agent yet)" }),
+        entry(5, { ...link("twilio"), change: "changed", before: sid }),
+      ],
+      FLYING_COW,
+    );
+    expect(history.map((e) => e.what)).toEqual([
+      `Twilio subaccount cleared, was ${sid}`,
+      "Vapi assistant set to None (no voice agent yet)",
+      "GHL location changed from LocFlyingCow1 to None (not in GHL)",
+      "GHL location set to LocFlyingCow1",
+      `Twilio subaccount set to ${sid}`,
+    ]);
+  });
+
   it("says when a Client's business details changed and when it was marked inactive or active", () => {
     const client = { table_name: "clients", row_id: FLYING_COW } as const;
     const history = configHistory(

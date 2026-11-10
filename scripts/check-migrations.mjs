@@ -1571,7 +1571,10 @@ if (failures.length === 0) {
       "a platform link moved to another platform",
       [noLinks, link(A, "ghl", null, "not in GHL")],
       `update public.client_platform_links set platform = 'vapi' where client_id = '${A}'`,
-      ["A | changed | ghl_link | None (not in GHL) | ", "A | changed | vapi_link |  | None (not in GHL)"],
+      [
+        "A | changed | ghl_link | None (not in GHL) | ",
+        "A | changed | vapi_link |  | None (not in GHL)",
+      ],
     ],
     [
       "a platform link written again as it was",
