@@ -31,7 +31,8 @@
 // - a signed-in user sets, changes and clears where a Facade phone rings, and removes none; each
 //   write to a ring-to number, in the app or outside it, is logged in its Client's History as the
 //   contacts' forwarding is, and a truncate is refused; the database's 5-minute check rates
-//   Health's ring-to row by digits only against the Client's Own phones (#113);
+//   Health's ring-to row by digits only against the Own phones of the Client its company is
+//   linked to now (#113, review of #152);
 // - the CallSling connection row isn't readable at all (#84), and since Health took over its
 //   checks it holds only the last refused delivery, with no status function over it (#101);
 // - `authenticated` may TRUNCATE no public table, since row-level security doesn't cover it, and
@@ -1753,7 +1754,9 @@ if (failures.length === 0) {
   }
 
   // Health's ring-to row (#113): the database's 5-minute check fails it when a ring-to number
-  // differs from every Own phone of its Client, by digits only; all matching or unset is OK.
+  // differs from every Own phone of its Client, by digits only; all matching or unset is OK. Its
+  // Client is the one the number's company is linked to now, as on the config page (review of
+  // #152, F1): the numbers table's company, else the one CallSling's newest read lists.
   try {
     const expectRingTo = async (status, text, when) => {
       await db.query(`select public.check_callsling_health()`);
@@ -1767,30 +1770,45 @@ if (failures.length === 0) {
           `Health's ring-to row ${when} is ${JSON.stringify(found)}, not ${status} with "${text}"`,
         );
     };
+    // A Facade phone on a company of its own, linked to `client`, with its ring-to typed there.
+    const facade = async (id, ring, client = A, { inNumbersTable = true } = {}) => {
+      await db.query(company(`c${id}`, client));
+      if (inNumbersTable)
+        await db.query(
+          `insert into public.callsling_numbers (tracking_number_id, phone_number, company_id)
+           values ('${id}', '+1555${id}', 'c${id}')`,
+        );
+      await db.query(ringTo(id, ring, client));
+    };
+    const relink = (id, client) =>
+      db.query(
+        `update public.callsling_companies set client_id = ${client ? `'${client}'` : "null"}
+         where company_id = 'c${id}'`,
+      );
     await db.query(`delete from public.facade_phone_ring_tos`);
-    await db.query(ringTo("940001", null));
+    await facade("940001", null);
     await expectRingTo("ok", "No ring-to number is set yet.", "with none set");
 
     await db.query(
       `insert into public.client_contacts (client_id, kind, value)
        values ('${A}', 'own_phone', '(214) 555-0141'), ('${A}', 'own_phone', '214.555.0142')`,
     );
-    await db.query(ringTo("940002", "+1 214 555 0142"));
-    await db.query(ringTo("940003", "2145550141"));
+    await facade("940002", "+1 214 555 0142");
+    await facade("940003", "2145550141");
     await expectRingTo(
       "ok",
       "2 set, each matching an Own phone of its Client.",
       "with each matching, however written",
     );
 
-    await db.query(ringTo("940004", "(214) 555-0199"));
+    await facade("940004", "(214) 555-0199");
     await expectRingTo(
       "failed",
       "1 of 3 set differs: History A, renamed's +1555940004 rings (214) 555-0199, not an Own phone.",
       "with one differing",
     );
     // K has no Own phone, so its ring-to number matches none.
-    await db.query(ringTo("940005", "(214) 555-0141", K));
+    await facade("940005", "(214) 555-0141", K);
     await expectRingTo(
       "failed",
       "History K's +1555940005 rings (214) 555-0141, and History K has no Own phone yet.",
@@ -1800,6 +1818,71 @@ if (failures.length === 0) {
 
     await db.query(`delete from public.facade_phone_ring_tos where ring_to is not null`);
     await expectRingTo("ok", "No ring-to number is set yet.", "once each is removed");
+
+    // Review of #152, F1: B's Own phone is (214) 555-0199. A number typed for A whose company is
+    // then relinked to B is checked against B's Own phones, with nothing retyped.
+    await db.query(
+      `insert into public.client_contacts (client_id, kind, value)
+       values ('${B}', 'own_phone', '(214) 555-0199')`,
+    );
+    await facade("940006", "(214) 555-0199");
+    await expectRingTo(
+      "failed",
+      "History A, renamed's +1555940006 rings (214) 555-0199",
+      "with one differing from its Client, A",
+    );
+    await relink("940006", B);
+    await expectRingTo(
+      "ok",
+      "1 set, each matching an Own phone of its Client.",
+      "once its company is relinked to B, whose Own phone it is",
+    );
+    await facade("940007", "(214) 555-0141");
+    await expectRingTo("ok", "2 set, each matching", "with one matching A's Own phone");
+    await relink("940007", B);
+    await expectRingTo(
+      "failed",
+      "1 of 2 set differs: History B's +1555940007 rings (214) 555-0141, not an Own phone.",
+      "once its company is relinked to B, whose Own phone it isn't",
+    );
+    // A company linked to no Client: its numbers are no Client's Facade phones, so not checked.
+    await relink("940007", null);
+    await expectRingTo("ok", "1 set, each matching", "once its company is linked to none");
+
+    // A number the numbers table has no company for (its trigger missed it) follows the company
+    // CallSling's newest read of it lists, as the config page does.
+    await facade("940008", "(214) 555-0199", A, { inNumbersTable: false });
+    await db.query(company("c940008b", B));
+    const listed = (companyId, readAt) => {
+      const payload = {
+        tracking_number_id: 940008,
+        tracking_phone_number: "+1555940008",
+        company_id: companyId,
+      };
+      const body = JSON.stringify(payload);
+      return {
+        kind: "tracking_number",
+        callsling_id: "940008",
+        feed: "sync",
+        read_at: readAt,
+        body,
+        payload,
+      };
+    };
+    await db.query(`select public.store_callsling_api_rows($1::jsonb)`, [
+      JSON.stringify([
+        listed("c940008", "2026-11-01T00:00:00Z"),
+        listed("c940008b", "2026-11-02T00:00:00Z"),
+      ]),
+    ]);
+    await db.query(
+      `update public.callsling_numbers set company_id = null where tracking_number_id = '940008'`,
+    );
+    await expectRingTo(
+      "ok",
+      "2 set, each matching",
+      "with one whose newest CallSling read lists it under B's company",
+    );
   } catch (error) {
     fail(`Health's ring-to check failed: ${error.message}`);
   }

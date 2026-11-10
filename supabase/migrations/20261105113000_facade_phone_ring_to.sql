@@ -3,10 +3,12 @@
 -- page. The browser compares it with the Client's Own phones (src/lib/contacts.ts), and the
 -- database's 5-minute check records Health's ring-to row from it, with no CallSling request.
 --
--- One row per tracking number, for the Client whose config page it was typed on; a number that
--- moved to another Client reads "not set" there until it is typed again, which moves the row. The
--- Facade phone's number is kept as the page showed it, so History and Health can name it. Clearing
--- a ring-to keeps the row with none, so the browser removes nothing.
+-- One row per tracking number, with the Client whose config page it was last typed on, which its
+-- History is logged under. The Client it is checked for is the one the number's company is linked
+-- to now, on the config page and here (review of #152, F1): a number whose company is relinked
+-- keeps where it rings, checked against its new Client's Own phones, and typing it there moves the
+-- row. The Facade phone's number is kept as the page showed it, so History and Health can name it.
+-- Clearing a ring-to keeps the row with none, so the browser removes nothing.
 --
 -- Every change is in the Client's History (*_config_history.sql), written by a trigger as the
 -- contacts' forwarding is: a row arriving at a Client with a ring-to is logged as set, one leaving
@@ -95,9 +97,33 @@ as $$
 $$;
 revoke all on function public.phone_digits(text) from public, anon, authenticated;
 
+-- The Client a tracking number belongs to now, or null for none: the one its company is linked to,
+-- that company being the numbers table's, else the one CallSling's newest read of the number lists
+-- (CallSling's 0 is none). The config page follows a number's company the same way
+-- (facadePhones, src/lib/contacts.ts).
+create function public.facade_phone_client(number_id text)
+returns uuid
+language sql stable
+set search_path = ''
+as $$
+  select co.client_id
+    from public.callsling_companies co
+    where co.company_id = coalesce(
+      (select n.company_id from public.callsling_numbers n where n.tracking_number_id = number_id),
+      (select nullif(nullif(btrim(a.payload ->> 'company_id'), ''), '0')
+         from public.callsling_api_rows a
+         where a.kind = 'tracking_number' and a.callsling_id = number_id
+           and jsonb_typeof(a.payload) = 'object'
+         order by a.read_at desc, a.stored_at desc
+         limit 1));
+$$;
+revoke all on function public.facade_phone_client(text) from public, anon, authenticated;
+
 -- Health's ring-to row (#102, story 32): failed while a ring-to number differs from every Own phone
 -- of its Client, a Client with no Own phone yet having none to match; otherwise OK, a number not
--- set included. The message names each that differs, by its Client.
+-- set included. Its Client is the one its company is linked to now; a number linked to no Client
+-- is no Client's Facade phone, so it isn't checked. The message names each that differs, by its
+-- Client.
 create function public.record_ring_to_health()
 returns void
 language plpgsql volatile security definer
@@ -124,12 +150,12 @@ begin
     from (
       select c.name as client_name, n.phone_number, n.ring_to,
              (select count(*) from public.client_contacts o
-                where o.client_id = n.client_id and o.kind = 'own_phone') as own_phones,
+                where o.client_id = c.id and o.kind = 'own_phone') as own_phones,
              exists (select 1 from public.client_contacts o
-                where o.client_id = n.client_id and o.kind = 'own_phone'
+                where o.client_id = c.id and o.kind = 'own_phone'
                   and public.phone_digits(o.value) = public.phone_digits(n.ring_to)) as matches
         from public.facade_phone_ring_tos n
-        join public.clients c on c.id = n.client_id
+        join public.clients c on c.id = public.facade_phone_client(n.tracking_number_id)
         where n.ring_to is not null
     ) r;
 
