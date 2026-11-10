@@ -140,7 +140,15 @@ export function routeMessages({
 
   const labelFor = (message: Message) =>
     message.trackingNumberId ? labelOf.get(message.trackingNumberId) : undefined;
-  const sourceOf = (message: Message) => labelFor(message) ?? message.trackingNumber ?? NO_NUMBER;
+  // An outbound call may name the person as its tracking number, so an unlabelled one is named by
+  // our number for its tracking number ID, as discovery found it (review 1 of #181).
+  const ourPhoneOf = new Map(seenNumbers.map((n) => [n.trackingNumberId, n.phoneNumber]));
+  const ourNumberOf = (message: Message) =>
+    directionOf(message) === "outbound" && message.trackingNumberId
+      ? ourPhoneOf.get(message.trackingNumberId)
+      : undefined;
+  const sourceOf = (message: Message) =>
+    labelFor(message) ?? ourNumberOf(message) ?? message.trackingNumber ?? NO_NUMBER;
 
   return {
     messagesFor: (clientId, source) => {

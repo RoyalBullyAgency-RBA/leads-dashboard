@@ -580,6 +580,14 @@ describe("our tracking numbers on an outbound call that names the person as its 
     expect(routed.numbers.map((n) => n.phoneNumber)).toEqual([N]);
   });
 
+  it("names an unlabelled reply's Source by our number, not the person's", () => {
+    const routed = routeMessages({ deliveries: [reply, missed], companies });
+
+    expect(routed.messagesFor(FLYING_COW).map(routed.sourceOf)).toEqual([N, N]);
+    expect(routed.sourcesFor(FLYING_COW)).toEqual([{ name: N, labelled: false, count: 2 }]);
+    expect(keys(routed.messagesFor(FLYING_COW, N))).toEqual(["out", "in"]);
+  });
+
   it("files the reply under the person when CallSling's list names our number", () => {
     const routed = routeMessages({
       deliveries: [reply],
