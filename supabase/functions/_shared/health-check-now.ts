@@ -4,13 +4,12 @@
 // proves our server and the relay secret without reaching CallSling. Then one waiting recording,
 // through the recordings step's own code, and the database's own check. Plain Web APIs only, with
 // the relay, the database and the clock passed in, so the edge function and the tests share it.
-import type { CallSlingAnswer } from "./callsling-api.ts";
+import { parse, type CallSlingAnswer } from "./callsling-api.ts";
 import {
   LABELS,
   RATE_LIMIT_CODES,
   chainResults,
   codeIn,
-  parse,
   relayProbeResults,
   signatureKeyResult,
   type ChainLink,

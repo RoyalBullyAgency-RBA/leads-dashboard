@@ -270,6 +270,14 @@ export function fakeCall(
 }
 
 // Fixed ids, so a test can open a Client's address directly.
+// Flying Cow Roofing's CallSling company and its campaign, WB Roofing: [company, campaign], each
+// [name, ID], to spread into fakeCall. The company seededCompanies links to Flying Cow, and the one
+// most tests' calls come from, named once here (#159).
+export const FLYING_COW_CALLSLING: [[name: string, id: number], [name: string, id: number]] = [
+  ["Flying Cow Roofing", 43373],
+  ["WB Roofing", 13082531],
+];
+
 export const CLIENT_IDS = {
   anderson: "c0000000-0000-4000-8000-000000000001",
   art: "c0000000-0000-4000-8000-000000000002",
@@ -336,6 +344,7 @@ export function seededCompanies(): FakeCompany[] {
     client_id: clientId,
   });
   const ids = CLIENT_IDS;
+  const [[cowName, cowId], [wbName, wbId]] = FLYING_COW_CALLSLING;
   return [
     company("42140", "Anderson Plumbing", "13080964", "Anderson Plumbing", ids.anderson),
     company("43545", "Art Electric & HVAC", "13082737", "Art Electric & HVAC", ids.art),
@@ -359,7 +368,7 @@ export function seededCompanies(): FakeCompany[] {
     company("43220", "Nu Sunn", "13082339", "Nu Sunn", ids.nuSunn),
     company("36147", "RoyalBully Agency", "13074392", "RoyalBully Agency", ids.royalBully),
     company("43497", "Trake Construction", "13082681", "Trake Construction", ids.trake),
-    company("43373", "Flying Cow Roofing", "13082531", "WB Roofing", ids.flyingCow),
+    company(String(cowId), cowName, String(wbId), wbName, ids.flyingCow),
   ];
 }
 

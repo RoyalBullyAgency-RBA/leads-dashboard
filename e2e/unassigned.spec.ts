@@ -2,7 +2,14 @@
 // deliveries the app couldn't read, wait here with the same table and details as a Client's view.
 // Screenshots go to .scratch/leads-dashboard/screens/31/ for the ticket.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { CLIENT_IDS, fakeCall, fakeDelivery, seededCompanies, signedInWith } from "./fake-backend";
+import {
+  CLIENT_IDS,
+  FLYING_COW_CALLSLING,
+  fakeCall,
+  fakeDelivery,
+  seededCompanies,
+  signedInWith,
+} from "./fake-backend";
 import { leadRows, screenshots } from "./helpers";
 
 // Calls with a recording, as most real ones have.
@@ -11,11 +18,7 @@ const call = (id: number, company: [string, number], campaign: [string, number])
 
 // Flying Cow is linked; Drainiacz is in the table but its link is taken off below; "Someone new"
 // isn't in the table at all; and a text the app can't read yet (#25).
-const linked = fakeDelivery(
-  "cow",
-  call(1, ["Flying Cow Roofing", 43373], ["WB Roofing", 13082531]),
-  "2026-10-17T15:31:20Z",
-);
+const linked = fakeDelivery("cow", call(1, ...FLYING_COW_CALLSLING), "2026-10-17T15:31:20Z");
 const unlinked = fakeDelivery(
   "drainiacz",
   call(2, ["Drainiacz", 43639], ["Drainiacz", 13082853]),
