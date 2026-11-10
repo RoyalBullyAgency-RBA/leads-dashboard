@@ -53,10 +53,14 @@ The work a Client does, and the work it says no to, that its voice agent answers
 _Avoid_: Offerings, knowledge base
 
 **Sole proprietor**:
-A Client with no EIN, which registers for A2P as a Twilio Sole Proprietor brand: the owner is its
-own Authorized representative and approves the registration from their own mobile. It gets one
-campaign and one sending number. A business that has an EIN is never a sole proprietor here,
-whatever its legal structure.
+A Client in the US or Canada that is a sole proprietorship in law and has no EIN (or Canadian
+Business Number), which registers for A2P as a Twilio Sole Proprietor brand: the owner is its own
+Authorized representative and approves the registration from their own mobile. It gets one
+campaign and one sending number. Both conditions must hold. A business that has an EIN is never a
+sole proprietor here, whatever its legal structure, and neither is an LLC, corporation or other
+registered entity that has no EIN yet: Twilio rejects that as misclassified. Such a Client
+registers as Standard, which needs an EIN. Ask a Client its legal structure as well as whether it
+has an EIN.
 _Avoid_: Solo, individual, no-EIN client
 
 **Build**:
