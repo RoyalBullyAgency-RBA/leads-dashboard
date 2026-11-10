@@ -9,6 +9,11 @@ where those leads go. Definitions here govern dashboard work.
 A business Royal Bully Agency serves, such as Flying Cow Roofing.
 _Avoid_: Customer, account
 
+**Inactive Client**:
+A Client Royal Bully no longer works for, marked so on its config page and in the Clients list. Its
+Messages are still captured and kept, and it stays a Client: marking it active again restores it.
+_Avoid_: Archived, deleted, former Client
+
 **Legal business name**:
 The name a Client is registered under, which its EIN and A2P registration carry, such as "John's
 Roofing and Gutters".
