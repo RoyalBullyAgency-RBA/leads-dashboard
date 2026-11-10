@@ -47,6 +47,26 @@ _Avoid_: Contact person, A2P contact, owner (who may not be the representative)
 The work a Client does, and the work it says no to, that its voice agent answers callers from.
 _Avoid_: Offerings, knowledge base
 
+**Sole proprietor**:
+A Client with no EIN, which registers for A2P as a Twilio Sole Proprietor brand: the owner is its
+own Authorized representative and approves the registration from their own mobile. It gets one
+campaign and one sending number. A business that has an EIN is never a sole proprietor here,
+whatever its legal structure.
+_Avoid_: Solo, individual, no-EIN client
+
+**Build**:
+Something made from a Client's Facts and published to a platform: its Twilio subaccount, its A2P
+opt-in pages, its A2P registration, its voice agent, or its GHL sub-account. Each publish is
+started by Stefan, then read back from the platform. A build may use Suggested facts, and warns
+which ones it used.
+_Avoid_: Sync, push, deploy (for a Client site's code)
+
+**A2P opt-in pages**:
+The pages on a Client site that A2P reviewers check: an opt-in form with two unticked SMS
+consent boxes, terms, and a privacy policy. When the Client site is None, they go on a domain
+Royal Bully holds for that Client.
+_Avoid_: Compliance pages, legal pages
+
 **Client site**:
 A published Lovable project owned by a Client, not Royal Bully's own site or software, that the
 public actually uses.
