@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,
   E2E_NOW,
+  FLYING_COW_CALLSLING,
   fakeCall,
   fakeDelivery,
   signedInWith,
@@ -13,10 +14,6 @@ import {
 import { leadRows as rows, leadPanel as lead, screenshots } from "./helpers";
 
 const DAY = 86_400;
-const WB_ROOFING: [[string, number], [string, number]] = [
-  ["Flying Cow Roofing", 43373],
-  ["WB Roofing", 13082531],
-];
 
 let nextId = 1;
 // A made-up Flying Cow call from `caller`, `daysAgo` before the tests' now, to tracking number 11
@@ -29,7 +26,7 @@ function call(
   number = 11,
 ) {
   const id = nextId++;
-  const payload = fakeCall(id, ...WB_ROOFING, {
+  const payload = fakeCall(id, ...FLYING_COW_CALLSLING, {
     caller_phone_number: caller,
     call_status: status,
     call_duration: status === "completed" ? 60 : null,
