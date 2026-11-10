@@ -104,12 +104,12 @@ describe("Facade email copy script", () => {
     expect(code).toBe(0);
     expect(output).toBe("");
     expect(received).toHaveLength(1);
-    expect(received[0].body.equals(MESSAGE)).toBe(true);
-    expect(new URL(received[0].url, "http://x").searchParams.get("recipient")).toBe(
+    expect(received[0]?.body.equals(MESSAGE)).toBe(true);
+    expect(new URL(received[0]?.url ?? "", "http://x").searchParams.get("recipient")).toBe(
       "info@flyingcowroofing.com",
     );
-    expect(received[0].headers["x-facade-email-secret"]).toBe(SECRET);
-    expect(received[0].headers["content-type"]).toBe("message/rfc822");
+    expect(received[0]?.headers["x-facade-email-secret"]).toBe(SECRET);
+    expect(received[0]?.headers["content-type"]).toBe("message/rfc822");
   });
 
   it("takes the recipient from LOCAL_PART and DOMAIN when RECIPIENT isn't set", async () => {
@@ -118,7 +118,7 @@ describe("Facade email copy script", () => {
     });
 
     expect(code).toBe(0);
-    expect(new URL(received[0].url, "http://x").searchParams.get("recipient")).toBe(
+    expect(new URL(received[0]?.url ?? "", "http://x").searchParams.get("recipient")).toBe(
       "made.up+tag@flyingcowroofing.com",
     );
   });
