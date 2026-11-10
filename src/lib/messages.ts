@@ -196,6 +196,10 @@ export type CallFields = {
   campaign: { id: string; name: string } | null;
   trackingNumberId: string | null;
   trackingNumber: string | null;
+  // As CallSling wrote them; `directionOf` reads the direction. On an outbound call either number
+  // may be ours (#174, review 1 of #181).
+  direction: string | null;
+  callerNumber: string | null;
 };
 
 export function readCallFields(delivery: StoredDelivery): CallFields | null {
@@ -214,6 +218,8 @@ export function readCallFields(delivery: StoredDelivery): CallFields | null {
     campaign: named(call["campaign"], "campaign"),
     trackingNumberId: idOf(call["tracking_number_id"]),
     trackingNumber: text(call["tracking_phone_number"]),
+    direction: text(call["direction"]),
+    callerNumber: text(call["caller_phone_number"]),
   };
 }
 
@@ -261,8 +267,8 @@ function readDelivery(delivery: StoredDelivery): Read | UnreadDelivery {
     message: {
       key: callKey,
       channel: "call",
-      direction: text(call["direction"]),
-      callerNumber: text(call["caller_phone_number"]),
+      direction: read.direction,
+      callerNumber: read.callerNumber,
       trackingNumber: read.trackingNumber,
       at: read.at,
       status: text(call["call_status"]),
