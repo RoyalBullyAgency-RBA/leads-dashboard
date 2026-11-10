@@ -1,10 +1,10 @@
-// Changes to Clients and their config made in the app (#29, #108, #111). Each one reloads what it
+// Changes to Clients and their config made in the app (#29, #108, #109, #111). Each one reloads what it
 // changed after it lands, so the list, the switcher and the Client's view show it at once (#27,
 // "Refresh"), and the History, where the database logs every config change. A refused one reloads
 // them too, since the usual reason is a Client changed elsewhere meanwhile.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/hooks/use-routing";
-import { addClient, renameClient } from "@/lib/clients";
+import { addClient, renameClient, setBusinessDetail, setClientActive } from "@/lib/clients";
 import {
   addDomain,
   addOwnContact,
@@ -29,6 +29,8 @@ function useConfigWrite<T, R>(write: (input: T) => Promise<R>, changed: readonly
 
 export const useAddClient = () => useConfigWrite(addClient, queryKeys.clients);
 export const useRenameClient = () => useConfigWrite(renameClient, queryKeys.clients);
+export const useSetBusinessDetail = () => useConfigWrite(setBusinessDetail, queryKeys.clients);
+export const useSetClientActive = () => useConfigWrite(setClientActive, queryKeys.clients);
 export const useAddOwnContact = () => useConfigWrite(addOwnContact, queryKeys.clientContacts);
 export const useChangeOwnContact = () => useConfigWrite(changeOwnContact, queryKeys.clientContacts);
 export const useRemoveOwnContact = () => useConfigWrite(removeOwnContact, queryKeys.clientContacts);

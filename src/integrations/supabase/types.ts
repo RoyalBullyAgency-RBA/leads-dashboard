@@ -229,6 +229,7 @@ export type Database = {
       callsling_sync: {
         Row: {
           daily_cycle: Json | null
+          daily_first: boolean
           daily_read_at: string | null
           id: boolean
           last_request_at: string | null
@@ -240,10 +241,12 @@ export type Database = {
           last_run_started_at: string | null
           last_run_stored: number | null
           paused_until: string | null
+          recent_cycle: Json | null
           running_until: string | null
         }
         Insert: {
           daily_cycle?: Json | null
+          daily_first?: boolean
           daily_read_at?: string | null
           id?: boolean
           last_request_at?: string | null
@@ -255,10 +258,12 @@ export type Database = {
           last_run_started_at?: string | null
           last_run_stored?: number | null
           paused_until?: string | null
+          recent_cycle?: Json | null
           running_until?: string | null
         }
         Update: {
           daily_cycle?: Json | null
+          daily_first?: boolean
           daily_read_at?: string | null
           id?: boolean
           last_request_at?: string | null
@@ -270,6 +275,7 @@ export type Database = {
           last_run_started_at?: string | null
           last_run_stored?: number | null
           paused_until?: string | null
+          recent_cycle?: Json | null
           running_until?: string | null
         }
         Relationships: []
@@ -307,9 +313,9 @@ export type Database = {
           forwards_to?: string[]
           id?: string
           kind: string
-          origin: string
-          origin_date: string
-          status: string
+          origin?: string
+          origin_date?: string
+          status?: string
           value: string
         }
         Update: {
@@ -336,26 +342,70 @@ export type Database = {
       clients: {
         Row: {
           created_at: string
-          facade_email: string | null
           flag: string | null
           id: string
           name: string
         }
         Insert: {
           created_at?: string
-          facade_email?: string | null
           flag?: string | null
           id?: string
           name: string
         }
         Update: {
           created_at?: string
-          facade_email?: string | null
           flag?: string | null
           id?: string
           name?: string
         }
         Relationships: []
+      }
+      config_changes: {
+        Row: {
+          after: string | null
+          before: string | null
+          change: string
+          changed_at: string
+          changed_by: string | null
+          client_id: string
+          field: string | null
+          id: number
+          row_id: string | null
+          table_name: string
+        }
+        Insert: {
+          after?: string | null
+          before?: string | null
+          change: string
+          changed_at?: string
+          changed_by?: string | null
+          client_id: string
+          field?: string | null
+          id?: never
+          row_id?: string | null
+          table_name: string
+        }
+        Update: {
+          after?: string | null
+          before?: string | null
+          change?: string
+          changed_at?: string
+          changed_by?: string | null
+          client_id?: string
+          field?: string | null
+          id?: never
+          row_id?: string | null
+          table_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "config_changes_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       global_settings: {
         Row: {
@@ -446,6 +496,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      callsling_company_name: { Args: { company: string }; Returns: string }
       check_callsling_health: { Args: never; Returns: undefined }
       claim_callsling_recording: {
         Args: { lease_seconds: number; now_please?: boolean }
@@ -460,6 +511,7 @@ export type Database = {
         Args: { lease_seconds: number }
         Returns: {
           daily_cycle: Json | null
+          daily_first: boolean
           daily_read_at: string | null
           id: boolean
           last_request_at: string | null
@@ -471,6 +523,7 @@ export type Database = {
           last_run_started_at: string | null
           last_run_stored: number | null
           paused_until: string | null
+          recent_cycle: Json | null
           running_until: string | null
         }[]
         SetofOptions: {
@@ -480,6 +533,7 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      fill_in_callsling_numbers_and_companies: { Args: never; Returns: number }
       health_time: { Args: { at: string }; Returns: string }
       issue_callsling_sync_ticket: { Args: never; Returns: string }
       record_callsling_recordings_health: { Args: never; Returns: undefined }

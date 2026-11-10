@@ -7,7 +7,7 @@ instructions. What this repo does differently in the cloud: `docs/agents/cloud-s
 ## This session
 
 - **No Codex/Sol here, no browser, no Windows machine.** Sol still reviews every PR, from
-  Stefan's PC (see **Review** below). Other subagent work and research stay with Claude.
+  Stefan's PC (see **Review** below). Other subagent work and research stay with Claude here.
   A step that needs a browser or a sign-in goes to Stefan: say exactly what to do and where.
 - **GitHub issues and PRs go through `gh api`**: `gh issue` and `gh pr` fail here. The
   commands are under **In a cloud session** in `docs/agents/issue-tracker.md`.
@@ -19,22 +19,14 @@ instructions. What this repo does differently in the cloud: `docs/agents/cloud-s
 ## Review: Sol, from Stefan's PC
 
 Sol (GPT-6.1 Sol) reviews every PR, and this session doesn't review its own work (Stefan,
-2026-10-23). The loop and its words (review N, fix round, Important, Nit, Pre-existing, class,
-decline, approach note) are in `docs/agents/review-loop.md`: read it before opening the PR.
+2026-10-23). The review runs on Stefan's PC: the T3 Code orchestrator there adopts every PR
+without a clean review, runs the fix rounds and merges (Stefan, 2026-11-07). The loop and its
+words are in `docs/agents/review-loop.md`: read it before opening the PR.
 
-1. **When the work is done,** skip the `code-review` step that `/implement` names. Run the checks,
-   push the branch and open the PR (`gh api $R/pulls`, as in `docs/agents/issue-tracker.md`)
-   with the body `review-loop.md` describes. Keep the `claude.ai/code/session_…` link at the
-   end of the PR body: the script messages this session through it. Label it:
-   `gh api $R/issues/<n>/labels -f 'labels[]=needs-sol-review'`. Tell Stefan the PR is waiting
-   on Sol, and stop.
-2. **A message says Sol's review is on the PR.** It names the outcome (fix, merge, approach note
-   or stop) and gives its commands in `gh api` form. Do what it says. A `## Sol review failed`
-   comment with no message means wait for Stefan.
-3. **After the merge,** apply any database change as `docs/agents/lovable-cloud.md` says, report
-   it live only once its check passes, and tell Stefan in one line.
-
-No message means Stefan's PC is off or asleep: the PR waits, and so does this session.
+**When the work is done,** skip the `code-review` step that `/implement` names. Run the checks,
+push the branch and open the PR (`gh api $R/pulls`, as in `docs/agents/issue-tracker.md`) with
+the body `review-loop.md` describes. Tell Stefan the PR is waiting on Sol, and stop. Don't label
+it, fix review findings or merge from here.
 
 ## How Stefan works
 
@@ -64,10 +56,9 @@ No message means Stefan's PC is off or asleep: the PR waits, and so does this se
 - **"My client"** means Royal Bully Agency, whom Stefan works for. Possessive ("my client",
   "mine") means Royal Bully or Stefan; third person ("the client", "they", "theirs") means Royal
   Bully's client, such as Flying Cow Roofing.
-- **Merge when the review is clean** (Stefan, 2026-11-05). Merge a PR yourself once Sol's
-  review is clean on its newest commit, its checks passed on that commit, and nothing on it is
-  still open. Anything that blocks a merge (a finding Sol keeps open, a failed check, a
-  conflict) goes to Stefan instead.
+- **Merges happen on Stefan's PC** (Stefan, 2026-11-05 and 2026-11-07): the orchestrator there
+  merges a PR once its review is clean on the newest commit and its checks passed. This session
+  opens the PR and stops.
 - **Raise with evidence, hold under pushback** (Stefan, 2026-11-05). Call something a problem
   only with its evidence (the file and line, and what goes wrong); say anything smaller as a
   minor note, or leave it out. When Stefan pushes back, change position only for a new reason

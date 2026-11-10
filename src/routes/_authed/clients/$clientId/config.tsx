@@ -1,5 +1,6 @@
 // A Client's config page (#29), in the agency view; nothing of it shows in a Client's view. Its
-// name, Own email and Own phone are changed here (#108), and every change to its config is in its
+// name, Own email and Own phone are changed here (#108), and its business details and whether it is
+// active (#109). A Client marked inactive says so under its name. Every change to its config is in its
 // History, newest first, with who and when. Its CallSling company is only shown, since links are
 // changed on the CallSling page alone, so each link has one place (#27, story 13). Its Facade
 // emails and their forwards are only shown too (#53): a dated read of our servers (#122). Its
@@ -12,6 +13,7 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { useId, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
+import { BusinessDetails, InactiveBadge } from "@/components/business-details";
 import { ClientDomains } from "@/components/client-domains";
 import { ClientFlag } from "@/components/client-flag";
 import { ClientNameForm } from "@/components/client-name-form";
@@ -102,11 +104,21 @@ function ConfigPage() {
         <Field label="Name" hint="Royal Bully's name for the Client, not CallSling's.">
           <ClientNameForm client={client} clients={clients.data} />
         </Field>
-        <BusinessDetailsField
-          clientId={client.id}
-          domains={domains.data ?? null}
-          error={domains.error ? errorMessage(domains.error) : null}
-        />
+        <Field
+          label="Business details"
+          hint="Who the Client is, and whether we still work for it. Each change is kept in History."
+        >
+          <BusinessDetails
+            client={client}
+            clientSites={
+              <ClientSites
+                clientId={client.id}
+                domains={domains.data ?? null}
+                error={domains.error ? errorMessage(domains.error) : null}
+              />
+            }
+          />
+        </Field>
         <CallSlingField
           companies={companies.data?.filter((c) => c.client_id === client.id) ?? null}
           error={companies.error ? errorMessage(companies.error) : null}
@@ -146,6 +158,12 @@ function ConfigPage() {
             >
               See its Messages
             </Link>
+          )}
+          {client && !client.active && (
+            <span className="mt-1 flex items-center gap-2">
+              <InactiveBadge />
+              <span>We no longer work for this Client.</span>
+            </span>
           )}
           {client?.flag && <ClientFlag flag={client.flag} />}
         </>
@@ -283,9 +301,10 @@ function FromGlobalField({
   );
 }
 
-// Who the Client is (#102, story 8): its Client sites, the domains with a Client-site role, or
-// "None yet" for a Client with none, which is as complete a page as any.
-function BusinessDetailsField({
+// Its Client sites (#102, story 8): the domains with a Client-site role, or "None yet" for a
+// Client with none, which is as complete a page as any. A line of its business details, changed
+// under Domains.
+function ClientSites({
   clientId,
   domains,
   error,
@@ -313,15 +332,12 @@ function BusinessDetailsField({
       );
   }
   return (
-    <Field label="Business details" hint="Who the Client is.">
-      <dl className="grid gap-x-4 gap-y-1.5 sm:grid-cols-[10rem_minmax(0,1fr)]">
-        <dt className="text-sm font-medium">Client sites</dt>
-        <dd className="min-w-0">{sites}</dd>
-      </dl>
-      <p className="mt-3 text-sm text-zinc-500">
+    <>
+      {sites}
+      <p className="mt-0.5 text-xs text-zinc-500">
         Its domains with a Client-site role, changed under Domains.
       </p>
-    </Field>
+    </>
   );
 }
 

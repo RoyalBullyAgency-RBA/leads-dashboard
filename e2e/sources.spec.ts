@@ -1,7 +1,14 @@
 // #32: Source labels typed in on the CallSling page, a Client's view filtered by Source (picked on
 // its People by Source panel since #51), and what feeds the Client. Screenshots go to .scratch/leads-dashboard/screens/32/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
-import { CLIENT_IDS, fakeCall, fakeDelivery, signedInWith, type FakeNumber } from "./fake-backend";
+import {
+  CLIENT_IDS,
+  FLYING_COW_CALLSLING,
+  fakeCall,
+  fakeDelivery,
+  signedInWith,
+  type FakeNumber,
+} from "./fake-backend";
 import { leadRows, screenshots, switcher } from "./helpers";
 
 // A call to one of a few tracking numbers, so numbers are shared between calls.
@@ -16,10 +23,6 @@ const call = (
     tracking_number_id: 70000 + numberId,
   });
 
-const WB_ROOFING: [[string, number], [string, number]] = [
-  ["Flying Cow Roofing", 43373],
-  ["WB Roofing", 13082531],
-];
 const ART_HVAC: [[string, number], [string, number]] = [
   ["Art Electric & HVAC", 43605],
   ["Art HVAC", 13082801],
@@ -28,9 +31,9 @@ const ART_HVAC: [[string, number], [string, number]] = [
 // Flying Cow Roofing (WB Roofing) calls on two numbers, Art on one, and a company the table
 // doesn't have yet on another.
 const deliveries = [
-  fakeDelivery("cow-1", call(1, 11, ...WB_ROOFING), "2026-10-17T15:31:20Z"),
-  fakeDelivery("cow-2", call(2, 12, ...WB_ROOFING), "2026-10-17T14:31:20Z"),
-  fakeDelivery("cow-3", call(3, 11, ...WB_ROOFING), "2026-10-17T13:31:20Z"),
+  fakeDelivery("cow-1", call(1, 11, ...FLYING_COW_CALLSLING), "2026-10-17T15:31:20Z"),
+  fakeDelivery("cow-2", call(2, 12, ...FLYING_COW_CALLSLING), "2026-10-17T14:31:20Z"),
+  fakeDelivery("cow-3", call(3, 11, ...FLYING_COW_CALLSLING), "2026-10-17T13:31:20Z"),
   fakeDelivery("art", call(4, 13, ...ART_HVAC), "2026-10-17T12:31:20Z"),
   fakeDelivery(
     "new",
