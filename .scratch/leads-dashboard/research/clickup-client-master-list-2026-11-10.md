@@ -19,16 +19,22 @@ Everything below cites those files.
 | `03-tasks-in-client-shaped-lists.json` | `clickup_filter_tasks`, `list_ids` `901327478932`, `901327637365`, `901327685498`, `901327350654`, closed included | 14 tasks, `has_more: false` |
 | `04-search-client-list.json` | `clickup_search` "client list", pages 1–3 | request and response for each page |
 | `05-search-master-list-clients.json` | `clickup_search` "master list clients", pages 1–3 | request and response for each page |
+| `06-message-bodies-left-out-of-05.json` | `clickup_get_chat_channel_messages` on `daily-updates (1)` (`8ckw04t-13533`), 3 pages, and `clickup_get_chat_message_replies` on `80130019153301` | the five message bodies `05` didn't keep, verbatim |
 
 The responses are verbatim, with two limits:
 
 - **The searches were cut off after page 3.** By then the hits were 2024 daily updates. Each
   file's last response keeps its `next_cursor` (`1bkgvzmwaz6u35-5`, `11l9ku10mwaz6uej-6`), so
   the next page can still be fetched.
-- **In `05`, some message bodies are bracketed notes**, not the full text. They are either a
-  repeat of a body saved in full in `04`, or a 2024 daily update about CFI's inventory app,
-  which belongs to another client and isn't about Royal Bully's Clients. Their ids, dates and
-  highlights are kept.
+- **In `05`, some message bodies are bracketed notes**, not the full text. Each one points to
+  where the full body is saved. Most repeat a body saved in full in `04`. Five are 2024 daily
+  updates about CFI's inventory app, which belongs to another client and isn't about Royal
+  Bully's Clients (`80130019153151`, `…304`, `…437`, `…532`, `…543`). Those five were read again
+  from their channel on 2026-11-11, and `06` keeps each body verbatim. `05` keeps the ids, dates
+  and highlights.
+  `06` keeps only those five messages from each channel page: the pages are 100 messages of
+  daily updates each, and the rest aren't search hits. The cursors are kept, so each page can be
+  read again. The replies read is kept whole.
 
 ## Workspace hierarchy (`01`)
 
