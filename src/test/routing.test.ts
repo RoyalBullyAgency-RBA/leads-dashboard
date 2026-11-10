@@ -483,3 +483,30 @@ describe("routeMessages with API calls (#68)", () => {
     });
   });
 });
+
+describe("our tracking numbers (#174)", () => {
+  it("knows a number from the numbers table, a delivery or CallSling's list, in any spelling", () => {
+    const routed = routeMessages({
+      deliveries: [call(1, 20)],
+      apiRows: [
+        apiRow("tn", "tracking_number", {
+          tracking_number_id: 333,
+          tracking_phone_number: "+15550000003",
+          company_id: "20",
+          campaign_id: "0",
+        }),
+      ],
+      companies: [company("20", FLYING_COW)],
+      numbers: [
+        { tracking_number_id: "444", phone_number: "+15550000004", company_id: null, source: null },
+      ],
+    });
+
+    // The delivery's tracking number, CallSling's list and the table.
+    expect(routed.isOurs("+15550000002")).toBe(true);
+    expect(routed.isOurs("5550000003")).toBe(true);
+    expect(routed.isOurs("+1 (555) 000-0004")).toBe(true);
+    // The caller.
+    expect(routed.isOurs("+15550000001")).toBe(false);
+  });
+});

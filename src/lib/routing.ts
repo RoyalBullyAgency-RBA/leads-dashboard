@@ -8,6 +8,7 @@ import {
   newerFirst,
   readCallFields,
   toMessages,
+  trackingNumbersOf,
   type Message,
   type UnreadDelivery,
 } from "@/lib/messages";
@@ -58,6 +59,10 @@ export type Routing = {
   // Every number seen in a delivery, linked or not, by company name and then phone number. The
   // CallSling page labels them.
   numbers: SeenNumber[];
+  // Whether a phone number is one of our tracking numbers: one the numbers table, a delivery or
+  // CallSling's list of tracking numbers names. An outbound Message's person is its other number
+  // (#174).
+  isOurs: (phoneNumber: string) => boolean;
 };
 
 // The rare call with no tracking number at all still gets a Source, so it can be filtered too.
@@ -111,6 +116,14 @@ export function routeMessages({
 
   const { unknownCompanies, seenNumbers } = discover(deliveries, messages, linkOf, labelOf);
 
+  const ours = new Set(
+    [
+      ...numbers.map((n) => n.phone_number),
+      ...seenNumbers.map((n) => n.phoneNumber),
+      ...trackingNumbersOf(apiRows).map((n) => n.phoneNumber),
+    ].map(digitsOf),
+  );
+
   const labelFor = (message: Message) =>
     message.trackingNumberId ? labelOf.get(message.trackingNumberId) : undefined;
   const sourceOf = (message: Message) => labelFor(message) ?? message.trackingNumber ?? NO_NUMBER;
@@ -137,6 +150,7 @@ export function routeMessages({
       );
     },
     sourceOf,
+    isOurs: (phoneNumber) => ours.has(digitsOf(phoneNumber)),
     unassigned: { messages: unassigned, unread },
     unknownCompanies: unknownCompanies.sort((a, b) => a.companyName.localeCompare(b.companyName)),
     numbers: seenNumbers.sort(
@@ -233,4 +247,10 @@ function discover(
     unknownCompanies: [...unknown.values()].map(counted),
     seenNumbers: [...numbers.values()].map(counted),
   };
+}
+
+// A US number's ten digits, so "+19725550100" and "9725550100" match; anything else as its digits.
+function digitsOf(phoneNumber: string): string {
+  const digits = phoneNumber.replace(/\D/g, "");
+  return digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
 }
