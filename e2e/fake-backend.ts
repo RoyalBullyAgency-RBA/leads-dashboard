@@ -141,6 +141,15 @@ export type FakeContact = {
   origin_date: string;
 };
 
+// A Client's Twilio, GHL or Vapi link: an ID, or None with a reason (*_client_platform_links.sql,
+// #191). No row is None yet.
+export type FakePlatformLink = {
+  client_id: string;
+  platform: "twilio" | "ghl" | "vapi";
+  external_id: string | null;
+  none_reason: string | null;
+};
+
 // An entry of a Client's History, as the database's triggers write it (*_config_history.sql).
 export type FakeConfigChange = {
   id: number;
@@ -198,6 +207,8 @@ export type FakeTables = {
   // Empty unless a test gives it rows. The browser adds, changes and removes Own emails and Own
   // phones typed in the app, and nothing else (#108).
   client_contacts: FakeContact[];
+  // Empty unless a test gives it rows. The browser adds, changes and clears them (#191).
+  client_platform_links: FakePlatformLink[];
   // Written only as the database's triggers would: a write to a contact or a Client logs here,
   // and the server read a test gives starts each of its Clients' History (#108).
   config_changes: FakeConfigChange[];
@@ -433,7 +444,7 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       id: Math.max(0, ...log.map((e) => e.id)) + 1,
       client_id: String(clientId),
       table_name: table,
-      row_id: String(row["id"] ?? row["company_id"]),
+      row_id: String(row["id"] ?? row["company_id"] ?? row["platform"]),
       field,
       change,
       before: from == null ? null : String(from),
@@ -462,6 +473,14 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       if (from !== to) entry(row["id"], field, "changed", before ? from : null, to);
     }
   }
+  // A platform link is logged as its ID or "None (<reason>)", None yet as empty (#191).
+  if (table === "client_platform_links") {
+    const shown = (r: Row | undefined) =>
+      r ? (r["external_id"] ?? `None (${String(r["none_reason"])})`) : null;
+    const [from, to] = [shown(before), shown(after)];
+    if (from !== to)
+      entry(row["client_id"], `${String(row["platform"])}_link`, "changed", from, to);
+  }
   if (table === "callsling_companies" && before?.["client_id"] !== row["client_id"]) {
     const company = `${String(row["company_name"])} (Company ${String(row["company_id"])})`;
     if (before?.["client_id"])
@@ -482,16 +501,22 @@ const browserWrites = (table: string, row: Row) =>
 // The database's grants, where they are narrower than the table: the browser names a contact's
 // Client, kind and value and later changes its value alone, and only reads the History, which its
 // triggers write (*_config_history.sql). Postgres refuses the whole write.
-const CONTACT_COLUMNS: Record<string, string[]> = {
-  POST: ["client_id", "kind", "value"],
-  PATCH: ["value"],
+// A platform link's Client and platform are named when it is added, and only its ID or reason
+// changes afterwards (*_client_platform_links.sql).
+const GRANTED_COLUMNS: Record<string, Record<string, string[]>> = {
+  client_contacts: { POST: ["client_id", "kind", "value"], PATCH: ["value"] },
+  client_platform_links: {
+    POST: ["client_id", "platform", "external_id", "none_reason"],
+    PATCH: ["external_id", "none_reason"],
+  },
 };
 // A read never gets here.
 function refusedByGrant(table: string, method: string, body: unknown): boolean {
   if (table === "config_changes") return true;
-  if (table !== "client_contacts" || !CONTACT_COLUMNS[method]) return false;
+  const columns = GRANTED_COLUMNS[table]?.[method];
+  if (!columns) return false;
   const rows = (Array.isArray(body) ? body : [body ?? {}]) as Row[];
-  return rows.some((row) => Object.keys(row).some((c) => !CONTACT_COLUMNS[method]!.includes(c)));
+  return rows.some((row) => Object.keys(row).some((c) => !columns.includes(c)));
 }
 
 // Deliveries, plus any table a test wants to differ from the seed.
@@ -508,6 +533,7 @@ export async function signedInWith(
       clients: seededClients(),
       callsling_companies: seededCompanies(),
       callsling_numbers: [],
+      client_platform_links: [],
       global_settings: [],
       callsling_api_rows: [],
       callsling_sync: [],
@@ -645,7 +671,9 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
       status: 403,
       json: { code: "42501", message: `permission denied for table ${table}` },
     });
-  const clash = uniqueClash(table, rows, body, (row) => method === "PATCH" && matches(row));
+  const clash =
+    uniqueClash(table, rows, body, (row) => method === "PATCH" && matches(row)) ??
+    sharedLink(backend, table, rows, body, (row) => method === "PATCH" && matches(row));
   if (clash) return route.fulfill({ status: 409, json: clash });
   if (method === "POST") {
     backend.writes.push({ table, method, filters, body });
@@ -709,8 +737,8 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
     }
     return answer(changed);
   }
-  // Only the contacts' policy lets the browser remove a row (#108).
-  if (method === "DELETE" && table === "client_contacts") {
+  // Only the contacts' policy (#108) and the platform links' (#191) let the browser remove a row.
+  if (method === "DELETE" && ["client_contacts", "client_platform_links"].includes(table)) {
     backend.writes.push({ table, method, filters, body: null });
     const removed = rows.filter((row) => matches(row) && browserWrites(table, row));
     for (const row of removed) {
@@ -766,4 +794,37 @@ function uniqueClash(table: string, rows: Row[], body: unknown, updating: (row: 
 // The index's expression, lower(btrim(regexp_replace(name, '\s+', ' ', 'g'))).
 function nameKey(name: unknown): string {
   return String(name).replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+// The database's refusal of a platform link's ID another Client already has, naming that Client
+// (*_client_platform_links.sql). Nothing is recorded. `updating` is the rows a PATCH changes, whose
+// own ID is no clash.
+const LINK_NAMES: Record<string, string> = {
+  twilio: "Twilio subaccount",
+  ghl: "GHL location",
+  vapi: "Vapi assistant",
+};
+function sharedLink(
+  backend: FakeBackend,
+  table: string,
+  rows: Row[],
+  body: unknown,
+  updating: (row: Row) => boolean,
+) {
+  if (table !== "client_platform_links" || !body) return null;
+  for (const written of (Array.isArray(body) ? body : [body]) as Row[]) {
+    const id = written["external_id"];
+    if (typeof id !== "string") continue;
+    const platform = written["platform"] ?? rows.find(updating)?.["platform"];
+    const holder = rows.find(
+      (r) => r["platform"] === platform && r["external_id"] === id && !updating(r),
+    );
+    if (!holder) continue;
+    const name = backend.tables.clients.find((c) => c.id === holder["client_id"])?.name;
+    return {
+      code: "23505",
+      message: `${LINK_NAMES[String(platform)]} ${id} is already linked to ${name}.`,
+    };
+  }
+  return null;
 }

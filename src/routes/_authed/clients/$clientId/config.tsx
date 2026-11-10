@@ -2,7 +2,8 @@
 // name, Own email and Own phone are changed here (#108), and its business details and whether it is
 // active (#109). A Client marked inactive says so under its name. Every change to its config is in its
 // History, newest first, with who and when. Its CallSling company is only shown, since links are
-// changed on the CallSling page alone, so each link has one place (#27, story 13). Its Facade
+// changed on the CallSling page alone, so each link has one place (#27, story 13). Its Twilio
+// subaccount, GHL location and Vapi assistant are linked here, by ID or as None (#191). Its Facade
 // emails and their forwards are only shown too (#53): a dated read of our servers (#122). Its
 // Facade phones are every number CallSling lists for its CallSling companies, active or inactive,
 // under campaign and company (#110), so they mirror CallSling.
@@ -18,6 +19,7 @@ import { GlobalSettingsList } from "@/components/global-settings";
 import { LoadError } from "@/components/message-list";
 import { NotAClient } from "@/components/not-a-client";
 import { OwnContacts } from "@/components/own-contacts";
+import { PlatformLinks } from "@/components/platform-links";
 import {
   errorMessage,
   useApiRows,
@@ -107,6 +109,12 @@ function ConfigPage() {
           companies={companies.data?.filter((c) => c.client_id === client.id) ?? null}
           error={companies.error ? errorMessage(companies.error) : null}
         />
+        <Field
+          label="Platform links"
+          hint="Its Twilio subaccount, GHL location and Vapi assistant, each linked once by ID, or None with why. Each change is kept in History."
+        >
+          <PlatformLinks client={client} clients={clients.data} />
+        </Field>
         <ContactsField
           clientId={client.id}
           view={view}

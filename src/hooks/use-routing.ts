@@ -19,6 +19,7 @@ import {
 } from "@/lib/clients";
 import { getGlobalSettings, listClientContacts, listConfigChanges } from "@/lib/contacts";
 import { healthChanges, healthRows } from "@/lib/health";
+import { listPlatformLinks } from "@/lib/platform-links";
 import { routeMessages, type Routing } from "@/lib/routing";
 
 export const queryKeys = {
@@ -29,6 +30,7 @@ export const queryKeys = {
   apiRows: ["callsling_api_rows"],
   recordings: ["callsling_recordings"],
   clientContacts: ["client_contacts"],
+  platformLinks: ["client_platform_links"],
   configChanges: ["config_changes"],
   globalSettings: ["global_settings"],
   health: ["health"],
@@ -70,6 +72,16 @@ export function useClientContacts() {
   return useQuery({
     queryKey: queryKeys.clientContacts,
     queryFn: listClientContacts,
+    retry: false,
+  });
+}
+
+// Every Client's Twilio, GHL and Vapi links (#191), so a link another Client has can be named
+// before it is saved; it reloads after each change made in the app.
+export function usePlatformLinks() {
+  return useQuery({
+    queryKey: queryKeys.platformLinks,
+    queryFn: listPlatformLinks,
     retry: false,
   });
 }
