@@ -155,6 +155,23 @@ export type FakeConfigChange = {
   changed_at: string;
 };
 
+// A Client's Fact (supabase/migrations/*_client_facts.sql, #187): a value or None with a reason.
+// The fake sets the status, who entered it and when, as the database's trigger does.
+export type FakeFact = {
+  id: string;
+  client_id: string;
+  key: string;
+  value: unknown;
+  none_reason: string | null;
+  status: "suggested" | "confirmed" | null;
+  source: string | null;
+  proof_url: string | null;
+  confirmed_by: string | null;
+  confirmed_at: string | null;
+  entered_by: string | null;
+  entered_at: string;
+};
+
 // The one row of Global settings, read with the contacts (*_global_settings.sql).
 export type FakeGlobalSettings = {
   forward_to: string[];
@@ -201,6 +218,8 @@ export type FakeTables = {
   // Written only as the database's triggers would: a write to a contact or a Client logs here,
   // and the server read a test gives starts each of its Clients' History (#108).
   config_changes: FakeConfigChange[];
+  // Empty unless a test gives it rows. The browser adds, changes and removes Facts (#187).
+  client_facts: FakeFact[];
   // Empty unless a test gives it its row: the browser can't write to it either (#56).
   global_settings: FakeGlobalSettings[];
   // Empty unless a test gives it rows, as before the history is loaded (#68). Read-only too.
@@ -462,12 +481,58 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       if (from !== to) entry(row["id"], field, "changed", before ? from : null, to);
     }
   }
+  if (table === "client_facts") {
+    const key = String(row["key"]);
+    const text = (r: Row) =>
+      r["value"] == null
+        ? `None: ${String(r["none_reason"])}`
+        : typeof r["value"] === "string"
+          ? r["value"]
+          : JSON.stringify(r["value"]);
+    if (!after) {
+      entry(row["client_id"], key, "removed", text(before!), null);
+      return;
+    }
+    if (!before) entry(row["client_id"], key, "added", null, text(after));
+    else if (text(before) !== text(after))
+      entry(row["client_id"], key, "changed", text(before), text(after));
+    const status = (r: Row | undefined) =>
+      r?.["status"] === "suggested"
+        ? "Suggested"
+        : r?.["status"] === "confirmed"
+          ? `Confirmed by ${String(r["confirmed_by"])}`
+          : null;
+    const parts: [string, unknown, unknown][] = [
+      ["status", status(before), status(after)],
+      ["source", before?.["source"] ?? null, after["source"] ?? null],
+      ["proof_url", before?.["proof_url"] ?? null, after["proof_url"] ?? null],
+    ];
+    for (const [part, from, to] of parts)
+      if (from !== to) entry(row["client_id"], `${key}/${part}`, "changed", from, to);
+  }
   if (table === "callsling_companies" && before?.["client_id"] !== row["client_id"]) {
     const company = `${String(row["company_name"])} (Company ${String(row["company_id"])})`;
     if (before?.["client_id"])
       entry(before["client_id"], "callsling_company", "removed", company, null);
     if (row["client_id"]) entry(row["client_id"], "callsling_company", "added", null, company);
   }
+}
+
+// What the Facts' trigger sets before a write lands (*_client_facts.sql): a new or changed value is
+// Suggested, entered by whoever wrote it, now, its confirmation cleared; a Fact confirmed is dated.
+function setFactStatus(before: Row | undefined, row: Row) {
+  const valueChanged = !before || JSON.stringify(before["value"]) !== JSON.stringify(row["value"]);
+  const now = E2E_CHANGED_AT.toISOString();
+  if (valueChanged || before["none_reason"] !== row["none_reason"]) {
+    row["entered_by"] = SIGNED_IN_EMAIL;
+    row["entered_at"] = now;
+  }
+  if (valueChanged) row["status"] = row["value"] == null ? null : "suggested";
+  if (row["status"] !== "confirmed") {
+    row["confirmed_by"] = null;
+    row["confirmed_at"] = null;
+  } else if (before?.["status"] !== "confirmed" || before["confirmed_by"] !== row["confirmed_by"])
+    row["confirmed_at"] = now;
 }
 
 // The Client columns its History logs, in the trigger's order (*_client_business_details.sql).
@@ -482,16 +547,22 @@ const browserWrites = (table: string, row: Row) =>
 // The database's grants, where they are narrower than the table: the browser names a contact's
 // Client, kind and value and later changes its value alone, and only reads the History, which its
 // triggers write (*_config_history.sql). Postgres refuses the whole write.
-const CONTACT_COLUMNS: Record<string, string[]> = {
-  POST: ["client_id", "kind", "value"],
-  PATCH: ["value"],
+// A Fact's Client and key are named once; its status is the trigger's on a new row, and who
+// entered it and when are the trigger's always (*_client_facts.sql).
+const GRANTED_COLUMNS: Record<string, Record<string, string[]>> = {
+  client_contacts: { POST: ["client_id", "kind", "value"], PATCH: ["value"] },
+  client_facts: {
+    POST: ["client_id", "key", "value", "none_reason", "source", "proof_url"],
+    PATCH: ["value", "none_reason", "source", "proof_url", "status", "confirmed_by"],
+  },
 };
 // A read never gets here.
 function refusedByGrant(table: string, method: string, body: unknown): boolean {
   if (table === "config_changes") return true;
-  if (table !== "client_contacts" || !CONTACT_COLUMNS[method]) return false;
+  const granted = GRANTED_COLUMNS[table]?.[method];
+  if (!granted) return false;
   const rows = (Array.isArray(body) ? body : [body ?? {}]) as Row[];
-  return rows.some((row) => Object.keys(row).some((c) => !CONTACT_COLUMNS[method]!.includes(c)));
+  return rows.some((row) => Object.keys(row).some((c) => !granted.includes(c)));
 }
 
 // Deliveries, plus any table a test wants to differ from the seed.
@@ -514,6 +585,7 @@ export async function signedInWith(
       callsling_recordings: [],
       health: [],
       health_changes: [],
+      client_facts: [],
       ...tables,
       client_contacts: contacts,
       config_changes: tables.config_changes ?? serverReadHistory(contacts),
@@ -683,8 +755,12 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
             origin_date: E2E_CHANGED_AT.toISOString().slice(0, 10),
           }
         : {}),
+      ...(table === "client_facts"
+        ? { id: crypto.randomUUID(), value: null, none_reason: null, source: null, proof_url: null }
+        : {}),
       ...row,
     }));
+    if (table === "client_facts") for (const row of added) setFactStatus(undefined, row);
     if (!added.every((row) => browserWrites(table, row))) {
       backend.writes.pop();
       return route.fulfill({
@@ -705,12 +781,13 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
     for (const row of changed) {
       const before = { ...row };
       Object.assign(row, body);
+      if (table === "client_facts") setFactStatus(before, row);
       logConfigChange(backend, table, before, row);
     }
     return answer(changed);
   }
-  // Only the contacts' policy lets the browser remove a row (#108).
-  if (method === "DELETE" && table === "client_contacts") {
+  // Only the contacts' and the Facts' policies let the browser remove a row (#108, #187).
+  if (method === "DELETE" && ["client_contacts", "client_facts"].includes(table)) {
     backend.writes.push({ table, method, filters, body: null });
     const removed = rows.filter((row) => matches(row) && browserWrites(table, row));
     for (const row of removed) {

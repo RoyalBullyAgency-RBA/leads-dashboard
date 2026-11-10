@@ -303,7 +303,7 @@ function FactEditor({ clientId, fact, done }: { clientId: string; fact: Fact; do
           </Labelled>
           <Labelled label="Proof link">
             <input
-              type="url"
+              inputMode="url"
               value={proofUrl}
               disabled={pending}
               placeholder="https://"
