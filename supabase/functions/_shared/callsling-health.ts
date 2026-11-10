@@ -4,7 +4,7 @@
 // that one failed, and the ones after it weren't reached. Every writer turns its answer into
 // Health's results here: the sync, and "Check now". Plain Web APIs only, so the edge functions and
 // the tests share it.
-import { relayFailureOf, type CallSlingAnswer } from "./callsling-api.ts";
+import { parse, relayFailureOf, type CallSlingAnswer } from "./callsling-api.ts";
 import { SIGNATURE_KEY_SECRET, redactKey } from "./callsling-keys.ts";
 
 export type HealthStatus = "ok" | "failed" | "warn" | "info" | "not-reached";
@@ -162,15 +162,6 @@ export function messageIn(parsed: unknown): string | null {
     if (typeof said === "string" && said.trim()) return said;
   }
   return null;
-}
-
-// CallSling's answer as JSON, a byte-order mark allowed; null if it isn't.
-export function parse(body: string): unknown {
-  try {
-    return JSON.parse(body.charCodeAt(0) === 0xfeff ? body.slice(1) : body);
-  } catch {
-    return null;
-  }
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

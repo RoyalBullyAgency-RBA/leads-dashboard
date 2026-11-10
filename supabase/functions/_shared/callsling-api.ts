@@ -31,6 +31,16 @@ export function relayFailureOf(answer: Exclude<CallSlingAnswer, { kind: "answere
   }
 }
 
+// CallSling's answer as JSON, a byte-order mark allowed; undefined if it isn't, which no JSON
+// parses to. The one reading of a body, so the sync parses a page once and hands it on (#159).
+export function parse(body: string): unknown {
+  try {
+    return JSON.parse(body.charCodeAt(0) === 0xfeff ? body.slice(1) : body);
+  } catch {
+    return undefined;
+  }
+}
+
 // The relay's address and secret are Lovable Cloud secrets, set by Stefan after the install.
 export function readRelay(read: (name: string) => string | undefined): Relay | { missing: string } {
   const url = read(RELAY_URL_SECRET)?.trim().replace(/\/+$/, "") || null;

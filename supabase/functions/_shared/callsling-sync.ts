@@ -3,13 +3,12 @@
 // so a row already held isn't stored again and a changed one is stored as a new version. Texts,
 // busy and missed calls, which the webhook never sends, show up this way. Plain Web APIs only, with
 // the relay, storage and the clock passed in, so the edge function and the tests share it.
-import { relayFailureOf, type CallSlingAnswer } from "./callsling-api.ts";
+import { parse, relayFailureOf, type CallSlingAnswer } from "./callsling-api.ts";
 import {
   RATE_LIMIT_CODES,
   chainResults,
   codeIn,
   messageIn,
-  parse,
   signatureKeyResult,
   type ChainLink,
   type HealthResult,
@@ -180,7 +179,7 @@ export async function runSync(
         return end("rate-limited", `CallSling's rate limit: ${limited} The sync resumes after ${state.pausedUntil}.`);
       }
       const where = [read.endpoint, read.body["date_range"], "page", page].filter(Boolean).join(" ");
-      const rows = rowsOfPage({ endpoint: read.endpoint, body: answer.body, readAt, feed: "sync" });
+      const rows = rowsOfPage({ endpoint: read.endpoint, page: parsed, readAt, feed: "sync" });
       if ("problem" in rows) {
         await deps.save(state);
         const said = messageIn(parsed);
