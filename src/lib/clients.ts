@@ -159,7 +159,7 @@ export function connectedClientIds(companies: Pick<CallSlingCompany, "client_id"
 // in their own group. A Client with no connection is left out; the agency Clients page still lists
 // it. Inactive reads #109's `active` flag; until a Client has one, it counts as active.
 export function switcherClients<
-  T extends Pick<Client, "id" | "name"> & { active?: boolean | null },
+  T extends Pick<Client, "id" | "name"> & { active?: boolean | null | undefined },
 >(clients: T[], companies: Pick<CallSlingCompany, "client_id">[]): { active: T[]; inactive: T[] } {
   const connected = connectedClientIds(companies);
   const listed = clients

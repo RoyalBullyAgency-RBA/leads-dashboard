@@ -1,10 +1,10 @@
-// A Client's view laid out as variant F of the #39 prototype (#51): the headline band on dark, the
-// analytics, the list of Leads beside the open Lead, and where the calls come from at the bottom.
-// Everything shown is worked out in `clientLeads`; this file only lays it out. Read-only: nothing
-// here calls, texts or changes anyone (Stefan, #39), so a text has no reply action (#70).
+// A Client's Leads view (#51's variant F, reworked by #174): the headline band on dark, the
+// analytics, one row per person under the tabs, and the open Lead as a conversation thread. How it
+// looks is #174's starting point until its prototype pass settles it. Everything shown is worked
+// out in `clientLeads`; this file only lays it out. Read-only: nothing here calls, texts or changes
+// anyone (Stefan, #39), so a text has no reply action (#70).
 import {
   BriefcaseBusiness,
-  ChevronDown,
   CircleCheck,
   CircleHelp,
   MessageSquareText,
@@ -15,12 +15,16 @@ import { useState, type ReactNode } from "react";
 import { CallRecording } from "@/components/call-recording";
 import { TextBody, VersionList } from "@/components/message-list";
 import {
+  LEAD_STATES,
   PERIOD_DAYS,
   kindOf,
+  leadsInTab,
   type CallKind,
   type ClientLeads,
   type Lead,
   type LeadState,
+  type LeadsTab,
+  type Turn,
 } from "@/lib/leads";
 import {
   formatCentral,
@@ -31,19 +35,18 @@ import {
 } from "@/lib/messages";
 import { cn } from "@/lib/utils";
 
-export type LeadsTab = "new" | "follow-ups";
-
 const STATE_LABEL: Record<LeadState, string> = {
-  reached: "Reached",
-  "follow-up": "Follow-up",
   "never-reached": "Never reached",
+  "needs-follow-up": "Needs follow-up",
+  reached: "Reached",
 };
 const STATE_BAR: Record<LeadState, string> = {
   reached: "bg-emerald-500",
-  "follow-up": "bg-sky-400",
+  "needs-follow-up": "bg-amber-400",
   "never-reached": "bg-rose-500",
 };
-const ORDER: LeadState[] = ["reached", "follow-up", "never-reached"];
+// Needs follow-up is only what the app can see (story 27).
+const FOLLOW_UP_NOTE = "May have been returned from the Client's own phone.";
 
 export function ClientLeadsView({
   view,
@@ -56,25 +59,23 @@ export function ClientLeadsView({
   onTab,
   onOpen,
   onClose,
-  footer,
 }: {
   view: ClientLeads;
   sourceOf: (message: Message) => string;
   source: string | undefined;
-  tab: LeadsTab | undefined;
+  tab: LeadsTab;
   // The Lead beside the list: the one in the address, or else the latest one.
   open: Lead | undefined;
   // Whether `open` was picked. On a phone only a picked Lead shows, over the list.
   openChosen: boolean;
   onSource: (source: string | undefined) => void;
-  onTab: (tab: LeadsTab | undefined) => void;
+  onTab: (tab: LeadsTab) => void;
   onOpen: (lead: Lead) => void;
   onClose: () => void;
-  footer: ReactNode;
 }) {
   return (
     <div className="-mx-4 -my-8 md:-mx-8">
-      <HeadlineBand view={view} source={source} />
+      <HeadlineBand view={view} source={source} onTab={onTab} />
       <div className="space-y-6 bg-zinc-100 px-4 py-6 md:px-8">
         <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
           <Panel title="Calls per week" note="Last 26 weeks">
@@ -89,59 +90,81 @@ export function ClientLeadsView({
           <LeadList view={view} tab={tab} openKey={open?.key} onTab={onTab} onOpen={onOpen} />
           {open && (
             <div className={cn(!openChosen && "hidden lg:block")}>
-              {/* Keyed, so a Lead opens with every call shown whatever the last one had. */}
               <LeadPanel key={open.key} lead={open} sourceOf={sourceOf} onClose={onClose} />
             </div>
           )}
         </div>
-
-        {footer}
       </div>
     </div>
   );
 }
 
-function HeadlineBand({ view, source }: { view: ClientLeads; source: string | undefined }) {
+function HeadlineBand({
+  view,
+  source,
+  onTab,
+}: {
+  view: ClientLeads;
+  source: string | undefined;
+  onTab: (tab: LeadsTab) => void;
+}) {
   const { headline } = view;
   const pct = (n: number) => (headline.people ? Math.round((n / headline.people) * 100) : 0);
   const counts: Record<LeadState, number> = {
-    reached: headline.reached,
-    "follow-up": headline.followUps,
     "never-reached": headline.neverReached,
+    "needs-follow-up": headline.needsFollowUp,
+    reached: headline.reached,
   };
+  // Reached against Never reached (story 42): Needs follow-up is Reached too, so it sits beside it.
+  const bar: LeadState[] = ["reached", "needs-follow-up", "never-reached"];
   return (
     <section aria-label="Last 30 days" className="bg-zinc-900 px-4 pb-7 pt-6 text-white md:px-8">
       <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
-        Last {PERIOD_DAYS} days{source ? ` · ${source}` : ""} · did the people who called or texted
-        get reached?
+        Last {PERIOD_DAYS} days{source ? ` · ${source}` : ""} · who reached out, and whose move is
+        it?
       </p>
-      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <Tile
-          label="People who called or texted"
+          label="People"
           value={headline.people}
-          note={`${headline.new} of them new`}
+          note="called or texted, or were called"
+          onClick={() => onTab("all")}
         />
-        <Tile label="Reached" value={headline.reached} note="answered, some after a missed call" />
-        <Tile label="Follow-ups" value={headline.followUps} note="reached before, in touch again" />
+        <Tile label="New" value={headline.new} note="first time in touch" />
         <Tile
           label="Never reached"
           value={headline.neverReached}
-          note={`${pct(headline.neverReached)}% · not one answered call`}
+          note={`${pct(headline.neverReached)}% · no two-way contact`}
           alert={headline.neverReached > 0}
+          onClick={() => onTab("never-reached")}
+        />
+        <Tile
+          label="Needs follow-up"
+          value={headline.needsFollowUp}
+          note="reached, and spoke last"
+          onClick={() => onTab("needs-follow-up")}
+        />
+        <Tile
+          label="Reached"
+          value={headline.reached}
+          note="the Client spoke last"
+          onClick={() => onTab("reached")}
         />
       </div>
       <div className="mt-5 flex h-3 gap-0.5 overflow-hidden rounded-full bg-zinc-800">
-        {ORDER.filter((s) => counts[s] > 0).map((s) => (
-          <span
-            key={s}
-            title={`${STATE_LABEL[s]}: ${counts[s]}`}
-            className={STATE_BAR[s]}
-            style={{ width: `${pct(counts[s])}%` }}
-          />
-        ))}
+        {bar
+          .filter((s) => counts[s] > 0)
+          .map((s) => (
+            <span
+              key={s}
+              title={`${STATE_LABEL[s]}: ${counts[s]}`}
+              className={STATE_BAR[s]}
+              style={{ width: `${pct(counts[s])}%` }}
+            />
+          ))}
       </div>
       <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-zinc-300">
-        {ORDER.map((s) => (
+        {bar.map((s) => (
           <li key={s} className="inline-flex items-center gap-1.5">
             <span className={cn("size-2.5 rounded-sm", STATE_BAR[s])} aria-hidden />
             {STATE_LABEL[s]} <span className="tabular-nums text-zinc-400">{counts[s]}</span>
@@ -149,8 +172,9 @@ function HeadlineBand({ view, source }: { view: ClientLeads; source: string | un
         ))}
       </ul>
       <p className="mt-3 text-xs text-zinc-400">
-        Reached means an answered call through CallSling. A call or text back from the Client's own
-        phone isn't seen.
+        Reached means two-way contact through CallSling: an answered call, or a call or text from
+        the Client after the person reached out. A call or text back from the Client's own phone
+        isn't seen.
       </p>
     </section>
   );
@@ -161,24 +185,43 @@ function Tile({
   value,
   note,
   alert,
+  onClick,
 }: {
   label: string;
   value: number;
   note: string;
   alert?: boolean;
+  // A state's number opens its tab (story 41).
+  onClick?: () => void;
 }) {
-  return (
-    <div
-      role="group"
-      aria-label={label}
-      className={cn(
-        "rounded-xl p-4",
-        alert ? "bg-rose-600" : "bg-zinc-800 ring-1 ring-inset ring-zinc-700",
-      )}
+  const className = cn(
+    "rounded-xl p-4 text-left",
+    alert ? "bg-rose-600" : "bg-zinc-800 ring-1 ring-inset ring-zinc-700",
+    onClick && (alert ? "hover:bg-rose-500" : "hover:bg-zinc-700"),
+  );
+  const inner = (
+    <>
+      <span className={cn("block text-sm", alert ? "text-rose-100" : "text-zinc-400")}>
+        {label}
+      </span>
+      <span className="mt-1 block text-3xl font-semibold tabular-nums">{value}</span>
+      <span className={cn("mt-1 block text-xs", alert ? "text-rose-100" : "text-zinc-400")}>
+        {note}
+      </span>
+    </>
+  );
+  return onClick ? (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`${label}: ${value}, show them`}
+      className={className}
     >
-      <p className={cn("text-sm", alert ? "text-rose-100" : "text-zinc-400")}>{label}</p>
-      <p className="mt-1 text-3xl font-semibold tabular-nums">{value}</p>
-      <p className={cn("mt-1 text-xs", alert ? "text-rose-100" : "text-zinc-400")}>{note}</p>
+      {inner}
+    </button>
+  ) : (
+    <div role="group" aria-label={label} className={className}>
+      {inner}
     </div>
   );
 }
@@ -243,9 +286,10 @@ function WeekBars({ weeks }: { weeks: ClientLeads["weeks"] }) {
   );
 }
 
-// Each Source is a toggle that narrows the page to its people (#32's filter, now here), kept in
-// the address by the page. Toggle buttons, not links, as the Source chips were.
-function SourcePicker({
+// Each Source is a toggle that narrows the page to its people (#32's filter), kept in the address
+// by the page and shared with Activity (story 58). Toggle buttons, not links, as the Source chips
+// were.
+export function SourcePicker({
   view,
   source,
   onSource,
@@ -294,6 +338,11 @@ function SourcePicker({
   );
 }
 
+const TABS: { tab: LeadsTab; label: string }[] = [
+  { tab: "all", label: "All" },
+  ...LEAD_STATES.map((state) => ({ tab: state, label: STATE_LABEL[state] })),
+];
+
 function LeadList({
   view,
   tab,
@@ -302,65 +351,54 @@ function LeadList({
   onOpen,
 }: {
   view: ClientLeads;
-  tab: LeadsTab | undefined;
+  tab: LeadsTab;
   openKey: string | undefined;
-  onTab: (tab: LeadsTab | undefined) => void;
+  onTab: (tab: LeadsTab) => void;
   onOpen: (lead: Lead) => void;
 }) {
-  const keep = (lead: Lead) =>
-    tab === "new" ? lead.isNew : tab === "follow-ups" ? lead.state === "follow-up" : true;
-  const days = view.days
-    .map((day) => ({ ...day, leads: day.leads.filter(keep) }))
-    .filter((day) => day.leads.length > 0);
-  const tabButton = (key: LeadsTab | undefined, label: string, count: number) => (
-    <button
-      key={key ?? "all"}
-      type="button"
-      role="tab"
-      aria-selected={tab === key}
-      onClick={() => onTab(key)}
-      className={cn(
-        "rounded-md px-3 py-1.5 text-sm font-medium",
-        tab === key ? "bg-white shadow" : "text-zinc-600 hover:text-zinc-900",
-      )}
-    >
-      {label} <span className="tabular-nums opacity-60">{count}</span>
-    </button>
-  );
+  const leads = leadsInTab(view, tab);
   return (
     <section
       aria-label="Leads"
       className="overflow-hidden rounded-xl border border-zinc-300 bg-white shadow-sm"
     >
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-5 py-3">
-        <h2 className="font-semibold tracking-tight">Last {PERIOD_DAYS} days, latest first</h2>
-        <div role="tablist" className="flex rounded-lg bg-zinc-200 p-0.5">
-          {tabButton(undefined, "All leads", view.headline.people)}
-          {tabButton("new", "New leads", view.headline.new)}
-          {tabButton("follow-ups", "Follow-ups", view.headline.followUps)}
+      <header className="space-y-2 border-b border-zinc-200 bg-zinc-50 px-5 py-3">
+        <h2 className="font-semibold tracking-tight">
+          Last {PERIOD_DAYS} days, latest contact first
+        </h2>
+        <div role="tablist" className="flex flex-wrap gap-0.5 rounded-lg bg-zinc-200 p-0.5">
+          {TABS.map(({ tab: key, label }) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              onClick={() => onTab(key)}
+              className={cn(
+                "rounded-md px-3 py-1.5 text-sm font-medium",
+                tab === key ? "bg-white shadow" : "text-zinc-600 hover:text-zinc-900",
+              )}
+            >
+              {label} <span className="tabular-nums opacity-60">{view.counts[key]}</span>
+            </button>
+          ))}
         </div>
+        {tab === "needs-follow-up" && <p className="text-xs text-zinc-500">{FOLLOW_UP_NOTE}</p>}
       </header>
-      {days.map((day) => (
-        <div key={day.label}>
-          <h3 className="border-y border-zinc-200 bg-zinc-100 px-5 py-1.5 text-xs font-semibold text-zinc-700">
-            {day.label} <span className="font-normal text-zinc-500">· {day.leads.length}</span>
-          </h3>
-          <ul className="divide-y divide-zinc-100">
-            {day.leads.map((lead) => (
-              <LeadRow
-                key={lead.key}
-                lead={lead}
-                open={lead.key === openKey}
-                onOpen={() => onOpen(lead)}
-              />
-            ))}
-          </ul>
-        </div>
-      ))}
-      {days.length === 0 && (
+      <ul className="divide-y divide-zinc-100">
+        {leads.map((lead) => (
+          <LeadRow
+            key={lead.key}
+            lead={lead}
+            open={lead.key === openKey}
+            onOpen={() => onOpen(lead)}
+          />
+        ))}
+      </ul>
+      {leads.length === 0 && (
         <p className="p-8 text-center text-sm text-zinc-500">
-          {view.headline.people === 0
-            ? `Nobody called in the last ${PERIOD_DAYS} days.`
+          {view.counts.all === 0
+            ? `Nobody called or texted in the last ${PERIOD_DAYS} days.`
             : "Nobody here."}
         </p>
       )}
@@ -368,13 +406,13 @@ function LeadList({
   );
 }
 
-function StateChip({ state }: { state: LeadState }) {
+export function StateChip({ state }: { state: LeadState }) {
   return (
     <span
       className={cn(
         "inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-xs font-medium",
         state === "reached" && "bg-emerald-100 text-emerald-900",
-        state === "follow-up" && "bg-sky-100 text-sky-900",
+        state === "needs-follow-up" && "bg-amber-100 text-amber-900",
         state === "never-reached" && "bg-rose-600 text-white",
       )}
     >
@@ -383,10 +421,10 @@ function StateChip({ state }: { state: LeadState }) {
   );
 }
 
-const TIME = new Intl.DateTimeFormat("en-US", {
+const DATE = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Chicago",
-  hour: "numeric",
-  minute: "2-digit",
+  month: "short",
+  day: "numeric",
 });
 
 function LeadRow({ lead, open, onOpen }: { lead: Lead; open: boolean; onOpen: () => void }) {
@@ -402,18 +440,25 @@ function LeadRow({ lead, open, onOpen }: { lead: Lead; open: boolean; onOpen: ()
             ? "border-l-sky-600 bg-sky-50"
             : lead.state === "never-reached"
               ? "border-l-rose-500 hover:bg-zinc-50"
-              : "border-l-transparent hover:bg-zinc-50",
+              : lead.state === "needs-follow-up"
+                ? "border-l-amber-400 hover:bg-zinc-50"
+                : "border-l-transparent hover:bg-zinc-50",
         )}
       >
-        <span className="flex items-center gap-3">
-          <span className="w-16 shrink-0 text-xs tabular-nums text-zinc-500">
-            {TIME.format(lead.messages[0]!.at)}
-          </span>
-          <span className="font-semibold tabular-nums">{formatPhone(lead.callerNumber)}</span>
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="font-semibold tabular-nums">{formatPhone(lead.phoneNumber)}</span>
           <StateChip state={lead.state} />
+          {lead.isNew && (
+            <span className="rounded-md bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-900">
+              First time in touch
+            </span>
+          )}
           <span className="ml-auto truncate text-xs text-zinc-500">{lead.source}</span>
         </span>
-        <span className="mt-1 block text-sm text-zinc-700 sm:pl-[4.75rem]">{lead.sentence}</span>
+        <span className="mt-1 block text-xs tabular-nums text-zinc-500">
+          First {DATE.format(lead.firstAt)} · latest {formatCentral(lead.latestAt)}
+        </span>
+        <span className="mt-0.5 block text-sm text-zinc-700">{lead.sentence}</span>
       </button>
     </li>
   );
@@ -429,8 +474,6 @@ function LeadPanel({
   sourceOf: (message: Message) => string;
   onClose: () => void;
 }) {
-  // Every call and text shown by default (Stefan, #39).
-  const [all, setAll] = useState(true);
   return (
     <section
       aria-label="Lead"
@@ -449,10 +492,13 @@ function LeadPanel({
           </button>
         </div>
         <div className="mt-0.5 flex flex-wrap items-center gap-2">
-          <h2 className="text-xl font-semibold tabular-nums">{formatPhone(lead.callerNumber)}</h2>
+          <h2 className="text-xl font-semibold tabular-nums">{formatPhone(lead.phoneNumber)}</h2>
           <StateChip state={lead.state} />
         </div>
         <p className="mt-1 text-sm text-sky-100">{lead.sentence}</p>
+        {lead.state === "needs-follow-up" && (
+          <p className="mt-1 text-xs text-sky-200">{FOLLOW_UP_NOTE}</p>
+        )}
       </header>
 
       <div className="space-y-3 p-5">
@@ -464,92 +510,71 @@ function LeadPanel({
           the call it came from. A separate effort.
         </Slot>
 
-        <button
-          type="button"
-          onClick={() => setAll(!all)}
-          aria-expanded={all}
-          className="inline-flex items-center gap-1 text-sm font-medium text-sky-700"
-        >
-          <ChevronDown className={cn("size-4 transition", all && "rotate-180")} aria-hidden />
-          {all ? "Hide" : "Show"} {everyMessage(lead.messages)}
-        </button>
-        {all && (
-          <ul className="space-y-2">
-            {lead.messages.map((message) =>
-              message.channel === "text" ? (
-                <TextCard key={message.key} text={message} source={sourceOf(message)} />
-              ) : (
-                <CallCard key={message.key} call={message} source={sourceOf(message)} />
-              ),
-            )}
-          </ul>
-        )}
+        <ol aria-label="Conversation" className="space-y-2 pt-2">
+          {lead.thread.map((turn) => (
+            <TurnBubble key={turn.message.key} turn={turn} source={sourceOf(turn.message)} />
+          ))}
+        </ol>
       </div>
     </section>
   );
 }
 
-// "the call", "both texts", "the call and the text", "all 3 calls", "all 2 calls and 1 text".
-function everyMessage(messages: Message[]): string {
-  const calls = messages.filter((m) => m.channel === "call").length;
-  const texts = messages.length - calls;
-  const n = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
-  if (messages.length === 1) return calls ? "the call" : "the text";
-  if (messages.length === 2)
-    return calls === 1 ? "the call and the text" : calls ? "both calls" : "both texts";
-  if (!texts) return `all ${n(calls, "call")}`;
-  if (!calls) return `all ${n(texts, "text")}`;
-  return `all ${n(calls, "call")} and ${n(texts, "text")}`;
-}
-
-// A text as received, with what it said.
-function TextCard({ text, source }: { text: Message; source: string }) {
+// A turn of the thread (#174, stories 44 to 48): the person's on the left, the Client's on the
+// right. A call is pressed to hear, with its status and length; a missed one is the person's turn
+// with no answer; a text shows what it said.
+function TurnBubble({ turn, source }: { turn: Turn; source: string }) {
+  const { message, side } = turn;
+  const theirs = side === "person";
   return (
-    <li className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1 rounded-md bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-800">
-          <MessageSquareText className="size-3.5" aria-hidden />
-          Text
-        </span>
-        <span className="ml-auto text-xs tabular-nums text-zinc-500">
-          {formatCentral(text.at)} · {source}
-        </span>
-      </div>
-      <TextBody body={text.body} className="mt-2" />
-      <details className="mt-2">
-        <summary className="cursor-pointer text-xs font-medium text-zinc-500">
-          Everything CallSling sent
-        </summary>
-        <VersionList message={text} />
-      </details>
-    </li>
-  );
-}
-
-function CallCard({ call, source }: { call: Message; source: string }) {
-  const kind = kindOf(call);
-  return (
-    <li className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <KindPill message={call} />
-        {/* A stored 0 shows as 0:00; only a missing length shows nothing. */}
-        {call.durationSec !== null && (
-          <span className="tabular-nums text-zinc-600">{formatDuration(call.durationSec)}</span>
+    <li
+      aria-label={`${theirs ? "Them" : "The Client"}, ${message.channel}`}
+      className={cn("flex", theirs ? "justify-start" : "justify-end")}
+    >
+      <div
+        className={cn(
+          "w-[85%] rounded-2xl border p-3 text-sm",
+          theirs
+            ? "rounded-bl-sm border-zinc-200 bg-zinc-50"
+            : "rounded-br-sm border-sky-200 bg-sky-50",
         )}
-        {call.direction?.toLowerCase() === "outbound" && (
-          <span className="text-xs text-zinc-500">Outbound</span>
-        )}
-        <span className="ml-auto text-xs tabular-nums text-zinc-500">
-          {formatCentral(call.at)} · {source}
-        </span>
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-zinc-700">
+            {theirs ? "Them" : "The Client"}
+          </span>
+          {message.channel === "text" ? (
+            <span className="inline-flex items-center gap-1 rounded-md bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-800">
+              <MessageSquareText className="size-3.5" aria-hidden />
+              Text
+            </span>
+          ) : (
+            <KindPill message={message} />
+          )}
+          {/* A stored 0 shows as 0:00; only a missing length shows nothing. */}
+          {message.channel === "call" && message.durationSec !== null && (
+            <span className="tabular-nums text-zinc-600">
+              {formatDuration(message.durationSec)}
+            </span>
+          )}
+          <span className="ml-auto text-xs tabular-nums text-zinc-500">
+            {formatCentral(message.at)} · {source}
+          </span>
+        </div>
+        {message.channel === "text" ? (
+          <TextBody body={message.body} className="mt-2" />
+        ) : kindOf(message) === "answered" ? (
+          <CallRecording call={message} />
+        ) : kindOf(message) === "missed" ? (
+          <p className="mt-2 text-xs text-zinc-500">No answer.</p>
+        ) : null}
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs font-medium text-zinc-500">
+            Everything CallSling sent
+          </summary>
+          <VersionList message={message} />
+        </details>
       </div>
-      {kind === "answered" && <CallRecording call={call} />}
-      <details className="mt-2">
-        <summary className="cursor-pointer text-xs font-medium text-zinc-500">
-          Everything CallSling sent
-        </summary>
-        <VersionList message={call} />
-      </details>
     </li>
   );
 }
@@ -562,7 +587,7 @@ const KIND: Record<CallKind, { label: string; icon: typeof CircleCheck; tone: st
   unknown: { label: "Status unknown", icon: CircleHelp, tone: "bg-zinc-100 text-zinc-600" },
 };
 
-function KindPill({ message }: { message: Message }) {
+export function KindPill({ message }: { message: Message }) {
   const kind = kindOf(message);
   const { label, icon: Icon, tone } = KIND[kind];
   const word = statusLabel(message.status);

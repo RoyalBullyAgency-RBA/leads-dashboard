@@ -1,27 +1,57 @@
-// The Client switcher in the header, like CallSling's (#26): Agency first, then every Client
-// alphabetically. The choice is the address, so a view can be linked to and back works.
-import { Link } from "@tanstack/react-router";
-import { Building2, ChevronsUpDown } from "lucide-react";
+// The Client switcher in the header, like CallSling's (#26), as a combobox you type into (#174):
+// Agency first, then every Client with a connection alphabetically, then the inactive ones in their
+// own group. A Client with no connection is reached from the agency Clients page only, and still
+// opens by its address. The choice is the address, so a view can be linked to and back works.
+import { useNavigate } from "@tanstack/react-router";
+import { Building2, Check, ChevronsUpDown } from "lucide-react";
+import { useState } from "react";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { useClients } from "@/hooks/use-routing";
-import type { Client } from "@/lib/clients";
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+} from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useCallSlingCompanies, useClients } from "@/hooks/use-routing";
+import { switcherClients, type Client } from "@/lib/clients";
 import { cn } from "@/lib/utils";
 
 export function ClientSwitcher({ clientId }: { clientId: string | null }) {
   const { data: clients } = useClients();
+  const { data: companies } = useCallSlingCompanies();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
   const current = clientId ? clients?.find((c) => c.id === clientId) : null;
   const label = clientId ? (current?.name ?? "Client") : "Agency";
+  const { active, inactive } = switcherClients(clients ?? [], companies ?? []);
+
+  const go = (id: string | null) => {
+    setOpen(false);
+    void (id
+      ? navigate({ to: "/clients/$clientId", params: { clientId: id } })
+      : navigate({ to: "/clients" }));
+  };
+  const item = (client: Client) => (
+    <CommandItem
+      key={client.id}
+      // cmdk filters by the value; the id keeps two Clients of one name apart.
+      value={`${client.name} ${client.id}`}
+      keywords={[client.name]}
+      onSelect={() => go(client.id)}
+      className={cn("gap-2.5 py-1.5", client.id === clientId && "font-medium")}
+    >
+      <Badge name={client.name} />
+      <span className="min-w-0 flex-1 truncate">{client.name}</span>
+      {client.id === clientId && <Check className="size-4 shrink-0" aria-label="Open now" />}
+    </CommandItem>
+  );
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
         aria-label={`Switch Client (now ${label})`}
         className="flex min-w-0 max-w-full items-center gap-2.5 rounded-lg border border-zinc-200 bg-white py-1.5 pl-1.5 pr-3 text-left hover:bg-zinc-50 data-[state=open]:bg-zinc-50"
       >
@@ -33,35 +63,37 @@ export function ClientSwitcher({ clientId }: { clientId: string | null }) {
           </span>
         </span>
         <ChevronsUpDown className="ml-1 size-4 shrink-0 text-zinc-400" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-[70vh] w-72 overflow-y-auto p-1.5">
-        <DropdownMenuItem asChild className={cn("gap-2.5 py-1.5", !clientId && "bg-zinc-100")}>
-          <Link to="/clients">
-            <Badge agency name="Agency" />
-            <span className="leading-tight">
-              <span className="block font-semibold">Agency</span>
-              <span className="block text-xs text-zinc-500">Clients and connections</span>
-            </span>
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-          Clients
-        </DropdownMenuLabel>
-        {(clients ?? []).map((client: Client) => (
-          <DropdownMenuItem
-            key={client.id}
-            asChild
-            className={cn("gap-2.5 py-1.5", client.id === clientId && "bg-zinc-100 font-medium")}
-          >
-            <Link to="/clients/$clientId" params={{ clientId: client.id }}>
-              <Badge name={client.name} />
-              <span className="truncate">{client.name}</span>
-            </Link>
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-72 p-0">
+        <Command label="Clients">
+          <CommandInput placeholder="Type a Client's name…" />
+          <CommandList className="max-h-[60vh]">
+            <CommandEmpty>No Client by that name.</CommandEmpty>
+            <CommandGroup>
+              <CommandItem
+                value="Agency"
+                onSelect={() => go(null)}
+                className={cn("gap-2.5 py-1.5", !clientId && "font-medium")}
+              >
+                <Badge agency name="Agency" />
+                <span className="min-w-0 flex-1 leading-tight">
+                  <span className="block font-semibold">Agency</span>
+                  <span className="block text-xs text-zinc-500">Clients and connections</span>
+                </span>
+                {!clientId && <Check className="size-4 shrink-0" aria-label="Open now" />}
+              </CommandItem>
+            </CommandGroup>
+            <CommandSeparator />
+            <CommandGroup heading="Clients">{active.map(item)}</CommandGroup>
+            {inactive.length > 0 && (
+              <CommandGroup heading="Inactive" className="opacity-80">
+                {inactive.map(item)}
+              </CommandGroup>
+            )}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }
 
