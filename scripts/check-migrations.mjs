@@ -1922,6 +1922,19 @@ if (failures.length === 0) {
       "ein",
       suggested("98-7654321", { entered_by: null }),
     );
+    // A value that reads the same as the one before, as another JSON type or as None's own text,
+    // is a change all the same, and logged.
+    for (const [value, reason] of [
+      [`'"987654321"'`, "null"],
+      ["'987654321'", "null"],
+      [`'"None: Sold"'`, "null"],
+      ["null", "'Sold'"],
+    ])
+      await db.query(
+        `update public.client_facts set value = ${value}, none_reason = ${reason}
+         where client_id = $1 and key = 'ein'`,
+        [F],
+      );
   } catch (error) {
     fail(`writing a Client's Facts outside the app failed: ${error.message}`);
   }
@@ -1951,6 +1964,11 @@ if (failures.length === 0) {
       "ein/status | changed | Suggested | Confirmed by The EIN letter | ",
       "ein | changed | 12-3456789 | 98-7654321 | ",
       "ein/status | changed | Confirmed by The EIN letter | Suggested | ",
+      "ein | changed | 98-7654321 | 987654321 | ",
+      "ein | changed | 987654321 | 987654321 | ",
+      "ein | changed | 987654321 | None: Sold | ",
+      "ein | changed | None: Sold | None: Sold | ",
+      "ein/status | changed | Suggested |  | ",
     ];
     if (JSON.stringify(got) !== JSON.stringify(want))
       fail(`a Client's Facts were logged as ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);

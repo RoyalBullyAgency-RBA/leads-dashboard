@@ -494,7 +494,11 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       return;
     }
     if (!before) entry(row["client_id"], key, "added", null, text(after));
-    else if (text(before) !== text(after))
+    // Compared as stored, as the trigger does, not as History shows them.
+    else if (
+      JSON.stringify(before["value"]) !== JSON.stringify(after["value"]) ||
+      before["none_reason"] !== after["none_reason"]
+    )
       entry(row["client_id"], key, "changed", text(before), text(after));
     const status = (r: Row | undefined) =>
       r?.["status"] === "suggested"

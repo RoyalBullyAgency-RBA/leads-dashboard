@@ -144,8 +144,9 @@ begin
       (client_id, table_name, row_id, field, change, after, changed_by)
       values (new.client_id, 'client_facts', new.id::text, new.key, 'added',
         public.client_fact_text(new.value, new.none_reason), who);
-  elsif public.client_fact_text(old.value, old.none_reason)
-      is distinct from public.client_fact_text(new.value, new.none_reason) then
+  -- Compared as stored, not as History shows them: a JSON number and a string with its digits, or
+  -- the value "None: Sold" and None with the reason Sold, read the same but differ (#204, F2).
+  elsif old.value is distinct from new.value or old.none_reason is distinct from new.none_reason then
     insert into public.config_changes
       (client_id, table_name, row_id, field, change, before, after, changed_by)
       values (new.client_id, 'client_facts', new.id::text, new.key, 'changed',
