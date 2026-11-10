@@ -351,6 +351,9 @@ const FIELD_LABELS: Record<string, string> = {
   status: "Status",
   name: "Name",
   flag: "Flag",
+  trade: "Trade",
+  service_area: "Service area",
+  owner_name: "Owner's name",
   callsling_company: "CallSling company",
 };
 
@@ -366,6 +369,9 @@ function changeText({ table_name, field, change, before, after }: ConfigChangeRo
   if (change === "server read") return `Read from our servers, ${dayMonth(after ?? "")}`;
   if (table_name === "clients" && field === "name" && change === "added")
     return `Added as a Client named ${after}`;
+  // The database logs whether a Client is active as "active" or "inactive" (#109).
+  if (table_name === "clients" && field === "active")
+    return after === "inactive" ? "Marked inactive" : "Marked active";
   const label = FIELD_LABELS[field ?? ""] ?? field ?? "Config";
   if (change === "added") return `${label} added: ${after}`;
   if (change === "removed") return `${label} removed: ${before}`;
