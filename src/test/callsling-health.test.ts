@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   CHAIN,
   chainResults,
+  relayProbeResults,
   type ChainCheck,
 } from "../../supabase/functions/_shared/callsling-health";
 
@@ -193,5 +194,19 @@ describe("the chain from the app to CallSling", () => {
       expect(text).not.toContain(KEY);
       expect(text).not.toContain(SECRET);
     }
+  });
+});
+
+describe("Check now's relay probe", () => {
+  // One formatter for a relay failure (#159): the probe's failed row reads as the full chain's.
+  it.each([
+    { kind: "refused", status: 401, reason: "Wrong relay secret" },
+    { kind: "no-relay", reason: "Our server didn't answer: timed out" },
+  ] as const)("words a $kind answer as the full-chain check does", (answer) => {
+    const failed = (results: { status: string; message: string }[]) =>
+      results.find((r) => r.status === "failed")?.message;
+    expect(failed(relayProbeResults(answer, secrets))).toBe(
+      failed(chainResults({ kind: "answer", answer }, secrets)),
+    );
   });
 });

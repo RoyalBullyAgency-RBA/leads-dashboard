@@ -108,9 +108,9 @@ function resultsOf(check: ChainCheck): HealthResult[] {
 export function relayProbeResults(answer: CallSlingAnswer, secrets: string[]): HealthResult[] {
   const results =
     answer.kind === "no-relay"
-      ? failAt("server", answer.reason)
+      ? failAt("server", relayFailureOf(answer))
       : answer.kind === "refused" && answer.status !== 405
-        ? failAt("relay-secret", `Our server's relay refused the app (HTTP ${answer.status}): ${answer.reason}`)
+        ? failAt("relay-secret", relayFailureOf(answer))
         : failAt("allowlist", "");
   return results.slice(0, CHAIN.indexOf("allowlist")).map((result) => ({
     ...result,
