@@ -24,6 +24,12 @@ The name a Client's site shows the public, which ads and the voice agent's greet
 as "John's Roofing".
 _Avoid_: Stage name, brand name, DBA, display name
 
+**Platform link**:
+Which Twilio subaccount, GHL location or Vapi assistant is a Client's, typed once on its config
+page as the platform's ID, or marked None with a reason ("not in GHL"). No two Clients share one.
+CallSling's company link is kept on the CallSling page, not as a Platform link.
+_Avoid_: Integration, connection, account
+
 **Client site**:
 A published Lovable project owned by a Client, not Royal Bully's own site or software, that the
 public actually uses.
