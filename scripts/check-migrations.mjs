@@ -1841,38 +1841,60 @@ if (failures.length === 0) {
     const catchAll = await store("made.up@roof-copy.example");
     if (catchAll.outcome !== "stored")
       fail("the same message to another address wasn't kept as its own copy");
-    if ((await clientOf(catchAll.sha, "made.up@roof-copy.example")) !==
-        "00000000-0000-0000-0000-000000000200")
+    if (
+      (await clientOf(catchAll.sha, "made.up@roof-copy.example")) !==
+      "00000000-0000-0000-0000-000000000200"
+    )
       fail("a catch-all copy wasn't tied to the one Client using its domain");
 
-    if ((await clientOf((await store("hello@shared-copy.example")).sha, "hello@shared-copy.example")) !==
-        "00000000-0000-0000-0000-000000000201")
+    if (
+      (await clientOf(
+        (await store("hello@shared-copy.example")).sha,
+        "hello@shared-copy.example",
+      )) !== "00000000-0000-0000-0000-000000000201"
+    )
       fail("a copy to a shared domain wasn't tied to the Client with that exact Facade email");
-    if ((await clientOf((await store("nobody@shared-copy.example")).sha, "nobody@shared-copy.example")) !==
-        null)
+    if (
+      (await clientOf(
+        (await store("nobody@shared-copy.example")).sha,
+        "nobody@shared-copy.example",
+      )) !== null
+    )
       fail("a catch-all copy to a domain two Clients use was tied to one of them");
 
     let row = await healthRow();
-    if (row.status !== "warn" || !/^Last copy .*Z, to nobody@shared-copy\.example\./.test(row.message))
+    if (
+      row.status !== "warn" ||
+      !/^Last copy .*Z, to nobody@shared-copy\.example\./.test(row.message)
+    )
       fail(`after copies, Health's Facade email copy row is ${JSON.stringify(row)}`);
     if (!/None refused\./.test(row.message) || !/1 copy to a domain no Client/.test(row.message))
       fail(`Health's Facade email copy row doesn't count the unknown domain: ${row.message}`);
 
     const large = await store("info@unknown-copy.example", Buffer.from("large"), "abc.eml");
     const largeRow = (await copyOf(large.sha, "info@unknown-copy.example"))[0];
-    if (largeRow?.raw !== null || largeRow?.storage_path !== "abc.eml" || largeRow?.client_id !== null)
+    if (
+      largeRow?.raw !== null ||
+      largeRow?.storage_path !== "abc.eml" ||
+      largeRow?.client_id !== null
+    )
       fail(`a large copy to an unknown domain is ${JSON.stringify(largeRow)}`);
     if (!/2 copies to a domain no Client/.test((await healthRow()).message))
       fail("Health's Facade email copy row didn't count a second unknown domain");
 
     await db.query(`select public.record_facade_email_refusal('No X-Facade-Email-Secret header')`);
     row = await healthRow();
-    if (row.status !== "warn" || !/Last refusal .*Z: No X-Facade-Email-Secret header\./.test(row.message))
+    if (
+      row.status !== "warn" ||
+      !/Last refusal .*Z: No X-Facade-Email-Secret header\./.test(row.message)
+    )
       fail(`after a refusal, Health's Facade email copy row is ${JSON.stringify(row)}`);
 
     // A week on from the unknown domains, with a copy since the refusal, it's for reading only.
     await db.query(`update public.facade_email_copies set received_at = now() - interval '8 days'`);
-    await db.query(`update public.facade_email_intake set last_refused_at = now() - interval '9 days'`);
+    await db.query(
+      `update public.facade_email_intake set last_refused_at = now() - interval '9 days'`,
+    );
     await db.query(`select public.check_facade_email_health()`);
     if ((await healthRow()).status !== "info")
       fail("Health's Facade email copy row stays amber after a quiet week");

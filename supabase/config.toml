@@ -5,3 +5,5 @@ verify_jwt = false
 verify_jwt = false
 [functions.callsling-recordings]
 verify_jwt = false
+[functions.facade-email-copy]
+verify_jwt = false

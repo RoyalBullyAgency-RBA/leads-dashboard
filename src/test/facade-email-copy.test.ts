@@ -61,7 +61,7 @@ function post(
   const headers: Record<string, string> = { "content-type": "message/rfc822" };
   if (secret !== null) headers["x-facade-email-secret"] = secret;
   const query = recipient === null ? "" : `?recipient=${encodeURIComponent(recipient)}`;
-  return new Request(`${URL_BASE}${query}`, { method: "POST", headers, body });
+  return new Request(`${URL_BASE}${query}`, { method: "POST", headers, body: body as BodyInit });
 }
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
@@ -103,24 +103,27 @@ describe("Facade email copy intake", () => {
 
     await send(post(MESSAGE, { recipient: "made.up+Tag@FlyingCowRoofing.com" }));
 
-    expect(rows()[0].envelopeRecipient).toBe("made.up+Tag@FlyingCowRoofing.com");
+    expect(rows()[0]?.envelopeRecipient).toBe("made.up+Tag@FlyingCowRoofing.com");
   });
 
   it.each([
     ["missing", null, /no x-facade-email-secret/i],
     ["wrong", "not-the-secret", /does not match/i],
-  ])("refuses a copy whose secret is %s, keeps nothing and records the refusal", async (_, secret, reason) => {
-    const { rows, files, refusals, send } = setup();
+  ])(
+    "refuses a copy whose secret is %s, keeps nothing and records the refusal",
+    async (_, secret, reason) => {
+      const { rows, files, refusals, send } = setup();
 
-    const response = await send(post(MESSAGE, { secret }));
+      const response = await send(post(MESSAGE, { secret }));
 
-    expect(response.status).toBe(401);
-    expect(response.headers.get("x-facade-email-copy")).toBeNull();
-    expect(rows()).toEqual([]);
-    expect(files.size).toBe(0);
-    expect(refusals).toHaveLength(1);
-    expect(refusals[0]).toMatch(reason);
-  });
+      expect(response.status).toBe(401);
+      expect(response.headers.get("x-facade-email-copy")).toBeNull();
+      expect(rows()).toEqual([]);
+      expect(files.size).toBe(0);
+      expect(refusals).toHaveLength(1);
+      expect(refusals[0]).toMatch(reason);
+    },
+  );
 
   it("refuses every copy while no secret is set in Lovable Cloud", async () => {
     const { rows, refusals, send } = setup(null);
@@ -159,11 +162,11 @@ describe("Facade email copy intake", () => {
     const response = await send(post(large));
 
     expect(response.status).toBe(200);
-    const [row] = rows();
+    const row = rows()[0] as FacadeEmailCopy;
     expect(row.raw).toBeNull();
     expect(row.storagePath).toBe(`${sha256(large)}.eml`);
     expect(row.sizeBytes).toBe(large.byteLength);
-    expect(files.get(row.storagePath!)).toEqual(large);
+    expect(files.get(row.storagePath as string)).toEqual(large);
   });
 
   it("keeps a copy of exactly the row's limit in the row", async () => {
@@ -171,7 +174,7 @@ describe("Facade email copy intake", () => {
 
     await send(post(new Uint8Array(INLINE_MAX_BYTES).fill(0x41)));
 
-    expect(rows()[0].storagePath).toBeNull();
+    expect(rows()[0]?.storagePath).toBeNull();
     expect(files.size).toBe(0);
   });
 
