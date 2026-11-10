@@ -123,16 +123,30 @@ export function tidyReason(typed: string): string | null {
   return typed.replace(/\s+/g, " ").trim() || null;
 }
 
+// Every Client's links, a page at a time like the deliveries: the database returns at most 1000
+// rows per request, and a link missing from the read would show as None yet and be added again.
+// Keyed by Client and platform, a row that comes back twice is kept once.
 export async function listPlatformLinks(): Promise<PlatformLinkRow[]> {
-  const { data, error } = await db()
-    .from("client_platform_links")
-    .select("client_id, platform, external_id, none_reason");
-  if (error) throw error;
-  return (data as PlatformLinkRow[] | null) ?? [];
+  const page = 1000;
+  const all = new Map<string, PlatformLinkRow>();
+  for (let from = 0; ; from += page) {
+    const { data, error } = await db()
+      .from("client_platform_links")
+      .select("client_id, platform, external_id, none_reason")
+      .order("client_id")
+      .order("platform")
+      .range(from, from + page - 1);
+    if (error) throw error;
+    const rows = (data as PlatformLinkRow[] | null) ?? [];
+    for (const row of rows) all.set(`${row.client_id}/${row.platform}`, row);
+    if (rows.length < page) return [...all.values()];
+  }
 }
 
 // Links a platform by its ID or marks it None with a reason; `existing` says whether the Client
-// has a row for it already. The database logs it in History.
+// has a row for it already. The database logs it in History. A change that finds no row (cleared
+// elsewhere since the page read it) is refused rather than reported as saved; the page reloads the
+// links, so saving again adds it.
 export async function setPlatformLink(input: {
   clientId: string;
   platform: Platform;
@@ -143,29 +157,41 @@ export async function setPlatformLink(input: {
     "externalId" in input.link
       ? { external_id: input.link.externalId, none_reason: null }
       : { external_id: null, none_reason: input.link.noneReason };
-  const { error } = input.existing
-    ? await db()
-        .from("client_platform_links")
-        .update(values)
-        .eq("client_id", input.clientId)
-        .eq("platform", input.platform)
-    : await db()
-        .from("client_platform_links")
-        .insert({ client_id: input.clientId, platform: input.platform, ...values });
+  if (!input.existing) {
+    const { error } = await db()
+      .from("client_platform_links")
+      .insert({ client_id: input.clientId, platform: input.platform, ...values });
+    if (error) throw linkWriteError(error);
+    return;
+  }
+  const { data, error } = await db()
+    .from("client_platform_links")
+    .update(values)
+    .eq("client_id", input.clientId)
+    .eq("platform", input.platform)
+    .select("platform");
   if (error) throw linkWriteError(error);
+  if (!data?.length)
+    throw new Error(
+      `This ${platformOf(input.platform).label} link was cleared elsewhere meanwhile. Save again to add it.`,
+    );
 }
 
-// Back to None yet. The database logs it in History.
+// Back to None yet. The database logs it in History. One already cleared elsewhere is said so, not
+// reported as this clear.
 export async function clearPlatformLink(input: {
   clientId: string;
   platform: Platform;
 }): Promise<void> {
-  const { error } = await db()
+  const { data, error } = await db()
     .from("client_platform_links")
     .delete()
     .eq("client_id", input.clientId)
-    .eq("platform", input.platform);
+    .eq("platform", input.platform)
+    .select("platform");
   if (error) throw error;
+  if (!data?.length)
+    throw new Error(`This ${platformOf(input.platform).label} link was already cleared elsewhere.`);
 }
 
 // The database's refusal names the Client that has the ID. Two writes at once can still meet at

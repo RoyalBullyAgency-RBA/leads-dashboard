@@ -12,7 +12,9 @@ const table: { rows: Row[] } = { rows: [] };
 const MAX_ROWS = 1000;
 
 function matches(url: URL) {
-  const filters = [...url.searchParams].filter(([key]) => key === "client_id" || key === "platform");
+  const filters = [...url.searchParams].filter(
+    ([key]) => key === "client_id" || key === "platform",
+  );
   return (row: Row) =>
     filters.every(([column, filter]) => String(row[column as keyof Row]) === filter.slice(3));
 }
@@ -27,21 +29,29 @@ async function fakePostgrest(input: RequestInfo | URL, init?: RequestInit): Prom
       headers: { "content-type": "application/json" },
     });
   const reply = (found: Row[], status = 200) =>
-    prefer.includes("return=representation") ? json(found, status) : new Response(null, { status: 204 });
+    prefer.includes("return=representation")
+      ? json(found, status)
+      : new Response(null, { status: 204 });
   const hit = matches(url);
   if (method === "GET") {
     const offset = Number(url.searchParams.get("offset") ?? 0);
     const limit = Math.min(Number(url.searchParams.get("limit") ?? MAX_ROWS), MAX_ROWS);
     const order = url.searchParams.get("order");
     const found = table.rows.filter(hit);
-    if (order) found.sort((a, b) => `${a.client_id}/${a.platform}`.localeCompare(`${b.client_id}/${b.platform}`));
+    if (order)
+      found.sort((a, b) =>
+        `${a.client_id}/${a.platform}`.localeCompare(`${b.client_id}/${b.platform}`),
+      );
     return json(found.slice(offset, offset + limit));
   }
   const body = init?.body ? (JSON.parse(String(init.body)) as Partial<Row>) : {};
   if (method === "POST") {
     const row = body as Row;
     if (table.rows.some((r) => r.client_id === row.client_id && r.platform === row.platform))
-      return json({ code: "23505", message: "duplicate key value violates unique constraint" }, 409);
+      return json(
+        { code: "23505", message: "duplicate key value violates unique constraint" },
+        409,
+      );
     table.rows.push(row);
     return reply([row], 201);
   }
@@ -65,9 +75,8 @@ vi.mock("@/integrations/supabase/client", () => ({
   }),
 }));
 
-const { clearPlatformLink, listPlatformLinks, setPlatformLink } = await import(
-  "@/lib/platform-links"
-);
+const { clearPlatformLink, listPlatformLinks, setPlatformLink } =
+  await import("@/lib/platform-links");
 
 const FLYING_COW = "client-flying-cow";
 const SID = `AC${"0123456789abcdef".repeat(2)}`;
@@ -92,7 +101,9 @@ describe("setPlatformLink", () => {
   });
 
   it("changes a link that is still there", async () => {
-    table.rows = [{ client_id: FLYING_COW, platform: "twilio", external_id: SID, none_reason: null }];
+    table.rows = [
+      { client_id: FLYING_COW, platform: "twilio", external_id: SID, none_reason: null },
+    ];
     await setPlatformLink({
       clientId: FLYING_COW,
       platform: "twilio",
