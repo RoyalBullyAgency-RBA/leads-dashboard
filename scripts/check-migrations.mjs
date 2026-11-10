@@ -1555,7 +1555,9 @@ if (failures.length === 0) {
   }
   for (const column of ["trade", "service_area", "owner_name"]) {
     try {
-      await db.query(`update public.clients set ${column} = '  ' where name = 'SVI Insurance Group'`);
+      await db.query(
+        `update public.clients set ${column} = '  ' where name = 'SVI Insurance Group'`,
+      );
       fail(`a blank ${column} wasn't refused`);
     } catch {
       // refused, as it should be

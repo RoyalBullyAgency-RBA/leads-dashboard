@@ -19,6 +19,11 @@ export type FakeClient = {
   id: string;
   name: string;
   flag: string | null;
+  // Whether Royal Bully still works for it, and its business details (#109).
+  active: boolean;
+  trade: string | null;
+  service_area: string | null;
+  owner_name: string | null;
   created_at: string;
 };
 
@@ -297,6 +302,10 @@ export function seededClients(): FakeClient[] {
     id,
     name,
     flag,
+    active: true,
+    trade: null,
+    service_area: null,
+    owner_name: null,
     created_at: "2026-10-18T12:00:00Z",
   });
   const ids = CLIENT_IDS;
@@ -431,13 +440,18 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       entry(row["client_id"], kind, "changed", before["value"], after["value"]);
   }
   if (table === "clients") {
-    if (!before) {
-      entry(row["id"], "name", "added", null, after!["name"]);
-      if (after!["flag"] != null) entry(row["id"], "flag", "changed", null, after!["flag"]);
-    } else
-      for (const field of ["name", "flag"])
-        if (before[field] !== after![field])
-          entry(row["id"], field, "changed", before[field], after![field]);
+    // Whether a Client is active is logged as "active" or "inactive" (#109).
+    const logged = (r: Row | undefined, field: string) =>
+      field === "active" && r ? (r["active"] ? "active" : "inactive") : (r?.[field] ?? null);
+    // A Client added is logged by its name, then with what it was added with: a flag, inactive,
+    // or a detail.
+    if (!before) entry(row["id"], "name", "added", null, after!["name"]);
+    for (const field of CLIENT_LOGGED) {
+      if (!before && field === "name") continue;
+      const from = before ? logged(before, field) : field === "active" ? "active" : null;
+      const to = logged(after, field);
+      if (from !== to) entry(row["id"], field, "changed", before ? from : null, to);
+    }
   }
   if (table === "callsling_companies" && before?.["client_id"] !== row["client_id"]) {
     const company = `${String(row["company_name"])} (Company ${String(row["company_id"])})`;
@@ -446,6 +460,9 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
     if (row["client_id"]) entry(row["client_id"], "callsling_company", "added", null, company);
   }
 }
+
+// The Client columns its History logs, in the trigger's order (*_client_business_details.sql).
+const CLIENT_LOGGED = ["name", "flag", "active", "trade", "service_area", "owner_name"];
 
 // The contacts' row-level security: the browser writes only the Own emails and Own phones typed in
 // the app. A row it may not write is hidden from a change or removal, as Postgres hides it.
@@ -640,6 +657,10 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
         ? {
             id: crypto.randomUUID(),
             flag: null,
+            active: true,
+            trade: null,
+            service_area: null,
+            owner_name: null,
             created_at: new Date().toISOString(),
           }
         : {}),

@@ -422,8 +422,20 @@ describe("configHistory", () => {
           after: "Dallas–Fort Worth",
         }),
         entry(3, { ...client, field: "owner_name", change: "changed", before: "Pat Example" }),
-        entry(4, { ...client, field: "active", change: "changed", before: "active", after: "inactive" }),
-        entry(5, { ...client, field: "active", change: "changed", before: "inactive", after: "active" }),
+        entry(4, {
+          ...client,
+          field: "active",
+          change: "changed",
+          before: "active",
+          after: "inactive",
+        }),
+        entry(5, {
+          ...client,
+          field: "active",
+          change: "changed",
+          before: "inactive",
+          after: "active",
+        }),
       ],
       FLYING_COW,
     );

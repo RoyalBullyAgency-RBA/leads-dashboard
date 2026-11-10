@@ -151,10 +151,7 @@ export async function setBusinessDetail(input: {
 // Marks a Client active or inactive. Nothing about its Messages changes: they are still captured
 // and kept (#102, story 13). The database logs it in History.
 export async function setClientActive(input: { id: string; active: boolean }): Promise<void> {
-  const { error } = await db()
-    .from("clients")
-    .update({ active: input.active })
-    .eq("id", input.id);
+  const { error } = await db().from("clients").update({ active: input.active }).eq("id", input.id);
   if (error) throw error;
 }
 
