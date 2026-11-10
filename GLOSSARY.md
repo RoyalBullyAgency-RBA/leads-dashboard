@@ -71,11 +71,13 @@ One thing a person sent a Client in one Channel: the call, text, email, form or 
 in. One that came through something Royal Bully owns (a Facade phone, a Facade email, or a
 contact point on a Client site) is ours; one read from the Client's own tool is the Client's. It
 may turn out not to be someone asking for work: spam (a vendor pitch, a wrong number, a job
-applicant, a robocall), or a test or an automated sender.
+applicant, a robocall), or a test or an automated sender. What the Client sends back is a Client
+reply, not a Message.
 _Avoid_: Contact, touch, submission (for anything but a form)
 
 **Lead**:
-A real person asking one Client for work, holding every Message they sent that Client. The same
+A real person asking one Client for work, holding every Message they sent that Client
+and every Client reply to them. The same
 person reaching two Clients is two Leads. Two Messages are certainly the same person only when
 they share a phone number or an email; a shared name or address only suggests it, for staff to
 decide.
@@ -83,12 +85,16 @@ _Avoid_: Prospect, enquiry, contact
 
 ## Whether a Lead was reached
 
-Each is worked out from the Lead's Messages as the app sees them. A call the Client returns
-from its own phone can't be seen.
+Each is worked out from the Lead's Messages and the Client replies to them, as the app sees them.
+A call the Client returns from its own phone can't be seen.
+
+**Client reply**:
+A call, text or email the Client sent the person after one of their Messages. It belongs to the
+Lead but isn't a Message: Messages only come from the person.
+_Avoid_: Outgoing message, response, call back
 
 **Reached**:
-A Lead who has had two-way contact with the Client: an answered call, or a reply from the
-Client (a call, text or email) after the person reached out.
+A Lead who has had two-way contact with the Client: an answered call, or a Client reply.
 _Avoid_: Contacted, called back
 
 **Never reached**:
@@ -96,8 +102,8 @@ A Lead who has had no two-way contact with the Client.
 _Avoid_: Missed lead, lost lead
 
 **Needs follow-up**:
-A Reached Lead whose latest Message is from the person (a missed call, a text or an email), so
-the next move looks like the Client's.
+A Reached Lead whose latest Message (a missed call, a text or an email) is newer than its latest
+answered call and latest Client reply, so the next move looks like the Client's.
 _Avoid_: Follow-up on its own, waiting on a call back
 
 ## The Client's side
