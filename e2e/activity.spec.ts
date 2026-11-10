@@ -160,6 +160,28 @@ test("the Source filter is shared between Leads and Activity", async ({ page }) 
   await expect(leadRows(page)).toHaveCount(2);
 });
 
+// Review 1 of #181, F1: Activity filters by each Message's own Source, so a Source only a Message
+// with no Lead has can be picked and opened from the address.
+test("Activity filters by a Source only a Message with no Lead has", async ({ page }) => {
+  await open(page, `/activity?source=${encodeURIComponent(OURS_TOO)}`);
+
+  await expect(items(page)).toHaveCount(1);
+  await expect(items(page).first()).toContainText("No Lead");
+  const sources = page.getByRole("group", { name: "Sources" });
+  await expect(sources.getByRole("button")).toHaveCount(3);
+  await expect(sources.getByRole("button", { name: /^\+15550100812/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(sources.getByRole("button", { name: /^Google/ })).toContainText("3 calls and texts");
+
+  await sources.getByRole("button", { name: /^All Sources/ }).click();
+  await expect(items(page)).toHaveCount(4);
+  await sources.getByRole("button", { name: /^\+15550100812/ }).click();
+  await expect(page).toHaveURL(/\/activity\?source=%2B15550100812$/);
+  await expect(items(page)).toHaveCount(1);
+});
+
 test("the Client's CallSling page shows what feeds it and its Messages as CallSling sent them", async ({
   page,
 }) => {

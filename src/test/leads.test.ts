@@ -8,10 +8,12 @@ import { apiRow, apiTextPayload, callPayload, delivery, textPayload } from "./fi
 const NOW = new Date("2026-10-20T17:00:00Z");
 const DAY = 86_400_000;
 
-// Our tracking numbers: the labelled one the fixtures use, and an unlabelled one.
+// Our tracking numbers: the labelled one the fixtures use, an unlabelled one, and a spare one only
+// test calls use.
 const OURS = "+15550000002";
 const UNLABELLED_NUMBER = "+15550000009";
-const OUR_NUMBERS = new Set([OURS, UNLABELLED_NUMBER]);
+const SPARE_NUMBER = "+15550000008";
+const OUR_NUMBERS = new Set([OURS, UNLABELLED_NUMBER, SPARE_NUMBER]);
 
 let nextId = 1;
 
@@ -408,6 +410,31 @@ describe("clientLeads", () => {
     ]);
     // Activity still opens a Lead of another Source.
     expect(view.byKey.get(A)?.phoneNumber).toBe(A);
+  });
+
+  // Review 1 of #181, F1: Activity filters each Message by its own Source, so it lists and accepts
+  // every Source of the period's Messages, those of a Lead's older Messages and of Messages that
+  // join no Lead too.
+  it("gives Activity every Source of the period's Messages, the most first", () => {
+    const messages = [
+      call(A, 1, "completed"),
+      // A's older call on the unlabelled number: A counts under Google only.
+      call(A, 2, "completed", UNLABELLED),
+      // A test call between our own numbers, on a number no Lead's latest Message came in on.
+      call(OURS, 3, "completed", { direction: "Outbound", tracking_phone_number: SPARE_NUMBER }),
+      call(B, 4, "missed"),
+    ];
+    const view = leadsFrom(messages);
+
+    expect(view.bySource.map((s) => s.source)).toEqual(["Google Business Profile"]);
+    expect(view.activitySources).toEqual([
+      { source: "Google Business Profile", messages: 2 },
+      { source: SPARE_NUMBER, messages: 1 },
+      { source: UNLABELLED_NUMBER, messages: 1 },
+    ]);
+    const picked = leadsFrom(messages, SPARE_NUMBER);
+    expect(picked.activity.flatMap((d) => d.items.map((i) => i.leadKey))).toEqual([null]);
+    expect(picked.activitySources).toEqual(view.activitySources);
   });
 
   it("counts calls per Central week, Monday to Sunday, for 26 weeks ending this week", () => {

@@ -100,8 +100,8 @@ export function ClientActivityView({
         )}
       </section>
       <div className="w-full lg:w-80 lg:shrink-0">
-        <Panel title="People by Source" note={`Last ${PERIOD_DAYS} days`}>
-          <SourcePicker view={view} source={source} onSource={onSource} />
+        <Panel title="Calls and texts by Source" note={`Last ${PERIOD_DAYS} days`}>
+          <SourcePicker view={view} source={source} onSource={onSource} by="messages" />
         </Panel>
       </div>
     </div>

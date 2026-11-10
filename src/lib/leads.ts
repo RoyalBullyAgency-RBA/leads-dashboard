@@ -83,6 +83,10 @@ export type ClientLeads = {
   // Every Source of the period's Leads, the most people first, whichever Source is picked, so
   // another can be picked.
   bySource: { source: string; people: number; neverReached: number }[];
+  // Every Source of the period's Messages, each Message's own, the most Messages first, whichever
+  // Source is picked: Activity's, as it filters each Message by its own Source, so a Lead's older
+  // Message or one that joins no Lead has its Source here too (review 1 of #181).
+  activitySources: { source: string; messages: number }[];
   // Calls per Central week, Monday to Sunday, the last 26 weeks ending with this one, each named
   // by its Monday. Only the calls of one Source's people, if one is given.
   weeks: { label: string; calls: number }[];
@@ -183,8 +187,10 @@ export function clientLeads({
   const periodMessages = messages
     .filter((m) => m.at.getTime() >= since)
     .sort((a, b) => b.at.getTime() - a.at.getTime());
+  const messagesBySource = new Map<string, number>();
   for (const message of periodMessages) {
     const itsSource = sourceOf(message);
+    messagesBySource.set(itsSource, (messagesBySource.get(itsSource) ?? 0) + 1);
     if (source !== undefined && itsSource !== source) continue;
     const item: ActivityItem = {
       message,
@@ -230,6 +236,9 @@ export function clientLeads({
     byKey: new Map(inPeriod.map((lead) => [lead.key, lead])),
     activity,
     bySource,
+    activitySources: [...messagesBySource.entries()]
+      .map(([source, messages]) => ({ source, messages }))
+      .sort((a, b) => b.messages - a.messages || a.source.localeCompare(b.source)),
     weeks,
   };
 }

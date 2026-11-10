@@ -26,7 +26,8 @@ export type ClientData = {
   messages: Message[];
   // Its Leads, narrowed to `source` if one is picked.
   view: ClientLeads;
-  // The picked Source, or undefined when none is, or the one in the address is unknown.
+  // The picked Source, or undefined when none is, or the one in the address is unknown to the page:
+  // a Lead's for Leads, any Message's for Activity.
   source: string | undefined;
 };
 
@@ -69,10 +70,14 @@ export function ClientPage({
         source,
       });
     const everyone = work();
-    return everyone.bySource.some((s) => s.source === source)
-      ? { view: work(source), source }
-      : { view: everyone, source: undefined };
-  }, [routing, messages, source, now]);
+    // Leads filters people by their latest Message's Source, Activity each Message by its own, so
+    // each page knows the Sources it can filter by (review 1 of #181).
+    const known =
+      page === "activity"
+        ? everyone.activitySources.some((s) => s.source === source)
+        : everyone.bySource.some((s) => s.source === source);
+    return known ? { view: work(source), source } : { view: everyone, source: undefined };
+  }, [routing, messages, source, now, page]);
 
   let body: ReactNode;
   if (clients.error) body = <LoadError message={errorMessage(clients.error)} />;

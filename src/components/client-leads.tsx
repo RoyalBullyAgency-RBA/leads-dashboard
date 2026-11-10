@@ -293,14 +293,35 @@ export function SourcePicker({
   view,
   source,
   onSource,
+  by = "people",
 }: {
   view: ClientLeads;
   source: string | undefined;
   onSource: (source: string | undefined) => void;
+  // Leads lists people by their latest Message's Source; Activity, its calls and texts by each
+  // one's own Source (review 1 of #181).
+  by?: "people" | "messages";
 }) {
-  if (view.bySource.length === 0) return <p className="text-sm text-zinc-500">Nobody yet.</p>;
-  const all = view.bySource.reduce((n, s) => n + s.people, 0);
-  const option = (name: string | undefined, label: string, people: number, never?: number) => (
+  const rows =
+    by === "messages"
+      ? view.activitySources.map((s) => ({ source: s.source, count: s.messages, never: undefined }))
+      : view.bySource.map((s) => ({ source: s.source, count: s.people, never: s.neverReached }));
+  if (rows.length === 0)
+    return (
+      <p className="text-sm text-zinc-500">
+        {by === "messages" ? "Nothing came in." : "Nobody yet."}
+      </p>
+    );
+  const all = rows.reduce((n, s) => n + s.count, 0);
+  const unit = (count: number) =>
+    by === "messages"
+      ? count === 1
+        ? "call or text"
+        : "calls and texts"
+      : count === 1
+        ? "person"
+        : "people";
+  const option = (name: string | undefined, label: string, count: number, never?: number) => (
     <li key={name ?? ""}>
       <button
         type="button"
@@ -314,7 +335,7 @@ export function SourcePicker({
         <span className="flex justify-between gap-2">
           <span className="truncate font-medium">{label}</span>
           <span className="shrink-0 tabular-nums">
-            {people} {people === 1 ? "person" : "people"}
+            {count} {unit(count)}
           </span>
         </span>
         {never !== undefined && (
@@ -333,7 +354,7 @@ export function SourcePicker({
   return (
     <ul role="group" aria-label="Sources" className="space-y-1">
       {option(undefined, "All Sources", all)}
-      {view.bySource.map((s) => option(s.source, s.source, s.people, s.neverReached))}
+      {rows.map((s) => option(s.source, s.source, s.count, s.never))}
     </ul>
   );
 }
