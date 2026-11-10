@@ -58,13 +58,16 @@ function change(id: number, minutesAgo: number, to: FakeHealth["status"]): FakeH
   };
 }
 
-test("Health is in the agency menu, after CallSling", async ({ page }) => {
+test("Health is in the agency menu, under System (#174)", async ({ page }) => {
   await signedInWith(page, [], { health: [...rows] });
   await page.goto("/clients");
 
   const links = page.getByRole("navigation").getByRole("link");
   // Clients and Unassigned carry their counts once loaded.
-  await expect(links).toHaveText([/^Clients/, "Global", "CallSling", /^Health/, /^Unassigned/]);
+  await expect(links).toHaveText([/^Clients/, /^Unassigned/, "CallSling", "Global", /^Health/]);
+  await expect(page.getByRole("navigation").getByRole("group", { name: "System" })).toContainText(
+    "Health",
+  );
   await links.filter({ hasText: "Health" }).click();
   await expect(page.locator("h1")).toHaveText("Health");
 });
@@ -212,23 +215,26 @@ test("amber, information and not-reached rows leave the menus as they are", asyn
 
   await page.goto(FLYING_COW);
   await expect(page.locator("h1")).toHaveText("Flying Cow Roofing");
-  await expect(menu(page).getByRole("link")).toHaveText(["Messages"]);
+  await expect(menu(page).getByRole("link")).toHaveText(CLIENT_MENU);
 });
 
-test("a Client's menu shows a red Health link under Messages only while a row has failed", async ({
+// A Client's menu since #174: Leads and Activity, its CallSling page, and Config.
+const CLIENT_MENU = ["Leads", "Activity", "CallSling", "Config"];
+
+test("a Client's menu shows a red Health link under Setup only while a row has failed", async ({
   page,
 }) => {
   const backend = await signedInWith(page, [], { health: [...rows] });
   await page.goto(FLYING_COW);
 
-  await expect(menu(page).getByRole("link")).toHaveText(["Messages", /^Health/]);
+  await expect(menu(page).getByRole("link")).toHaveText([...CLIENT_MENU, /^Health/]);
   await menuShot(page, "2-client-menu", menu(page));
 
   backend.tables.health[2] = result("allowlist", "ok", "CallSling answered.");
-  await expect(menu(page).getByRole("link")).toHaveText(["Messages"], { timeout: 15_000 });
+  await expect(menu(page).getByRole("link")).toHaveText(CLIENT_MENU, { timeout: 15_000 });
 
   backend.tables.health[2] = result("allowlist", "failed", "Your server IP is not authorized");
-  await expect(menu(page).getByRole("link")).toHaveText(["Messages", /^Health/], {
+  await expect(menu(page).getByRole("link")).toHaveText([...CLIENT_MENU, /^Health/], {
     timeout: 15_000,
   });
   await menu(page)

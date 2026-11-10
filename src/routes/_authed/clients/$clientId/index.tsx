@@ -35,7 +35,9 @@ function LeadsPage() {
   const navigate = Route.useNavigate();
   // A choice set back to its default leaves the address.
   const set = (change: { [K in keyof LeadsSearch]?: LeadsSearch[K] | undefined }) =>
-    void navigate({ search: (prev: LeadsSearch) => withoutDefaults({ ...prev, ...change }) });
+    void navigate({
+      search: (prev: LeadsSearch) => withoutDefaults<LeadsSearch>({ ...prev, ...change }),
+    });
 
   return (
     <ClientPage
@@ -53,7 +55,9 @@ function LeadsPage() {
             view={view}
             sourceOf={routing.sourceOf}
             source={source}
-            tab={search.tab ?? "all"}
+            // The router can hand back a value the search check dropped, such as an old
+            // `tab=follow-ups`, so the tab is checked again here.
+            tab={LEAD_STATES.find((state) => state === search.tab) ?? "all"}
             open={chosen ?? view.leads[0]}
             openChosen={chosen !== undefined}
             onSource={(source) => set({ source })}

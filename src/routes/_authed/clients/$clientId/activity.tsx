@@ -9,15 +9,19 @@ import { PERIOD_DAYS } from "@/lib/leads";
 
 type ActivitySearch = { source?: string } & ActivityFilters;
 
+const CHANNELS = ["call", "text"] as const;
+const SIDES = ["person", "client"] as const;
+
 export const Route = createFileRoute("/_authed/clients/$clientId/activity")({
   head: () => ({ meta: [{ title: "Activity · Leads Dashboard" }] }),
   validateSearch: (search: Record<string, unknown>): ActivitySearch => {
     const out: ActivitySearch = {};
     const source = searchText(search["source"]);
     if (source) out.source = source;
-    if (search["channel"] === "call" || search["channel"] === "text")
-      out.channel = search["channel"];
-    if (search["from"] === "person" || search["from"] === "client") out.from = search["from"];
+    const channel = CHANNELS.find((c) => c === search["channel"]);
+    if (channel) out.channel = channel;
+    const from = SIDES.find((s) => s === search["from"]);
+    if (from) out.from = from;
     return out;
   },
   component: ActivityPage,
@@ -29,7 +33,9 @@ function ActivityPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const set = (change: { [K in keyof ActivitySearch]?: ActivitySearch[K] | undefined }) =>
-    void navigate({ search: (prev: ActivitySearch) => withoutDefaults({ ...prev, ...change }) });
+    void navigate({
+      search: (prev: ActivitySearch) => withoutDefaults<ActivitySearch>({ ...prev, ...change }),
+    });
 
   return (
     <ClientPage
@@ -43,14 +49,18 @@ function ActivityPage() {
         <ClientActivityView
           view={view}
           source={source}
-          filters={{ channel: search.channel, from: search.from }}
+          // Checked again here: the router can hand back a value the search check dropped.
+          filters={{
+            channel: CHANNELS.find((c) => c === search.channel),
+            from: SIDES.find((s) => s === search.from),
+          }}
           onSource={(source) => set({ source })}
           onFilters={(filters) => set(filters)}
           onOpen={(lead) =>
             void navigate({
               to: "/clients/$clientId",
               params: { clientId },
-              search: withoutDefaults({ source, lead }),
+              search: withoutDefaults<{ source?: string; lead?: string }>({ source, lead }),
             })
           }
         />

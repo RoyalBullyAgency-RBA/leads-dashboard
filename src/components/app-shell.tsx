@@ -3,7 +3,7 @@
 // and the agency view from #26's prototype: the agency view is for setup, a Client's view for
 // analysis. Both sidebars are in headed groups (#174's starting point, until its prototype pass
 // settles the look).
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import type { Session } from "@supabase/supabase-js";
 import { LogOut } from "lucide-react";
 import type { ReactNode } from "react";
@@ -145,6 +145,9 @@ function ViewLinks({ view }: { view: ShellView }) {
   const counts = useAgencyCounts();
   const failing = useFailingCount();
   const { data: companies } = useCallSlingCompanies();
+  // The picked Source goes along between Leads and Activity (#174, story 58).
+  const { source } = useSearch({ strict: false }) as { source?: unknown };
+  const keep = typeof source === "string" && source ? { source } : {};
   if (view.kind === "client") {
     const { clientId, page } = view;
     const params = { clientId };
@@ -153,12 +156,18 @@ function ViewLinks({ view }: { view: ShellView }) {
     return (
       <>
         <NavGroup heading="Leads">
-          <Link to="/clients/$clientId" params={params} className={sideLinkClass(page === "leads")}>
+          <Link
+            to="/clients/$clientId"
+            params={params}
+            search={keep}
+            className={sideLinkClass(page === "leads")}
+          >
             <SideLabel label="Leads" active={page === "leads"} />
           </Link>
           <Link
             to="/clients/$clientId/activity"
             params={params}
+            search={keep}
             className={sideLinkClass(page === "activity")}
           >
             <SideLabel label="Activity" active={page === "activity"} />

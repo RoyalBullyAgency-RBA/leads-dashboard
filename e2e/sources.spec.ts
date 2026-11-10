@@ -2,7 +2,7 @@
 // its People by Source panel since #51), and what feeds the Client. Screenshots go to .scratch/leads-dashboard/screens/32/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT_IDS, fakeCall, fakeDelivery, signedInWith, type FakeNumber } from "./fake-backend";
-import { leadRows, screenshots, switcher } from "./helpers";
+import { leadRows, screenshots, switcher, switcherOption } from "./helpers";
 
 // A call to one of a few tracking numbers, so numbers are shared between calls.
 const call = (
@@ -103,7 +103,7 @@ test("numbers seen in deliveries are listed under their company, and a Source la
 
   // The Client's view follows without a reload.
   await switcher(page).click();
-  await page.getByRole("menuitem", { name: /Flying Cow Roofing/ }).click();
+  await switcherOption(page, /Flying Cow Roofing/).click();
   await expect(chip(page, /AI Agent - FB/)).toContainText("2 people");
 });
 
@@ -165,11 +165,12 @@ test("a Source the Client doesn't have shows all its Leads", async ({ page }) =>
   await expect(leadRows(page)).toHaveCount(3);
 });
 
-test("the bottom of the view shows what feeds the Client, or says nothing does", async ({
+// On the Client's CallSling page since #174 (story 17), so Leads is about people.
+test("the Client's CallSling page shows what feeds the Client, or its view says nothing does", async ({
   page,
 }) => {
   await signedInWith(page, deliveries, { callsling_numbers: [label(11, "Google Organic")] });
-  await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
+  await page.goto(`/clients/${CLIENT_IDS.flyingCow}/callsling`);
 
   const panel = channels(page);
   await expect(panel).toContainText("CallSling");
@@ -184,7 +185,7 @@ test("the bottom of the view shows what feeds the Client, or says nothing does",
   await shot(page, "5-channels", panel);
 
   // Art Electric & HVAC: both its companies, one with no calls yet.
-  await page.goto(`/clients/${CLIENT_IDS.art}`);
+  await page.goto(`/clients/${CLIENT_IDS.art}/callsling`);
   await expect(channels(page)).toContainText("Art Electric & HVAC");
   await expect(channels(page)).toContainText("+15550100813");
   await expect(channels(page)).toContainText("No numbers seen yet");
@@ -198,7 +199,9 @@ test("the bottom of the view shows what feeds the Client, or says nothing does",
   await expect(page.locator("h1")).toHaveText("CallSling");
 });
 
-test("on a phone, Sources filter and what feeds the Client shows", async ({ page }) => {
+test("on a phone, Sources filter, and what feeds the Client shows on its CallSling page", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signedInWith(page, deliveries, { callsling_numbers: [label(11, "Google Organic")] });
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
@@ -209,6 +212,8 @@ test("on a phone, Sources filter and what feeds the Client shows", async ({ page
   await expect(leadRows(page)).toHaveCount(2);
   await expect(page).toHaveURL(/\?source=/);
 
+  await page.getByRole("link", { name: "CallSling", exact: true }).click();
+  await expect(page).toHaveURL(/\/callsling$/);
   await channels(page).scrollIntoViewIfNeeded();
   await expect(channels(page)).toBeInViewport();
   await expect(channels(page)).toContainText("Google Organic");

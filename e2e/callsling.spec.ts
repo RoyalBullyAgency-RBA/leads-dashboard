@@ -10,7 +10,7 @@ import {
   signedInWith,
   type FakeHealth,
 } from "./fake-backend";
-import { leadRows, screenshots, switcher } from "./helpers";
+import { leadRows, screenshots, switcher, switcherOption } from "./helpers";
 
 // WB Roofing is seeded as Flying Cow Roofing's; Fresh Paint Co isn't in the companies table.
 const deliveries = [
@@ -81,13 +81,17 @@ test("changing a link saves it, and the Client views follow at once", async ({ p
 
   // Through the switcher, without reloading the page.
   await switcher(page).click();
-  await page.getByRole("menuitem", { name: /Trake Construction/ }).click();
+  await switcherOption(page, /Trake Construction/).click();
   await expect(page.locator("h1")).toHaveText("Trake Construction");
   await expect(leadRows(page)).toHaveCount(1);
   await expect(leadRows(page).first()).toContainText("(555) 010-0301");
 
+  // Flying Cow has no connection now, so the switcher leaves it out (#174); its address still
+  // opens it.
   await switcher(page).click();
-  await page.getByRole("menuitem", { name: /Flying Cow Roofing/ }).click();
+  await expect(switcherOption(page, /Flying Cow Roofing/)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
   await expect(page.locator("h1")).toHaveText("Flying Cow Roofing");
   await expect(page.getByText("No Messages yet")).toBeVisible();
 });
@@ -131,8 +135,9 @@ test("a company known only from a delivery is listed as not assigned, and linkin
   await expect(companyRows(page)).toHaveCount(12);
   await shot(page, "4-unknown-company-linked", fresh);
 
+  // Listed in the switcher as soon as its first connection is linked (#174, story 7).
   await switcher(page).click();
-  await page.getByRole("menuitem", { name: /SVI Insurance Group/ }).click();
+  await switcherOption(page, /SVI Insurance Group/).click();
   await expect(page.locator("h1")).toHaveText("SVI Insurance Group");
   await expect(leadRows(page)).toHaveCount(1);
   await expect(leadRows(page).first()).toContainText("(555) 010-0302");
