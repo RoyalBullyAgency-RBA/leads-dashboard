@@ -176,7 +176,7 @@ export function clientLeads({
 
 // `messages` newest first.
 function stateOf(messages: Message[]): LeadState {
-  const answered = messages.filter((m) => kindOf(m) === "answered");
+  const { answered } = callsOf(messages);
   if (answered.length === 0) return "never-reached";
   const latest = messages[0]!.at.getTime();
   return answered.some((m) => m.at.getTime() < latest) ? "follow-up" : "reached";
@@ -186,10 +186,7 @@ function stateOf(messages: Message[]): LeadState {
 // there is more than one call or a missed one; "last talked" is the latest answered call. Someone
 // who only texted has nothing to answer.
 function sentenceOf(messages: Message[]): string {
-  const calls = messages.filter((m) => m.channel === "call");
-  const texts = messages.filter((m) => m.channel === "text");
-  const missed = calls.filter((m) => kindOf(m) === "missed").length;
-  const answered = calls.filter((m) => kindOf(m) === "answered");
+  const { calls, texts, missed, answered } = callsOf(messages);
   const parts: string[] = [];
   if (calls.length) parts.push(`Called ${timesSince(calls)}`);
   if (texts.length)
@@ -203,10 +200,28 @@ function sentenceOf(messages: Message[]): string {
   const last = answered[0];
   if (!last) parts.push("never answered");
   else {
-    const length = last.durationSec ? ` for ${formatDuration(last.durationSec)}` : "";
+    // A stored 0 is a length, "0:00"; only a missing one says nothing.
+    const length = last.durationSec !== null ? ` for ${formatDuration(last.durationSec)}` : "";
     parts.push(`last talked ${DATE.format(last.at)}${length}`);
   }
   return parts.join(" · ");
+}
+
+// `messages` newest first, and each list keeps that order. One reading of a Lead's calls for both
+// its state and its sentence (#159), so the two can't disagree on which calls were answered.
+function callsOf(messages: Message[]): {
+  calls: Message[];
+  texts: Message[];
+  missed: number;
+  answered: Message[];
+} {
+  const calls = messages.filter((m) => m.channel === "call");
+  return {
+    calls,
+    texts: messages.filter((m) => m.channel === "text"),
+    missed: calls.filter((m) => kindOf(m) === "missed").length,
+    answered: calls.filter((m) => kindOf(m) === "answered"),
+  };
 }
 
 // `messages` newest first: "once", or "3 times since Oct 11".

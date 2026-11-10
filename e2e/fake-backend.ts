@@ -19,6 +19,11 @@ export type FakeClient = {
   id: string;
   name: string;
   flag: string | null;
+  // Whether Royal Bully still works for it, and its business details (#109).
+  active: boolean;
+  trade: string | null;
+  service_area: string | null;
+  owner_name: string | null;
   created_at: string;
 };
 
@@ -282,6 +287,14 @@ export function fakeCall(
 }
 
 // Fixed ids, so a test can open a Client's address directly.
+// Flying Cow Roofing's CallSling company and its campaign, WB Roofing: [company, campaign], each
+// [name, ID], to spread into fakeCall. The company seededCompanies links to Flying Cow, and the one
+// most tests' calls come from, named once here (#159).
+export const FLYING_COW_CALLSLING: [[name: string, id: number], [name: string, id: number]] = [
+  ["Flying Cow Roofing", 43373],
+  ["WB Roofing", 13082531],
+];
+
 export const CLIENT_IDS = {
   anderson: "c0000000-0000-4000-8000-000000000001",
   art: "c0000000-0000-4000-8000-000000000002",
@@ -309,6 +322,10 @@ export function seededClients(): FakeClient[] {
     id,
     name,
     flag,
+    active: true,
+    trade: null,
+    service_area: null,
+    owner_name: null,
     created_at: "2026-10-18T12:00:00Z",
   });
   const ids = CLIENT_IDS;
@@ -348,6 +365,7 @@ export function seededCompanies(): FakeCompany[] {
     client_id: clientId,
   });
   const ids = CLIENT_IDS;
+  const [[cowName, cowId], [wbName, wbId]] = FLYING_COW_CALLSLING;
   return [
     company("42140", "Anderson Plumbing", "13080964", "Anderson Plumbing", ids.anderson),
     company("43545", "Art Electric & HVAC", "13082737", "Art Electric & HVAC", ids.art),
@@ -371,7 +389,7 @@ export function seededCompanies(): FakeCompany[] {
     company("43220", "Nu Sunn", "13082339", "Nu Sunn", ids.nuSunn),
     company("36147", "RoyalBully Agency", "13074392", "RoyalBully Agency", ids.royalBully),
     company("43497", "Trake Construction", "13082681", "Trake Construction", ids.trake),
-    company("43373", "Flying Cow Roofing", "13082531", "WB Roofing", ids.flyingCow),
+    company(String(cowId), cowName, String(wbId), wbName, ids.flyingCow),
   ];
 }
 
@@ -386,6 +404,9 @@ const SIGNED_IN_EMAIL = "stefan@example.com";
 // When the database stamps a change made in a test: its own clock, not the browser's fixed "now",
 // and after the server read the tests give (29 Oct). Noon Central on Wednesday 4 Nov 2026.
 export const E2E_CHANGED_AT = new Date("2026-11-04T18:00:00Z");
+
+// The most rows the database returns for one request (Supabase's max rows).
+const MAX_ROWS = 1000;
 
 // The server read's entry for each Client and day its rows hold, as the migration enters the reads
 // already held.
@@ -441,13 +462,18 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       entry(row["client_id"], kind, "changed", before["value"], after["value"]);
   }
   if (table === "clients") {
-    if (!before) {
-      entry(row["id"], "name", "added", null, after!["name"]);
-      if (after!["flag"] != null) entry(row["id"], "flag", "changed", null, after!["flag"]);
-    } else
-      for (const field of ["name", "flag"])
-        if (before[field] !== after![field])
-          entry(row["id"], field, "changed", before[field], after![field]);
+    // Whether a Client is active is logged as "active" or "inactive" (#109).
+    const logged = (r: Row | undefined, field: string) =>
+      field === "active" && r ? (r["active"] ? "active" : "inactive") : (r?.[field] ?? null);
+    // A Client added is logged by its name, then with what it was added with: a flag, inactive,
+    // or a detail.
+    if (!before) entry(row["id"], "name", "added", null, after!["name"]);
+    for (const field of CLIENT_LOGGED) {
+      if (!before && field === "name") continue;
+      const from = before ? logged(before, field) : field === "active" ? "active" : null;
+      const to = logged(after, field);
+      if (from !== to) entry(row["id"], field, "changed", before ? from : null, to);
+    }
   }
   if (table === "callsling_companies" && before?.["client_id"] !== row["client_id"]) {
     const company = `${String(row["company_name"])} (Company ${String(row["company_id"])})`;
@@ -479,6 +505,9 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       entry(after["client_id"], "ring_to", "changed", rings(before), rings(after));
   }
 }
+
+// The Client columns its History logs, in the trigger's order (*_client_business_details.sql).
+const CLIENT_LOGGED = ["name", "flag", "active", "trade", "service_area", "owner_name"];
 
 // The contacts' row-level security: the browser writes only the Own emails and Own phones typed in
 // the app. A row it may not write is hidden from a change or removal, as Postgres hides it.
@@ -646,7 +675,8 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
 
   if (method === "GET" || method === "HEAD") {
     const offset = Number(url.searchParams.get("offset") ?? 0);
-    const limit = Number(url.searchParams.get("limit") ?? rows.length);
+    // Lovable Cloud answers a read with 1000 rows at most, however many it asks for.
+    const limit = Math.min(Number(url.searchParams.get("limit") ?? rows.length), MAX_ROWS);
     const found = ordered(rows.filter(matches), url.searchParams.get("order"));
     return answer(found.slice(offset, offset + limit));
   }
@@ -685,6 +715,10 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
         ? {
             id: crypto.randomUUID(),
             flag: null,
+            active: true,
+            trade: null,
+            service_area: null,
+            owner_name: null,
             created_at: new Date().toISOString(),
           }
         : {}),

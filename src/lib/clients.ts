@@ -12,8 +12,47 @@ export type Client = {
   name: string;
   // An open question about the Client, shown as a flag until it is settled.
   flag: string | null;
+  // Whether Royal Bully still works for it (#109). An inactive Client's Messages are still
+  // captured and kept; it is marked inactive wherever it is listed.
+  active: boolean;
+  // Its business details (#109, spec #102 stories 6, 11): null is "None yet".
+  trade: string | null;
+  service_area: string | null;
+  owner_name: string | null;
   created_at: string;
 };
+
+export type BusinessDetailKey = "trade" | "service_area" | "owner_name";
+
+// Only these until a feature needs more (#102, story 11). The facts #126 adds for A2P and the voice
+// agent are a spec of their own, added beside these.
+const BUSINESS_DETAILS: { key: BusinessDetailKey; label: string }[] = [
+  { key: "trade", label: "Trade" },
+  { key: "service_area", label: "Service area" },
+  { key: "owner_name", label: "Owner's name" },
+];
+
+export type BusinessDetail = {
+  key: BusinessDetailKey;
+  label: string;
+  value: string | null;
+  // What the page shows: the value, or "None yet", so missing is clearly missing (#102, story 5).
+  shown: string;
+};
+
+// A Client's business details as its config page lists them. A Client with no Client site and no
+// CallSling company has them all the same (#102, story 9).
+export function businessDetails(client: Client): BusinessDetail[] {
+  return BUSINESS_DETAILS.map(({ key, label }) => {
+    const value = client[key];
+    return { key, label, value, shown: value ?? "None yet" };
+  });
+}
+
+// A detail as typed, trimmed and with runs of spaces closed up; blank is none.
+export function tidyDetail(value: string): string | null {
+  return tidyName(value) || null;
+}
 
 // Keyed by CallSling's company ID (#67): API calls carry a tracking number but no campaign, and a
 // tracking number names its company. The campaign is the one CallSling last named for it, if any.
@@ -37,9 +76,11 @@ export type CallSlingNumber = {
   source: string | null;
 };
 
+const CLIENT_COLUMNS = "id, name, flag, active, trade, service_area, owner_name, created_at";
+
 // Alphabetical, as the switcher and the Clients list show them.
 export async function listClients(): Promise<Client[]> {
-  const { data, error } = await db().from("clients").select("id, name, flag, created_at");
+  const { data, error } = await db().from("clients").select(CLIENT_COLUMNS);
   if (error) throw error;
   return ((data as Client[] | null) ?? []).sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -80,7 +121,7 @@ export async function addClient(name: string): Promise<Client> {
   const { data, error } = await db()
     .from("clients")
     .insert({ name: tidyName(name) })
-    .select("id, name, flag, created_at")
+    .select(CLIENT_COLUMNS)
     .single();
   if (error) throw writeError(error, name);
   return data as Client;
@@ -92,6 +133,26 @@ export async function renameClient({ id, name }: { id: string; name: string }): 
     .update({ name: tidyName(name) })
     .eq("id", id);
   if (error) throw writeError(error, name);
+}
+
+// Sets one business detail; blank clears it to "None yet". The database logs it in History.
+export async function setBusinessDetail(input: {
+  id: string;
+  key: BusinessDetailKey;
+  value: string;
+}): Promise<void> {
+  const { error } = await db()
+    .from("clients")
+    .update({ [input.key]: tidyDetail(input.value) })
+    .eq("id", input.id);
+  if (error) throw error;
+}
+
+// Marks a Client active or inactive. Nothing about its Messages changes: they are still captured
+// and kept (#102, story 13). The database logs it in History.
+export async function setClientActive(input: { id: string; active: boolean }): Promise<void> {
+  const { error } = await db().from("clients").update({ active: input.active }).eq("id", input.id);
+  if (error) throw error;
 }
 
 // The database's unique name is the last word, for a Client added elsewhere since the list loaded.

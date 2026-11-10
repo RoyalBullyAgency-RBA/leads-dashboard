@@ -436,6 +436,45 @@ describe("configHistory", () => {
     ]);
   });
 
+  it("says when a Client's business details changed and when it was marked inactive or active", () => {
+    const client = { table_name: "clients", row_id: FLYING_COW } as const;
+    const history = configHistory(
+      [
+        entry(1, { ...client, field: "trade", change: "changed", after: "Roofing" }),
+        entry(2, {
+          ...client,
+          field: "service_area",
+          change: "changed",
+          before: "Dallas",
+          after: "Dallas–Fort Worth",
+        }),
+        entry(3, { ...client, field: "owner_name", change: "changed", before: "Pat Example" }),
+        entry(4, {
+          ...client,
+          field: "active",
+          change: "changed",
+          before: "active",
+          after: "inactive",
+        }),
+        entry(5, {
+          ...client,
+          field: "active",
+          change: "changed",
+          before: "inactive",
+          after: "active",
+        }),
+      ],
+      FLYING_COW,
+    );
+    expect(history.map((e) => e.what)).toEqual([
+      "Marked active",
+      "Marked inactive",
+      "Owner's name cleared, was Pat Example",
+      "Service area changed from Dallas to Dallas–Fort Worth",
+      "Trade set to Roofing",
+    ]);
+  });
+
   it("says how a Client was added, renamed and flagged", () => {
     const client = { table_name: "clients", row_id: FLYING_COW } as const;
     const history = configHistory(

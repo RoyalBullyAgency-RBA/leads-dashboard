@@ -405,6 +405,9 @@ const FIELD_LABELS: Record<string, string> = {
   status: "Status",
   name: "Name",
   flag: "Flag",
+  trade: "Trade",
+  service_area: "Service area",
+  owner_name: "Owner's name",
   callsling_company: "CallSling company",
   ring_to: "Ring-to number",
 };
@@ -421,6 +424,9 @@ function changeText({ table_name, field, change, before, after }: ConfigChangeRo
   if (change === "server read") return `Read from our servers, ${dayMonth(after ?? "")}`;
   if (table_name === "clients" && field === "name" && change === "added")
     return `Added as a Client named ${after}`;
+  // The database logs whether a Client is active as "active" or "inactive" (#109).
+  if (table_name === "clients" && field === "active")
+    return after === "inactive" ? "Marked inactive" : "Marked active";
   const label = FIELD_LABELS[field ?? ""] ?? field ?? "Config";
   if (change === "added") return `${label} added: ${after}`;
   if (change === "removed") return `${label} removed: ${before}`;
@@ -459,18 +465,27 @@ export async function removeOwnContact(id: string) {
   if (error) throw error;
 }
 
-// A Client's History, newest first (#108).
+// A Client's History, newest first (#108), a page at a time like the deliveries: the database
+// returns at most 1000 rows per request. An entry logged mid-read shifts the pages down, so a row
+// can come back twice; keyed by id, it is kept once.
 export async function listConfigChanges(clientId: string): Promise<ConfigChangeRow[]> {
-  const { data, error } = await db()
-    .from("config_changes")
-    .select(
-      "id, client_id, table_name, row_id, field, change, before, after, changed_by, changed_at",
-    )
-    .eq("client_id", clientId)
-    .order("changed_at", { ascending: false })
-    .order("id", { ascending: false });
-  if (error) throw error;
-  return (data as ConfigChangeRow[] | null) ?? [];
+  const page = 1000;
+  const all = new Map<number, ConfigChangeRow>();
+  for (let from = 0; ; from += page) {
+    const { data, error } = await db()
+      .from("config_changes")
+      .select(
+        "id, client_id, table_name, row_id, field, change, before, after, changed_by, changed_at",
+      )
+      .eq("client_id", clientId)
+      .order("changed_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, from + page - 1);
+    if (error) throw error;
+    const rows = (data as ConfigChangeRow[] | null) ?? [];
+    for (const row of rows) all.set(row.id, row);
+    if (rows.length < page) return [...all.values()];
+  }
 }
 
 export async function listRingTos(): Promise<RingToRow[]> {

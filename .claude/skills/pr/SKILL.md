@@ -21,6 +21,8 @@ Use this template for writing the PR body:
 - **Before:** <screenshot/output/failing test run>
   **After:** <screenshot/output/passing test run>
 
+**Tested:** <what was run and checked by hand, and what wasn't tested>
+
 ## Merge Danger
 
 **Door:** <one-way or two-way>
@@ -30,6 +32,8 @@ Use this template for writing the PR body:
 **Blast Radius:** <one-word description>
 
 <optional: potential ramifications of merge>
+
+**Undo:** <how to roll it back: revert the merge commit, plus anything a revert leaves behind>
 ```
 
 ## Sections
@@ -163,8 +167,12 @@ Screenshots are S-tier - when the environment is set up for it and the change is
 
 Execution-based evidence is A-tier. Test results, console output. Show the exact test that now fails and passes, using pseudocode.
 
+**Tested** names how the change was checked: the test files and commands run, any check by hand, and anything left untested.
+
 ### Merge Danger
 
 Describe whether it's a one-way or two-way door. You can walk back through two-way doors, but not one-way doors. A PR that is cheap to roll back is lower risk. Changes that involve destructive actions or hard-to-reverse decisions are one-way doors.
 
 The blast radius is the potential impact or scope of the changes introduced by this PR. Consider all possibilities. Examples are layout shift, breakages for consumers, mobile responsiveness, etc.
+
+**Undo** says how to walk the change back. For most PRs that is reverting the merge commit; name what a revert doesn't undo, such as an applied migration, a published Lovable build, or a setting changed outside the repo.

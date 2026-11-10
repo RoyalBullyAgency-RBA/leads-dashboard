@@ -532,9 +532,10 @@ function CallCard({ call, source }: { call: Message; source: string }) {
     <li className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <KindPill message={call} />
-        {call.durationSec ? (
+        {/* A stored 0 shows as 0:00; only a missing length shows nothing. */}
+        {call.durationSec !== null && (
           <span className="tabular-nums text-zinc-600">{formatDuration(call.durationSec)}</span>
-        ) : null}
+        )}
         {call.direction?.toLowerCase() === "outbound" && (
           <span className="text-xs text-zinc-500">Outbound</span>
         )}
