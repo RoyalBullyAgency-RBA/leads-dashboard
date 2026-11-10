@@ -20,13 +20,20 @@ const SECONDARY =
 export function RingToNumber({ clientId, phone }: { clientId: string; phone: Contact }) {
   const ringTo = phone.ringTo!;
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(ringTo.value ?? "");
+  // What the editor opened with, the number saved then, and what is typed. A refresh may bring
+  // another session's change while the editor is closed or open, so both are taken when it opens
+  // (review of #152, F2).
+  const [opened, setOpened] = useState("");
+  const [value, setValue] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const set = useSetRingTo();
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (value.trim() === (ringTo.value ?? "")) return setEditing(false);
+    // Nothing typed over what it opened with, or the number saved now: nothing to write, so a
+    // refresh that came while it was open isn't overwritten with the older number.
+    if (value.trim() === opened.trim() || value.trim() === (ringTo.value ?? ""))
+      return setEditing(false);
     const refused = ringToProblem(value);
     setProblem(refused);
     if (refused) return;
@@ -67,7 +74,6 @@ export function RingToNumber({ clientId, phone }: { clientId: string; phone: Con
             disabled={set.isPending}
             onClick={() => {
               setEditing(false);
-              setValue(ringTo.value ?? "");
               setProblem(null);
             }}
             className={SECONDARY}
@@ -95,7 +101,12 @@ export function RingToNumber({ clientId, phone }: { clientId: string; phone: Con
       <button
         type="button"
         aria-label={`${ringTo.value ? "Change" : "Set"} the ring-to number for ${phone.value}`}
-        onClick={() => setEditing(true)}
+        onClick={() => {
+          setOpened(ringTo.value ?? "");
+          setValue(ringTo.value ?? "");
+          setProblem(null);
+          setEditing(true);
+        }}
         className="font-medium text-zinc-700 underline-offset-2 hover:underline"
       >
         {ringTo.value ? "Change" : "Set"}
