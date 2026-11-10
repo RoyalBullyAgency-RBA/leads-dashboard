@@ -173,7 +173,7 @@ function Field({ label, hint, children }: { label: string; hint: string; childre
 // What the A2P registration needs, each kept once (#187). A value is Suggested until someone
 // confirms it, and goes back to Suggested when it changes.
 function FactsField({ clientId }: { clientId: string }) {
-  const facts = useClientFacts();
+  const facts = useClientFacts(clientId);
   let shown: ReactNode;
   if (facts.error && !facts.data) shown = <LoadError message={errorMessage(facts.error)} />;
   else if (!facts.data) shown = <p className="text-sm text-zinc-400">Loading…</p>;

@@ -76,9 +76,13 @@ export function useClientContacts() {
   });
 }
 
-// Every Client's Facts (#187); they reload after each change on a config page.
-export function useClientFacts() {
-  return useQuery({ queryKey: queryKeys.clientFacts, queryFn: listClientFacts, retry: false });
+// A Client's Facts (#187); they reload after each change on its config page.
+export function useClientFacts(clientId: string) {
+  return useQuery({
+    queryKey: [...queryKeys.clientFacts, clientId],
+    queryFn: () => listClientFacts(clientId),
+    retry: false,
+  });
 }
 
 // A Client's History (#108), newest first; it reloads after each change made in the app.

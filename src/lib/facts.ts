@@ -184,34 +184,74 @@ export function factHistoryLabels(): Record<string, string> {
 const COLUMNS =
   "id, client_id, key, value, none_reason, status, source, proof_url, confirmed_by, confirmed_at, entered_by, entered_at";
 
-export async function listClientFacts(): Promise<FactRow[]> {
-  const { data, error } = await db().from("client_facts").select(COLUMNS);
+// A Client's Facts, a page at a time like its History: the database returns at most 1000 rows per
+// request, and a short read would show a saved Fact as None yet (#204, F3). A Fact added mid-read
+// can shift the pages, so a row that comes back twice is kept once.
+export async function listClientFacts(clientId: string): Promise<FactRow[]> {
+  const page = 1000;
+  const all = new Map<string, FactRow>();
+  for (let from = 0; ; from += page) {
+    const { data, error } = await db()
+      .from("client_facts")
+      .select(COLUMNS)
+      .eq("client_id", clientId)
+      .order("key")
+      .order("id")
+      .range(from, from + page - 1);
+    if (error) throw error;
+    const rows = (data as FactRow[] | null) ?? [];
+    for (const row of rows) all.set(row.id, row);
+    if (rows.length < page) return [...all.values()];
+  }
+}
+
+export const FACT_CHANGED =
+  "This Fact was changed meanwhile, so nothing was saved. Look at it again and redo it.";
+
+// A write to a Fact applies only to the row the person saw (#204, F1): the same row, its value or
+// None unchanged since. The database sets entered_at on every new value or reason, whoever writes
+// it, so it marks the version seen. A confirmation also needs the value still Suggested, so it
+// never replaces someone else's. Nothing matched means it changed meanwhile.
+type Write = {
+  eq(column: string, value: string): Write;
+  select(columns: string): PromiseLike<{ data: unknown[] | null; error: unknown }>;
+};
+
+async function onSeen(write: Write, seen: FactRow, also: Record<string, string> = {}) {
+  let query = write.eq("id", seen.id).eq("entered_at", seen.entered_at);
+  for (const [column, value] of Object.entries(also)) query = query.eq(column, value);
+  const { data, error } = await query.select("id");
   if (error) throw error;
-  return (data as FactRow[] | null) ?? [];
+  if (!data?.length) throw new Error(FACT_CHANGED);
+}
+
+const facts = () => db().from("client_facts");
+
+// A new Fact's row; one added meanwhile by someone else is refused by the one-per-key rule.
+async function addFact(row: Record<string, unknown>): Promise<void> {
+  const { error } = await facts().insert(row);
+  if (error?.code === "23505") throw new Error(FACT_CHANGED);
+  if (error) throw error;
 }
 
 // A value saved is Suggested: the database sets the status, who entered it and when, whatever the
-// browser sends. `id` is the Fact's row, if it has one.
+// browser sends. `seen` is the Fact's row as the person saw it, if it has one.
 export async function saveFactValue(input: {
   clientId: string;
   key: FactKey;
-  id: string | null;
+  seen: FactRow | null;
   write: FactValueWrite;
 }): Promise<void> {
   const fields = { ...input.write, none_reason: null };
-  const { error } = input.id
-    ? await db().from("client_facts").update(fields).eq("id", input.id)
-    : await db()
-        .from("client_facts")
-        .insert({ client_id: input.clientId, key: input.key, ...fields });
-  if (error) throw error;
+  if (input.seen) await onSeen(facts().update(fields), input.seen);
+  else await addFact({ client_id: input.clientId, key: input.key, ...fields });
 }
 
 // None with a reason: the value, its source and proof go.
 export async function saveFactNone(input: {
   clientId: string;
   key: FactKey;
-  id: string | null;
+  seen: FactRow | null;
   reason: string;
 }): Promise<void> {
   const fields = {
@@ -220,25 +260,20 @@ export async function saveFactNone(input: {
     source: null,
     proof_url: null,
   };
-  const { error } = input.id
-    ? await db().from("client_facts").update(fields).eq("id", input.id)
-    : await db()
-        .from("client_facts")
-        .insert({ client_id: input.clientId, key: input.key, ...fields });
-  if (error) throw error;
+  if (input.seen) await onSeen(facts().update(fields), input.seen);
+  else await addFact({ client_id: input.clientId, key: input.key, ...fields });
 }
 
-// Marks a Suggested value Confirmed, naming who said yes; the database dates it.
-export async function confirmFact(input: { id: string; confirmedBy: string }): Promise<void> {
-  const { error } = await db()
-    .from("client_facts")
-    .update({ status: "confirmed", confirmed_by: tidyName(input.confirmedBy) })
-    .eq("id", input.id);
-  if (error) throw error;
+// Marks the Suggested value seen Confirmed, naming who said yes; the database dates it.
+export async function confirmFact(input: { seen: FactRow; confirmedBy: string }): Promise<void> {
+  await onSeen(
+    facts().update({ status: "confirmed", confirmed_by: tidyName(input.confirmedBy) }),
+    input.seen,
+    { status: "suggested" },
+  );
 }
 
 // Back to None yet.
-export async function removeFact(id: string): Promise<void> {
-  const { error } = await db().from("client_facts").delete().eq("id", id);
-  if (error) throw error;
+export async function removeFact(seen: FactRow): Promise<void> {
+  await onSeen(facts().delete(), seen);
 }

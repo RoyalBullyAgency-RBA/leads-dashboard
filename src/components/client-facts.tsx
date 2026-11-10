@@ -19,6 +19,7 @@ import {
   factNoneProblem,
   factValueInput,
   type Fact,
+  type FactRow,
 } from "@/lib/facts";
 import { cn } from "@/lib/utils";
 
@@ -55,7 +56,7 @@ function FactLine({ clientId, fact }: { clientId: string; fact: Fact }) {
     if (!fact.row) return;
     setProblem(null);
     try {
-      await remove.mutateAsync(fact.row.id);
+      await remove.mutateAsync(fact.row);
     } catch (error) {
       setProblem(errorMessage(error));
     }
@@ -81,7 +82,7 @@ function FactLine({ clientId, fact }: { clientId: string; fact: Fact }) {
           <>
             <FactShown fact={fact} />
             {mode === "confirm" && fact.row ? (
-              <ConfirmForm id={fact.row.id} label={fact.label} done={done} />
+              <ConfirmForm seen={fact.row} label={fact.label} done={done} />
             ) : (
               <div className="mt-1.5 flex flex-wrap gap-3">
                 <button
@@ -209,7 +210,7 @@ function FactEditor({ clientId, fact, done }: { clientId: string; fact: Fact; do
   const saveValue = useSaveFactValue();
   const saveNone = useSaveFactNone();
   const pending = saveValue.isPending || saveNone.isPending;
-  const id = fact.row?.id ?? null;
+  const seen = fact.row;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -218,11 +219,11 @@ function FactEditor({ clientId, fact, done }: { clientId: string; fact: Fact; do
       if (none) {
         const why = factNoneProblem(reason);
         if (why) return setProblem(why);
-        await saveNone.mutateAsync({ clientId, key: fact.key, id, reason });
+        await saveNone.mutateAsync({ clientId, key: fact.key, seen, reason });
       } else {
         const input = factValueInput(fact.key, { value, source, proofUrl });
         if (input.problem !== undefined) return setProblem(input.problem);
-        await saveValue.mutateAsync({ clientId, key: fact.key, id, write: input.write });
+        await saveValue.mutateAsync({ clientId, key: fact.key, seen, write: input.write });
       }
       done();
     } catch (error) {
@@ -337,7 +338,7 @@ function Labelled({ label, children }: { label: string; children: ReactNode }) {
 }
 
 // Who said yes: the Client, Michael, a document. The database dates it.
-function ConfirmForm({ id, label, done }: { id: string; label: string; done: () => void }) {
+function ConfirmForm({ seen, label, done }: { seen: FactRow; label: string; done: () => void }) {
   const [confirmedBy, setConfirmedBy] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const confirm = useConfirmFact();
@@ -348,7 +349,7 @@ function ConfirmForm({ id, label, done }: { id: string; label: string; done: () 
     if (why) return setProblem(why);
     setProblem(null);
     try {
-      await confirm.mutateAsync({ id, confirmedBy });
+      await confirm.mutateAsync({ seen, confirmedBy });
       done();
     } catch (error) {
       setProblem(errorMessage(error));

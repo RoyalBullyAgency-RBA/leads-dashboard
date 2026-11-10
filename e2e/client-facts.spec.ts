@@ -227,3 +227,42 @@ test("a Fact already Confirmed shows who confirmed it and when, and offers no se
   await expect(line.getByRole("link", { name: "Proof" })).toHaveCount(0);
   await expect(line.getByRole("button", { name: /Confirmed$/ })).toHaveCount(0);
 });
+
+// PR #204, F1: a confirmation is of the value seen. Changed by someone else while the form is
+// open, nothing is confirmed, the page says so, and it shows the new value, still Suggested.
+test("a value changed while it is being confirmed isn't confirmed", async ({ page }) => {
+  const seen: FakeFact = {
+    id: "00000000-0000-4000-8000-000000000204",
+    client_id: CLIENT_IDS.flyingCow,
+    key: "ein",
+    value: "12-3456789",
+    none_reason: null,
+    status: "suggested",
+    source: "IRS letter",
+    proof_url: null,
+    confirmed_by: null,
+    confirmed_at: null,
+    entered_by: null,
+    entered_at: "2026-11-02T18:00:00Z",
+  };
+  const backend = await signedInWith(page, [], { client_facts: [{ ...seen }] });
+  await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
+
+  const line = fact(page, "EIN");
+  await line.getByRole("button", { name: "Mark EIN Confirmed" }).click();
+  await line.getByLabel("Who confirmed the EIN?").fill("Michael");
+  backend.tables.client_facts[0] = {
+    ...seen,
+    value: "98-7654321",
+    entered_by: "michael@example.com",
+    entered_at: "2026-11-03T18:00:00Z",
+  };
+  await line.getByRole("button", { name: "Confirm" }).click();
+
+  await expect(line).toContainText("This Fact was changed meanwhile, so nothing was saved.");
+  await expect(line).toContainText("98-7654321");
+  await expect(line).toContainText("Suggested");
+  await expect
+    .poll(() => backend.tables.client_facts.map((f) => [f.status, f.confirmed_by]))
+    .toEqual([["suggested", null]]);
+});
