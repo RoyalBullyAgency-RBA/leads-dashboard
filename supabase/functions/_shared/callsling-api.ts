@@ -18,6 +18,19 @@ export type CallSlingAnswer =
   // Our server didn't answer, or something other than the relay did.
   | { kind: "no-relay"; reason: string };
 
+// An answer that never came from CallSling, in words that start at our server, so it isn't put
+// down to CallSling. The sync's run message and Health's failed row both say this (#159).
+export function relayFailureOf(answer: Exclude<CallSlingAnswer, { kind: "answered" }>): string {
+  switch (answer.kind) {
+    case "refused":
+      return `Our server's relay refused the app (HTTP ${answer.status}): ${answer.reason}`;
+    case "unreachable":
+      return `Our server couldn't reach CallSling: ${answer.reason}`;
+    case "no-relay":
+      return answer.reason;
+  }
+}
+
 // The relay's address and secret are Lovable Cloud secrets, set by Stefan after the install.
 export function readRelay(read: (name: string) => string | undefined): Relay | { missing: string } {
   const url = read(RELAY_URL_SECRET)?.trim().replace(/\/+$/, "") || null;

@@ -4,7 +4,7 @@
 // that one failed, and the ones after it weren't reached. Every writer turns its answer into
 // Health's results here: the sync, and "Check now". Plain Web APIs only, so the edge functions and
 // the tests share it.
-import type { CallSlingAnswer } from "./callsling-api.ts";
+import { relayFailureOf, type CallSlingAnswer } from "./callsling-api.ts";
 import { SIGNATURE_KEY_SECRET, redactKey } from "./callsling-keys.ts";
 
 export type HealthStatus = "ok" | "failed" | "warn" | "info" | "not-reached";
@@ -76,11 +76,11 @@ function resultsOf(check: ChainCheck): HealthResult[] {
   const { answer } = check;
   switch (answer.kind) {
     case "no-relay":
-      return failAt("server", answer.reason);
+      return failAt("server", relayFailureOf(answer));
     case "refused":
-      return failAt("relay-secret", `Our server's relay refused the app (HTTP ${answer.status}): ${answer.reason}`);
+      return failAt("relay-secret", relayFailureOf(answer));
     case "unreachable":
-      return failAt("allowlist", `Our server couldn't reach CallSling: ${answer.reason}`);
+      return failAt("allowlist", relayFailureOf(answer));
     case "answered":
       break;
   }

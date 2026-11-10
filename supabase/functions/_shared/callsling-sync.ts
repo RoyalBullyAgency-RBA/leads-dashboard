@@ -3,7 +3,7 @@
 // so a row already held isn't stored again and a changed one is stored as a new version. Texts,
 // busy and missed calls, which the webhook never sends, show up this way. Plain Web APIs only, with
 // the relay, storage and the clock passed in, so the edge function and the tests share it.
-import type { CallSlingAnswer } from "./callsling-api.ts";
+import { relayFailureOf, type CallSlingAnswer } from "./callsling-api.ts";
 import {
   RATE_LIMIT_CODES,
   chainResults,
@@ -170,7 +170,7 @@ export async function runSync(
 
       if (answer.kind !== "answered") {
         await deps.save(state);
-        return end("failed", ourSideOf(answer));
+        return end("failed", relayFailureOf(answer));
       }
       const parsed = parse(answer.body);
       const limited = rateLimitIn(parsed);
@@ -342,18 +342,6 @@ function healthOf(run: SyncRun, relay: ReturnType<SyncRequestDeps["relay"]>, sec
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-}
-
-// A failure on our side of the relay starts "Our server", so it isn't put down to CallSling.
-function ourSideOf(answer: Exclude<CallSlingAnswer, { kind: "answered" }>): string {
-  switch (answer.kind) {
-    case "refused":
-      return `Our server's relay refused the app (HTTP ${answer.status}): ${answer.reason}`;
-    case "unreachable":
-      return `Our server couldn't reach CallSling: ${answer.reason}`;
-    case "no-relay":
-      return answer.reason;
-  }
 }
 
 // The database's answer, unless it hasn't come by `at` (on the run's clock): then the run goes on
