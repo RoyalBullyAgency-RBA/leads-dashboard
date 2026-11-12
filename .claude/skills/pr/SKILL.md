@@ -165,6 +165,11 @@ Concrete evidence that the change works. Show a before and after.
 
 Screenshots are S-tier - when the environment is set up for it and the change is visual.
 
+Link a screenshot by the full SHA of a pushed commit that contains it, never by branch name:
+`https://github.com/RoyalBullyAgency-RBA/leads-dashboard/blob/<full-sha>/<path>?raw=true`. The
+branch is deleted on merge and a branch-name link breaks with it; GitHub keeps a PR's commits
+under `refs/pull/N/head`, so a SHA link lasts.
+
 Execution-based evidence is A-tier. Test results, console output. Show the exact test that now fails and passes, using pseudocode.
 
 **Tested** names how the change was checked: the test files and commands run, any check by hand, and anything left untested.
