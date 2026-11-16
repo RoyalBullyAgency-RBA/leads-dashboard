@@ -1,11 +1,10 @@
 # Review loop
 
-Every PR, whichever session built it (local, cloud, Lovable or an orchestrator's child), is
+Every PR, whichever session built it (local, cloud, Lovable or a runner job), is
 reviewed by Sol before it merges, and only by Sol: a session never reviews its own work (spec
-#137). Since 2026-11-07 the loop runs in T3 Code on Stefan's PC: the queue's orchestrator thread,
-or its daily scheduled run (`.scratch/leads-dashboard/briefs/orchestrator-daily.md`), adopts every
-open PR without a clean review on its newest commit. Its global rules are Stefan's
-`~/.claude/docs/pr-review.md`, outside this repo; `~/sol-pr-review.py`, the label script that ran
+#137). Since 2026-11-07 the loop runs on Stefan's PC in the queue runner, a script with no AI in it
+(`~/Code/docs/orchestration.md`), which adopts every open PR without a clean review on its
+newest commit. Its shared rules are Stefan's `~/Code/docs/pr-review.md`, outside this repo; `~/sol-pr-review.py`, the label script that ran
 the loop before, is retired.
 
 This doc defines the loop's words and this repo's parts of it.
@@ -35,13 +34,13 @@ This doc defines the loop's words and this repo's parts of it.
   naming the finding's ID, the reason, and the test that wouldn't fail, with no code change.
   Sol gets one reply on it, in the next review: decline accepted closes it; decline kept open
   stops the loop.
-- **Approach note**: what the orchestrator posts instead of a fix round when review 3 is still blocking:
+- **Approach note**: what the runner posts instead of a fix round when review 3 is still blocking:
   a PR comment headed `## Approach note` saying whether the approach is wrong, which class keeps
   recurring, and what it would change. Stefan then picks rework, fix on, or hold.
 
 ## How a review runs
 
-- **Each review is a fresh Sol child** (`~/.claude/docs/sol.md`) on the exact head commit, once
+- **Each review is a fresh Sol child** (`~/Code/docs/sol.md`) on the exact head commit, once
   ordinary checks on it have passed. Its brief: the diff, the PR body, each issue it closes (with
   comments), the PR's comments and `REVIEW.md`. Sol may post on the PR, set statuses and file
   issues, but not edit code.
@@ -54,7 +53,7 @@ This doc defines the loop's words and this repo's parts of it.
   its old ID and is marked reopened.
 - **The `sol-findings` block.** Sol ends its review with one fenced `sol-findings` JSON block:
   each finding's `id`, `tag` (`important`, `nit`, `pre-existing`), `class`, `file`, `line`, and
-  `scenario` or `cost` + `rule`; from review 2, an `earlier` list of statuses. The orchestrator,
+  `scenario` or `cost` + `rule`; from review 2, an `earlier` list of statuses. The runner,
   not Sol, works out the verdict from it: **clean** when no Important finding, new or earlier, is
   open. A review without a readable block is a failed review.
 - **State lives on the PR.** Each review comment's marker holds the reviewed commit and every
@@ -75,20 +74,21 @@ This doc defines the loop's words and this repo's parts of it.
   4. **Fix** otherwise: a fresh Claude child, then the next review.
 
   Stops and approach notes end with Stefan, through a `needs-info` issue.
-- **Failed review or Sol out of usage:** nothing counts; the orchestrator starts a fresh review
+- **Failed review or Sol out of usage:** nothing counts; the runner starts a fresh review
   later (after Sol's reset when it's out of usage).
 
 ## Opening a PR
 
 1. **Open the PR** once the checks pass, with its body from the `pr` skill. Answer the
    template's **Tested** (how the change was tested) and **Undo** (how to undo it) prompts. The
-   plugin copy, `mattpocock-skills:pr`, lacks them; add them by hand there. The body also has:
+   shared copy (`~/Code/skills/engineering/pr`) lacks them; add them by hand there. The body also has:
    - a `## Review` section after Evidence, with the table header
      `| Step | Time (UTC) | Commit | Verdict |` and a first row saying it's waiting on Sol;
    - `Closes #N`, one keyword per issue.
-2. **Stop.** An orchestrator's child reports the PR URL, head commit and checks; any other
+2. **Stop.** A runner job reports the PR URL, head commit and checks; any other
    session tells Stefan in one line that the PR is waiting on Sol. No label and no session line:
-   the orchestrator adopts the PR. After a merge it finishes the live steps as
+   the runner adopts the PR, and labels it `ready-for-stefan` once it's clean. After Stefan
+   merges, the runner finishes the live steps as
    `docs/agents/lovable-cloud.md` says and adds the merge and the live Check as the
    `## Review` table's last rows.
 

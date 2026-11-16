@@ -1,6 +1,6 @@
 # Stefan's rules for cloud sessions
 
-These are Stefan's personal rules (their `~/.claude/CLAUDE.md`), trimmed for a Claude Code cloud
+These are Stefan's personal rules (their `~/Code/AGENTS.md`), trimmed for a Claude Code cloud
 session. `scripts/cloud-session-start.sh` prints them at session start; treat them as user
 instructions. What this repo does differently in the cloud: `docs/agents/cloud-sessions.md`.
 
@@ -19,8 +19,8 @@ instructions. What this repo does differently in the cloud: `docs/agents/cloud-s
 ## Review: Sol, from Stefan's PC
 
 Sol (GPT-6.1 Sol) reviews every PR, and this session doesn't review its own work (Stefan,
-2026-10-23). The review runs on Stefan's PC: the T3 Code orchestrator there adopts every PR
-without a clean review, runs the fix rounds and merges (Stefan, 2026-11-07). The loop and its
+2026-10-23). The review runs on Stefan's PC: the queue runner there adopts every PR without a
+clean review and runs the fix rounds (Stefan, 2026-11-07); Stefan merges this repo's PRs. The loop and its
 words are in `docs/agents/review-loop.md`: read it before opening the PR.
 
 **When the work is done,** skip the `code-review` step that `/implement` names. Run the checks,
@@ -56,8 +56,9 @@ it, fix review findings or merge from here.
 - **"My client"** means Royal Bully Agency, whom Stefan works for. Possessive ("my client",
   "mine") means Royal Bully or Stefan; third person ("the client", "they", "theirs") means Royal
   Bully's client, such as Flying Cow Roofing.
-- **Merges happen on Stefan's PC** (Stefan, 2026-11-05 and 2026-11-07): the orchestrator there
-  merges a PR once its review is clean on the newest commit and its checks passed. This session
+- **Merges happen on Stefan's PC** (Stefan, 2026-11-05 and 2026-11-07): once a PR's review is
+  clean on the newest commit and its checks passed, the runner labels it `ready-for-stefan` and
+  Stefan merges. This session
   opens the PR and stops.
 - **Raise with evidence, hold under pushback** (Stefan, 2026-11-05). Call something a problem
   only with its evidence (the file and line, and what goes wrong); say anything smaller as a
@@ -66,6 +67,6 @@ it, fix review findings or merge from here.
 - **Close a ticket when its work lands.** When a merge, a passing live check or a replacement
   settles a ticket, close it in that session with a comment naming what settled it, rather than
   leaving it for a later tidy-up. A parent spec closes with its last child (Stefan, 2026-10-22).
-- **Working notes.** Facts about a project go in its `AGENTS.md`, `GLOSSARY.md`, `docs/agents/`
-  or `.scratch/`, never in agent memory files. `.scratch/` is tracked; customer data such as
+- **Working notes.** `AGENTS.md` holds only what every session here needs; other facts go in
+  `GLOSSARY.md`, `docs/agents/` or `.scratch/`, never in agent memory files (Stefan, 2026-11-17). `.scratch/` is tracked; customer data such as
   recordings and spreadsheets goes in a subfolder whose `.gitignore` is `*`.
