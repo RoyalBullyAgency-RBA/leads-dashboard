@@ -491,7 +491,12 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       entry(was, "where_shown", "removed", shownText(backend, before), null);
     if (now && (!before || moved))
       entry(now, "where_shown", "added", null, shownText(backend, after));
-    else if (now && before && !moved && shownText(backend, before) !== shownText(backend, after!))
+    else if (
+      now &&
+      before &&
+      !moved &&
+      ["kind", "domain_id", "note"].some((field) => before[field] !== after![field])
+    )
       entry(now, "where_shown", "changed", shownText(backend, before), shownText(backend, after!));
   }
   if (table === "client_domains") {
@@ -534,9 +539,52 @@ function shownText(backend: FakeBackend, r: Row): string {
   const domain = backend.tables.client_domains.find((d) => d.id === r["domain_id"])?.name;
   const place =
     r["kind"] === "other"
-      ? String(r["note"])
+      ? `Somewhere else: ${String(r["note"])}`
       : `${KIND_TEXT[String(r["kind"])]}${domain ? ` ${domain}` : ""}${r["note"] ? `: ${String(r["note"])}` : ""}`;
   return `${phone} (${place})`;
+}
+
+// As record_where_shown_number (*_where_shown.sql): a number the table lacks, or holds without a
+// company, gets its phone number and company from the newest API read listing it, else the newest
+// call delivery naming both; nothing set is overwritten.
+function recordShownNumber(backend: FakeBackend, trackingNumberId: string) {
+  const held = backend.tables.callsling_numbers.find(
+    (n) => n.tracking_number_id === trackingNumberId,
+  );
+  if (held?.company_id) return;
+  const field = (value: unknown) =>
+    typeof value === "number" || (typeof value === "string" && value.trim() && value.trim() !== "0")
+      ? String(value).trim()
+      : null;
+  const listed = backend.tables.callsling_api_rows
+    .filter((r) => r.kind === "tracking_number" && r.callsling_id === trackingNumberId)
+    .sort((a, b) => b.read_at.localeCompare(a.read_at) || b.stored_at.localeCompare(a.stored_at))
+    .map((r) => r.payload as Row)[0];
+  let found: { phone: string | null; company: string | null } | undefined = listed && {
+    phone: field(listed["tracking_phone_number"]),
+    company: field(listed["company_id"]),
+  };
+  if (!found?.phone)
+    found = [...backend.tables.callsling_deliveries]
+      .sort((a, b) => a.received_at.localeCompare(b.received_at))
+      .map((d) => (d.payload as { call?: Row } | null)?.call)
+      .filter(
+        (call): call is Row => !!call && field(call["tracking_number_id"]) === trackingNumberId,
+      )
+      .map((call) => ({
+        phone: field(call["tracking_phone_number"]),
+        company: field((call["company"] as Row | undefined)?.["company_id"]),
+      }))
+      .filter((seen) => seen.phone && seen.company)
+      .at(-1);
+  if (!found?.phone) return;
+  if (!held)
+    backend.tables.callsling_numbers.push({
+      tracking_number_id: trackingNumberId,
+      phone_number: found.phone,
+      company_id: found.company,
+    });
+  else held.company_id = found.company;
 }
 
 // How the domains' trigger writes a domain and each of its fields (*_client_domains.sql).
@@ -818,7 +866,12 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
         },
       });
     }
-    // A where-shown entry names a number the database has (its foreign key).
+    // A number the table lacks, or holds without a company, is first recorded from CallSling's
+    // stored data, as the database's trigger does (record_where_shown_number); then an entry must
+    // name a number the table has (its foreign key).
+    if (table === "where_shown")
+      for (const row of added)
+        recordShownNumber(backend, String((row as Row)["tracking_number_id"]));
     const unknownNumber =
       table === "where_shown" &&
       added.some(

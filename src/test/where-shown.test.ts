@@ -128,14 +128,14 @@ describe("configHistory of where a number is shown", () => {
       [
         entry(1, "added", null, "+15550100001 (Client site nusunn.example)"),
         entry(2, "changed", "+15550100001 (Ad)", "+15550100001 (Social media)"),
-        entry(3, "removed", "+15550100001 (Van wrap)", null),
+        entry(3, "removed", "+15550100001 (Somewhere else: Van wrap)", null),
       ],
       FLYING_COW,
     );
     expect(history.map((h) => h.what).reverse()).toEqual([
       "Where shown added: +15550100001 (Client site nusunn.example)",
       "Where shown changed from +15550100001 (Ad) to +15550100001 (Social media)",
-      "Where shown removed: +15550100001 (Van wrap)",
+      "Where shown removed: +15550100001 (Somewhere else: Van wrap)",
     ]);
   });
 });

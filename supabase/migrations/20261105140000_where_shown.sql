@@ -21,6 +21,12 @@
 -- is a number moving to another company, which is CallSling's to say. A Client-site domain removed
 -- is first cleared from each entry that names it, so that change is logged with the domain's name.
 -- A truncate is refused.
+--
+-- The config page lists a number from CallSling's stored data even when the numbers table lacks
+-- it, or holds it without a company, since the triggers that record it are best effort (#157). So
+-- before an entry is saved on such a number, the number is recorded from that same data, as those
+-- triggers would have: the entry can be saved, and is filed under the Client the page shows it
+-- under, for good (review 1 of #162).
 
 create table public.where_shown (
   id uuid primary key default gen_random_uuid(),
@@ -51,7 +57,8 @@ grant insert (tracking_number_id, kind, domain_id, note), update (kind, domain_i
   on public.where_shown to authenticated;
 
 -- How History says an entry: the number and its place, "+12145550100 (Client site flyingcow.com:
--- header)", or somewhere else by its name, "+12145550100 (Van wrap)".
+-- header)", or somewhere else with its name, "+12145550100 (Somewhere else: Van wrap)", so no two
+-- places read alike.
 create function public.where_shown_text(number_id text, kind text, domain_id uuid, note text)
 returns text
 language sql stable
@@ -59,7 +66,7 @@ set search_path = ''
 as $$
   select (select n.phone_number from public.callsling_numbers n
       where n.tracking_number_id = number_id)
-    || ' (' || case kind when 'other' then note else
+    || ' (' || case kind when 'other' then 'Somewhere else: ' || note else
       case kind when 'client_site' then 'Client site'
         when 'google_business_profile' then 'Google Business Profile' when 'ad' then 'Ad'
         else 'Social media' end
@@ -80,6 +87,71 @@ revoke all on function public.where_shown_text(text, text, uuid, text)
   from public, anon, authenticated;
 revoke all on function public.client_of_number(text) from public, anon, authenticated;
 
+-- Before an entry is saved on a number, a number the table lacks, or holds without a company, is
+-- recorded from CallSling's stored data, as the config page finds it (facadePhones in
+-- src/lib/contacts.ts): the newest read of the API's tracking numbers if it lists the number, else
+-- the newest call delivery naming it. Like the sync and the deliveries' trigger, this adds a
+-- number and gives one without a company the company CallSling names; it overwrites nothing. A
+-- number CallSling's data doesn't name is left to the foreign key, which refuses the entry.
+create function public.record_where_shown_number()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  listed_phone text;
+  listed_company text;
+  seen_phone text;
+  seen_company text;
+begin
+  if exists (select 1 from public.callsling_numbers n
+      where n.tracking_number_id = new.tracking_number_id and n.company_id is not null) then
+    return new;
+  end if;
+  -- Company 0 is CallSling's "none".
+  select nullif(btrim(r.payload ->> 'tracking_phone_number'), ''),
+      nullif(nullif(btrim(r.payload ->> 'company_id'), ''), '0')
+    into listed_phone, listed_company
+    from public.callsling_api_rows r
+    where r.kind = 'tracking_number' and r.callsling_id = new.tracking_number_id
+    order by r.read_at desc, r.stored_at desc
+    limit 1;
+  if listed_phone is null then
+    -- The newest call naming the number and its company, by when CallSling sent it, as routing
+    -- orders calls (src/lib/routing.ts).
+    select nullif(btrim(d.payload #>> '{call,tracking_phone_number}'), ''),
+        nullif(nullif(btrim(d.payload #>> '{call,company,company_id}'), ''), '0')
+      into seen_phone, seen_company
+      from public.callsling_deliveries d
+      where btrim(d.payload #>> '{call,tracking_number_id}') = new.tracking_number_id
+        and nullif(btrim(d.payload #>> '{call,tracking_phone_number}'), '') is not null
+        and nullif(nullif(btrim(d.payload #>> '{call,company,company_id}'), ''), '0') is not null
+        and nullif(btrim(d.payload #>> '{call,company,company_name}'), '') is not null
+      order by coalesce(
+          case when d.payload ->> 'timestamp' ~ '^[0-9]{1,12}(\.[0-9]+)?$'
+              and (d.payload ->> 'timestamp')::numeric > 0
+            then to_timestamp((d.payload ->> 'timestamp')::numeric) end,
+          d.received_at) desc,
+        d.received_at desc
+      limit 1;
+    listed_phone := seen_phone;
+    listed_company := seen_company;
+  end if;
+  if listed_phone is not null then
+    insert into public.callsling_numbers (tracking_number_id, phone_number, company_id)
+      values (new.tracking_number_id, listed_phone, listed_company)
+      on conflict (tracking_number_id) do update
+        set company_id = excluded.company_id
+        where public.callsling_numbers.company_id is null and excluded.company_id is not null;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.record_where_shown_number() from public, anon, authenticated;
+create trigger record_where_shown_number
+  before insert or update of tracking_number_id on public.where_shown
+  for each row execute function public.record_where_shown_number();
+
 create function public.log_where_shown_change()
 returns trigger
 language plpgsql security definer
@@ -89,6 +161,9 @@ declare
   who text := nullif(auth.jwt() ->> 'email', '');
   moved boolean := tg_op = 'UPDATE' and (old.tracking_number_id is distinct from new.tracking_number_id
     or old.id is distinct from new.id);
+  -- By the stored fields, not by how they read (review 1 of #162).
+  changed boolean := tg_op = 'UPDATE'
+    and (old.kind, old.domain_id, old.note) is distinct from (new.kind, new.domain_id, new.note);
   old_client uuid;
   new_client uuid;
   was text;
@@ -111,8 +186,7 @@ begin
     insert into public.config_changes
       (client_id, table_name, row_id, field, change, after, changed_by)
       values (new_client, 'where_shown', new.id::text, 'where_shown', 'added', now_is, who);
-  elsif tg_op = 'UPDATE' and not moved and was is distinct from now_is
-      and new_client is not null then
+  elsif tg_op = 'UPDATE' and not moved and changed and new_client is not null then
     insert into public.config_changes
       (client_id, table_name, row_id, field, change, before, after, changed_by)
       values (new_client, 'where_shown', new.id::text, 'where_shown', 'changed', was, now_is,

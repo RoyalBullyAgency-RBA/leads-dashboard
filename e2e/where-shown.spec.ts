@@ -145,7 +145,7 @@ test("removing a place shows in History, and its flag goes", async ({ page }) =>
   await expect(places(page)).toContainText("Source: Google Business Profile");
   await expect(places(page)).not.toContainText("⚑");
   await expect(entries(page)).toHaveText([
-    /Where shown removed: \+15550100811 \(Van wrap\).*stefan@example\.com/,
+    /Where shown removed: \+15550100811 \(Somewhere else: Van wrap\).*stefan@example\.com/,
   ]);
 });
 
@@ -167,3 +167,24 @@ test("somewhere else must be named before it saves", async ({ page }) => {
       ["where_shown", "POST", expect.objectContaining({ kind: "other", note: "Van wrap" })],
     ]);
 });
+
+// The numbers table's triggers are best effort (#157): a number the config page lists from its
+// calls may be missing from it, or held there without a company. Its place still saves, and is in
+// its Client's History, since the database records the number from those calls first.
+for (const [what, numbers] of [
+  ["missing from the numbers table", []],
+  [
+    "held without a company",
+    [{ tracking_number_id: "70011", phone_number: PHONE, company_id: null }],
+  ],
+] as const)
+  test(`a number ${what} saves where it is shown, in History`, async ({ page }) => {
+    await signedInWith(page, deliveries, { ...TABLES, callsling_numbers: [...numbers] });
+    await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
+    await addForm(page).getByLabel("Shown on", { exact: true }).selectOption({ label: "Ad" });
+    await addForm(page).getByRole("button", { name: "Add" }).click();
+    await expect(places(page)).toContainText("Source: Ad");
+    await expect(entries(page)).toHaveText([
+      /Where shown added: \+15550100811 \(Ad\).*stefan@example\.com/,
+    ]);
+  });

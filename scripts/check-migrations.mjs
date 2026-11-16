@@ -1934,7 +1934,9 @@ if (failures.length === 0) {
        where table_name = 'where_shown' and after like '+15550198%' order by id`,
     );
     const gotLog = JSON.stringify(logged.rows.map((e) => [e.change, e.after, e.changed_by]));
-    const wantLog = JSON.stringify([["added", "+15550198001 (Somewhere else: Google Organic)", null]]);
+    const wantLog = JSON.stringify([
+      ["added", "+15550198001 (Somewhere else: Google Organic)", null],
+    ]);
     if (gotLog !== wantLog)
       fail(`moving the Source labels was logged as ${gotLog}, not ${wantLog}`);
     const column = await db.query(
