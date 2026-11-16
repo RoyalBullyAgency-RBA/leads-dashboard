@@ -89,8 +89,14 @@ const READ_ONLY = [
 // The browser removes rows from these alone, as their policies allow: an Own email or Own phone
 // (#108), a Client's own recipient, and a Global recipient's switch-off for one Client (#116).
 const DELETABLE = ["client_contacts", "recipients", "global_recipients_off"];
-// No browser reads these.
-const HIDDEN = ["callsling_sync_tickets", "callsling_connection", "callsling_recording_tries"];
+// No browser reads these. client_recipient_added: the Clients already given their own recipient
+// (#116).
+const HIDDEN = [
+  "callsling_sync_tickets",
+  "callsling_connection",
+  "callsling_recording_tries",
+  "client_recipient_added",
+];
 
 // Rows a migration finds already there, put in just before it runs, as they were live (#99: the
 // recordings CallSling no longer has, marked gone by the migration itself). Each is checked below.
@@ -116,7 +122,13 @@ const BEFORE = {
     insert into public.clients (id, name)
     values ('00000000-0000-0000-0000-00000000e116', 'Own email before the list');
     insert into public.client_contacts (client_id, kind, value)
-    values ('00000000-0000-0000-0000-00000000e116', 'own_email', 'owner@e116.example')`,
+    values ('00000000-0000-0000-0000-00000000e116', 'own_email', 'owner@e116.example');
+    insert into public.clients (id, name)
+    values ('00000000-0000-0000-0000-00000000c116', 'Own email and a recipient before the list');
+    insert into public.recipients (client_id, name, how, address, channels)
+    values ('00000000-0000-0000-0000-00000000c116', 'Office', 'text', '(214) 555-0162', '{text}');
+    insert into public.client_contacts (client_id, kind, value)
+    values ('00000000-0000-0000-0000-00000000c116', 'own_email', 'owner@c116.example')`,
 };
 
 for (const file of readdirSync(dir)
@@ -1822,6 +1834,66 @@ if (failures.length === 0) {
     fail(`an Own email added in the app didn't give the Client its recipient: ${error.message}`);
   }
 
+  // The Client's recipient is added whatever else the Client's list holds (review 1 of #163, F1):
+  // before the list existed, and in the app. Once added it is staff's: an Own email added after
+  // they remove it doesn't bring it back.
+  const E = "00000000-0000-0000-0000-00000000d116";
+  named[E] = "E";
+  named["00000000-0000-0000-0000-00000000c116"] = "C2";
+  try {
+    const got = JSON.stringify(await ownRecipients("00000000-0000-0000-0000-00000000c116"));
+    const want = JSON.stringify([
+      {
+        name: "Office",
+        how: "text",
+        address: "(214) 555-0162",
+        channels: ["text"],
+        switched_on: true,
+      },
+      theClient("owner@c116.example"),
+    ]);
+    if (got !== want)
+      fail(
+        `a Client with an Own email and a recipient started its recipients as ${got}, not ${want}`,
+      );
+  } catch (error) {
+    fail(`a Client with a recipient and an Own email before the list failed: ${error.message}`);
+  }
+  try {
+    await db.query(`insert into public.clients (id, name) values ($1, 'Recipients E')`, [E]);
+    await signedIn(
+      `insert into public.recipients (client_id, name, how, address, channels)
+       values ($1, 'Office', 'text', '(214) 555-0163', '{text}')`,
+      [E],
+    );
+    const since = await lastEntry();
+    await signedIn(
+      `insert into public.client_contacts (client_id, kind, value)
+       values ($1, 'own_email', 'owner@e.example')`,
+      [E],
+    );
+    const got = JSON.stringify((await clientRecipientsLog(since)).map(asText));
+    const want = JSON.stringify([
+      "E | added | recipient |  | the Client · email owner@e.example · form · on",
+    ]);
+    if (got !== want)
+      fail(`an Own email added beside another recipient gave the recipients ${got}, not ${want}`);
+    await signedIn(`delete from public.recipients where client_id = $1 and name = 'the Client'`, [
+      E,
+    ]);
+    await signedIn(`delete from public.client_contacts where client_id = $1`, [E]);
+    await signedIn(
+      `insert into public.client_contacts (client_id, kind, value)
+       values ($1, 'own_email', 'again@e.example')`,
+      [E],
+    );
+    const list = (await ownRecipients(E)).map((r) => r.name);
+    if (JSON.stringify(list) !== JSON.stringify(["Office"]))
+      fail(`an Own email added after the Client's recipient was removed left ${list}`);
+  } catch (error) {
+    fail(`an Own email added beside another recipient failed: ${error.message}`);
+  }
+
   // A signed-in user adds, changes and removes a Client's own recipient.
   try {
     const since = await lastEntry();
@@ -1998,6 +2070,30 @@ if (failures.length === 0) {
       `update public.recipients set client_id = '${B}' where name = 'g1'`,
     ],
     ["the switch-offs truncated", "truncate public.global_recipients_off"],
+    // In one statement, so no check before it can see the other half (review 1 of #163, F2): a
+    // switch-off's History names its recipient, so the recipient is there when it is logged.
+    [
+      "a Global recipient removed with its switch-offs in one statement",
+      `with removed as (
+         delete from public.global_recipients_off
+         where recipient_id = (select id from public.recipients where name = 'g1')
+         returning recipient_id)
+       delete from public.recipients r using removed where r.id = removed.recipient_id`,
+    ],
+    [
+      "a switch-off pointed away from a Global recipient removed in the same statement",
+      `with moved as (
+         update public.global_recipients_off
+         set recipient_id = (select id from public.recipients where name = 'g5')
+         where recipient_id = (select id from public.recipients where name = 'g1')
+         returning 1)
+       delete from public.recipients where name = 'g1'`,
+    ],
+    [
+      "a Global recipient switched off and moved to a Client in one statement",
+      `with switched as (${off(B, "g2")} returning 1)
+       update public.recipients set client_id = '${B}' where name = 'g2'`,
+    ],
   ]) {
     try {
       await db.query(write);

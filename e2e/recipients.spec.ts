@@ -62,6 +62,37 @@ test("with an Own email set, Flying Cow's config page lists the Client and Micha
   await shot(page, "2-the-client-and-michael", recipients(page));
 });
 
+test("Flying Cow's first Own email adds the Client beside a recipient staff added before it", async ({
+  page,
+}) => {
+  await signedInWith(page, [], {
+    global_settings: [GLOBAL],
+    recipients: [
+      {
+        id: "00000000-0000-0000-0000-0000000f0116",
+        client_id: CLIENT_IDS.flyingCow,
+        name: "Office",
+        how: "text",
+        address: "(214) 555-0160",
+        channels: ["text"],
+        switched_on: true,
+        created_at: "2026-11-01T12:00:00.000Z",
+      },
+    ],
+  });
+  await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
+  await expect(own(page, "Office")).toContainText("text (214) 555-0160");
+
+  const ownEmail = page.getByRole("region", { name: "Contacts" }).getByRole("group", {
+    name: "Own email",
+  });
+  await ownEmail.getByLabel("Add an Own email").fill("owner@flyingcow.example");
+  await ownEmail.getByRole("button", { name: "Add" }).click();
+
+  await expect(own(page, "the Client")).toContainText("email owner@flyingcow.example");
+  await expect(own(page, "Office")).toContainText("text (214) 555-0160");
+});
+
 test("switching Michael off for Flying Cow saves, shows in History, and leaves him on for every other Client", async ({
   page,
 }) => {

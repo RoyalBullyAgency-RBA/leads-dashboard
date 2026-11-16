@@ -531,12 +531,17 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
   }
 }
 
-// The Client as its own recipient, from an Own email added while it has none of its own, as the
-// database's trigger adds it (*_client_recipients.sql), and logged after the Own email.
+// The Client as its own recipient, from its first Own email, whatever else its list holds, as the
+// database's trigger adds it (*_client_recipients.sql), and logged after the Own email. Added once:
+// after that it is staff's, so removing it doesn't bring it back with the next Own email.
+const clientRecipientAdded = new WeakMap<FakeBackend, Set<string>>();
 function seedClientRecipient(backend: FakeBackend, table: string, row: Row) {
   if (table !== "client_contacts" || row["kind"] !== "own_email") return;
   const recipients = backend.tables.recipients;
-  if (recipients.some((r) => r.client_id === row["client_id"])) return;
+  const added = clientRecipientAdded.get(backend) ?? new Set<string>();
+  clientRecipientAdded.set(backend, added);
+  if (added.has(String(row["client_id"]))) return;
+  added.add(String(row["client_id"]));
   const recipient: FakeRecipient = {
     id: crypto.randomUUID(),
     client_id: String(row["client_id"]),

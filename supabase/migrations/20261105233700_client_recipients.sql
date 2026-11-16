@@ -9,10 +9,11 @@
 -- A Global recipient switched off for one Client is a row per Client and Global recipient that is
 -- off. Nothing else about a Global recipient changes per Client.
 --
--- A Client's list gains the Client (email to its Own email, form only, on) when an Own email is
--- added while the Client has no recipient of its own. Own emails start empty (#122), so until then
--- the list holds only the Global recipients. After that the Client's recipient is staff's to
--- change: changing or removing the Own email doesn't change it.
+-- A Client's list gains the Client (email to its Own email, form only, on) when its first Own email
+-- is added, whatever else the list holds. Own emails start empty (#122), so until then the list
+-- holds only the Global recipients and any staff added. After that the Client's recipient is
+-- staff's to change: changing or removing the Own email doesn't change it, and an Own email added
+-- after they remove it doesn't bring it back.
 --
 -- Each change is in the Client's History.
 
@@ -45,7 +46,8 @@ revoke all on public.global_recipients_off from public, anon, authenticated;
 grant select, insert (client_id, recipient_id), delete on public.global_recipients_off
   to authenticated;
 
--- Only a Global recipient is switched off for a Client.
+-- Only a Global recipient is switched off for a Client. Checked after the statement, as the next
+-- check is, so a recipient moved to a Client in the same statement (a data-modifying CTE) is seen.
 create function public.refuse_off_for_own_recipient()
 returns trigger
 language plpgsql security definer
@@ -56,12 +58,12 @@ begin
   then
     raise exception 'Only a Global recipient is switched off for a Client';
   end if;
-  return new;
+  return null;
 end;
 $$;
 revoke all on function public.refuse_off_for_own_recipient() from public, anon, authenticated;
 create trigger refuse_off_for_own_recipient
-  before insert or update on public.global_recipients_off
+  after insert or update on public.global_recipients_off
   for each row execute function public.refuse_off_for_own_recipient();
 
 -- A Global recipient that is off for a Client stays Global, so its switch-offs keep meaning.
@@ -71,21 +73,23 @@ language plpgsql security definer
 set search_path = ''
 as $$
 begin
-  if exists (select 1 from public.global_recipients_off where recipient_id = old.id) then
+  if exists (select 1 from public.global_recipients_off where recipient_id = new.id) then
     raise exception '% is off for a Client, so it stays Global', old.name;
   end if;
-  return new;
+  return null;
 end;
 $$;
 revoke all on function public.refuse_global_recipient_to_client() from public, anon, authenticated;
 create trigger refuse_global_recipient_to_client
-  before update of client_id on public.recipients
+  after update of client_id on public.recipients
   for each row when (old.client_id is null and new.client_id is not null)
   execute function public.refuse_global_recipient_to_client();
 
 -- A switch-off is logged under its Client as the Global recipient going from on to off, by the
 -- recipient's name; its removal, back on. One moved to another Client or recipient is both.
--- created_at isn't logged.
+-- created_at isn't logged. The name is read after the statement, so a recipient removed in the same
+-- statement as its switch-off (a data-modifying CTE) has none: that write is refused rather than
+-- logged without one. Switching it back on for its Clients first, then removing it, works.
 create function public.log_global_recipient_off_change()
 returns trigger
 language plpgsql security definer
@@ -99,6 +103,9 @@ declare
 begin
   if tg_op = 'DELETE' or moved then
     select r.name into name from public.recipients r where r.id = old.recipient_id;
+    if name is null then
+      raise exception 'Switch a Global recipient back on for its Clients before removing it';
+    end if;
     insert into public.config_changes
       (client_id, table_name, row_id, field, change, before, after, changed_by)
       values (old.client_id, 'global_recipients_off', old.recipient_id::text, 'from_global',
@@ -106,6 +113,9 @@ begin
   end if;
   if tg_op = 'INSERT' or moved then
     select r.name into name from public.recipients r where r.id = new.recipient_id;
+    if name is null then
+      raise exception 'A Global recipient removed in the same write can''t be switched off';
+    end if;
     insert into public.config_changes
       (client_id, table_name, row_id, field, change, before, after, changed_by)
       values (new.client_id, 'global_recipients_off', new.recipient_id::text, 'from_global',
@@ -122,17 +132,32 @@ create trigger refuse_global_recipients_off_truncate
   before truncate on public.global_recipients_off
   for each statement execute function public.refuse_unlogged_config_change();
 
--- The Client as its own recipient, from its Own email, while it has no recipient of its own. An
--- address that isn't one is left out rather than refusing the Own email.
+-- The Clients given their own recipient: once, so staff's later changes, removal included, stand.
+-- Whether the Client has other recipients doesn't matter (review 1 of #163). Nothing in the browser
+-- reads or writes it.
+create table public.client_recipient_added (
+  client_id uuid primary key references public.clients (id),
+  created_at timestamptz not null default now()
+);
+alter table public.client_recipient_added enable row level security;
+revoke all on public.client_recipient_added from public, anon, authenticated;
+
+-- The Client as its own recipient, from its Own email, unless it was given one before. An address
+-- that isn't one is left out rather than refusing the Own email, and the next Own email tries again.
 create function public.seed_client_recipient(for_client uuid, own_email text)
 returns void
 language sql security definer
 set search_path = ''
 as $$
+  with added as (
+    insert into public.client_recipient_added (client_id)
+    select for_client
+    where own_email ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
+    on conflict (client_id) do nothing
+    returning client_id
+  )
   insert into public.recipients (client_id, name, how, address, channels)
-  select for_client, 'the Client', 'email', own_email, '{form}'
-  where own_email ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
-    and not exists (select 1 from public.recipients where client_id = for_client)
+  select client_id, 'the Client', 'email', own_email, '{form}' from added
 $$;
 revoke all on function public.seed_client_recipient(uuid, text) from public, anon, authenticated;
 
