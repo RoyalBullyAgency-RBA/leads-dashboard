@@ -1676,6 +1676,33 @@ if (failures.length === 0) {
        ('n3', '+15550109003', '920002'), ('n4', '+15550109004', '920003')`,
     domain("ws-a.example"),
     domain("ws-b.example", { client_id: B }),
+    // Numbers the config page lists from CallSling's stored data that the numbers table lacks, or
+    // holds without a company, since its best-effort triggers missed them (#157): n5 and n9 named
+    // by a delivery only, n6 held without a company its delivery names, n7 listed by the API, and
+    // n8 listed by the API under B while an older delivery named A, which the page follows the API
+    // over.
+    `insert into public.callsling_deliveries (received_at, headers, body, payload) values
+       (now() - interval '2 days', '{}', '', '{"call": {"tracking_number_id": "n5",
+          "tracking_phone_number": "+15550109005", "company": {"company_id": "920001",
+          "company_name": "WS A"}}}'),
+       (now(), '{}', '', '{"call": {"tracking_number_id": "n6",
+          "tracking_phone_number": "+15550109006", "company": {"company_id": "920002",
+          "company_name": "WS B"}}}'),
+       (now(), '{}', '', '{"call": {"tracking_number_id": "n8",
+          "tracking_phone_number": "+15550109008", "company": {"company_id": "920001",
+          "company_name": "WS A"}}}'),
+       (now(), '{}', '', '{"call": {"tracking_number_id": "n9",
+          "tracking_phone_number": "+15550109009", "company": {"company_id": "920002",
+          "company_name": "WS B"}}}')`,
+    `select public.store_callsling_api_rows('[
+       {"kind": "tracking_number", "callsling_id": "n7", "feed": "sync", "read_at": "2026-11-05T12:00:00Z",
+        "body": "{}", "payload": {"tracking_number_id": "n7", "tracking_phone_number": "+15550109007",
+          "company_id": "920001"}},
+       {"kind": "tracking_number", "callsling_id": "n8", "feed": "sync", "read_at": "2026-11-05T12:00:00Z",
+        "body": "{}", "payload": {"tracking_number_id": "n8", "tracking_phone_number": "+15550109008",
+          "company_id": "920002"}}]'::jsonb)`,
+    `delete from public.callsling_numbers where tracking_number_id in ('n5', 'n7', 'n8', 'n9')`,
+    `update public.callsling_numbers set company_id = null where tracking_number_id = 'n6'`,
   ];
   for (const sql of wsSetup)
     try {
@@ -1705,14 +1732,45 @@ if (failures.length === 0) {
       "a number shown somewhere else, named",
       [],
       entry("n3", "other", { note: "Van wrap" }),
-      ["B | added | where_shown |  | +15550109003 (Van wrap)"],
+      ["B | added | where_shown |  | +15550109003 (Somewhere else: Van wrap)"],
     ],
     ["a number no Client has shown somewhere", [], entry("n4", "ad"), []],
+    [
+      "a number only a delivery names shown somewhere",
+      [],
+      entry("n5", "ad"),
+      ["A | added | where_shown |  | +15550109005 (Ad)"],
+    ],
+    [
+      "a number held without a company shown somewhere, its delivery naming one",
+      [],
+      entry("n6", "ad"),
+      ["B | added | where_shown |  | +15550109006 (Ad)"],
+    ],
+    [
+      "a number only the API lists shown somewhere",
+      [],
+      entry("n7", "ad"),
+      ["A | added | where_shown |  | +15550109007 (Ad)"],
+    ],
+    [
+      "a number the API lists under one company and a delivery under another shown somewhere",
+      [],
+      entry("n8", "ad"),
+      ["B | added | where_shown |  | +15550109008 (Ad)"],
+    ],
     [
       "where a number is shown changed to another kind",
       [entry("n2", "ad")],
       `update public.where_shown set kind = 'social_media' where tracking_number_id = 'n2' and kind = 'ad'`,
       ["A | changed | where_shown | +15550109002 (Ad) | +15550109002 (Social media)"],
+    ],
+    [
+      "an Ad changed to somewhere else named Ad",
+      [entry("n2", "ad")],
+      `update public.where_shown set kind = 'other', note = 'Ad'
+       where tracking_number_id = 'n2' and kind = 'ad'`,
+      ["A | changed | where_shown | +15550109002 (Ad) | +15550109002 (Somewhere else: Ad)"],
     ],
     [
       "a Client site's domain and note set",
@@ -1734,18 +1792,27 @@ if (failures.length === 0) {
       ],
     ],
     [
+      "an entry moved to a number only a delivery names",
+      [entry("n1", "other", { note: "Leaflet" })],
+      `update public.where_shown set tracking_number_id = 'n9' where note = 'Leaflet'`,
+      [
+        "A | removed | where_shown | +15550109001 (Somewhere else: Leaflet) | ",
+        "B | added | where_shown |  | +15550109009 (Somewhere else: Leaflet)",
+      ],
+    ],
+    [
       "an entry moved to a number no Client has",
       [entry("n1", "other", { note: "Flyer" })],
       `update public.where_shown set tracking_number_id = 'n4' where note = 'Flyer'`,
-      ["A | removed | where_shown | +15550109001 (Flyer) | "],
+      ["A | removed | where_shown | +15550109001 (Somewhere else: Flyer) | "],
     ],
     [
       "an entry given a new id",
       [entry("n1", "other", { note: "Radio" })],
       `update public.where_shown set id = gen_random_uuid() where note = 'Radio'`,
       [
-        "A | removed | where_shown | +15550109001 (Radio) | ",
-        "A | added | where_shown |  | +15550109001 (Radio)",
+        "A | removed | where_shown | +15550109001 (Somewhere else: Radio) | ",
+        "A | added | where_shown |  | +15550109001 (Somewhere else: Radio)",
       ],
     ],
     [
@@ -1765,7 +1832,7 @@ if (failures.length === 0) {
       "an entry removed",
       [entry("n1", "other", { note: "Billboard" })],
       `delete from public.where_shown where note = 'Billboard'`,
-      ["A | removed | where_shown | +15550109001 (Billboard) | "],
+      ["A | removed | where_shown | +15550109001 (Somewhere else: Billboard) | "],
     ],
     [
       "a Client site's domain removed",
@@ -1837,7 +1904,7 @@ if (failures.length === 0) {
     ["somewhere else not named", entry("n1", "other")],
     ["an empty note", entry("n1", "ad", { note: " " })],
     ["a kind that isn't one", entry("n1", "billboard")],
-    ["a number the app doesn't have", entry("n9", "ad")],
+    ["a number CallSling never named", entry("n99", "ad")],
     ["where numbers are shown truncated", "truncate public.where_shown"],
   ]) {
     try {
@@ -1867,7 +1934,7 @@ if (failures.length === 0) {
        where table_name = 'where_shown' and after like '+15550198%' order by id`,
     );
     const gotLog = JSON.stringify(logged.rows.map((e) => [e.change, e.after, e.changed_by]));
-    const wantLog = JSON.stringify([["added", "+15550198001 (Google Organic)", null]]);
+    const wantLog = JSON.stringify([["added", "+15550198001 (Somewhere else: Google Organic)", null]]);
     if (gotLog !== wantLog)
       fail(`moving the Source labels was logged as ${gotLog}, not ${wantLog}`);
     const column = await db.query(
