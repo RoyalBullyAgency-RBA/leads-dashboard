@@ -1890,6 +1890,19 @@ if (failures.length === 0) {
     )
       fail(`after a refusal, Health's Facade email copy row is ${JSON.stringify(row)}`);
 
+    // The server's retry of a kept copy, accepted after the refusal, is a success: the row is for
+    // reading only though nothing new was kept (#208 F1). The unknown domains are a week old here.
+    await db.query(`update public.facade_email_copies set received_at = now() - interval '8 days'`);
+    const retry = await store("info@roof-copy.example");
+    row = await healthRow();
+    if (retry.outcome !== "repeat" || row.status !== "info")
+      fail(
+        `after a refusal and then an accepted retry (${retry.outcome}), Health's Facade email copy row is ${JSON.stringify(row)}`,
+      );
+    await db.query(`select public.record_facade_email_refusal('Wrong X-Facade-Email-Secret')`);
+    if ((await healthRow()).status !== "warn")
+      fail("a refusal after an accepted retry leaves Health's Facade email copy row unwarned");
+
     // A week on from the unknown domains, with a copy since the refusal, it's for reading only.
     await db.query(`update public.facade_email_copies set received_at = now() - interval '8 days'`);
     await db.query(

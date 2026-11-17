@@ -35,9 +35,11 @@ create policy "Signed-in users read Facade email copies" on public.facade_email_
 revoke all on public.facade_email_copies from public, anon, authenticated;
 grant select on public.facade_email_copies to authenticated;
 
--- The intake's last refusal, as callsling_connection keeps the webhook's. One row.
+-- The intake's last refusal, as callsling_connection keeps the webhook's, and its last accepted
+-- request: a retry of a kept copy keeps nothing new but is still a success after a refusal. One row.
 create table public.facade_email_intake (
   id boolean primary key default true check (id),
+  last_accepted_at timestamptz,
   last_refused_at timestamptz,
   last_refused_reason text
 );
@@ -74,7 +76,7 @@ revoke all on function public.facade_email_client(text) from public, anon, authe
 
 -- Health's Facade email copy row: when the last copy arrived, the last refusal, and the copies to
 -- domains no Client's Facade email uses. Information while copies arrive; amber while the latest
--- request was refused, or while a copy in the last 7 days went to an unknown domain, so a missing
+-- request was refused (a refusal after the last accepted one, a repeat included), or while a copy in the last 7 days went to an unknown domain, so a missing
 -- config is noticed and clears once it stops. The daily test message (#199) makes it red later.
 create function public.check_facade_email_health()
 returns void
@@ -108,7 +110,7 @@ begin
       public.health_time(last_unknown.received_at), last_unknown.envelope_recipient) end;
 
   if intake.last_refused_at is not null
-      and (last_copy.id is null or intake.last_refused_at > last_copy.received_at)
+      and (intake.last_accepted_at is null or intake.last_refused_at > intake.last_accepted_at)
     or last_unknown.received_at > now() - interval '7 days' then
     status := 'warn';
   end if;
@@ -122,7 +124,7 @@ revoke all on function public.check_facade_email_health() from public, anon, aut
 grant execute on function public.check_facade_email_health() to service_role;
 
 -- Keeps a copy, tied to its Client; 'repeat' when the same copy is already kept, which changes
--- nothing. Either way it is kept once this returns.
+-- nothing but when the intake last accepted a request. Either way it is kept once this returns.
 create function public.store_facade_email_copy(
   copy_sha256 text,
   copy_recipient text,
@@ -142,6 +144,7 @@ begin
       copy_raw, copy_path)
     on conflict (sha256, lower(envelope_recipient)) do nothing
     returning id into kept;
+  update public.facade_email_intake set last_accepted_at = now() where id;
   perform public.check_facade_email_health();
   return case when kept is null then 'repeat' else 'stored' end;
 end;
