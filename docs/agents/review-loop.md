@@ -1,11 +1,11 @@
 # Review loop
 
 Every PR, whichever session built it (local, cloud, Lovable or a runner job), is
-reviewed by Sol before it merges, and only by Sol: a session never reviews its own work (spec
-#137). Since 2026-11-07 the loop runs on Stefan's PC in the queue runner, a script with no AI in it
-(`~/Code/docs/orchestration.md`), which adopts every open PR without a clean review on its
-newest commit. Its shared rules are Stefan's `~/Code/docs/pr-review.md`, outside this repo; `~/sol-pr-review.py`, the label script that ran
-the loop before, is retired.
+reviewed by the queue runner's reviewer before it merges (Sol, or Opus when Sol is out of usage):
+a session never reviews its own work (spec #137). Since 2026-11-07 the loop runs on Stefan's PC in the queue runner, a script with no AI in it
+(`stefan1575/queue-runner`), which adopts every open PR without a clean review on its newest
+commit. Its shared rules are that repo's `docs/flow.md` and `docs/reviews.md`, outside this repo;
+`~/sol-pr-review.py`, the label script that ran the loop before, is retired.
 
 This doc defines the loop's words and this repo's parts of it.
 
@@ -40,7 +40,7 @@ This doc defines the loop's words and this repo's parts of it.
 
 ## How a review runs
 
-- **Each review is a fresh Sol child** (`~/Code/docs/sol.md`) on the exact head commit, once
+- **Each review is a fresh reviewer run** (the runner's `docs/reviews.md`) on the exact head commit, once
   ordinary checks on it have passed. Its brief: the diff, the PR body, each issue it closes (with
   comments), the PR's comments and `REVIEW.md`. Sol may post on the PR, set statuses and file
   issues, but not edit code.
