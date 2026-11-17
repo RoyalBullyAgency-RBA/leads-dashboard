@@ -1,5 +1,5 @@
 // The 15-minute CallSling sync (#69, spec #64): each run reads the recent calls and texts through
-// the relay (ADR 0001) and stores every row through the history load's path (callsling-rows.ts),
+// the relay (callsling-api.ts) and stores every row through the history load's path (callsling-rows.ts),
 // so a row already held isn't stored again and a changed one is stored as a new version. Texts,
 // busy and missed calls, which the webhook never sends, show up this way. Plain Web APIs only, with
 // the relay, storage and the clock passed in, so the edge function and the tests share it.

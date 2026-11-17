@@ -1,7 +1,7 @@
 # The CallSling relay
 
 CallSling answers its API only from addresses it has approved, and Lovable Cloud has no fixed
-address, so the app's API requests go through this relay on `server.royalbully.net` (ADR 0001).
+address, so the app's API requests go through this relay on `server.royalbully.net`.
 CallSling approved the server's outgoing address on 2026-10-20 (Zendesk 14046). If the server's
 address changes, CallSling must approve the new one.
 

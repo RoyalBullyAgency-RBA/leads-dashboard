@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The relay (ADR 0001) under Apache, as on our server, with its .htaccess: PHP's own server, which
+// The relay (callsling-api.ts) under Apache, as on our server, with its .htaccess: PHP's own server, which
 // callsling-relay.test.ts uses, ignores .htaccess (#158). Runs the stock php:apache image in
 // Docker with the relay folder as its docroot. Skipped where Docker isn't running, except in CI.
 import { spawnSync } from "node:child_process";

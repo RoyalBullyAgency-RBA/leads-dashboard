@@ -1,5 +1,5 @@
 // Health's "Check now" (#100, spec #95): runs the checks on the spot, so a fix is confirmed straight
-// away. One light request to CallSling through the relay (ADR 0001), at the sync's pace and under
+// away. One light request to CallSling through the relay (callsling-api.ts), at the sync's pace and under
 // its lock; while CallSling has paused us, or a sync run is asking, only a GET to the relay, which
 // proves our server and the relay secret without reaching CallSling. Then one waiting recording,
 // through the recordings step's own code, and the database's own check. Plain Web APIs only, with
