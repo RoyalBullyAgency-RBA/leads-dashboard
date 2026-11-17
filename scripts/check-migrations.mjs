@@ -2094,6 +2094,59 @@ if (failures.length === 0) {
   } catch (error) {
     fail(`where a Facade email is shown failed: ${error.message}`);
   }
+
+  // A contact written outside the app keeps its places right (#168 review 1, F1): a Facade email
+  // that stops being one first loses its places, logged with the address; one moved to another
+  // Client takes its places along, each logged as leaving the first and arriving at the second.
+  try {
+    await db.query(facade(readA, "kind@readcow.example"));
+    await db.query(facade(readA, "moved@readcow.example"));
+    const place = (value, kind, note) =>
+      db.query(
+        `insert into public.where_shown (contact_id, kind, note)
+         select id, '${kind}', ${note ? `'${note}'` : "null"} from public.client_contacts
+         where value = '${value}'`,
+      );
+    await place("kind@readcow.example", "other", "Leaflet");
+    await place("kind@readcow.example", "ad");
+    await place("moved@readcow.example", "ad");
+    const since = (await db.query(`select max(id) as id from public.config_changes`)).rows[0].id;
+    await db.query(
+      `update public.client_contacts set kind = 'own_email' where value = 'kind@readcow.example'`,
+    );
+    await db.query(
+      `update public.client_contacts set client_id = '${readB}' where value = 'moved@readcow.example'`,
+    );
+    const { rows } = await db.query(
+      `select client_id, change, field, before, after from public.config_changes
+       where id > $1 order by id`,
+      [since],
+    );
+    const who = (id) => (id === readA ? "A" : id === readB ? "B" : id);
+    const got = JSON.stringify(
+      rows.map((e) => [who(e.client_id), e.change, e.field, e.before, e.after].join(" | ")),
+    );
+    const want = JSON.stringify([
+      "A | removed | where_shown | kind@readcow.example (Leaflet) | ",
+      "A | removed | where_shown | kind@readcow.example (Ad) | ",
+      "A | removed | facade_email | kind@readcow.example | ",
+      "A | added | own_email |  | kind@readcow.example",
+      "A | removed | where_shown | moved@readcow.example (Ad) | ",
+      "A | removed | facade_email | moved@readcow.example | ",
+      "B | added | facade_email |  | moved@readcow.example",
+      "B | added | where_shown |  | moved@readcow.example (Ad)",
+    ]);
+    if (got !== want)
+      fail(`a contact's kind or Client changed with places was logged as ${got}, not ${want}`);
+    const left = await db.query(
+      `select count(*)::int as n from public.where_shown w
+       join public.client_contacts c on c.id = w.contact_id where c.kind <> 'facade_email'`,
+    );
+    if (left.rows[0].n)
+      fail(`${left.rows[0].n} place(s) stayed on a contact that isn't a Facade email`);
+  } catch (error) {
+    fail(`changing a contact's kind or Client with places failed: ${error.message}`);
+  }
   for (const [what, write] of [
     [
       "a place for both a number and an address",

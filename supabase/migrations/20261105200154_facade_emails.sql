@@ -16,8 +16,9 @@
 -- status stay the server read's until the app forwards (#10). Access rules stay deferred (#12).
 --
 -- Where a Facade email is shown uses the same table as a Facade phone (*_where_shown.sql), logged
--- under its Client with the address. A Facade email removed first loses its places, so their
--- removal is logged with the address.
+-- under its Client with the address. A Facade email removed, or made another kind, first loses its
+-- places, so their removal is logged with the address; one moved to another Client takes its
+-- places along, each logged as leaving the one and arriving at the other.
 --
 -- The unused facade_email column on Clients went in *_config_history.sql (#108): it held no value
 -- live on 2026-11-04, nor on 2026-11-05 (15 Clients, none set), so there was nothing to compare
@@ -193,3 +194,49 @@ revoke all on function public.clear_removed_contact_places() from public, anon, 
 create trigger clear_removed_contact_places
   before delete on public.client_contacts
   for each row execute function public.clear_removed_contact_places();
+
+-- A contact written outside the app keeps its places right. One that stops being a Facade email
+-- first loses its places, logged with the address while it can still be read, as when it is
+-- removed. One moved to another Client takes its places along: each is logged as leaving the
+-- first Client before the move and arriving at the second after it, so each says the address it
+-- had there.
+create function public.keep_contact_places()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  who text := nullif(auth.jwt() ->> 'email', '');
+  client uuid := case tg_when when 'BEFORE' then old.client_id else new.client_id end;
+  change text := case tg_when when 'BEFORE' then 'removed' else 'added' end;
+begin
+  if tg_when = 'BEFORE' and new.kind <> 'facade_email' then
+    delete from public.where_shown where contact_id = old.id;
+    return new;
+  end if;
+  if old.client_id is not distinct from new.client_id then
+    return new;
+  end if;
+  insert into public.config_changes
+    (client_id, table_name, row_id, field, change, before, after, changed_by)
+  select client, 'where_shown', w.id::text, 'where_shown', change,
+    case change when 'removed' then t.text end, case change when 'added' then t.text end, who
+  from public.where_shown w,
+    lateral (select public.where_shown_text(null, w.contact_id, w.kind, w.domain_id, w.note)
+      as text) t
+  where w.contact_id = old.id
+  order by w.created_at, w.id;
+  return new;
+end;
+$$;
+revoke all on function public.keep_contact_places() from public, anon, authenticated;
+create trigger keep_contact_places
+  before update of kind, client_id on public.client_contacts
+  for each row when (old.kind = 'facade_email')
+  execute function public.keep_contact_places();
+-- Named to fire after log_client_contact_change, so a place arrives after its address.
+create trigger log_moved_contact_places
+  after update of client_id on public.client_contacts
+  for each row when (old.kind = 'facade_email' and new.kind = 'facade_email'
+    and old.client_id is distinct from new.client_id)
+  execute function public.keep_contact_places();
