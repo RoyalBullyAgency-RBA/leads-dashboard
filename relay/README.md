@@ -55,7 +55,7 @@ Claude does the server steps over SSH, only with Stefan's go-ahead. Reads are `s
 changes go through `scripts/rb-ssh.sh`, which locks so parallel jobs take turns:
 `scripts/rb-ssh.sh rb-server royalbully` for steps 2–4 and `scripts/rb-ssh.sh rb-server server`
 for step 5, since AutoSSL is shared. The DNS record is in InterServer's portal, which has no
-command line, so it is Sol's browser work. The secret is generated on the server and never printed
+command line, so it is browser work, in a background tab of Stefan's Chrome. The secret is generated on the server and never printed
 or read; Stefan copies it into Lovable.
 
 1. **DNS:** add an A record `callsling-relay` to royalbully.net's zone, pointing to the address
