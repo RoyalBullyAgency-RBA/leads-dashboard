@@ -100,12 +100,13 @@ test("nothing on the page can change a Facade email or Facade phone, and browsin
     await expect(field(page, label).getByRole("button")).toHaveCount(0);
   }
   // Only Own email and Own phone are edited among the contacts (#108), besides the name
-  // (renaming stays, #52 story 24) and the Jobs CRM with its key (#118).
+  // (renaming stays, #52 story 24), a new domain's name (#111) and the Jobs CRM with its key (#118).
   const contacts = page.getByRole("region", { name: "Contacts" });
   await expect(contacts.getByRole("textbox")).toHaveCount(2);
+  await expect(page.getByRole("region", { name: "Domains" }).getByRole("textbox")).toHaveCount(1);
   const jobsCrm = page.getByRole("region", { name: "Jobs CRM" });
   await expect(jobsCrm.getByRole("textbox")).toHaveCount(2);
-  await expect(page.getByRole("textbox")).toHaveCount(5);
+  await expect(page.getByRole("textbox")).toHaveCount(6);
   await expect(page.getByLabel("Name of Flying Cow Roofing")).toBeVisible();
 
   await page.goto(`/clients/${CLIENT_IDS.nuSunn}/config`);

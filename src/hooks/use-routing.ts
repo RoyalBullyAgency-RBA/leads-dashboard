@@ -20,6 +20,7 @@ import {
 import {
   getGlobalSettings,
   listClientContacts,
+  listClientDomains,
   listConfigChanges,
   listRingTos,
 } from "@/lib/contacts";
@@ -38,6 +39,7 @@ export const queryKeys = {
   clientContacts: ["client_contacts"],
   configChanges: ["config_changes"],
   ringTos: ["facade_phone_ring_tos_by_client"],
+  clientDomains: ["client_domains"],
   jobsCrmKeys: ["jobs_crm_keys"],
   globalSettings: ["global_settings"],
   recipients: ["recipients"],
@@ -88,6 +90,15 @@ export function useClientContacts() {
 // (#113); it reloads after each change there.
 export function useRingTos() {
   return useQuery({ queryKey: queryKeys.ringTos, queryFn: listRingTos, retry: false });
+}
+
+// Every Client's domains (#111), which reload after each change on a config page.
+export function useClientDomains() {
+  return useQuery({
+    queryKey: queryKeys.clientDomains,
+    queryFn: listClientDomains,
+    retry: false,
+  });
 }
 
 // A Client's History (#108), or Global's for null (#115), newest first; it reloads after each
