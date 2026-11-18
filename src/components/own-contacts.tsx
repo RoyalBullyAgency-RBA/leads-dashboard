@@ -1,6 +1,6 @@
 // A Client's Own email or Own phone, edited on its config page (#108): each value can be changed
 // or removed, and another added. They start "none yet"; where they are first filled from is to be
-// discussed (Stefan, 2026-10-29). The database logs each change in the Client's History.
+// discussed (2026-10-29). The database logs each change in the Client's History.
 import { useState, type FormEvent } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import {

@@ -47,7 +47,8 @@ export function parse(body: string): unknown {
   }
 }
 
-// The relay's address and secret are Lovable Cloud secrets, set by Stefan after the install.
+// The relay's address and secret are Lovable Cloud secrets, set by hand after the install
+// (relay/README.md).
 export function readRelay(read: (name: string) => string | undefined): Relay | { missing: string } {
   const url = read(RELAY_URL_SECRET)?.trim().replace(/\/+$/, "") || null;
   const secret = read(RELAY_SECRET_SECRET)?.trim() || null;

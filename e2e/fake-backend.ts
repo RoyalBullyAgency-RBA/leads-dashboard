@@ -601,7 +601,7 @@ function answerStorage(route: Route, backend: FakeBackend, url: URL) {
 // Enough of PostgREST for what the app sends: `col=eq.value` and `col=in.(a,b)` filters, offset
 // and limit paging, inserts, upserts (`on_conflict` with merge-duplicates), updates, and removals
 // of contacts. Any other
-// filter is refused, so a test can't pass on rows the real database wouldn't send (Sol's review
+// filter is refused, so a test can't pass on rows the real database wouldn't send (review
 // of #88: texts were filtered out live, but not here). Rows come back in `order`'s order
 // (`col.desc,other`), so a limited read gets the rows the database would send (#96: Health's latest
 // changes).

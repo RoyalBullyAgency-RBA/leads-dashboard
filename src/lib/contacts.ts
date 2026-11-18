@@ -4,7 +4,7 @@
 // emails and their forwards, and the Global forward, are read from cPanel on our servers by
 // Claude's data step (#122), which writes them straight to the database. Own email and Own phone
 // start empty and are edited on the config page (#108); where they are first filled from is to be
-// discussed (Stefan, 2026-10-29). Every change to a Client's config is in its History, which the
+// discussed (2026-10-29). Every change to a Client's config is in its History, which the
 // database writes (#108). The Client's config in the app takes over from here (#102). See
 // supabase/migrations/*_client_contacts.sql, *_global_settings.sql, *_contacts_from_server_read.sql
 // and *_config_history.sql. Facade phones aren't read from our servers (#110): they are every

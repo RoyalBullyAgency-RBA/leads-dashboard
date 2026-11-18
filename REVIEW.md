@@ -1,6 +1,6 @@
 # Review guidelines
 
-What a review of a PR in this repo checks on top of the queue runner's own review.
+What a review of a PR in this repo checks, on top of a general code review.
 
 ## Skip
 
