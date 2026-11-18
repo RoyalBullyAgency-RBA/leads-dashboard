@@ -142,7 +142,7 @@ function ViewLinks({ view }: { view: ShellView }) {
           <SideLabel label="Messages" active />
         </Link>
         {/* A Client's view stays about the Client: Health shows here only while something has
-            failed, so it's seen in the view Stefan spends most time in (#97). */}
+            failed, so it's seen in the view used most (#97). */}
         {failing > 0 && (
           <Link
             to="/health"

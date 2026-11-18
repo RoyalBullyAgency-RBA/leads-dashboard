@@ -24,6 +24,8 @@ import {
   listRingTos,
 } from "@/lib/contacts";
 import { healthChanges, healthRows } from "@/lib/health";
+import { getJobsCrmKeySet } from "@/lib/jobs-crm";
+import { listRecipients } from "@/lib/recipients";
 import { routeMessages, type Routing } from "@/lib/routing";
 
 export const queryKeys = {
@@ -36,7 +38,9 @@ export const queryKeys = {
   clientContacts: ["client_contacts"],
   configChanges: ["config_changes"],
   ringTos: ["facade_phone_ring_tos_by_client"],
+  jobsCrmKeys: ["jobs_crm_keys"],
   globalSettings: ["global_settings"],
+  recipients: ["recipients"],
   health: ["health"],
   healthChanges: ["health_changes"],
 } as const;
@@ -86,11 +90,21 @@ export function useRingTos() {
   return useQuery({ queryKey: queryKeys.ringTos, queryFn: listRingTos, retry: false });
 }
 
-// A Client's History (#108), newest first; it reloads after each change made in the app.
-export function useConfigChanges(clientId: string) {
+// A Client's History (#108), or Global's for null (#115), newest first; it reloads after each
+// change made in the app.
+export function useConfigChanges(clientId: string | null) {
   return useQuery({
-    queryKey: [...queryKeys.configChanges, clientId],
+    queryKey: [...queryKeys.configChanges, clientId ?? "global"],
     queryFn: () => listConfigChanges(clientId),
+    retry: false,
+  });
+}
+
+// When a Client's Jobs CRM key was set and by whom, or null for none (#118); never the key.
+export function useJobsCrmKeySet(clientId: string) {
+  return useQuery({
+    queryKey: [...queryKeys.jobsCrmKeys, clientId],
+    queryFn: () => getJobsCrmKeySet(clientId),
     retry: false,
   });
 }
@@ -102,6 +116,11 @@ export function useGlobalSettings() {
     queryFn: getGlobalSettings,
     retry: false,
   });
+}
+
+// Every recipient, a Client's and Global's (#115); they reload after each change on the Global page.
+export function useRecipients() {
+  return useQuery({ queryKey: queryKeys.recipients, queryFn: listRecipients, retry: false });
 }
 
 export function useDeliveries() {

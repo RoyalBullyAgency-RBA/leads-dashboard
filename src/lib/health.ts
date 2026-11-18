@@ -9,7 +9,7 @@ import { functionError } from "@/lib/callsling";
 // The generated Database types don't know these tables yet; Lovable regenerates them on sync.
 const db = () => supabase as unknown as SupabaseClient;
 
-// Only `failed` makes the red mark (Stefan, #95).
+// Only `failed` makes the red mark (#95).
 export type HealthStatus = "ok" | "failed" | "warn" | "info" | "not-reached";
 
 export type HealthRow = {

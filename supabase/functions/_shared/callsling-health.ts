@@ -1,6 +1,6 @@
 // Health's CallSling chain (#98, spec #95). A request to CallSling passes our server, then the
 // relay's secret, then CallSling's allowlist of our server's address, the API key and the rate
-// limit (ADR 0001). One answer tells how far it got: the parts before the one that failed are OK,
+// limit (callsling-api.ts). One answer tells how far it got: the parts before the one that failed are OK,
 // that one failed, and the ones after it weren't reached. Every writer turns its answer into
 // Health's results here: the sync, and "Check now". Plain Web APIs only, so the edge functions and
 // the tests share it.

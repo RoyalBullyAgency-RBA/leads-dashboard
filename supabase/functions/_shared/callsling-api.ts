@@ -1,7 +1,13 @@
-// CallSling's API, reached through the relay on our server (ADR 0001): CallSling answers only
-// addresses it has approved, and Lovable Cloud has none. The relay passes requests on unchanged
-// and marks its own answers (relay/index.php), so a caller can tell our server's problems from
-// CallSling's. Plain Web APIs only, so the edge functions and the tests share it.
+// CallSling's API, reached through the relay on our WHM server, `server.royalbully.net`
+// (173.214.169.34). CallSling answers only static IPs it has approved per account, and Lovable
+// Cloud has no fixed address; if the server's address changes, CallSling must approve the new one.
+// The relay checks its own secret, passes requests on to `callsling.com/api/*` unchanged and marks
+// its own answers (relay/index.php), so a caller can tell our server's problems from CallSling's.
+// It keeps no data and makes no decisions: polling, merging and storage stay in the app, where
+// they're tested and versioned, which is why a poller on the server was rejected. Where the webhook
+// and the API disagree about a call, the API wins: it matches CallSling's portal, while the webhook
+// has sent `completed` for a call the portal records as missed, and has never sent texts or busy
+// calls. Plain Web APIs only, so the edge functions and the tests share it.
 
 export const RELAY_URL_SECRET = "CALLSLING_RELAY_URL";
 export const RELAY_SECRET_SECRET = "CALLSLING_RELAY_SECRET";
@@ -41,7 +47,8 @@ export function parse(body: string): unknown {
   }
 }
 
-// The relay's address and secret are Lovable Cloud secrets, set by Stefan after the install.
+// The relay's address and secret are Lovable Cloud secrets, set by hand after the install
+// (relay/README.md).
 export function readRelay(read: (name: string) => string | undefined): Relay | { missing: string } {
   const url = read(RELAY_URL_SECRET)?.trim().replace(/\/+$/, "") || null;
   const secret = read(RELAY_SECRET_SECRET)?.trim() || null;

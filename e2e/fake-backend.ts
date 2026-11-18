@@ -25,6 +25,19 @@ export type FakeClient = {
   service_area: string | null;
   owner_name: string | null;
   created_at: string;
+  // Its Jobs CRM (#118): null is unknown.
+  jobs_crm: string | null;
+  jobs_intake: "API" | "manual export" | "unknown";
+  jobs_access: "none" | "asked" | "have access";
+};
+
+// A Client's Jobs CRM key (supabase/migrations/*_jobs_crm.sql). The browser can't read the table;
+// it sets and removes a key through the database's functions, which answer only when and by whom.
+export type FakeJobsCrmKey = {
+  client_id: string;
+  key: string;
+  set_at: string;
+  set_by: string | null;
 };
 
 export type FakeCompany = {
@@ -141,10 +154,11 @@ export type FakeContact = {
   origin_date: string;
 };
 
-// An entry of a Client's History, as the database's triggers write it (*_config_history.sql).
+// An entry of a Client's History, or Global's (no Client), as the database's triggers write it
+// (*_config_history.sql, *_global_recipients.sql).
 export type FakeConfigChange = {
   id: number;
-  client_id: string;
+  client_id: string | null;
   table_name: string;
   row_id: string | null;
   field: string | null;
@@ -193,6 +207,19 @@ export type FakeGlobalSettings = {
   origin_date: string;
 };
 
+// A recipient: a Client's, or Global's for no Client (supabase/migrations/*_global_recipients.sql,
+// #115).
+export type FakeRecipient = {
+  id: string;
+  client_id: string | null;
+  name: string;
+  how: "email" | "text";
+  address: string;
+  channels: string[];
+  switched_on: boolean;
+  created_at: string;
+};
+
 // A Health row (supabase/migrations/*_health.sql, #96).
 export type FakeHealth = {
   system: string;
@@ -237,6 +264,11 @@ export type FakeTables = {
   config_changes: FakeConfigChange[];
   // Empty unless a test gives it its row: the browser can't write to it either (#56).
   global_settings: FakeGlobalSettings[];
+  // Empty unless a test gives it rows. No browser reads or writes it: the key functions do (#118).
+  jobs_crm_keys: FakeJobsCrmKey[];
+  // Michael, seeded from the Global forward as the database seeds him, unless a test gives rows.
+  // The browser adds and changes Global recipients, and nothing else (#115).
+  recipients: FakeRecipient[];
   // Empty unless a test gives it rows, as before the history is loaded (#68). Read-only too.
   callsling_api_rows: FakeApiRow[];
   // Empty unless a test gives it its row, as when the browser can't read it yet. Read-only (#69).
@@ -335,6 +367,9 @@ export const CLIENT_IDS = {
   trinity: "c0000000-0000-4000-8000-000000000015",
 } as const;
 
+// A Client's Jobs CRM before anyone records it, as the columns' defaults are (#118).
+const JOBS_CRM_UNKNOWN = { jobs_crm: null, jobs_intake: "unknown", jobs_access: "none" } as const;
+
 const ART_FLAG = "Two CallSling companies with this name ring different phones. One Client or two?";
 
 // The same Clients and links as the seed in supabase/migrations/*_clients.sql, plus the Clients with
@@ -349,6 +384,7 @@ export function seededClients(): FakeClient[] {
     service_area: null,
     owner_name: null,
     created_at: "2026-10-18T12:00:00Z",
+    ...JOBS_CRM_UNKNOWN,
   });
   const ids = CLIENT_IDS;
   return [
@@ -450,10 +486,51 @@ function serverReadHistory(contacts: FakeContact[]): FakeConfigChange[] {
   }));
 }
 
-// What the database's triggers log for a write to a contact, a Client, a CallSling company's link
-// (*_config_history.sql) or a ring-to number (*_facade_phone_ring_to.sql), stamped at
-// E2E_CHANGED_AT. `before` and `after` are a row as it was
-// and is; one of them is missing for a row added or removed.
+const CHANNELS = ["call", "text", "email", "form", "chat"];
+
+// Michael: email to each address of the Global forward the server read found, every Channel, on,
+// added outside the app on the day of the read, as the database seeds him (#115).
+function seededRecipients(global: FakeGlobalSettings[]): FakeRecipient[] {
+  const read = global[0];
+  return (read?.forward_to ?? []).map((address) => ({
+    id: crypto.randomUUID(),
+    client_id: null,
+    name: "Michael",
+    how: "email",
+    address,
+    channels: [...CHANNELS],
+    switched_on: true,
+    created_at: `${read!.origin_date}T18:00:00Z`,
+  }));
+}
+
+// A recipient as History shows it, as public.recipient_text() writes it.
+function recipientText(r: Row): string {
+  const on = r["switched_on"] ? "on" : "off";
+  const channels = (r["channels"] as string[]).join(", ");
+  return `${String(r["name"])} · ${String(r["how"])} ${String(r["address"])} · ${channels} · ${on}`;
+}
+
+function seededRecipientsHistory(recipients: FakeRecipient[]): FakeConfigChange[] {
+  return recipients.map((r) => ({
+    id: 0,
+    client_id: null,
+    table_name: "recipients",
+    row_id: r.id,
+    field: "recipient",
+    change: "added",
+    before: null,
+    after: recipientText(r),
+    changed_by: null,
+    changed_at: r.created_at,
+  }));
+}
+
+// What the database's triggers log for a write to a contact, a Client, a CallSling company's
+// link (*_config_history.sql), a recipient (*_global_recipients.sql) or a ring-to number
+// (*_facade_phone_ring_to.sql), stamped at
+// E2E_CHANGED_AT. `before` and `after` are a row as it was and is; one of them is missing for a
+// row added or removed.
 function logConfigChange(backend: FakeBackend, table: string, before?: Row, after?: Row) {
   const log = backend.tables.config_changes;
   const row = (after ?? before)!;
@@ -466,9 +543,11 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
   ) =>
     log.push({
       id: Math.max(0, ...log.map((e) => e.id)) + 1,
-      client_id: String(clientId),
+      client_id: clientId == null ? null : String(clientId),
       table_name: table,
-      row_id: String(row["id"] ?? row["company_id"] ?? row["tracking_number_id"]),
+      row_id: String(
+        row["id"] ?? row["company_id"] ?? row["tracking_number_id"] ?? row["client_id"],
+      ),
       field,
       change,
       before: from == null ? null : String(from),
@@ -496,6 +575,20 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       const to = logged(after, field);
       if (from !== to) entry(row["id"], field, "changed", before ? from : null, to);
     }
+    // The Jobs CRM columns, by a trigger of their own that fires after the one above
+    // (*_jobs_crm.sql, #118): a Client added is logged with any not at its default.
+    for (const field of JOBS_CRM_LOGGED) {
+      const from = before ? (before[field] ?? null) : JOBS_CRM_UNKNOWN[field];
+      const to = after![field] ?? null;
+      if (from !== to) entry(row["id"], field, "changed", from, to);
+    }
+  }
+  // A key is logged as "set" or "removed", never the key (#118).
+  if (table === "jobs_crm_keys") {
+    if (!before) entry(row["client_id"], "jobs_crm_key", "added", null, "set");
+    else if (!after) entry(row["client_id"], "jobs_crm_key", "removed", "set", null);
+    else if (before["key"] !== after["key"])
+      entry(row["client_id"], "jobs_crm_key", "changed", "set", "set");
   }
   if (table === "callsling_companies" && before?.["client_id"] !== row["client_id"]) {
     const company = `${String(row["company_name"])} (Company ${String(row["company_id"])})`;
@@ -515,24 +608,49 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
     const to = after?.["ring_to"] ?? null;
     if (at && from !== to) entry(at["client_id"], "ring_to", "changed", rings(from), rings(to));
   }
+  if (table === "recipients") {
+    if (!before) {
+      entry(row["client_id"], "recipient", "added", null, recipientText(row));
+      return;
+    }
+    const name = (r: Row) => String(r["name"]);
+    const shown: Record<string, (r: Row) => string> = {
+      name,
+      how: (r) => `${name(r)} (${String(r["how"])})`,
+      address: (r) => `${name(r)} (${String(r["address"])})`,
+      channels: (r) => `${name(r)} (${(r["channels"] as string[]).join(", ")})`,
+      switched_on: (r) => `${name(r)} (${r["switched_on"] ? "on" : "off"})`,
+    };
+    for (const [field, show] of Object.entries(shown))
+      if (JSON.stringify(before[field]) !== JSON.stringify(after![field]))
+        entry(row["client_id"], field, "changed", show(before), show(after!));
+  }
 }
 
 // The Client columns its History logs, in the trigger's order (*_client_business_details.sql).
 const CLIENT_LOGGED = ["name", "flag", "active", "trade", "service_area", "owner_name"];
+const JOBS_CRM_LOGGED = ["jobs_crm", "jobs_intake", "jobs_access"] as const;
 
 // The contacts' row-level security: the browser writes only the Own emails and Own phones typed in
-// the app. A row it may not write is hidden from a change or removal, as Postgres hides it.
-const browserWrites = (table: string, row: Row) =>
-  table !== "client_contacts" ||
-  (["own_email", "own_phone"].includes(String(row["kind"])) && row["origin"] === "app");
+// the app; the recipients': only Global's (#115). A row it may not write is hidden from a change or
+// removal, as Postgres hides it.
+const browserWrites = (table: string, row: Row) => {
+  if (table === "recipients") return row["client_id"] == null;
+  return (
+    table !== "client_contacts" ||
+    (["own_email", "own_phone"].includes(String(row["kind"])) && row["origin"] === "app")
+  );
+};
 
 // The database's grants, where they are narrower than the table: the browser names a contact's
-// Client, kind and value and later changes its value alone, and only reads the History, which its
-// triggers write (*_config_history.sql). It names a ring-to number's four columns, adding or
-// upserting it, by its tracking number and ring-to alone (*_facade_phone_ring_to.sql). Postgres
-// refuses the whole write.
+// Client, kind and value and later changes its value alone; it names no recipient's Client
+// (#115); it only reads the History, which its triggers write (*_config_history.sql); and it
+// writes no Jobs CRM key (#118). It names a ring-to number by its tracking number and ring-to
+// alone, adding or upserting it (*_facade_phone_ring_to.sql). Postgres refuses the whole write.
+const RECIPIENT_COLUMNS = ["name", "how", "address", "channels", "switched_on"];
 const GRANTED_COLUMNS: Record<string, Record<string, string[]>> = {
   client_contacts: { POST: ["client_id", "kind", "value"], PATCH: ["value"] },
+  recipients: { POST: RECIPIENT_COLUMNS, PATCH: RECIPIENT_COLUMNS },
   facade_phone_ring_tos: {
     POST: ["tracking_number_id", "ring_to"],
     PATCH: ["tracking_number_id", "ring_to"],
@@ -540,11 +658,11 @@ const GRANTED_COLUMNS: Record<string, Record<string, string[]>> = {
 };
 // A read never gets here.
 function refusedByGrant(table: string, method: string, body: unknown): boolean {
-  if (table === "config_changes") return true;
-  const columns = GRANTED_COLUMNS[table]?.[method];
-  if (!columns) return false;
+  if (table === "config_changes" || table === "jobs_crm_keys") return true;
+  const granted = GRANTED_COLUMNS[table]?.[method];
+  if (!granted) return false;
   const rows = (Array.isArray(body) ? body : [body ?? {}]) as Row[];
-  return rows.some((row) => Object.keys(row).some((c) => !columns.includes(c)));
+  return rows.some((row) => Object.keys(row).some((c) => !granted.includes(c)));
 }
 
 // Deliveries, plus any table a test wants to differ from the seed.
@@ -556,12 +674,14 @@ export async function signedInWith(
   await page.clock.setFixedTime(E2E_NOW);
   let held: Promise<void> | null = null;
   const contacts = (tables.client_contacts ?? []).map((c) => ({ id: crypto.randomUUID(), ...c }));
+  const seeded = tables.recipients ? [] : seededRecipients(tables.global_settings ?? []);
   const backend: FakeBackend = {
     tables: {
       clients: seededClients(),
       callsling_companies: seededCompanies(),
       callsling_numbers: [],
       global_settings: [],
+      jobs_crm_keys: [],
       callsling_api_rows: [],
       callsling_sync: [],
       callsling_recordings: [],
@@ -570,7 +690,13 @@ export async function signedInWith(
       facade_phone_ring_tos: [],
       ...tables,
       client_contacts: contacts,
-      config_changes: tables.config_changes ?? serverReadHistory(contacts),
+      recipients: tables.recipients ?? seeded,
+      config_changes:
+        tables.config_changes ??
+        [...serverReadHistory(contacts), ...seededRecipientsHistory(seeded)].map((e, i) => ({
+          ...e,
+          id: i + 1,
+        })),
       callsling_deliveries: deliveries,
     },
     writes: [],
@@ -598,6 +724,8 @@ export async function signedInWith(
     const table = /^\/rest\/v1\/([a-z_]+)$/.exec(url.pathname)?.[1];
     if (held && !["GET", "HEAD"].includes(route.request().method())) await held;
     if (table === RING_TOS_BY_CLIENT) return answerView(route, backend, url);
+    const rpc = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(url.pathname)?.[1];
+    if (rpc) return answerRpc(route, backend, rpc);
     if (table && table in backend.tables) return answerTable(route, backend, table, url);
     if (url.pathname.startsWith("/storage/v1/")) return answerStorage(route, backend, url);
     if (url.pathname === "/auth/v1/user") return route.fulfill({ json: user });
@@ -667,10 +795,11 @@ function answerView(route: Route, backend: FakeBackend, url: URL) {
   return route.fulfill({ json: rows.slice(offset, offset + limit) });
 }
 
-// Enough of PostgREST for what the app sends: `col=eq.value` and `col=in.(a,b)` filters, offset
+// Enough of PostgREST for what the app sends: `col=eq.value`, `col=in.(a,b)` and `col=is.null`
+// filters, offset
 // and limit paging, inserts, upserts (`on_conflict` with merge-duplicates), updates, and removals
 // of contacts. Any other
-// filter is refused, so a test can't pass on rows the real database wouldn't send (Sol's review
+// filter is refused, so a test can't pass on rows the real database wouldn't send (review
 // of #88: texts were filtered out live, but not here). Rows come back in `order`'s order
 // (`col.desc,other`), so a limited read gets the rows the database would send (#96: Health's latest
 // changes).
@@ -681,7 +810,7 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
     if (!["select", "order", "offset", "limit", "columns", "on_conflict"].includes(key))
       filters[key] = value;
   }
-  const unknown = Object.entries(filters).find(([, f]) => !/^(eq\.|in\.\(.*\)$)/.test(f));
+  const unknown = Object.entries(filters).find(([, f]) => !/^(eq\.|in\.\(.*\)$|is\.null$)/.test(f));
   if (unknown) {
     return route.fulfill({
       status: 501,
@@ -689,17 +818,23 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
     });
   }
   const matches = (row: Row) =>
-    Object.entries(filters).every(([column, filter]) =>
-      filter.startsWith("eq.")
-        ? String(row[column]) === filter.slice(3)
-        : filter.slice(4, -1).split(",").includes(String(row[column])),
-    );
+    Object.entries(filters).every(([column, filter]) => {
+      if (filter === "is.null") return row[column] == null;
+      if (filter.startsWith("eq.")) return String(row[column]) === filter.slice(3);
+      return filter.slice(4, -1).split(",").includes(String(row[column]));
+    });
   const request = route.request();
   const method = request.method();
   const one = (request.headers()["accept"] ?? "").includes("vnd.pgrst.object");
   const answer = (found: Row[]) =>
     route.fulfill({ status: method === "POST" ? 201 : 200, json: one ? found[0] : found });
 
+  // No browser role reads the keys (#118): Postgres refuses the whole read.
+  if (table === "jobs_crm_keys")
+    return route.fulfill({
+      status: 403,
+      json: { code: "42501", message: `permission denied for table ${table}` },
+    });
   if (method === "GET" || method === "HEAD") {
     const offset = Number(url.searchParams.get("offset") ?? 0);
     // Lovable Cloud answers a read with 1000 rows at most, however many it asks for.
@@ -757,6 +892,17 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
             service_area: null,
             owner_name: null,
             created_at: new Date().toISOString(),
+            ...JOBS_CRM_UNKNOWN,
+          }
+        : {}),
+      // The defaults of a recipient added in the app: Global, every Channel, on.
+      ...(table === "recipients"
+        ? {
+            id: crypto.randomUUID(),
+            client_id: null,
+            channels: [...CHANNELS],
+            switched_on: true,
+            created_at: E2E_CHANGED_AT.toISOString(),
           }
         : {}),
       // The defaults of a contact typed in the app.
@@ -806,6 +952,52 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
     return answer(removed);
   }
   return route.fulfill({ status: 405, json: { message: `${method} isn't faked` } });
+}
+
+// The Jobs CRM key's functions (supabase/migrations/*_jobs_crm.sql, #118), called as PostgREST's
+// `rpc/<name>`. Setting or removing a key is recorded in `writes` as `rpc/<name>`; reading when it
+// was set isn't a write. The same key again changes nothing, as in the database.
+function answerRpc(route: Route, backend: FakeBackend, name: string) {
+  const args = (route.request().postDataJSON() ?? {}) as Row;
+  const keys = backend.tables.jobs_crm_keys;
+  const client = String(args["client"]);
+  const held = () => keys.find((k) => k.client_id === client);
+  const keySet = () => {
+    const k = held();
+    return k ? [{ set_at: k.set_at, set_by: k.set_by }] : [];
+  };
+  if (name === "jobs_crm_key_set") return route.fulfill({ json: keySet() });
+  if (name === "set_jobs_crm_key") {
+    backend.writes.push({ table: `rpc/${name}`, method: "POST", filters: {}, body: args });
+    const typed = String(args["jobs_crm_key"] ?? "").trim();
+    if (!typed)
+      return route.fulfill({
+        status: 400,
+        json: { code: "22023", message: "Type the Jobs CRM key." },
+      });
+    const stamp = { set_at: E2E_CHANGED_AT.toISOString(), set_by: SIGNED_IN_EMAIL };
+    const existing = held();
+    if (!existing) {
+      const added = { client_id: client, key: typed, ...stamp };
+      keys.push(added);
+      logConfigChange(backend, "jobs_crm_keys", undefined, added);
+    } else if (existing.key !== typed) {
+      const before = { ...existing };
+      Object.assign(existing, { key: typed, ...stamp });
+      logConfigChange(backend, "jobs_crm_keys", before, existing);
+    }
+    return route.fulfill({ json: keySet() });
+  }
+  if (name === "remove_jobs_crm_key") {
+    backend.writes.push({ table: `rpc/${name}`, method: "POST", filters: {}, body: args });
+    const existing = held();
+    if (existing) {
+      keys.splice(keys.indexOf(existing), 1);
+      logConfigChange(backend, "jobs_crm_keys", existing, undefined);
+    }
+    return route.fulfill({ status: 204 });
+  }
+  return route.fulfill({ status: 404, json: { message: `rpc/${name} isn't faked` } });
 }
 
 // PostgREST's `order=a.desc,b.asc`. Numbers compare as numbers, anything else as text; nulls go

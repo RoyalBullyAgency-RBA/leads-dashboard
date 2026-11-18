@@ -1,6 +1,7 @@
 // Applies every migration in supabase/migrations, in order, to a throwaway Postgres (PGlite, in
 // memory) and checks the rules the app relies on. Run with `npm run check:migrations`; CI runs it
-// on every push; `node scripts/check-migrations.mjs <dir>` checks another folder's (the tests' probes).
+// on pushes to main and on pull requests; `node scripts/check-migrations.mjs <dir>` checks another
+// folder's (the tests' probes).
 // Supabase's roles and auth.uid() are stubbed, so nothing here reaches Lovable Cloud.
 // Added after the #27 review (2026-10-18): its migrations could only be checked by reading them.
 //
@@ -35,6 +36,14 @@
 //   table has; the browser reads each with its Client from one view, and the database's 5-minute
 //   check rates Health's ring-to row from the same view, by digits only against that Client's Own
 //   phones (#113, review of #152);
+// - a Client's Jobs CRM, how Jobs come in and our access are logged like its name; its Jobs CRM
+//   key is in a table no browser role may read or write, set and removed only through the
+//   functions, which give back when and by whom, and logged as "set" or "removed", never the key,
+//   however it was written (#118);
+// - a signed-in user adds and changes the Global recipients, and no Client's, and removes none; an
+//   address or number is checked for shape; each change to a recipient, and every kind of write
+//   outside the app, is logged under its Client, or under no Client for Global; Michael is seeded
+//   from the Global forward the server read found, once (#115);
 // - the CallSling connection row isn't readable at all (#84), and since Health took over its
 //   checks it holds only the last refused delivery, with no status function over it (#101);
 // - `authenticated` may TRUNCATE no public table, since row-level security doesn't cover it, and
@@ -100,8 +109,14 @@ const READ_ONLY = [
 // The browser removes rows from these alone, as their policies allow: an Own email or Own phone
 // (#108).
 const DELETABLE = ["client_contacts"];
-// No browser reads these.
-const HIDDEN = ["callsling_sync_tickets", "callsling_connection", "callsling_recording_tries"];
+// No browser reads these. A Client's Jobs CRM key is set and removed through the database's
+// functions alone (#118).
+const HIDDEN = [
+  "callsling_sync_tickets",
+  "callsling_connection",
+  "callsling_recording_tries",
+  "jobs_crm_keys",
+];
 
 // Rows a migration finds already there, put in just before it runs, as they were live (#99: the
 // recordings CallSling no longer has, marked gone by the migration itself). Each is checked below.
@@ -118,6 +133,10 @@ const BEFORE = {
        'CallSling''s recording page answered HTTP 404.'),
       ('960004', 'https://callsling.com/recording-960004', now() - interval '2 days', 7, now(),
        'CallSling''s recording page has no audio player.')`,
+  // The Global forward the server read found, before the Global recipients start from it (#115).
+  "_global_recipients.sql": `
+    insert into public.global_settings (forward_to, origin, origin_date)
+    values ('{michael@agency.example}', 'server read', '2026-10-29')`,
 };
 
 for (const file of readdirSync(dir)
@@ -144,7 +163,7 @@ if (failures.length === 0) {
 
   // What anon can actually do, whether granted to it, to PUBLIC or on a column (#146), on every
   // kind of relation that takes these privileges: tables, partitioned tables, views, materialized
-  // views and foreign tables (Sol's review 1 of #149, F1).
+  // views and foreign tables (review 1 of #149, F1).
   const anon = await db.query(
     `select c.relname as name, p as privilege,
        has_table_privilege('anon', c.oid, p) as on_table,
@@ -188,6 +207,10 @@ if (failures.length === 0) {
   }
 
   for (const table of HIDDEN) {
+    if (!names.has(table)) {
+      fail(`public.${table} doesn't exist`);
+      continue;
+    }
     const { rows } = await db.query(
       `select bool_or(has_table_privilege('authenticated', $1, p)) as allowed
        from unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) p`,
@@ -473,7 +496,7 @@ if (failures.length === 0) {
     );
     if ((await claim()).includes("880001"))
       fail("a recording that just failed was handed out again at once");
-    // Health's "Check now" tries one waiting recording whatever its retry delay (Sol's review 1 of
+    // Health's "Check now" tries one waiting recording whatever its retry delay (review 1 of
     // #120), still one run at a time.
     const claimNow = async () =>
       (await db.query(`select * from public.claim_callsling_recording(300, true)`)).rows.map(
@@ -742,7 +765,7 @@ if (failures.length === 0) {
     await tryOnce("970007", "kept");
     await expectRecordings("ok", "3 waiting", "after a kept copy");
 
-    // Sol's review 2 of #106: C kept, A failed, A failed again, B failed is 3 failed tries in a row.
+    // Review 2 of #106: C kept, A failed, A failed again, B failed is 3 failed tries in a row.
     await db.query(`delete from public.callsling_recordings where call_id like '97%'`);
     await queue("970010", "970011", "970012");
     await tryOnce("970010", "kept");
@@ -756,7 +779,7 @@ if (failures.length === 0) {
       "after one recording failed twice and another once",
     );
 
-    // Sol's review 1 of #106: one recording failing its own 3 tries, with kept copies in between.
+    // Review 1 of #106: one recording failing its own 3 tries, with kept copies in between.
     await queue("970013", "970014", "970015");
     await tryOnce("970013", "kept");
     await tryOnce("970011", broken);
@@ -781,7 +804,7 @@ if (failures.length === 0) {
     await tryOnce("970020", notFound());
     await tryOnce("970021", notFound());
     await expectRecordings("warn", "2 answered 404", "with only 404s in their day of grace");
-    // Sol's review 4 of #106: an ordinary failure beside them, fewer than 3, is OK, not amber.
+    // Review 4 of #106: an ordinary failure beside them, fewer than 3, is OK, not amber.
     await tryOnce("970015", broken);
     await expectRecordings("ok", "5 waiting", "with a failure beside 404s in their day of grace");
     await tryOnce("970022", broken);
@@ -794,7 +817,7 @@ if (failures.length === 0) {
       "after 3 failed tries with 404s in grace between",
     );
 
-    // A 404's day of grace ends after a day, even before it is marked gone (Sol's review 1 of #106).
+    // A 404's day of grace ends after a day, even before it is marked gone (review 1 of #106).
     await db.query(`delete from public.callsling_recordings where call_id like '97%'`);
     await queue("970030", "970031", "970032", "970033");
     await tryOnce("970030", "kept");
@@ -808,7 +831,7 @@ if (failures.length === 0) {
       "after 3 tries with 404s past their day",
     );
 
-    // Sol's review 3 of #106: a recording that failed 3 times, then became gone, leaves nothing
+    // Review 3 of #106: a recording that failed 3 times, then became gone, leaves nothing
     // failing behind it.
     await db.query(`delete from public.callsling_recordings where call_id like '97%'`);
     await queue("970040");
@@ -823,7 +846,7 @@ if (failures.length === 0) {
     await tryOnce("970042", broken);
     await expectRecordings("failed", "The last 3 tries failed", "with others failing after it");
 
-    // Sol's review 3 of #106: 404s in their day of grace don't count towards a recording's 3.
+    // Review 3 of #106: 404s in their day of grace don't count towards a recording's 3.
     await db.query(`delete from public.callsling_recordings where call_id like '97%'`);
     await queue("970050", "970051", "970052", "970053");
     await tryOnce("970051", "kept");
@@ -878,6 +901,44 @@ if (failures.length === 0) {
     fail("public.client_contacts took an unconfirmed server-read contact");
   } catch {
     // refused, as it should be
+  }
+
+  // The Global recipients start with Michael: email to the Global forward the server read found,
+  // every Channel, on, logged under no Client as added outside the app (#115). The row is then
+  // removed, so the checks below start Global again.
+  try {
+    const seeded = await db.query(
+      `select name, how, address, channels, switched_on from public.recipients
+       where client_id is null`,
+    );
+    const got = JSON.stringify(seeded.rows);
+    const want = JSON.stringify([
+      {
+        name: "Michael",
+        how: "email",
+        address: "michael@agency.example",
+        channels: ["call", "text", "email", "form", "chat"],
+        switched_on: true,
+      },
+    ]);
+    if (got !== want) fail(`the Global recipients started as ${got}, not ${want}`);
+    const logged = await db.query(
+      `select change, field, after, changed_by from public.config_changes
+       where client_id is null and table_name = 'recipients'`,
+    );
+    const gotLog = JSON.stringify(logged.rows);
+    const wantLog = JSON.stringify([
+      {
+        change: "added",
+        field: "recipient",
+        after: "Michael · email michael@agency.example · call, text, email, form, chat · on",
+        changed_by: null,
+      },
+    ]);
+    if (gotLog !== wantLog) fail(`Michael's seed was logged as ${gotLog}, not ${wantLog}`);
+    await db.query(`delete from public.global_settings`);
+  } catch (error) {
+    fail(`the Global recipients' seed failed: ${error.message}`);
   }
 
   // "Global" is one set of settings, so a second row is refused, whatever its id.
@@ -1910,6 +1971,530 @@ if (failures.length === 0) {
     }
   }
 
+  // A Client's Jobs CRM and its key (#118). The Jobs CRM, how Jobs come in and our access are
+  // Client columns, logged like its name; the key is set and removed through the database's
+  // functions, which give back only when and by whom, and History says "set" or "removed", never
+  // the key. Every kind of write to them is logged as it happened, in the app or outside it.
+  const J = "00000000-0000-0000-0000-00000000a118";
+  const N = "00000000-0000-0000-0000-00000000b118";
+  const P = "00000000-0000-0000-0000-00000000c118";
+  const jobsNamed = { [J]: "J", [N]: "N", [P]: "P" };
+  const loggedSince = async (since) =>
+    (
+      await db.query(
+        `select client_id, change, field, before, after, changed_by from public.config_changes
+         where id > $1 order by id`,
+        [since],
+      )
+    ).rows.map((e) =>
+      [jobsNamed[e.client_id] ?? e.client_id, e.change, e.field, e.before, e.after, e.changed_by]
+        .join(" | ")
+        .replace(/ \| $/, ""),
+    );
+  const lastId = async () =>
+    (await db.query(`select coalesce(max(id), 0) as id from public.config_changes`)).rows[0].id;
+  try {
+    await db.query(`insert into public.clients (id, name) values ($1, 'Jobs J'), ($2, 'Jobs N')`, [
+      J,
+      N,
+    ]);
+  } catch (error) {
+    fail(`adding the Jobs CRM check's Clients failed: ${error.message}`);
+  }
+
+  // The keys are no browser's to read or write: only the functions reach them.
+  for (const [fn, browser] of [
+    ["public.set_jobs_crm_key(uuid, text)", true],
+    ["public.remove_jobs_crm_key(uuid)", true],
+    ["public.jobs_crm_key_set(uuid)", true],
+  ]) {
+    try {
+      const { rows } = await db.query(
+        `select has_function_privilege('authenticated', $1, 'execute') as signed_in,
+                has_function_privilege('anon', $1, 'execute') as anon`,
+        [fn],
+      );
+      if (rows[0].signed_in !== browser) fail(`a signed-in user can't run ${fn}`);
+      if (rows[0].anon) fail(`anon can run ${fn}`);
+    } catch (error) {
+      fail(`${fn} doesn't exist: ${error.message}`);
+    }
+  }
+
+  // Signed in: set, read back when and by whom, replace, set the same again, remove.
+  try {
+    const since = await lastId();
+    const set = await signedIn(`select * from public.set_jobs_crm_key($1, '  sk-first  ')`, [J]);
+    const answer = set.rows[0] ?? {};
+    if (JSON.stringify(Object.keys(answer).sort()) !== JSON.stringify(["set_at", "set_by"]))
+      fail(`setting a Jobs CRM key answered ${JSON.stringify(answer)}, not just when and by whom`);
+    if (answer.set_by !== "stefan@example.com") fail(`a key was set by ${answer.set_by}`);
+    const read = await signedIn(`select * from public.jobs_crm_key_set($1)`, [J]);
+    if (JSON.stringify(read.rows) !== JSON.stringify([answer]))
+      fail(`a set key reads back as ${JSON.stringify(read.rows)}, not ${JSON.stringify([answer])}`);
+    const none = await signedIn(`select * from public.jobs_crm_key_set($1)`, [N]);
+    if (none.rows.length !== 0)
+      fail(`a Client with no key reads back ${JSON.stringify(none.rows)}`);
+    const stored = await db.query(`select key from public.jobs_crm_keys where client_id = $1`, [J]);
+    if (stored.rows[0]?.key !== "sk-first") fail(`a key was stored as ${stored.rows[0]?.key}`);
+
+    await signedIn(`select public.set_jobs_crm_key($1, 'sk-second')`, [J]);
+    const again = await signedIn(`select * from public.set_jobs_crm_key($1, 'sk-second')`, [J]);
+    const kept = await db.query(`select key from public.jobs_crm_keys where client_id = $1`, [J]);
+    if (kept.rows[0]?.key !== "sk-second")
+      fail(`a replaced key was stored as ${kept.rows[0]?.key}`);
+    if (!again.rows[0]?.set_at) fail("setting the same key again answered no time");
+    await signedIn(`select public.remove_jobs_crm_key($1)`, [J]);
+    await signedIn(`select public.remove_jobs_crm_key($1)`, [J]);
+    const gone = await signedIn(`select * from public.jobs_crm_key_set($1)`, [J]);
+    if (gone.rows.length !== 0) fail("a removed key still reads as set");
+
+    const got = JSON.stringify(await loggedSince(since));
+    const want = JSON.stringify([
+      "J | added | jobs_crm_key |  | set | stefan@example.com",
+      "J | changed | jobs_crm_key | set | set | stefan@example.com",
+      "J | removed | jobs_crm_key | set |  | stefan@example.com",
+    ]);
+    if (got !== want) fail(`a signed-in user's key changes were logged as ${got}, not ${want}`);
+  } catch (error) {
+    fail(`setting and removing a Jobs CRM key failed: ${error.message}`);
+  }
+  for (const [what, sql, params] of [
+    ["read the keys", `select key from public.jobs_crm_keys`, []],
+    ["set an empty key", `select public.set_jobs_crm_key($1, '   ')`, [N]],
+    ["set a key for a Client that doesn't exist", `select public.set_jobs_crm_key($1, 'sk')`, [P]],
+  ]) {
+    try {
+      await signedIn(sql, params);
+      fail(`a signed-in user could ${what}`);
+    } catch {
+      // refused, as it should be
+    }
+  }
+  await refusedFromBrowser(
+    `insert into public.jobs_crm_keys (client_id, key) values ('${N}', 'sk')`,
+    "write a key straight to the keys table",
+  );
+
+  // Signed in: the Jobs CRM, how Jobs come in and our access, as the config page saves them.
+  try {
+    const since = await lastId();
+    await signedIn(
+      `update public.clients
+       set jobs_crm = 'AccuLynx', jobs_intake = 'API', jobs_access = 'asked' where id = $1`,
+      [N],
+    );
+    const got = JSON.stringify(await loggedSince(since));
+    const want = JSON.stringify([
+      "N | changed | jobs_crm |  | AccuLynx | stefan@example.com",
+      "N | changed | jobs_intake | unknown | API | stefan@example.com",
+      "N | changed | jobs_access | none | asked | stefan@example.com",
+    ]);
+    if (got !== want) fail(`a signed-in Jobs CRM edit was logged as ${got}, not ${want}`);
+  } catch (error) {
+    fail(`a signed-in user couldn't edit the Jobs CRM: ${error.message}`);
+  }
+
+  // Every kind of write outside the app, as Claude's data step may make one. Each case makes its
+  // rows, then one write, and compares what it logged; the Clients are J and N, and P is added.
+  const key = (client, value = "sk-1") =>
+    `insert into public.jobs_crm_keys (client_id, key) values ('${client}', '${value}')`;
+  const jobsWrites = [
+    [
+      "a Client added with its Jobs CRM, how Jobs come in and our access",
+      [],
+      `insert into public.clients (id, name, jobs_crm, jobs_intake, jobs_access)
+       values ('${P}', 'Jobs P', 'Jobber', 'manual export', 'have access')`,
+      [
+        "P | added | name |  | Jobs P",
+        "P | changed | jobs_crm |  | Jobber",
+        "P | changed | jobs_intake | unknown | manual export",
+        "P | changed | jobs_access | none | have access",
+      ],
+    ],
+    [
+      "a Client's Jobs CRM changed",
+      [],
+      `update public.clients set jobs_crm = 'Housecall Pro' where id = '${N}'`,
+      ["N | changed | jobs_crm | AccuLynx | Housecall Pro"],
+    ],
+    [
+      "a Client's Jobs CRM cleared to unknown",
+      [],
+      `update public.clients set jobs_crm = null where id = '${N}'`,
+      ["N | changed | jobs_crm | Housecall Pro | "],
+    ],
+    [
+      "how a Client's Jobs come in changed",
+      [],
+      `update public.clients set jobs_intake = 'manual export' where id = '${N}'`,
+      ["N | changed | jobs_intake | API | manual export"],
+    ],
+    [
+      "our access to a Client's Jobs CRM changed",
+      [],
+      `update public.clients set jobs_access = 'have access' where id = '${N}'`,
+      ["N | changed | jobs_access | asked | have access"],
+    ],
+    [
+      "a Client's Jobs CRM, intake, access and name changed at once",
+      [],
+      `update public.clients set name = 'Jobs N, renamed', jobs_crm = 'Jobber',
+         jobs_intake = 'unknown', jobs_access = 'none' where id = '${N}'`,
+      [
+        "N | changed | name | Jobs N | Jobs N, renamed",
+        "N | changed | jobs_crm |  | Jobber",
+        "N | changed | jobs_intake | manual export | unknown",
+        "N | changed | jobs_access | have access | none",
+      ],
+    ],
+    [
+      "a Client's Jobs CRM written again as it was",
+      [],
+      `update public.clients set jobs_crm = jobs_crm, jobs_intake = jobs_intake,
+         jobs_access = jobs_access where id = '${N}'`,
+      [],
+    ],
+    ["a key added", [], key(J), ["J | added | jobs_crm_key |  | set"]],
+    [
+      "a key replaced",
+      [],
+      `update public.jobs_crm_keys set key = 'sk-2' where client_id = '${J}'`,
+      ["J | changed | jobs_crm_key | set | set"],
+    ],
+    [
+      "a key written again as it was",
+      [],
+      `update public.jobs_crm_keys set key = key where client_id = '${J}'`,
+      [],
+    ],
+    [
+      "when and by whom a key was set changed",
+      [],
+      `update public.jobs_crm_keys set set_at = now() - interval '1 day', set_by = 'x@example.com'
+       where client_id = '${J}'`,
+      [],
+    ],
+    [
+      "a key moved to another Client",
+      [],
+      `update public.jobs_crm_keys set client_id = '${N}' where client_id = '${J}'`,
+      ["J | removed | jobs_crm_key | set | ", "N | added | jobs_crm_key |  | set"],
+    ],
+    [
+      "a key moved to another Client and replaced at once",
+      [],
+      `update public.jobs_crm_keys set client_id = '${J}', key = 'sk-3' where client_id = '${N}'`,
+      ["N | removed | jobs_crm_key | set | ", "J | added | jobs_crm_key |  | set"],
+    ],
+    [
+      "a key removed",
+      [],
+      `delete from public.jobs_crm_keys where client_id = '${J}'`,
+      ["J | removed | jobs_crm_key | set | "],
+    ],
+  ];
+  for (const [what, setup, write, want] of jobsWrites) {
+    try {
+      for (const sql of setup) await db.query(sql);
+      const since = await lastId();
+      await db.query(write);
+      const got = JSON.stringify(await loggedSince(since));
+      if (got !== JSON.stringify(want))
+        fail(`${what} was logged as ${got}, not ${JSON.stringify(want)}`);
+    } catch (error) {
+      fail(`${what} failed: ${error.message}`);
+    }
+  }
+  try {
+    const leaked = await db.query(
+      `select count(*)::int as n from public.config_changes
+       where before like 'sk-%' or after like 'sk-%' or before like '%sk-%' or after like '%sk-%'`,
+    );
+    if (leaked.rows[0].n !== 0) fail(`History holds a Jobs CRM key in ${leaked.rows[0].n} entries`);
+  } catch (error) {
+    fail(`reading History for keys failed: ${error.message}`);
+  }
+  for (const [what, write] of [
+    ["the keys truncated", "truncate public.jobs_crm_keys"],
+    ["how Jobs come in set to something else", `update public.clients set jobs_intake = 'email'`],
+    ["our access set to something else", `update public.clients set jobs_access = 'maybe'`],
+    ["a Jobs CRM of only spaces", `update public.clients set jobs_crm = '  ' where id = '${J}'`],
+  ]) {
+    try {
+      await db.query(write);
+      fail(`${what} wasn't refused`);
+    } catch {
+      // refused, as it should be
+    }
+  }
+
+  // The recipients (#115): who gets a Client's Messages, or every Client's for a Global recipient
+  // (no Client). A signed-in user adds and changes the Global recipients, and nothing else: no
+  // Client's recipient, no removal (a recipient is switched off instead). An address or number is
+  // checked for shape, and a recipient has a name and at least one known Channel. Each change is
+  // logged under its Client, or under no Client for a Global recipient, with who and when.
+  const recipientsLog = async (since) =>
+    (
+      await db.query(
+        `select client_id, change, field, before, after, changed_by from public.config_changes
+         where id > $1 and table_name = 'recipients' order by id`,
+        [since],
+      )
+    ).rows;
+  const lastEntry = async () =>
+    (await db.query(`select coalesce(max(id), 0) as id from public.config_changes`)).rows[0].id;
+  const asText = (e) =>
+    [
+      e.client_id === null ? "Global" : (named[e.client_id] ?? e.client_id),
+      e.change,
+      e.field,
+      e.before,
+      e.after,
+    ].join(" | ");
+  try {
+    const since = await lastEntry();
+    const added = await signedIn(
+      `insert into public.recipients (name, how, address, channels)
+       values ('Sam', 'text', '(214) 555-0199', '{call,text}') returning id`,
+    );
+    const id = added.rows[0].id;
+    await signedIn(`update public.recipients set channels = '{call,text,form}' where id = $1`, [
+      id,
+    ]);
+    await signedIn(`update public.recipients set switched_on = false where id = $1`, [id]);
+    const rows = await recipientsLog(since);
+    const got = JSON.stringify(rows.map(asText));
+    const want = JSON.stringify([
+      "Global | added | recipient |  | Sam · text (214) 555-0199 · call, text · on",
+      "Global | changed | channels | Sam (call, text) | Sam (call, text, form)",
+      "Global | changed | switched_on | Sam (on) | Sam (off)",
+    ]);
+    if (got !== want) fail(`a Global recipient's History from the browser is ${got}, not ${want}`);
+    if (rows.some((e) => e.changed_by !== "stefan@example.com"))
+      fail("a Global recipient's change from the browser didn't name who made it");
+  } catch (error) {
+    fail(`a signed-in user couldn't add and change a Global recipient: ${error.message}`);
+  }
+  try {
+    await db.query(`insert into public.recipients (client_id, name, how, address)
+      values ('${A}', 'Owner A', 'email', 'owner@a.example')`);
+  } catch (error) {
+    fail(`a Client's recipient couldn't be added outside the app: ${error.message}`);
+  }
+  await refusedFromBrowser(
+    `insert into public.recipients (client_id, name, how, address)
+     values ('${A}', 'Owner', 'email', 'owner2@a.example')`,
+    "add a Client's recipient",
+  );
+  await refusedFromBrowser(
+    `update public.recipients set switched_on = false where name = 'Owner A'`,
+    "change a Client's recipient",
+  );
+  await refusedFromBrowser(
+    `update public.recipients set client_id = '${A}' where name = 'Sam'`,
+    "move a Global recipient to a Client",
+  );
+  await refusedFromBrowser(
+    `update public.recipients set created_at = now() where name = 'Sam'`,
+    "change when a recipient was added",
+  );
+  await refusedFromBrowser(
+    `delete from public.recipients where name = 'Sam'`,
+    "remove a recipient",
+  );
+  for (const [what, values] of [
+    ["an email address with no @", "'email', 'michael.agency.example', '{email}'"],
+    ["an email address with a space", "'email', 'michael @agency.example', '{email}'"],
+    ["a phone number of 9 digits", "'text', '214 555 019', '{text}'"],
+    ["a phone number of words", "'text', 'call Michael', '{text}'"],
+    ["no Channel", "'email', 'm2@agency.example', '{}'"],
+    ["an unknown Channel", "'email', 'm3@agency.example', '{fax}'"],
+    ["no name", "'email', 'm4@agency.example', '{email}'"],
+  ]) {
+    try {
+      const name = what === "no name" ? "'  '" : "'Bad'";
+      await signedIn(
+        `insert into public.recipients (name, how, address, channels) values (${name}, ${values})`,
+      );
+      fail(`a recipient with ${what} was saved`);
+    } catch {
+      // refused, as it should be
+    }
+  }
+
+  // Every kind of write to every logged column, made outside the app. The logged columns are
+  // name, how, address, channels and switched_on; where a recipient is, its Client (none for
+  // Global) and id; not created_at. A recipient that arrives, added or moved from elsewhere, is
+  // logged as added with all it has; one that leaves, removed or moved away, as removed with all
+  // it had. Within one place, a change is logged column by column, before and after.
+  const recipient = (name, client = null) =>
+    `insert into public.recipients (client_id, name, how, address, channels)
+     values (${client ? `'${client}'` : "null"}, '${name}', 'email', '${name}@r.example', '{form}')`;
+  const recipientWrites = [
+    [
+      "a Global recipient added",
+      [],
+      recipient("r1"),
+      ["Global | added | recipient |  | r1 · email r1@r.example · form · on"],
+    ],
+    [
+      "a Client's recipient added, switched off, with every Channel by default",
+      [],
+      `insert into public.recipients (client_id, name, how, address, switched_on)
+       values ('${A}', 'r2', 'text', '2145550102', false)`,
+      ["A | added | recipient |  | r2 · text 2145550102 · call, text, email, form, chat · off"],
+    ],
+    [
+      "a recipient renamed",
+      [recipient("r3")],
+      `update public.recipients set name = 'r3b' where name = 'r3'`,
+      ["Global | changed | name | r3 | r3b"],
+    ],
+    [
+      "a recipient's address changed",
+      [recipient("r4")],
+      `update public.recipients set address = 'r4b@r.example' where name = 'r4'`,
+      ["Global | changed | address | r4 (r4@r.example) | r4 (r4b@r.example)"],
+    ],
+    [
+      "a recipient's Channels changed",
+      [recipient("r5")],
+      `update public.recipients set channels = '{form,chat}' where name = 'r5'`,
+      ["Global | changed | channels | r5 (form) | r5 (form, chat)"],
+    ],
+    [
+      "a Client's recipient switched off",
+      [recipient("r6", A)],
+      `update public.recipients set switched_on = false where name = 'r6'`,
+      ["A | changed | switched_on | r6 (on) | r6 (off)"],
+    ],
+    [
+      "every column of a recipient changed at once",
+      [recipient("r7")],
+      `update public.recipients set name = 'r7b', how = 'text', address = '(214) 555-0107',
+         channels = '{text}', switched_on = false
+       where name = 'r7'`,
+      [
+        "Global | changed | name | r7 | r7b",
+        "Global | changed | how | r7 (email) | r7b (text)",
+        "Global | changed | address | r7 (r7@r.example) | r7b ((214) 555-0107)",
+        "Global | changed | channels | r7 (form) | r7b (text)",
+        "Global | changed | switched_on | r7 (on) | r7b (off)",
+      ],
+    ],
+    [
+      "a Global recipient moved to a Client",
+      [recipient("r8")],
+      `update public.recipients set client_id = '${A}' where name = 'r8'`,
+      [
+        "Global | removed | recipient | r8 · email r8@r.example · form · on | ",
+        "A | added | recipient |  | r8 · email r8@r.example · form · on",
+      ],
+    ],
+    [
+      "a Client's recipient moved to Global and switched off",
+      [recipient("r9", A)],
+      `update public.recipients set client_id = null, switched_on = false where name = 'r9'`,
+      [
+        "A | removed | recipient | r9 · email r9@r.example · form · on | ",
+        "Global | added | recipient |  | r9 · email r9@r.example · form · off",
+      ],
+    ],
+    [
+      "a recipient moved to another Client and renamed",
+      [recipient("r10", A)],
+      `update public.recipients set client_id = '${B}', name = 'r10b' where name = 'r10'`,
+      [
+        "A | removed | recipient | r10 · email r10@r.example · form · on | ",
+        "B | added | recipient |  | r10b · email r10@r.example · form · on",
+      ],
+    ],
+    [
+      "a recipient given a new id",
+      [recipient("r11")],
+      `update public.recipients set id = gen_random_uuid() where name = 'r11'`,
+      [
+        "Global | removed | recipient | r11 · email r11@r.example · form · on | ",
+        "Global | added | recipient |  | r11 · email r11@r.example · form · on",
+      ],
+    ],
+    [
+      "when a recipient was added changed",
+      [recipient("r12")],
+      `update public.recipients set created_at = now() - interval '1 day' where name = 'r12'`,
+      [],
+    ],
+    [
+      "a recipient written again as it was",
+      [recipient("r13")],
+      `update public.recipients set name = name, how = how, address = address,
+         channels = channels, switched_on = switched_on
+       where name = 'r13'`,
+      [],
+    ],
+    [
+      "a Global recipient removed",
+      [recipient("r14")],
+      `delete from public.recipients where name = 'r14'`,
+      ["Global | removed | recipient | r14 · email r14@r.example · form · on | "],
+    ],
+    [
+      "a Client's recipient removed",
+      [recipient("r15", B)],
+      `delete from public.recipients where name = 'r15'`,
+      ["B | removed | recipient | r15 · email r15@r.example · form · on | "],
+    ],
+  ];
+  for (const [what, setup, write, want] of recipientWrites) {
+    try {
+      for (const sql of setup) await db.query(sql);
+      const since = await lastEntry();
+      await db.query(write);
+      const rows = await recipientsLog(since);
+      const got = JSON.stringify(rows.map(asText));
+      if (got !== JSON.stringify(want))
+        fail(`${what} was logged as ${got}, not ${JSON.stringify(want)}`);
+      if (rows.some((e) => e.changed_by !== null)) fail(`${what} named someone, outside the app`);
+    } catch (error) {
+      fail(`${what} failed: ${error.message}`);
+    }
+  }
+  try {
+    await db.query("truncate public.recipients");
+    fail("the recipients truncated wasn't refused, and goes unlogged");
+  } catch {
+    // refused, as it should be
+  }
+
+  // Michael is seeded when the server read finds a Global forward while Global has no recipient:
+  // once, so a later read adds no one, and never over recipients already there.
+  try {
+    await db.query(`delete from public.recipients where client_id is null`);
+    await db.query(`update public.global_settings set forward_to = '{}'`);
+    const none = await db.query(`select 1 from public.recipients where client_id is null`);
+    if (none.rows.length) fail("an empty Global forward seeded a recipient");
+    await db.query(`update public.global_settings set forward_to = '{copies@agency.example}'`);
+    await db.query(`update public.global_settings set forward_to = '{other@agency.example}'`);
+    const seeded = await db.query(
+      `select name, how, address, channels, switched_on from public.recipients
+       where client_id is null`,
+    );
+    const got = JSON.stringify(seeded.rows);
+    const want = JSON.stringify([
+      {
+        name: "Michael",
+        how: "email",
+        address: "copies@agency.example",
+        channels: ["call", "text", "email", "form", "chat"],
+        switched_on: true,
+      },
+    ]);
+    if (got !== want) fail(`the server read seeded the Global recipients as ${got}, not ${want}`);
+  } catch (error) {
+    fail(`the server read's Global forward didn't seed the recipients: ${error.message}`);
+  }
+
   // A tracking number's company is added as Not assigned, and the fill-in finds a number or
   // company a trigger missed in the stored deliveries and API rows (#157). Nothing already
   // recorded is overwritten: a number's company ID or Source label, a company's name or Client.
@@ -2012,7 +2597,7 @@ if (failures.length === 0) {
     await deliver("1570010", "157010", "Missed Delivery Co");
     const missed = [numberRow("1570011", 157011), companyRow("157012", "Missed API Co")];
     await storeSynced(missed);
-    // Every write the triggers make is replayed, not only adding a number (Sol's review 1, F1):
+    // Every write the triggers make is replayed, not only adding a number (review 1, F1):
     // - a delivery with no phone number still gives a number with no company its company;
     // - an older row naming the company counts when a newer one names none, for an API row and
     //   for a delivery alike;
