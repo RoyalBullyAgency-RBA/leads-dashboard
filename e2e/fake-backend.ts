@@ -169,6 +169,36 @@ export type FakeConfigChange = {
   changed_at: string;
 };
 
+// Where a Facade phone rings, typed on the config page (*_facade_phone_ring_to.sql, #113): one row
+// per number in the numbers table, naming no Client; null is cleared.
+export type FakeRingTo = {
+  tracking_number_id: string;
+  ring_to: string | null;
+};
+
+// The view the config page reads ring-to numbers from, by the Client each number's company is
+// linked to now (*_facade_phone_ring_to.sql). Only read; the browser can't write it.
+const RING_TOS_BY_CLIENT = "facade_phone_ring_tos_by_client";
+
+function ringTosByClient(tables: FakeTables): Row[] {
+  return tables.callsling_numbers.flatMap((n) => {
+    const clientId = tables.callsling_companies.find(
+      (c) => c.company_id === n.company_id,
+    )?.client_id;
+    if (!clientId) return [];
+    const ringTo = tables.facade_phone_ring_tos.find(
+      (r) => r.tracking_number_id === n.tracking_number_id,
+    );
+    return [
+      {
+        tracking_number_id: n.tracking_number_id,
+        client_id: clientId,
+        phone_number: n.phone_number,
+        ring_to: ringTo?.ring_to ?? null,
+      },
+    ];
+  });
+}
 // A Client's domain (*_client_domains.sql, #111).
 export type FakeDomain = {
   id: string;
@@ -240,8 +270,11 @@ export type FakeTables = {
   // Empty unless a test gives it rows. The browser adds, changes and removes Own emails and Own
   // phones typed in the app, and nothing else (#108).
   client_contacts: FakeContact[];
-  // Written only as the database's triggers would: a write to a contact or a Client logs here,
-  // and the server read a test gives starts each of its Clients' History (#108).
+  // Empty unless a test gives it rows, each for a number in callsling_numbers. The browser sets,
+  // changes and clears them, and removes none (#113).
+  facade_phone_ring_tos: FakeRingTo[];
+  // Written only as the database's triggers would: a write to a contact, a Client or a ring-to
+  // number logs here, and the server read a test gives starts each of its Clients' History (#108).
   config_changes: FakeConfigChange[];
   // Empty unless a test gives it rows. The browser adds, changes and removes them (#111).
   client_domains: FakeDomain[];
@@ -510,7 +543,8 @@ function seededRecipientsHistory(recipients: FakeRecipient[]): FakeConfigChange[
 }
 
 // What the database's triggers log for a write to a contact, a Client, a CallSling company's
-// link (*_config_history.sql) or a recipient (*_global_recipients.sql), stamped at
+// link (*_config_history.sql), a recipient (*_global_recipients.sql) or a ring-to number
+// (*_facade_phone_ring_to.sql), stamped at
 // E2E_CHANGED_AT. `before` and `after` are a row as it was and is; one of them is missing for a
 // row added or removed.
 function logConfigChange(backend: FakeBackend, table: string, before?: Row, after?: Row) {
@@ -527,7 +561,9 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       id: Math.max(0, ...log.map((e) => e.id)) + 1,
       client_id: clientId == null ? null : String(clientId),
       table_name: table,
-      row_id: String(row["id"] ?? row["company_id"] ?? row["client_id"]),
+      row_id: String(
+        row["id"] ?? row["company_id"] ?? row["tracking_number_id"] ?? row["client_id"],
+      ),
       field,
       change,
       before: from == null ? null : String(from),
@@ -595,6 +631,18 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       entry(before["client_id"], "callsling_company", "removed", company, null);
     if (row["client_id"]) entry(row["client_id"], "callsling_company", "added", null, company);
   }
+  if (table === "facade_phone_ring_tos") {
+    // Logged at the Client the number is at now, named by the numbers table's phone number; a
+    // number linked to no Client has no History. The browser never moves a row.
+    const at = ringTosByClient(backend.tables).find(
+      (r) => r["tracking_number_id"] === row["tracking_number_id"],
+    );
+    const rings = (ringTo: unknown) =>
+      `${String(at?.["phone_number"])} → ${ringTo == null ? "not set" : String(ringTo)}`;
+    const from = before?.["ring_to"] ?? null;
+    const to = after?.["ring_to"] ?? null;
+    if (at && from !== to) entry(at["client_id"], "ring_to", "changed", rings(from), rings(to));
+  }
   if (table === "recipients") {
     if (!before) {
       entry(row["client_id"], "recipient", "added", null, recipientText(row));
@@ -653,8 +701,9 @@ const browserWrites = (table: string, row: Row) => {
 // The database's grants, where they are narrower than the table: the browser names a contact's
 // Client, kind and value and later changes its value alone; it names no recipient's Client
 // (#115); it names a domain's Client when adding it, and never changes it (*_client_domains.sql);
-// it only reads the History, which its triggers write (*_config_history.sql); and it writes no
-// Jobs CRM key (#118). Postgres refuses the whole write.
+// it only reads the History, which its triggers write (*_config_history.sql); it writes no Jobs
+// CRM key (#118); and it names a ring-to number by its tracking number and ring-to alone, adding
+// or upserting it (*_facade_phone_ring_to.sql). Postgres refuses the whole write.
 const DOMAIN_FIELD_COLUMNS = [
   "name",
   "role",
@@ -670,6 +719,10 @@ const GRANTED_COLUMNS: Record<string, Record<string, string[]>> = {
   client_contacts: { POST: ["client_id", "kind", "value"], PATCH: ["value"] },
   client_domains: { POST: ["client_id", ...DOMAIN_FIELD_COLUMNS], PATCH: DOMAIN_FIELD_COLUMNS },
   recipients: { POST: RECIPIENT_COLUMNS, PATCH: RECIPIENT_COLUMNS },
+  facade_phone_ring_tos: {
+    POST: ["tracking_number_id", "ring_to"],
+    PATCH: ["tracking_number_id", "ring_to"],
+  },
 };
 // The browser removes rows from these alone (#108, #111).
 const DELETABLE = ["client_contacts", "client_domains"];
@@ -704,6 +757,7 @@ export async function signedInWith(
       callsling_recordings: [],
       health: [],
       health_changes: [],
+      facade_phone_ring_tos: [],
       client_domains: [],
       ...tables,
       client_contacts: contacts,
@@ -740,6 +794,7 @@ export async function signedInWith(
     const url = new URL(route.request().url());
     const table = /^\/rest\/v1\/([a-z_]+)$/.exec(url.pathname)?.[1];
     if (held && !["GET", "HEAD"].includes(route.request().method())) await held;
+    if (table === RING_TOS_BY_CLIENT) return answerView(route, backend, url);
     const rpc = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(url.pathname)?.[1];
     if (rpc) return answerRpc(route, backend, rpc);
     if (table && table in backend.tables) return answerTable(route, backend, table, url);
@@ -797,6 +852,17 @@ function answerStorage(route: Route, backend: FakeBackend, url: URL) {
   return route.fulfill({ status: 200, contentType: "audio/x-wav", body: silentWav() });
 }
 
+// The ring-to numbers by Client, as the database's view gives them, read as a table is; a write
+// to it is refused.
+function answerView(route: Route, backend: FakeBackend, url: URL) {
+  if (!["GET", "HEAD"].includes(route.request().method()))
+    return route.fulfill({
+      status: 403,
+      json: { code: "42501", message: `permission denied for view ${RING_TOS_BY_CLIENT}` },
+    });
+  return answerTable(route, backend, RING_TOS_BY_CLIENT, url, ringTosByClient(backend.tables));
+}
+
 // Enough of PostgREST for what the app sends: `col=eq.value`, `col=in.(a,b)`, `col=is.null` and
 // `col=gt.value` filters (a greater value compared as text, as uuids order), offset and limit
 // paging, inserts, upserts (`on_conflict` with merge-duplicates), updates, and removals
@@ -805,8 +871,13 @@ function answerStorage(route: Route, backend: FakeBackend, url: URL) {
 // of #88: texts were filtered out live, but not here). Rows come back in `order`'s order
 // (`col.desc,other`), so a limited read gets the rows the database would send (#96: Health's latest
 // changes).
-function answerTable(route: Route, backend: FakeBackend, table: string, url: URL) {
-  const rows = backend.tables[table as keyof FakeTables] as Row[];
+function answerTable(
+  route: Route,
+  backend: FakeBackend,
+  table: string,
+  url: URL,
+  rows = backend.tables[table as keyof FakeTables] as Row[],
+) {
   const filters: Record<string, string> = {};
   for (const [key, value] of url.searchParams) {
     if (!["select", "order", "offset", "limit", "columns", "on_conflict"].includes(key))
@@ -861,16 +932,33 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
     (row) => method === "PATCH" && matches(row),
   );
   if (clash) return route.fulfill({ status: 409, json: clash });
+  // A ring-to number is kept only for a number the numbers table has (its foreign key).
+  if (table === "facade_phone_ring_tos" && method === "POST") {
+    const known = new Set(backend.tables.callsling_numbers.map((n) => n.tracking_number_id));
+    const rows = (Array.isArray(body) ? body : [body]) as Row[];
+    if (rows.some((r) => !known.has(String(r["tracking_number_id"]))))
+      return route.fulfill({
+        status: 409,
+        json: { code: "23503", message: "insert or update violates foreign key constraint" },
+      });
+  }
   if (method === "POST") {
     backend.writes.push({ table, method, filters, body });
-    // An upsert changes the row its conflict column matches, and adds the rest.
+    // An upsert changes the row its conflict column matches, and adds the rest; either is logged
+    // as the database's triggers would.
     const conflict = url.searchParams.get("on_conflict");
     const merge = (request.headers()["prefer"] ?? "").includes("resolution=merge-duplicates");
     if (conflict && merge) {
       const upserted = (Array.isArray(body) ? body : [body]).map((row: Row) => {
         const existing = rows.find((r) => r[conflict] === row[conflict]);
-        if (existing) return Object.assign(existing, row);
+        if (existing) {
+          const before = { ...existing };
+          Object.assign(existing, row);
+          logConfigChange(backend, table, before, existing);
+          return existing;
+        }
         rows.push({ ...row });
+        logConfigChange(backend, table, undefined, row);
         return row;
       });
       return answer(upserted);

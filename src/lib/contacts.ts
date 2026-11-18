@@ -9,9 +9,11 @@
 // supabase/migrations/*_client_contacts.sql, *_global_settings.sql, *_contacts_from_server_read.sql
 // and *_config_history.sql. Facade phones aren't read from our servers (#110): they are every
 // tracking number CallSling's API lists for the Client's CallSling companies, active or inactive,
-// so they mirror CallSling.
+// so they mirror CallSling. Where each one rings is typed on the config page (#113), since
+// CallSling's API can't tell us, and checked against the Client's Own phones.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { readAll } from "@/lib/read-all";
 import type { StoredApiRow } from "@/lib/callsling";
 import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
 import { trackingNumbersOf } from "@/lib/messages";
@@ -47,7 +49,24 @@ export type Contact = {
   unconfirmed: boolean;
   // A Facade phone's place in CallSling; only Facade phones have one.
   callsling?: CallSlingPlace;
+  // Where a Facade phone rings; only Facade phones the database has as this Client's have one.
+  ringTo?: RingTo;
 };
+
+// A Facade phone with where it rings, typed on the config page (#113), as the database's
+// facade_phone_ring_tos_by_client gives it (supabase/migrations/*_facade_phone_ring_to.sql): each
+// number the numbers table has, with the Client its company is linked to now. That view is the
+// one place a ring-to's Client is decided; History and Health read it too (review of #152). Null
+// is not set, a cleared one included.
+export type RingToRow = {
+  tracking_number_id: string;
+  client_id: string;
+  phone_number: string;
+  ring_to: string | null;
+};
+
+// Where a Facade phone rings, and how that compares with the Client's Own phones (#102, story 30).
+export type RingTo = { value: string | null; check: "matches" | "differs" | "not set" };
 
 // Where a Facade phone sits in CallSling (#110): its campaign and company, and whether it still
 // rings. A number seen only in a delivery isn't listed, and has no status until CallSling's daily
@@ -140,6 +159,7 @@ export function clientContacts({
   apiRows,
   numbers,
   seenNumbers,
+  ringTos,
 }: {
   rows: ContactRow[];
   clientId: string;
@@ -151,6 +171,8 @@ export function clientContacts({
   apiRows: StoredApiRow[];
   numbers: CallSlingNumber[];
   seenNumbers: SeenNumber[];
+  // Every Facade phone the database gives a Client, with where it rings.
+  ringTos: RingToRow[];
 }): ClientContactView {
   const clientRows = rows.filter((r) => r.client_id === clientId);
   const linked = new Map(
@@ -158,8 +180,21 @@ export function clientContacts({
   );
   // A field's values and where they came from, taken from the same place.
   const valuesOf = (kind: ContactKind): Pick<ContactField, "contacts" | "origin"> => {
-    if (kind === "facade_phone")
-      return { contacts: facadePhones(linked, apiRows, numbers, seenNumbers), origin: "CallSling" };
+    if (kind === "facade_phone") {
+      const ownPhones = clientRows.filter((r) => r.kind === "own_phone").map((r) => r.value);
+      // Where a number rings is shown, and can be typed, only where the database has it as this
+      // Client's, so the page, History and Health never put it at different Clients (review of
+      // #152, F1, F3 and F4). A number the numbers table doesn't have yet has none until it does.
+      const ringToOf = new Map(
+        ringTos.filter((r) => r.client_id === clientId).map((r) => [r.tracking_number_id, r]),
+      );
+      const contacts = facadePhones(linked, apiRows, numbers, seenNumbers).map((c) => {
+        const row = ringToOf.get(c.callsling!.trackingNumberId);
+        if (!row) return c;
+        return { ...c, ringTo: { value: row.ring_to, check: ringToCheck(row.ring_to, ownPhones) } };
+      });
+      return { contacts, origin: "CallSling" };
+    }
     const kindRows = clientRows.filter((r) => r.kind === kind);
     if (OWN_KINDS.includes(kind))
       return {
@@ -316,6 +351,28 @@ export function ownContactProblem(
 
 export function digits(value: string): string {
   return value.replace(/\D/g, "");
+}
+
+// A phone number's digits without the US country code, so "+1 214 555 0100", as CallSling writes
+// numbers, is "(214) 555-0100" as staff type it. The database's check compares the same way
+// (public.phone_digits, *_facade_phone_ring_to.sql).
+function nationalDigits(value: string): string {
+  return digits(value).replace(/^1(\d{10})$/, "$1");
+}
+
+// A ring-to number against the Client's Own phones, by digits only (#102): it matches one of
+// them, differs from every one (a Client with no Own phone yet has none to match), or isn't set.
+export function ringToCheck(ringTo: string | null, ownPhones: string[]): RingTo["check"] {
+  if (ringTo === null) return "not set";
+  const ringing = nationalDigits(ringTo);
+  return ownPhones.some((p) => nationalDigits(p) === ringing) ? "matches" : "differs";
+}
+
+// Why a ring-to number can't be saved as typed, or null if it can: a phone number, as an Own phone
+// is. Empty clears it.
+export function ringToProblem(value: string): string | null {
+  const typed = value.trim();
+  return typed && digits(typed).length < 10 ? "A phone number needs at least 10 digits." : null;
 }
 
 // A Client's domains (#111, spec #102 stories 8, 40-43), edited on its config page: each one's
@@ -516,6 +573,7 @@ const FIELD_LABELS: Record<string, string> = {
   service_area: "Service area",
   owner_name: "Owner's name",
   callsling_company: "CallSling company",
+  ring_to: "Ring-to number",
   domain: "Domain",
   domain_role: "Domain role",
   domain_owner: "Domain owner",
@@ -562,12 +620,14 @@ function changeText({ table_name, field, change, before, after }: ConfigChangeRo
   return `${label} changed from ${before} to ${after}`;
 }
 
-export async function listClientContacts(): Promise<ContactRow[]> {
-  const { data, error } = await db()
-    .from("client_contacts")
-    .select("id, client_id, kind, value, forwards_to, status, origin, origin_date");
-  if (error) throw error;
-  return (data as ContactRow[] | null) ?? [];
+// Every Client's contacts, a page at a time: a Facade phone's ring-to is checked against its
+// Client's Own phones among them (#113).
+export function listClientContacts(): Promise<ContactRow[]> {
+  return readAll<ContactRow>(
+    "client_contacts",
+    "id, client_id, kind, value, forwards_to, status, origin, origin_date",
+    "id",
+  );
 }
 
 // The database fills in the rest: typed in the app, today, confirmed. Its trigger logs each
@@ -671,6 +731,28 @@ export async function listConfigChanges(clientId: string | null): Promise<Config
     for (const row of rows) all.set(row.id, row);
     if (rows.length < page) return [...all.values()];
   }
+}
+
+// Every Facade phone the database gives a Client, a page at a time: the view lists each one,
+// with a ring-to or not, so it passes the database's 1000 rows long before the ring-to numbers do.
+export function listRingTos(): Promise<RingToRow[]> {
+  return readAll<RingToRow>(
+    "facade_phone_ring_tos_by_client",
+    "tracking_number_id, client_id, phone_number, ring_to",
+    "tracking_number_id",
+  );
+}
+
+// Sets or clears where a Facade phone rings. The row names only the number: the database's
+// trigger logs each change in the History of the Client the number is at then.
+export async function setRingTo(input: { trackingNumberId: string; ringTo: string }) {
+  const { error } = await db()
+    .from("facade_phone_ring_tos")
+    .upsert(
+      { tracking_number_id: input.trackingNumberId, ring_to: input.ringTo.trim() || null },
+      { onConflict: "tracking_number_id" },
+    );
+  if (error) throw error;
 }
 
 // The one row, or null before Global is read.

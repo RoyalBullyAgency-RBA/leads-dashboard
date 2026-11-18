@@ -79,7 +79,12 @@ function NumberRow({ number }: { number: SeenNumber }) {
         source,
       }),
     onSuccess: (_, source) => setDraft(tidyName(source)),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.callslingNumbers }),
+    // Saving a label can add a number's row, which gives it a ring-to (#113), so those reload too.
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.callslingNumbers }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.ringTos }),
+      ]),
   });
   const changed = tidyName(draft) !== saved;
 

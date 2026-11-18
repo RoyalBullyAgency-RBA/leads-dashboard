@@ -5,7 +5,8 @@
 // changed on the CallSling page alone, so each link has one place (#27, story 13). Its Facade
 // emails and their forwards are only shown too (#53): a dated read of our servers (#122). Its
 // Facade phones are every number CallSling lists for its CallSling companies, active or inactive,
-// under campaign and company (#110), so they mirror CallSling.
+// under campaign and company (#110), so they mirror CallSling; where each one rings is typed here
+// (#113) and checked against the Client's Own phones.
 // So is what it gets from Global (#56): the Global recipients and the spam check, changed on the
 // Global page (#115). Its Jobs CRM is edited here, and its key set but never shown again (#118).
 // Its domains are edited here (#111), and its business details list its Client sites: its
@@ -24,6 +25,7 @@ import { JobsCrmSettings } from "@/components/jobs-crm";
 import { LoadError } from "@/components/message-list";
 import { NotAClient } from "@/components/not-a-client";
 import { OwnContacts } from "@/components/own-contacts";
+import { RingToNumber } from "@/components/ring-to";
 import {
   errorMessage,
   useApiRows,
@@ -34,6 +36,7 @@ import {
   useClients,
   useGlobalSettings,
   useRecipients,
+  useRingTos,
   useRouting,
 } from "@/hooks/use-routing";
 import type { CallSlingCompany, Client } from "@/lib/clients";
@@ -66,11 +69,12 @@ function ConfigPage() {
   const recipients = useRecipients();
   const apiRows = useApiRows();
   const numbers = useCallSlingNumbers();
+  const ringTos = useRingTos();
   const domains = useClientDomains();
   const { routing, error: routingError } = useRouting();
   const client = clients.data?.find((c) => c.id === clientId);
-  // The contacts, the Facade phones CallSling lists or routing has seen, and what the Client gets
-  // from Global are one view, shown once all have loaded.
+  // The contacts, the Facade phones CallSling lists or routing has seen with where each rings, and
+  // what the Client gets from Global are one view, shown once all have loaded.
   const view =
     client &&
     contacts.data &&
@@ -78,6 +82,7 @@ function ConfigPage() {
     companies.data &&
     apiRows.data &&
     numbers.data &&
+    ringTos.data &&
     routing
       ? clientContacts({
           rows: contacts.data,
@@ -87,6 +92,7 @@ function ConfigPage() {
           apiRows: apiRows.data,
           numbers: numbers.data,
           seenNumbers: routing.numbers,
+          ringTos: ringTos.data,
         })
       : null;
   // A failed refresh leaves what was already read on the page. A first read that fails is shown
@@ -94,6 +100,7 @@ function ConfigPage() {
   const viewError =
     contacts.error ??
     global.error ??
+    ringTos.error ??
     (apiRows.data ? null : apiRows.error) ??
     (numbers.data ? null : numbers.error) ??
     (routing ? null : routingError);
@@ -273,7 +280,8 @@ function ContactsField({
           Own email and Own phone are edited here, and each change is kept in History. Facade emails
           and their forwards are as our servers had them that day, and are changed on the server
           until editing comes to the app. Facade phones mirror CallSling, active or inactive, so
-          they are changed in CallSling.
+          they are changed in CallSling; where each rings is typed here, as CallSling can't tell the
+          app, and kept in History.
         </p>
       </>
     );
@@ -437,7 +445,8 @@ function ContactLine({ clientId, field }: { clientId: string; field: ContactFiel
   );
 }
 
-// Each number under its CallSling campaign and company, as the view orders them (#110, story 19).
+// Each number under its CallSling campaign and company, as the view orders them (#110, story 19),
+// with where it rings (#113) once the database has it as this Client's.
 function FacadePhones({ contacts }: { contacts: Contact[] }) {
   const groups: { place: CallSlingPlace | undefined; phones: Contact[] }[] = [];
   for (const contact of contacts) {
@@ -466,6 +475,7 @@ function FacadePhones({ contacts }: { contacts: Contact[] }) {
               >
                 <span className="font-mono">{contact.value}</span>
                 {contact.callsling && <NumberStatus place={contact.callsling} />}
+                {contact.ringTo && <RingToNumber phone={contact} />}
               </li>
             ))}
           </ul>
