@@ -87,7 +87,12 @@ function CompanyRowView({ row, clients }: { row: CompanyRow; clients: Client[] |
       known
         ? linkCallSlingCompany(company.company_id, clientId)
         : addCallSlingCompany({ ...company, client_id: clientId }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.callslingCompanies }),
+    // A link moves its numbers' ring-to numbers to the Client it names (#113), so they reload too.
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.callslingCompanies }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.ringTos }),
+      ]),
   });
   const clientId = save.isPending ? save.variables : company.client_id;
 

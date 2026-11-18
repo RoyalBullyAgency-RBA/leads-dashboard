@@ -57,7 +57,8 @@ cron.job_run_details order by start_time desc limit 5`, and for a job that calls
   - every public table has row-level security;
   - the anon role can do nothing, through a grant to PUBLIC included;
   - `authenticated` may TRUNCATE no public table (#84), and may DELETE none but
-    `client_contacts`, whose policy limits it to Own email and Own phone (#108);
+    `client_contacts`, whose policy limits it to Own email and Own phone (#108), and
+    `client_domains`, a Client's domains (#111);
   - a CallSling delivery is always stored, whatever its payload.
 
   CI runs it on pushes to `main` and on pull requests.

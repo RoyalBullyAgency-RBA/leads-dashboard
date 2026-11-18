@@ -29,6 +29,16 @@
 //   arriving at a Client with each value it has, one leaving with its forwarding, a change within
 //   one Client field by field; a truncate of a logged table, and a Client's removal or new id, are
 //   refused (#108);
+// - a signed-in user sets, changes and clears where a Facade phone rings, and removes none; each
+//   write to a ring-to number, in the app or outside it, is logged in its Client's History as the
+//   contacts' forwarding is, in the History of the Client the number's company is linked to at
+//   the time, and a truncate is refused; a ring-to number is kept only for a number the numbers
+//   table has; the browser reads each with its Client from one view, and the database's 5-minute
+//   check rates Health's ring-to row from the same view, by digits only against that Client's Own
+//   phones (#113, review of #152);
+// - a Client's domains are in its History the same way, each kind of write outside the app and
+//   signed in; a domain name is one Client's, and one another Client has is refused naming that
+//   Client; the browser doesn't move a domain to another Client (#111);
 // - a Client's Jobs CRM, how Jobs come in and our access are logged like its name; its Jobs CRM
 //   key is in a table no browser role may read or write, set and removed only through the
 //   functions, which give back when and by whom, and logged as "set" or "removed", never the key,
@@ -40,8 +50,8 @@
 // - the CallSling connection row isn't readable at all (#84), and since Health took over its
 //   checks it holds only the last refused delivery, with no status function over it (#101);
 // - `authenticated` may TRUNCATE no public table, since row-level security doesn't cover it, and
-//   may DELETE none but the contacts, whose policy limits it to Own email and Own phone (#84,
-//   #108);
+//   may DELETE none but the contacts, whose policy limits it to Own email and Own phone, and a
+//   Client's domains (#84, #108, #111);
 // - the Global settings hold one row at most (#56), and a contact read from our servers is
 //   confirmed (#122);
 // - the sync's state is read-only from the browser, and its tickets aren't readable at all; a
@@ -100,8 +110,9 @@ const READ_ONLY = [
   "health_changes",
 ];
 // The browser removes rows from these alone, as their policies allow: an Own email or Own phone
-// (#108), a Client's own recipient, and a Global recipient's switch-off for one Client (#116).
-const DELETABLE = ["client_contacts", "recipients", "global_recipients_off"];
+// (#108), a Client's domain (#111), a Client's own recipient, and a Global recipient's switch-off
+// for one Client (#116).
+const DELETABLE = ["client_contacts", "client_domains", "recipients", "global_recipients_off"];
 // No browser reads these. client_recipient_added: the Clients already given their own recipient
 // (#116). A Client's Jobs CRM key is set and removed through the database's functions alone
 // (#118).
@@ -1247,7 +1258,10 @@ if (failures.length === 0) {
   // - clients: name, flag, active, trade, service_area and owner_name (#109); its id never changes
   //   and it is never removed;
   // - callsling_companies: client_id, the link, named by company_name and company_id, which also
-  //   say where it is; not the campaign or created_at, which are CallSling's.
+  //   say where it is; not the campaign or created_at, which are CallSling's;
+  // - facade_phone_ring_tos (#113): ring_to, named by the number's phone_number, in the History
+  //   of the Client its company is linked to at the time; a new tracking_number_id is a move; not
+  //   created_at. A number's phone number or company changing is CallSling's, and isn't.
   // A row that arrives at a Client, added or moved from another, is logged with each of its values
   // that isn't empty; one that leaves, removed or moved away, with its forwarding and its removal.
   // Within one Client, a change is logged field by field, before and after. A truncate, which
@@ -1265,6 +1279,18 @@ if (failures.length === 0) {
   const company = (id, client) =>
     `insert into public.callsling_companies (company_id, company_name, client_id)
      values ('${id}', 'H${id}', ${client ? `'${client}'` : "null"})`;
+  // A Facade phone: a number in the numbers table on a company of its own, linked to `client`.
+  const facade = (id, client) => [
+    company(`c${id}`, client),
+    `insert into public.callsling_numbers (tracking_number_id, phone_number, company_id)
+     values ('${id}', '+1555${id}', 'c${id}')`,
+  ];
+  const relinked = (id, client) =>
+    `update public.callsling_companies set client_id = ${client ? `'${client}'` : "null"}
+     where company_id = 'c${id}'`;
+  const ringTo = (id, ring) =>
+    `insert into public.facade_phone_ring_tos (tracking_number_id, ring_to)
+     values ('${id}', ${ring ? `'${ring}'` : "null"})`;
   const writes = [
     [
       "a Facade email added with its forwarding, unconfirmed",
@@ -1594,6 +1620,111 @@ if (failures.length === 0) {
       `delete from public.callsling_companies where company_id = '910009'`,
       [],
     ],
+    [
+      "a ring-to number set for a Facade phone",
+      facade("920001", A),
+      ringTo("920001", "(214) 555-0101"),
+      ["A | changed | ring_to | +1555920001 → not set | +1555920001 → (214) 555-0101"],
+    ],
+    [
+      "a Facade phone's row added with no ring-to number",
+      facade("920002", A),
+      ringTo("920002", null),
+      [],
+    ],
+    [
+      "a ring-to number changed",
+      [...facade("920003", A), ringTo("920003", "(214) 555-0101")],
+      `update public.facade_phone_ring_tos set ring_to = '(214) 555-0102'
+       where tracking_number_id = '920003'`,
+      ["A | changed | ring_to | +1555920003 → (214) 555-0101 | +1555920003 → (214) 555-0102"],
+    ],
+    [
+      "a ring-to number cleared",
+      [...facade("920004", A), ringTo("920004", "(214) 555-0101")],
+      `update public.facade_phone_ring_tos set ring_to = null where tracking_number_id = '920004'`,
+      ["A | changed | ring_to | +1555920004 → (214) 555-0101 | +1555920004 → not set"],
+    ],
+    [
+      "a cleared ring-to number set again",
+      [...facade("920005", A), ringTo("920005", null)],
+      `update public.facade_phone_ring_tos set ring_to = '(214) 555-0101'
+       where tracking_number_id = '920005'`,
+      ["A | changed | ring_to | +1555920005 → not set | +1555920005 → (214) 555-0101"],
+    ],
+    [
+      "a Facade phone's number changed in the numbers table",
+      [...facade("920006", A), ringTo("920006", "(214) 555-0101")],
+      `update public.callsling_numbers set phone_number = '+1555920016'
+       where tracking_number_id = '920006'`,
+      [],
+    ],
+    // Review 3 of #152, F4: a number belongs to the Client its company is linked to now, so a
+    // ring-to number typed at A and changed after the company moved to B is B's History.
+    [
+      "a ring-to number cleared after its number's company was relinked to another Client",
+      [...facade("920007", A), ringTo("920007", "(214) 555-0101"), relinked("920007", B)],
+      `update public.facade_phone_ring_tos set ring_to = null where tracking_number_id = '920007'`,
+      ["B | changed | ring_to | +1555920007 → (214) 555-0101 | +1555920007 → not set"],
+    ],
+    [
+      "a ring-to number changed after its number's company was relinked to another Client",
+      [...facade("920008", A), ringTo("920008", "(214) 555-0101"), relinked("920008", B)],
+      `update public.facade_phone_ring_tos set ring_to = '(214) 555-0102'
+       where tracking_number_id = '920008'`,
+      ["B | changed | ring_to | +1555920008 → (214) 555-0101 | +1555920008 → (214) 555-0102"],
+    ],
+    [
+      "a ring-to number changed after its number moved to a company linked to another Client",
+      [
+        ...facade("920009", A),
+        ringTo("920009", "(214) 555-0101"),
+        company("c920009b", B),
+        `update public.callsling_numbers set company_id = 'c920009b'
+         where tracking_number_id = '920009'`,
+      ],
+      `update public.facade_phone_ring_tos set ring_to = '(214) 555-0102'
+       where tracking_number_id = '920009'`,
+      ["B | changed | ring_to | +1555920009 → (214) 555-0101 | +1555920009 → (214) 555-0102"],
+    ],
+    // A number whose company is linked to no Client is no Client's Facade phone: there is no
+    // History to log it in, and no config page shows it.
+    [
+      "a ring-to number set for a number whose company is linked to no Client",
+      facade("920010", null),
+      ringTo("920010", "(214) 555-0101"),
+      [],
+    ],
+    [
+      "a ring-to number given another tracking number",
+      [...facade("920011", A), ...facade("920021", B), ringTo("920011", "(214) 555-0101")],
+      `update public.facade_phone_ring_tos set tracking_number_id = '920021'
+       where tracking_number_id = '920011'`,
+      [
+        "A | changed | ring_to | +1555920011 → (214) 555-0101 | +1555920011 → not set",
+        "B | changed | ring_to | +1555920021 → not set | +1555920021 → (214) 555-0101",
+      ],
+    ],
+    [
+      "a ring-to number written again as it was, and when it was added changed",
+      [...facade("920014", A), ringTo("920014", "(214) 555-0101")],
+      `update public.facade_phone_ring_tos
+       set ring_to = ring_to, created_at = now() - interval '1 day'
+       where tracking_number_id = '920014'`,
+      [],
+    ],
+    [
+      "a ring-to number removed",
+      [...facade("920015", A), ringTo("920015", "(214) 555-0101")],
+      `delete from public.facade_phone_ring_tos where tracking_number_id = '920015'`,
+      ["A | changed | ring_to | +1555920015 → (214) 555-0101 | +1555920015 → not set"],
+    ],
+    [
+      "a Facade phone's row with no ring-to number removed",
+      [...facade("920016", A), ringTo("920016", null)],
+      `delete from public.facade_phone_ring_tos where tracking_number_id = '920016'`,
+      [],
+    ],
   ];
   try {
     await db.query(
@@ -1658,12 +1789,449 @@ if (failures.length === 0) {
     ["the Clients truncated", "truncate public.clients"],
     ["the contacts truncated", "truncate public.client_contacts"],
     ["the CallSling companies truncated", "truncate public.callsling_companies"],
+    ["the ring-to numbers truncated", "truncate public.facade_phone_ring_tos"],
   ]) {
     try {
       await db.query(write);
       fail(`${what} wasn't refused, and goes unlogged`);
     } catch {
       // refused, as it should be
+    }
+  }
+
+  // A ring-to number typed on the config page (#113): the browser sets it as PostgREST upserts,
+  // every column it names updated on a conflict, then changes and clears it, each logged with who
+  // in the History of the Client the number's company is linked to then, and removes none.
+  try {
+    for (const sql of facade("930001", A)) await db.query(sql);
+    const set = (id, ring) =>
+      signedIn(
+        `insert into public.facade_phone_ring_tos (tracking_number_id, ring_to)
+         values ($1, $2)
+         on conflict (tracking_number_id) do update set
+           tracking_number_id = excluded.tracking_number_id, ring_to = excluded.ring_to`,
+        [id, ring],
+      );
+    const since = (await db.query(`select max(id) as id from public.config_changes`)).rows[0].id;
+    await set("930001", "(214) 555-0101");
+    await set("930001", "(214) 555-0102");
+    await set("930001", null);
+    await db.query(relinked("930001", B));
+    await set("930001", "(214) 555-0103");
+    const { rows } = await db.query(
+      `select client_id, before, after, changed_by from public.config_changes
+       where id > $1 and table_name = 'facade_phone_ring_tos' order by id`,
+      [since],
+    );
+    const got = JSON.stringify(
+      rows.map((e) => [named[e.client_id], e.before, e.after, e.changed_by].join(" | ")),
+    );
+    const want = JSON.stringify([
+      "A | +1555930001 → not set | +1555930001 → (214) 555-0101 | stefan@example.com",
+      "A | +1555930001 → (214) 555-0101 | +1555930001 → (214) 555-0102 | stefan@example.com",
+      "A | +1555930001 → (214) 555-0102 | +1555930001 → not set | stefan@example.com",
+      "B | +1555930001 → not set | +1555930001 → (214) 555-0103 | stefan@example.com",
+    ]);
+    if (got !== want) fail(`the browser's ring-to writes were logged as ${got}, not ${want}`);
+
+    // The page reads each recorded number with the Client its company is linked to now and where
+    // it rings; a number linked to no Client isn't any Client's.
+    for (const sql of facade("930002", A)) await db.query(sql);
+    for (const sql of facade("930003", null)) await db.query(sql);
+    const read = JSON.stringify(
+      (
+        await signedIn(
+          `select tracking_number_id, client_id, phone_number, ring_to
+           from public.facade_phone_ring_tos_by_client
+           where tracking_number_id in ('930001', '930002', '930003') order by tracking_number_id`,
+        )
+      ).rows.map((r) => [r.tracking_number_id, named[r.client_id], r.phone_number, r.ring_to]),
+    );
+    const wantRead = JSON.stringify([
+      ["930001", "B", "+1555930001", "(214) 555-0103"],
+      ["930002", "A", "+1555930002", null],
+    ]);
+    if (read !== wantRead)
+      fail(`the browser read the ring-to numbers by Client as ${read}, not ${wantRead}`);
+
+    await refusedFromBrowser(
+      `delete from public.facade_phone_ring_tos where tracking_number_id = '930001'`,
+      "remove a ring-to number's row",
+    );
+    await refusedFromBrowser(
+      `update public.facade_phone_ring_tos set created_at = now()`,
+      "change when a ring-to number's row was added",
+    );
+    await refusedFromBrowser(
+      `update public.facade_phone_ring_tos_by_client set ring_to = null`,
+      "write to the ring-to numbers by Client, which is only read",
+    );
+  } catch (error) {
+    fail(`setting a ring-to number in the app failed: ${error.message}`);
+  }
+
+  // Review 3 of #152, F3: a ring-to number is kept only for a number the numbers table has, which
+  // says its company and so its Client. One the triggers missed gets its row from the fill-in
+  // (*_callsling_fill_in.sql); until then it has no ring-to, on the config page or on Health.
+  try {
+    await signedIn(
+      `insert into public.facade_phone_ring_tos (tracking_number_id, ring_to)
+       values ('930009', '(214) 555-0101')`,
+    );
+    fail("a ring-to number was kept for a tracking number the numbers table doesn't have");
+  } catch {
+    // refused, as it should be
+  }
+
+  // Health's ring-to row (#113): the database's 5-minute check fails it when a ring-to number
+  // differs from every Own phone of its Client, by digits only; all matching or unset is OK. Its
+  // Client is the one the number's company is linked to now, read from the same view as the
+  // config page (review of #152, F1 and F3).
+  try {
+    const expectRingTo = async (status, text, when) => {
+      await db.query(`select public.check_callsling_health()`);
+      const found = (
+        await db.query(
+          `select status, message from public.health where system = 'callsling' and key = 'ring-to'`,
+        )
+      ).rows[0];
+      if (found?.status !== status || !found.message?.includes(text))
+        fail(
+          `Health's ring-to row ${when} is ${JSON.stringify(found)}, not ${status} with "${text}"`,
+        );
+    };
+    // A Facade phone on a company of its own, linked to `client`, with its ring-to typed.
+    const typed = async (id, ring, client = A) => {
+      for (const sql of facade(id, client)) await db.query(sql);
+      await db.query(ringTo(id, ring));
+    };
+    await db.query(`delete from public.facade_phone_ring_tos`);
+    await typed("940001", null);
+    await expectRingTo("ok", "No ring-to number is set yet.", "with none set");
+
+    await db.query(
+      `insert into public.client_contacts (client_id, kind, value)
+       values ('${A}', 'own_phone', '(214) 555-0141'), ('${A}', 'own_phone', '214.555.0142')`,
+    );
+    await typed("940002", "+1 214 555 0142");
+    await typed("940003", "2145550141");
+    await expectRingTo(
+      "ok",
+      "2 set, each matching an Own phone of its Client.",
+      "with each matching, however written",
+    );
+
+    await typed("940004", "(214) 555-0199");
+    await expectRingTo(
+      "failed",
+      "1 of 3 set differs: History A, renamed's +1555940004 rings (214) 555-0199, not an Own phone.",
+      "with one differing",
+    );
+    // K has no Own phone, so its ring-to number matches none.
+    await typed("940005", "(214) 555-0141", K);
+    await expectRingTo(
+      "failed",
+      "History K's +1555940005 rings (214) 555-0141, and History K has no Own phone yet.",
+      "with one whose Client has no Own phone",
+    );
+    await expectRingTo("failed", "2 of 4 set differ: ", "with two differing");
+
+    await db.query(`delete from public.facade_phone_ring_tos where ring_to is not null`);
+    await expectRingTo("ok", "No ring-to number is set yet.", "once each is removed");
+
+    // Review of #152, F1: B's Own phone is (214) 555-0199. A number typed for A whose company is
+    // then relinked to B is checked against B's Own phones, with nothing retyped.
+    await db.query(
+      `insert into public.client_contacts (client_id, kind, value)
+       values ('${B}', 'own_phone', '(214) 555-0199')`,
+    );
+    await typed("940006", "(214) 555-0199");
+    await expectRingTo(
+      "failed",
+      "History A, renamed's +1555940006 rings (214) 555-0199",
+      "with one differing from its Client, A",
+    );
+    await db.query(relinked("940006", B));
+    await expectRingTo(
+      "ok",
+      "1 set, each matching an Own phone of its Client.",
+      "once its company is relinked to B, whose Own phone it is",
+    );
+    await typed("940007", "(214) 555-0141");
+    await expectRingTo("ok", "2 set, each matching", "with one matching A's Own phone");
+    await db.query(relinked("940007", B));
+    await expectRingTo(
+      "failed",
+      "1 of 2 set differs: History B's +1555940007 rings (214) 555-0141, not an Own phone.",
+      "once its company is relinked to B, whose Own phone it isn't",
+    );
+    // A company linked to no Client: its numbers are no Client's Facade phones, so not checked.
+    await db.query(relinked("940007", null));
+    await expectRingTo("ok", "1 set, each matching", "once its company is linked to none");
+
+    // A number moved to another company in the numbers table is checked for that company's Client.
+    await typed("940008", "(214) 555-0141");
+    await expectRingTo("ok", "2 set, each matching", "with one matching A's Own phone again");
+    await db.query(company("c940008b", B));
+    await db.query(
+      `update public.callsling_numbers set company_id = 'c940008b' where tracking_number_id = '940008'`,
+    );
+    await expectRingTo(
+      "failed",
+      "History B's +1555940008 rings (214) 555-0141, not an Own phone.",
+      "once its number moves to a company linked to B",
+    );
+  } catch (error) {
+    fail(`Health's ring-to check failed: ${error.message}`);
+  }
+
+  // A Client's domains (#111), in its History like the rest of its config: every kind of write,
+  // outside the app and signed in. A domain arriving at a Client, added or moved from another, is
+  // logged with each of its values in one entry, and one leaving with each of its values in its
+  // removal; within one Client, each field is logged before and after, under the domain's name.
+  const domain = (name, more = {}) => {
+    const row = { client_id: A, role: "client_site", ...more };
+    const columns = ["name", ...Object.keys(row)];
+    const values = [name, ...Object.values(row)].map((v) => (v === null ? "null" : `'${v}'`));
+    return `insert into public.client_domains (${columns.join(", ")}) values (${values.join(", ")})`;
+  };
+  const unknown = "owner: none yet; DNS: none yet; mail: none yet";
+  const domainWrites = [
+    [
+      "a domain added",
+      [],
+      domain("d1.example"),
+      [`A | added | domain |  | d1.example (Client site; ${unknown})`],
+    ],
+    [
+      "a domain added with who owns it, controls its DNS and hosts its mail",
+      [],
+      domain("d2.example", {
+        role: "both",
+        owner: "client",
+        dns_control: "other",
+        dns_company: "Cloudflare",
+        mail_host: "royal_bully",
+      }),
+      [
+        "A | added | domain |  | d2.example (Client site and Facade domain; owner: the Client; DNS: Cloudflare; mail: Royal Bully)",
+      ],
+    ],
+    [
+      "a domain renamed",
+      [domain("d3.example")],
+      `update public.client_domains set name = 'd3b.example' where name = 'd3.example'`,
+      ["A | changed | domain | d3.example | d3b.example"],
+    ],
+    [
+      "a domain's role changed",
+      [domain("d4.example")],
+      `update public.client_domains set role = 'facade_domain' where name = 'd4.example'`,
+      ["A | changed | domain_role | d4.example (Client site) | d4.example (Facade domain)"],
+    ],
+    [
+      "who owns a domain set",
+      [domain("d5.example")],
+      `update public.client_domains set owner = 'royal_bully' where name = 'd5.example'`,
+      ["A | changed | domain_owner | d5.example (none yet) | d5.example (Royal Bully)"],
+    ],
+    [
+      "the other company that controls a domain's DNS renamed",
+      [domain("d6.example", { dns_control: "other", dns_company: "GoDaddy" })],
+      `update public.client_domains set dns_company = 'Cloudflare' where name = 'd6.example'`,
+      ["A | changed | domain_dns | d6.example (GoDaddy) | d6.example (Cloudflare)"],
+    ],
+    [
+      "where a domain's mail is hosted cleared",
+      [domain("d7.example", { mail_host: "other", mail_company: "Google Workspace" })],
+      `update public.client_domains set mail_host = null, mail_company = null where name = 'd7.example'`,
+      ["A | changed | domain_mail | d7.example (Google Workspace) | d7.example (none yet)"],
+    ],
+    [
+      "a domain renamed, its role, owner, DNS and mail host changed at once",
+      [domain("d8.example", { owner: "client" })],
+      `update public.client_domains set name = 'd8b.example', role = 'both', owner = 'royal_bully',
+         dns_control = 'client', mail_host = 'other', mail_company = 'Zoho'
+       where name = 'd8.example'`,
+      [
+        "A | changed | domain | d8.example | d8b.example",
+        "A | changed | domain_role | d8.example (Client site) | d8b.example (Client site and Facade domain)",
+        "A | changed | domain_owner | d8.example (the Client) | d8b.example (Royal Bully)",
+        "A | changed | domain_dns | d8.example (none yet) | d8b.example (the Client)",
+        "A | changed | domain_mail | d8.example (none yet) | d8b.example (Zoho)",
+      ],
+    ],
+    [
+      "a domain moved to another Client",
+      [domain("d9.example", { owner: "client" })],
+      `update public.client_domains set client_id = '${B}' where name = 'd9.example'`,
+      [
+        "A | removed | domain | d9.example (Client site; owner: the Client; DNS: none yet; mail: none yet) | ",
+        "B | added | domain |  | d9.example (Client site; owner: the Client; DNS: none yet; mail: none yet)",
+      ],
+    ],
+    [
+      "a domain moved to another Client, renamed and its role and owner changed at once",
+      [domain("d10.example", { owner: "client" })],
+      `update public.client_domains set client_id = '${B}', name = 'd10b.example',
+         role = 'facade_domain', owner = null
+       where name = 'd10.example'`,
+      [
+        "A | removed | domain | d10.example (Client site; owner: the Client; DNS: none yet; mail: none yet) | ",
+        `B | added | domain |  | d10b.example (Facade domain; ${unknown})`,
+      ],
+    ],
+    [
+      "a domain given a new id",
+      [domain("d11.example")],
+      `update public.client_domains set id = gen_random_uuid() where name = 'd11.example'`,
+      [
+        `A | removed | domain | d11.example (Client site; ${unknown}) | `,
+        `A | added | domain |  | d11.example (Client site; ${unknown})`,
+      ],
+    ],
+    [
+      "when a domain was added changed",
+      [domain("d12.example")],
+      `update public.client_domains set created_at = now() - interval '1 day' where name = 'd12.example'`,
+      [],
+    ],
+    [
+      "a domain written again as it was",
+      [domain("d13.example", { owner: "other", owner_company: "Wix" })],
+      `update public.client_domains set name = name, role = role, owner = owner,
+         owner_company = owner_company where name = 'd13.example'`,
+      [],
+    ],
+    [
+      "a domain removed",
+      [domain("d14.example", { role: "facade_domain", mail_host: "royal_bully" })],
+      `delete from public.client_domains where name = 'd14.example'`,
+      [
+        "A | removed | domain | d14.example (Facade domain; owner: none yet; DNS: none yet; mail: Royal Bully) | ",
+      ],
+    ],
+  ];
+  for (const [what, setup, write, want] of domainWrites) {
+    try {
+      for (const sql of setup) await db.query(sql);
+      const since = (await db.query(`select max(id) as id from public.config_changes`)).rows[0].id;
+      await db.query(write);
+      const { rows } = await db.query(
+        `select client_id, change, field, before, after, changed_by from public.config_changes
+         where id > $1 order by id`,
+        [since],
+      );
+      const got = JSON.stringify(
+        rows.map((e) =>
+          [named[e.client_id] ?? e.client_id, e.change, e.field, e.before, e.after].join(" | "),
+        ),
+      );
+      if (got !== JSON.stringify(want))
+        fail(`${what} was logged as ${got}, not ${JSON.stringify(want)}`);
+      if (rows.some((e) => e.changed_by !== null)) fail(`${what} named someone, outside the app`);
+    } catch (error) {
+      fail(`${what} failed: ${error.message}`);
+    }
+  }
+
+  // Signed in, a domain is added, changed and removed, each logged with who; its Client and when
+  // it was added aren't the browser's to write.
+  try {
+    const since = (await db.query(`select max(id) as id from public.config_changes`)).rows[0].id;
+    await signedIn(
+      `insert into public.client_domains (client_id, name, role, owner)
+       values ($1, 'signed-in.example', 'client_site', 'royal_bully')`,
+      [A],
+    );
+    await signedIn(
+      `update public.client_domains set role = 'both', mail_host = 'other', mail_company = 'Zoho'
+       where name = 'signed-in.example'`,
+    );
+    await signedIn(`delete from public.client_domains where name = 'signed-in.example'`);
+    const { rows } = await db.query(
+      `select change, field, after, changed_by from public.config_changes
+       where id > $1 and table_name = 'client_domains' order by id`,
+      [since],
+    );
+    const got = JSON.stringify(rows.map((e) => [e.change, e.field, e.changed_by].join(" | ")));
+    const want = JSON.stringify([
+      "added | domain | stefan@example.com",
+      "changed | domain_role | stefan@example.com",
+      "changed | domain_mail | stefan@example.com",
+      "removed | domain | stefan@example.com",
+    ]);
+    if (got !== want) fail(`a domain changed signed in was logged as ${got}, not ${want}`);
+  } catch (error) {
+    fail(`adding, changing or removing a domain signed in failed: ${error.message}`);
+  }
+  try {
+    await db.query(domain("browser.example"));
+  } catch (error) {
+    fail(`adding a domain outside the app failed: ${error.message}`);
+  }
+  await refusedFromBrowser(
+    `update public.client_domains set client_id = '${B}' where name = 'browser.example'`,
+    "move a domain to another Client",
+  );
+  await refusedFromBrowser(
+    `insert into public.client_domains (client_id, name, role, created_at)
+     values ('${A}', 'old.example', 'client_site', now() - interval '1 year')`,
+    "say when a domain was added",
+  );
+
+  // A domain is one Client's (#102, story 43): a name another Client has is refused naming it,
+  // whoever writes it. A name is kept lowercase, and another company is always named.
+  for (const [what, write, says] of [
+    [
+      "a domain another Client has",
+      domain("browser.example", { client_id: B }),
+      "browser.example is already History A, renamed's domain.",
+    ],
+    [
+      "a domain renamed to one another Client has",
+      `update public.client_domains set name = 'browser.example' where name = 'd9.example'`,
+      "browser.example is already History A, renamed's domain.",
+    ],
+    ["a domain in capitals", domain("Capitals.example"), null],
+    ["a domain that isn't a name", domain("not a domain"), null],
+    ["another company not named", domain("unnamed.example", { owner: "other" }), null],
+    [
+      "a company named for Royal Bully",
+      domain("named.example", { owner: "royal_bully", owner_company: "Wix" }),
+      null,
+    ],
+    ["a role that isn't one", domain("role.example", { role: "landing" }), null],
+    // Review 1, F1: History says another company by its name, so a name that reads as one of the
+    // fixed choices would make two different values read the same; it is refused.
+    [
+      "another company named Royal Bully",
+      domain("rb.example", { owner: "other", owner_company: "Royal Bully" }),
+      null,
+    ],
+    [
+      "another company named the Client, in capitals and spaced",
+      domain("tc.example", { dns_control: "other", dns_company: " THE  CLIENT " }),
+      null,
+    ],
+    [
+      "another company named none yet",
+      domain("ny.example", { mail_host: "other", mail_company: "None yet" }),
+      null,
+    ],
+    [
+      "a company renamed to Royal Bully",
+      `update public.client_domains set owner_company = 'royal bully' where name = 'd13.example'`,
+      null,
+    ],
+    ["the domains truncated", "truncate public.client_domains", null],
+  ]) {
+    try {
+      await db.query(write);
+      fail(`${what} wasn't refused`);
+    } catch (error) {
+      if (says && error.message !== says)
+        fail(`${what} was refused saying "${error.message}", not "${says}"`);
     }
   }
 
