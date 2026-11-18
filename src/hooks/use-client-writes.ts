@@ -1,4 +1,5 @@
-// Changes to Clients and their config made in the app (#29, #108, #109, #111). Each one reloads what it
+// Changes to Clients and their config, and to the Global recipients, made in the app (#29, #108,
+// #109, #111, #115). Each one reloads what it
 // changed after it lands, so the list, the switcher and the Client's view show it at once (#27,
 // "Refresh"), and the History, where the database logs every config change. A refused one reloads
 // them too, since the usual reason is a Client changed elsewhere meanwhile.
@@ -13,6 +14,7 @@ import {
   removeDomain,
   removeOwnContact,
 } from "@/lib/contacts";
+import { addGlobalRecipient, changeRecipient, switchRecipient } from "@/lib/recipients";
 
 function useConfigWrite<T, R>(write: (input: T) => Promise<R>, changed: readonly string[]) {
   const queryClient = useQueryClient();
@@ -37,3 +39,6 @@ export const useRemoveOwnContact = () => useConfigWrite(removeOwnContact, queryK
 export const useAddDomain = () => useConfigWrite(addDomain, queryKeys.clientDomains);
 export const useChangeDomain = () => useConfigWrite(changeDomain, queryKeys.clientDomains);
 export const useRemoveDomain = () => useConfigWrite(removeDomain, queryKeys.clientDomains);
+export const useAddGlobalRecipient = () => useConfigWrite(addGlobalRecipient, queryKeys.recipients);
+export const useChangeRecipient = () => useConfigWrite(changeRecipient, queryKeys.recipients);
+export const useSwitchRecipient = () => useConfigWrite(switchRecipient, queryKeys.recipients);

@@ -4,7 +4,7 @@
 // emails and their forwards, and the Global forward, are read from cPanel on our servers by
 // Claude's data step (#122), which writes them straight to the database. Own email and Own phone
 // start empty and are edited on the config page (#108); where they are first filled from is to be
-// discussed (Stefan, 2026-10-29). Every change to a Client's config is in its History, which the
+// discussed (2026-10-29). Every change to a Client's config is in its History, which the
 // database writes (#108). The Client's config in the app takes over from here (#102). See
 // supabase/migrations/*_client_contacts.sql, *_global_settings.sql, *_contacts_from_server_read.sql
 // and *_config_history.sql. Facade phones aren't read from our servers (#110): they are every
@@ -306,7 +306,7 @@ export function ownContactProblem(
   const typed = value.trim();
   const email = kind === "own_email";
   if (!typed) return email ? "Type an email address." : "Type a phone number.";
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typed)) return "That isn't an email address.";
+  if (email && !isEmailAddress(typed)) return "That isn't an email address.";
   if (!email && digits(typed).length < 10) return "A phone number needs at least 10 digits.";
   // Emails ignoring case, numbers by their digits, as the ring-to check will compare them (#102).
   const key = (v: string) => (email ? v.trim().toLowerCase() : digits(v));
@@ -314,7 +314,7 @@ export function ownContactProblem(
   return taken ? `${email ? "Own email" : "Own phone"} already has ${typed}.` : null;
 }
 
-function digits(value: string): string {
+export function digits(value: string): string {
   return value.replace(/\D/g, "");
 }
 
@@ -473,11 +473,17 @@ export function domainProblem(
   return fixed ? `${fixed} is one of the choices: pick it instead of Another company.` : null;
 }
 
-// One entry of a Client's History, as the database's triggers write it
-// (supabase/migrations/*_config_history.sql).
+// One @ with a dot after it, and no spaces, as the database checks a recipient's (#115).
+export function isEmailAddress(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+// One entry of a Client's History, or Global's, as the database's triggers write it
+// (supabase/migrations/*_config_history.sql, *_global_recipients.sql).
 export type ConfigChangeRow = {
   id: number;
-  client_id: string;
+  // null is Global's (#115).
+  client_id: string | null;
   table_name: string;
   row_id: string | null;
   // A column, or a contact's kind; none for a server read.
@@ -516,9 +522,19 @@ const FIELD_LABELS: Record<string, string> = {
   domain_dns: "Domain DNS control",
   domain_mail: "Domain mail host",
 };
+// A field another table logs under a name already taken above, by table and field.
+const TABLE_FIELD_LABELS: Record<string, string> = {
+  "recipients.recipient": "Recipient",
+  "recipients.name": "Recipient name",
+  "recipients.how": "Recipient reached by",
+  "recipients.address": "Recipient address",
+  "recipients.channels": "Recipient Channels",
+  "recipients.switched_on": "Recipient on or off",
+};
 
-// A Client's History, newest first; two entries of one moment in the order they were written.
-export function configHistory(rows: ConfigChangeRow[], clientId: string): HistoryEntry[] {
+// A Client's History, or Global's for null, newest first; two entries of one moment in the order
+// they were written.
+export function configHistory(rows: ConfigChangeRow[], clientId: string | null): HistoryEntry[] {
   return rows
     .filter((r) => r.client_id === clientId)
     .sort((a, b) => b.changed_at.localeCompare(a.changed_at) || b.id - a.id)
@@ -532,7 +548,8 @@ function changeText({ table_name, field, change, before, after }: ConfigChangeRo
   // The database logs whether a Client is active as "active" or "inactive" (#109).
   if (table_name === "clients" && field === "active")
     return after === "inactive" ? "Marked inactive" : "Marked active";
-  const label = FIELD_LABELS[field ?? ""] ?? field ?? "Config";
+  const label =
+    TABLE_FIELD_LABELS[`${table_name}.${field}`] ?? FIELD_LABELS[field ?? ""] ?? field ?? "Config";
   if (change === "added") return `${label} added: ${after}`;
   if (change === "removed") return `${label} removed: ${before}`;
   if (before === null) return `${label} set to ${after}`;
@@ -622,19 +639,21 @@ export async function removeDomain(id: string) {
   if (error) throw error;
 }
 
-// A Client's History, newest first (#108), a page at a time like the deliveries: the database
-// returns at most 1000 rows per request. An entry logged mid-read shifts the pages down, so a row
-// can come back twice; keyed by id, it is kept once.
-export async function listConfigChanges(clientId: string): Promise<ConfigChangeRow[]> {
+// A Client's History, or Global's for null (#115), newest first (#108), a page at a time like the
+// deliveries: the database returns at most 1000 rows per request. An entry logged mid-read shifts
+// the pages down, so a row can come back twice; keyed by id, it is kept once.
+export async function listConfigChanges(clientId: string | null): Promise<ConfigChangeRow[]> {
   const page = 1000;
   const all = new Map<number, ConfigChangeRow>();
   for (let from = 0; ; from += page) {
-    const { data, error } = await db()
+    const read = db()
       .from("config_changes")
       .select(
         "id, client_id, table_name, row_id, field, change, before, after, changed_by, changed_at",
-      )
-      .eq("client_id", clientId)
+      );
+    const { data, error } = await (
+      clientId === null ? read.is("client_id", null) : read.eq("client_id", clientId)
+    )
       .order("changed_at", { ascending: false })
       .order("id", { ascending: false })
       .range(from, from + page - 1);

@@ -42,8 +42,8 @@ export type Message = {
   // then the call waits in Unassigned.
   company: { id: string; name: string } | null;
   campaign: { id: string; name: string } | null;
-  // The version shown: the newest API read if there is one, else the newest delivery (Stefan: the
-  // API wins, as it matches CallSling's portal).
+  // The version shown: the newest API read if there is one, else the newest delivery (the API
+  // wins, as it matches CallSling's portal).
   shown: Version;
   // Every other version, newest first, so none is hidden by showing the call once.
   others: Version[];

@@ -12,7 +12,7 @@ const LEASE_SECONDS = 300;
 // Each of a recording's two requests; a 20-minute call's WAV is about 20 MB (#65).
 const REQUEST_TIMEOUT_MS = 25_000;
 
-// `nowPlease`: "Check now" is handed a waiting recording even inside its retry delay (Sol's review 1
+// `nowPlease`: "Check now" is handed a waiting recording even inside its retry delay (review 1
 // of #120); the download step waits it out.
 export function recordingsQueue(
   db: SupabaseClient,

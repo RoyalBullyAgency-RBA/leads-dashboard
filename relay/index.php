@@ -1,5 +1,5 @@
 <?php
-// The CallSling relay (ADR 0001). CallSling answers its API only from addresses it has approved,
+// The CallSling relay. CallSling answers its API only from addresses it has approved,
 // and Lovable Cloud has none, so the app's API requests come here, to our server, and go on to
 // CallSling unchanged. It keeps nothing and decides nothing: all logic lives in the app.
 

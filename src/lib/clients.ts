@@ -96,7 +96,7 @@ export async function listCallSlingCompanies(): Promise<CallSlingCompany[]> {
 }
 
 // Why a name can't be saved, or null if it can. A name that differs only in case or spacing reads
-// as the same Client (#29, Claude's call), and the database's unique index compares them the same
+// as the same Client (#29), and the database's unique index compares them the same
 // way. `except` is the Client being renamed, so keeping its own name isn't a clash.
 export function clientNameProblem(
   name: string,

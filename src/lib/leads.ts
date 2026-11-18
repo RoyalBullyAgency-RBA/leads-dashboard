@@ -1,6 +1,6 @@
 // A Client's Leads over a period (#51, from #39's variant F): who called or texted, whether they
 // were reached, and what happened, worked out from the Client's Messages so the page only lays it
-// out. A Lead is one phone number, whether it called or texted (Stefan, #39; #64, story 45):
+// out. A Lead is one phone number, whether it called or texted (#39; #64, story 45):
 // Messages merge only when that is certain, so a call with no caller number is a Lead of its own.
 import { formatDuration, type Message } from "@/lib/messages";
 
@@ -18,7 +18,7 @@ export function kindOf(message: Message): CallKind {
 
 // Never reached: not one answered call (the leak). Follow-up: reached before and in touch again
 // by call or text, whatever happened this time. Reached: answered, maybe after missed calls or
-// texts (Stefan, #39 and #77: the latest contact decides, and a text is a contact from the person).
+// texts (#39 and #77: the latest contact decides, and a text is a contact from the person).
 // Worked out over every Message the app holds, so someone reached months ago and texting today is
 // a Follow-up.
 export type LeadState = "reached" | "follow-up" | "never-reached";
@@ -32,7 +32,7 @@ export type Lead = {
   state: LeadState;
   // Its first Message the app holds is in the period.
   isNew: boolean;
-  // What happened, in words, so the list reads without clicking (Stefan, #39): "Called 3 times
+  // What happened, in words, so the list reads without clicking (#39): "Called 3 times
   // since Oct 11 · texted once · missed twice, answered once · last talked Oct 17 for 2:45".
   sentence: string;
   // The Source of its latest Message, as the CallSling page labels its tracking number.
@@ -59,7 +59,7 @@ export type ClientLeads = {
   weeks: { label: string; calls: number }[];
 };
 
-// The period is the last 30 days; a custom range is deferred (Stefan, #39).
+// The period is the last 30 days; a custom range is deferred (#39).
 export const PERIOD_DAYS = 30;
 const WEEKS = 26;
 const DAY_MS = 86_400_000;

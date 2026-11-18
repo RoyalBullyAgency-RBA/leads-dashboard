@@ -1,4 +1,4 @@
-// An open question about a Client, kept visible until Stefan settles it (Art Electric & HVAC,
+// An open question about a Client, kept visible until it is settled (Art Electric & HVAC,
 // #27).
 export function ClientFlag({ flag }: { flag: string }) {
   return (

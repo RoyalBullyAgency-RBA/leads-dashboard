@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The relay (ADR 0001), black box: relay/index.php served by PHP's own web server, in front of a
+// The relay (callsling-api.ts), black box: relay/index.php served by PHP's own web server, in front of a
 // fake CallSling. Needs `php` with curl on the PATH, as on our server.
 import { spawn, type ChildProcess } from "node:child_process";
 import {

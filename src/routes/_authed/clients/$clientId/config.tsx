@@ -6,17 +6,18 @@
 // emails and their forwards are only shown too (#53): a dated read of our servers (#122). Its
 // Facade phones are every number CallSling lists for its CallSling companies, active or inactive,
 // under campaign and company (#110), so they mirror CallSling.
-// So is what it gets from Global (#56), which is changed only where the Global page says. Its
-// domains are edited here (#111), and its business details list its Client sites: its domains with
-// a Client-site role.
+// So is what it gets from Global (#56): the Global recipients and the spam check, changed on the
+// Global page (#115). Its domains are edited here (#111), and its business details list its Client
+// sites: its domains with a Client-site role.
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { format } from "date-fns";
 import { useId, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { BusinessDetails, InactiveBadge } from "@/components/business-details";
 import { ClientDomains } from "@/components/client-domains";
 import { ClientFlag } from "@/components/client-flag";
 import { ClientNameForm } from "@/components/client-name-form";
+import { ConfigHistory } from "@/components/config-history";
+import { RecipientList } from "@/components/global-recipients";
 import { GlobalSettingsList } from "@/components/global-settings";
 import { LoadError } from "@/components/message-list";
 import { NotAClient } from "@/components/not-a-client";
@@ -29,15 +30,14 @@ import {
   useClientContacts,
   useClientDomains,
   useClients,
-  useConfigChanges,
   useGlobalSettings,
+  useRecipients,
   useRouting,
 } from "@/hooks/use-routing";
 import type { CallSlingCompany, Client } from "@/lib/clients";
 import {
   clientContacts,
   clientDomains,
-  configHistory,
   readFrom,
   type CallSlingPlace,
   type ClientContactView,
@@ -46,6 +46,7 @@ import {
   type DomainRow,
   type GlobalSettings,
 } from "@/lib/contacts";
+import { globalRecipients, type RecipientRow } from "@/lib/recipients";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/clients/$clientId/config")({
@@ -60,6 +61,7 @@ function ConfigPage() {
   const companies = useCallSlingCompanies();
   const contacts = useClientContacts();
   const global = useGlobalSettings();
+  const recipients = useRecipients();
   const apiRows = useApiRows();
   const numbers = useCallSlingNumbers();
   const domains = useClientDomains();
@@ -130,7 +132,8 @@ function ConfigPage() {
         />
         <FromGlobalField
           settings={view?.fromGlobal ?? null}
-          error={viewError ? errorMessage(viewError) : null}
+          recipients={recipients.data ? globalRecipients(recipients.data) : null}
+          error={viewError || recipients.error ? errorMessage(viewError ?? recipients.error) : null}
         />
         <DomainsField
           clientId={client.id}
@@ -138,7 +141,9 @@ function ConfigPage() {
           clients={clients.data}
           error={domains.error ? errorMessage(domains.error) : null}
         />
-        <HistoryField clientId={client.id} />
+        <Field label="History" hint="Every change to this Client's config, newest first.">
+          <ConfigHistory clientId={client.id} />
+        </Field>
       </div>
     );
 
@@ -275,21 +280,25 @@ function ContactsField({
 // changed for every Client at once, so this links to the Global page rather than saying how.
 function FromGlobalField({
   settings,
+  recipients,
   error,
 }: {
   settings: GlobalSettings | null;
+  recipients: RecipientRow[] | null;
   error: string | null;
 }) {
-  const hint = settings
-    ? `What every Client gets. ${readFrom(settings.asOf)}`
-    : "What every Client gets.";
-
   let shown: ReactNode;
   if (error) shown = <LoadError message={error} />;
-  else if (!settings) shown = <p className="text-sm text-zinc-400">Loading…</p>;
-  else shown = <GlobalSettingsList settings={settings} />;
+  else if (!settings || !recipients) shown = <p className="text-sm text-zinc-400">Loading…</p>;
+  else
+    shown = (
+      <GlobalSettingsList
+        settings={settings}
+        recipients={<RecipientList recipients={recipients} />}
+      />
+    );
   return (
-    <Field label="From Global" hint={hint}>
+    <Field label="From Global" hint="What every Client gets, set on the Global page.">
       {shown}
       <Link
         to="/global"
@@ -362,40 +371,6 @@ function DomainsField({
       label="Domains"
       hint="Who owns each one, controls its DNS and hosts its mail: who to ask before changing it. Edited here, and each change is kept in History."
     >
-      {shown}
-    </Field>
-  );
-}
-
-// Every change to the Client's config, newest first, with who and when (#108). The database
-// writes each entry, so a change made outside the app is here too, with no one named.
-function HistoryField({ clientId }: { clientId: string }) {
-  const changes = useConfigChanges(clientId);
-
-  let shown: ReactNode;
-  if (changes.error) shown = <LoadError message={errorMessage(changes.error)} />;
-  else if (!changes.data) shown = <p className="text-sm text-zinc-400">Loading…</p>;
-  else {
-    const entries = configHistory(changes.data, clientId);
-    shown =
-      entries.length === 0 ? (
-        <p className="text-sm italic text-zinc-500">None yet</p>
-      ) : (
-        <ol className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
-          {entries.map((entry) => (
-            <li key={entry.id} className="px-4 py-2.5 text-sm">
-              <p className="wrap-break-word">{entry.what}</p>
-              <p className="mt-0.5 text-xs text-zinc-500">
-                {entry.who ?? "Outside the app"} ·{" "}
-                <time dateTime={entry.at}>{format(new Date(entry.at), "d MMM yyyy, HH:mm")}</time>
-              </p>
-            </li>
-          ))}
-        </ol>
-      );
-  }
-  return (
-    <Field label="History" hint="Every change to this Client's config, newest first.">
       {shown}
     </Field>
   );
