@@ -16,8 +16,10 @@
 -- Signed-in users add, change and remove entries on a Client's config page. Access rules stay
 -- deferred (#12). Every change is in the number's Client's History (*_config_history.sql): an
 -- entry arriving at a number, added or moved from another, is logged with its place; one leaving
--- with its place in its removal; a change of place before and after. A number's Client is its
--- CallSling company's; an entry for a number no Client has is nobody's config and isn't logged, nor
+-- with its place in its removal; a change of place before and after. A number's Client is the
+-- Client its company is linked to now, as facade_phone_ring_tos_by_client says
+-- (*_facade_phone_ring_to.sql), the one place the config page, History and Health decide it
+-- (review of #152); an entry for a number no Client has is nobody's config and isn't logged, nor
 -- is a number moving to another company, which is CallSling's to say. A Client-site domain removed
 -- is first cleared from each entry that names it, so that change is logged with the domain's name.
 -- A truncate is refused.
@@ -73,19 +75,8 @@ as $$
       || coalesce(' ' || (select d.name from public.client_domains d where d.id = domain_id), '')
       || coalesce(': ' || note, '') end || ')'
 $$;
--- The Client a number is its company's; null for none.
-create function public.client_of_number(number_id text)
-returns uuid
-language sql stable
-set search_path = ''
-as $$
-  select c.client_id from public.callsling_numbers n
-  join public.callsling_companies c on c.company_id = n.company_id
-  where n.tracking_number_id = number_id
-$$;
 revoke all on function public.where_shown_text(text, text, uuid, text)
   from public, anon, authenticated;
-revoke all on function public.client_of_number(text) from public, anon, authenticated;
 
 -- Before an entry is saved on a number, a number the table lacks, or holds without a company, is
 -- recorded from CallSling's stored data, as the config page finds it (facadePhones in
@@ -170,11 +161,13 @@ declare
   now_is text;
 begin
   if tg_op <> 'INSERT' then
-    old_client := public.client_of_number(old.tracking_number_id);
+    select v.client_id into old_client from public.facade_phone_ring_tos_by_client v
+      where v.tracking_number_id = old.tracking_number_id;
     was := public.where_shown_text(old.tracking_number_id, old.kind, old.domain_id, old.note);
   end if;
   if tg_op <> 'DELETE' then
-    new_client := public.client_of_number(new.tracking_number_id);
+    select v.client_id into new_client from public.facade_phone_ring_tos_by_client v
+      where v.tracking_number_id = new.tracking_number_id;
     now_is := public.where_shown_text(new.tracking_number_id, new.kind, new.domain_id, new.note);
   end if;
   if (tg_op = 'DELETE' or moved) and old_client is not null then

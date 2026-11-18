@@ -3565,7 +3565,7 @@ if (failures.length === 0) {
   const numberOf = async (id) =>
     (
       await db.query(
-        `select phone_number, company_id, source from public.callsling_numbers
+        `select phone_number, company_id from public.callsling_numbers
          where tracking_number_id = $1`,
         [id],
       )
@@ -3619,8 +3619,8 @@ if (failures.length === 0) {
     // - an older row naming the company counts when a newer one names none, for an API row and
     //   for a delivery alike;
     // - a delivery with no phone number adds no number, as the trigger wouldn't.
-    await db.query(`insert into public.callsling_numbers (tracking_number_id, phone_number, source)
-      values ('1570030', '+15550000030', 'Call tracking'), ('1570031', '+15550000031', null)`);
+    await db.query(`insert into public.callsling_numbers (tracking_number_id, phone_number)
+      values ('1570030', '+15550000030'), ('1570031', '+15550000031')`);
     await deliver("1570030", "157030", "No Phone Co", { phone: false });
     await storeSynced([numberRow("1570031", 157031, "2026-11-06T09:00:00Z")]);
     await deliver("1570032", "157032", "Older Co", { receivedAt: "2026-11-06T09:00:00Z" });
@@ -3636,23 +3636,24 @@ if (failures.length === 0) {
     if ((await storeSynced(missed)) !== 0) fail("the missed API rows were stored again");
     if (await numberOf("1570011")) fail("the check's missed number was there before the fill-in");
 
-    // Already recorded, so kept: a company ID, a Source label, a phone number.
+    // Already recorded, so kept: a company ID, a phone number. (A number's Source is where it is
+    // shown since #112, not a column here.)
     await db.query(`insert into public.callsling_numbers (tracking_number_id, phone_number,
-        company_id, source) values ('1570020', '+15550000020', '157020', 'Google Organic'),
-        ('1570021', '+15550000021', null, 'Yard sign')`);
+        company_id) values ('1570020', '+15550000020', '157020'),
+        ('1570021', '+15550000021', null)`);
     await deliver("1570020", "157099", "Moved Co");
     await storeSynced([numberRow("1570020", 157098), numberRow("1570021", 157022)]);
 
     const filled = await fillIn();
     if (!(filled > 0)) fail(`the fill-in filled in ${filled}`);
     const want = {
-      1570010: { phone_number: "+15551570010", company_id: "157010", source: null },
-      1570011: { phone_number: "+15551570011", company_id: "157011", source: null },
-      1570020: { phone_number: "+15550000020", company_id: "157020", source: "Google Organic" },
-      1570021: { phone_number: "+15550000021", company_id: "157022", source: "Yard sign" },
-      1570030: { phone_number: "+15550000030", company_id: "157030", source: "Call tracking" },
-      1570031: { phone_number: "+15550000031", company_id: "157031", source: null },
-      1570032: { phone_number: "+15551570032", company_id: "157032", source: null },
+      1570010: { phone_number: "+15551570010", company_id: "157010" },
+      1570011: { phone_number: "+15551570011", company_id: "157011" },
+      1570020: { phone_number: "+15550000020", company_id: "157020" },
+      1570021: { phone_number: "+15550000021", company_id: "157022" },
+      1570030: { phone_number: "+15550000030", company_id: "157030" },
+      1570031: { phone_number: "+15550000031", company_id: "157031" },
+      1570032: { phone_number: "+15551570032", company_id: "157032" },
     };
     for (const [id, number] of Object.entries(want)) {
       const got = JSON.stringify(await numberOf(id));

@@ -182,6 +182,8 @@ test("a Facade phone the numbers table doesn't have yet offers no ring-to number
   });
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
 
-  await expect(phone(page, "+15550100911")).toHaveText("+15550100911active");
+  // Listed with where it is shown (#112), but without a ring-to.
+  await expect(phone(page, "+15550100911")).toContainText("+15550100911active");
+  await expect(phone(page, "+15550100911")).not.toContainText("Rings");
   await expect(phone(page, "+15550100912")).toContainText("Rings: not set");
 });
