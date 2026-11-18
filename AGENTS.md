@@ -37,7 +37,7 @@ check once per clone: `git config core.hooksPath scripts/hooks`.
 
 ## Pull requests
 
-The queue runner on Stefan's PC reviews every PR, and Stefan merges. A session opens its PR and
+The queue runner on Stefan's PC reviews and merges every PR. A session opens its PR and
 stops.
 
 ## Lovable Cloud
