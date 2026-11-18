@@ -760,9 +760,9 @@ function answerStorage(route: Route, backend: FakeBackend, url: URL) {
   return route.fulfill({ status: 200, contentType: "audio/x-wav", body: silentWav() });
 }
 
-// Enough of PostgREST for what the app sends: `col=eq.value`, `col=in.(a,b)` and `col=is.null`
-// filters, offset
-// and limit paging, inserts, upserts (`on_conflict` with merge-duplicates), updates, and removals
+// Enough of PostgREST for what the app sends: `col=eq.value`, `col=in.(a,b)`, `col=is.null` and
+// `col=gt.value` filters (a greater value compared as text, as uuids order), offset and limit
+// paging, inserts, upserts (`on_conflict` with merge-duplicates), updates, and removals
 // of contacts. Any other
 // filter is refused, so a test can't pass on rows the real database wouldn't send (review
 // of #88: texts were filtered out live, but not here). Rows come back in `order`'s order
@@ -775,7 +775,9 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
     if (!["select", "order", "offset", "limit", "columns", "on_conflict"].includes(key))
       filters[key] = value;
   }
-  const unknown = Object.entries(filters).find(([, f]) => !/^(eq\.|in\.\(.*\)$|is\.null$)/.test(f));
+  const unknown = Object.entries(filters).find(
+    ([, f]) => !/^(eq\.|gt\.|in\.\(.*\)$|is\.null$)/.test(f),
+  );
   if (unknown) {
     return route.fulfill({
       status: 501,
@@ -786,6 +788,7 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
     Object.entries(filters).every(([column, filter]) => {
       if (filter === "is.null") return row[column] == null;
       if (filter.startsWith("eq.")) return String(row[column]) === filter.slice(3);
+      if (filter.startsWith("gt.")) return String(row[column]) > filter.slice(3);
       return filter.slice(4, -1).split(",").includes(String(row[column]));
     });
   const request = route.request();

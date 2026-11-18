@@ -587,24 +587,28 @@ export async function removeOwnContact(id: string) {
   if (error) throw error;
 }
 
-// Every Client's domains, since a name is checked against all of them (#111). A page at a time,
-// by id, as the History is read: the database returns at most 1000 rows per request (review 1,
-// F2). A domain added mid-read can shift the pages; keyed by id, each is kept once.
+// Every Client's domains, since a name is checked against all of them (#111). The database returns
+// at most 1000 rows per request (review 1, F2), so they're read a page at a time, each page the
+// domains after the last id read: a domain removed meanwhile can't make the read skip one it
+// hasn't reached, as a page by position would (review 2, F4).
 export async function listClientDomains(): Promise<DomainRow[]> {
   const page = 1000;
-  const all = new Map<string, DomainRow>();
-  for (let from = 0; ; from += page) {
-    const { data, error } = await db()
+  const all: DomainRow[] = [];
+  for (let after: string | null = null; ;) {
+    let query = db()
       .from("client_domains")
       .select(
         "id, client_id, name, role, owner, owner_company, dns_control, dns_company, mail_host, mail_company",
       )
       .order("id", { ascending: true })
-      .range(from, from + page - 1);
+      .limit(page);
+    if (after !== null) query = query.gt("id", after);
+    const { data, error } = await query;
     if (error) throw error;
     const rows = (data as DomainRow[] | null) ?? [];
-    for (const row of rows) all.set(row.id, row);
-    if (rows.length < page) return [...all.values()];
+    all.push(...rows);
+    if (rows.length < page) return all;
+    after = rows[rows.length - 1]!.id;
   }
 }
 
