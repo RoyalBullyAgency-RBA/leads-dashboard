@@ -33,10 +33,12 @@ export const useAddClient = () => useConfigWrite(addClient, queryKeys.clients);
 export const useRenameClient = () => useConfigWrite(renameClient, queryKeys.clients);
 export const useSetBusinessDetail = () => useConfigWrite(setBusinessDetail, queryKeys.clients);
 export const useSetClientActive = () => useConfigWrite(setClientActive, queryKeys.clients);
-// A Client's first Own email also adds the Client as its own recipient (#116).
+// A Client's first Own email that is an address, added or corrected, also adds the Client as its
+// own recipient (#116).
 export const useAddOwnContact = () =>
   useConfigWrite(addOwnContact, queryKeys.clientContacts, queryKeys.recipients);
-export const useChangeOwnContact = () => useConfigWrite(changeOwnContact, queryKeys.clientContacts);
+export const useChangeOwnContact = () =>
+  useConfigWrite(changeOwnContact, queryKeys.clientContacts, queryKeys.recipients);
 export const useRemoveOwnContact = () => useConfigWrite(removeOwnContact, queryKeys.clientContacts);
 export const useChangeJobsCrm = () => useConfigWrite(changeJobsCrm, queryKeys.clients);
 export const useSetJobsCrmKey = () => useConfigWrite(setJobsCrmKey, queryKeys.jobsCrmKeys);

@@ -590,12 +590,15 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
   }
 }
 
-// The Client as its own recipient, from its first Own email, whatever else its list holds, as the
-// database's trigger adds it (*_client_recipients.sql), and logged after the Own email. Added once:
-// after that it is staff's, so removing it doesn't bring it back with the next Own email.
+// The Client as its own recipient, from its first Own email that is an address, added or changed
+// into one, whatever else its list holds, as the database's trigger adds it
+// (*_client_recipients.sql), and logged after the Own email. Added once: after that it is staff's,
+// so removing it doesn't bring it back with the next Own email.
 const clientRecipientAdded = new WeakMap<FakeBackend, Set<string>>();
+const EMAIL_ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function seedClientRecipient(backend: FakeBackend, table: string, row: Row) {
   if (table !== "client_contacts" || row["kind"] !== "own_email") return;
+  if (!EMAIL_ADDRESS.test(String(row["value"]))) return;
   const recipients = backend.tables.recipients;
   const added = clientRecipientAdded.get(backend) ?? new Set<string>();
   clientRecipientAdded.set(backend, added);
@@ -698,6 +701,16 @@ export async function signedInWith(
       };
     },
   };
+  // A Client a test gives an Own email that is an address was given its own recipient when it was
+  // set, as the database does, so changing it adds none; a test that wants it lists it.
+  clientRecipientAdded.set(
+    backend,
+    new Set(
+      contacts
+        .filter((c) => c.kind === "own_email" && EMAIL_ADDRESS.test(c.value))
+        .map((c) => c.client_id),
+    ),
+  );
   const user = {
     id: "00000000-0000-4000-8000-000000000001",
     aud: "authenticated",
@@ -896,6 +909,7 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
       const before = { ...row };
       Object.assign(row, body);
       logConfigChange(backend, table, before, row);
+      seedClientRecipient(backend, table, row);
     }
     return answer(changed);
   }

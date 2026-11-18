@@ -93,6 +93,45 @@ test("Flying Cow's first Own email adds the Client beside a recipient staff adde
   await expect(own(page, "Office")).toContainText("text (214) 555-0160");
 });
 
+// Review 2 of #163, F3: an Own email saved outside the app that isn't an address gives no recipient;
+// correcting it with Change → Save does, and the list shows it without a reload.
+test("correcting Flying Cow's Own email into an address adds the Client to its recipients", async ({
+  page,
+}) => {
+  await signedInWith(page, [], {
+    global_settings: [GLOBAL],
+    client_contacts: [
+      {
+        client_id: CLIENT_IDS.flyingCow,
+        kind: "own_email",
+        value: "owner.flyingcow.example",
+        forwards_to: [],
+        status: "confirmed",
+        origin: "app",
+        origin_date: "2026-11-01",
+      },
+    ],
+  });
+  await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
+  await expect(recipients(page)).toContainText("None of its own yet");
+
+  const ownEmail = page.getByRole("region", { name: "Contacts" }).getByRole("group", {
+    name: "Own email",
+  });
+  await ownEmail.getByRole("button", { name: "Change owner.flyingcow.example" }).click();
+  await ownEmail
+    .getByRole("textbox", { name: "Own email owner.flyingcow.example" })
+    .fill("owner@flyingcow.example");
+  await ownEmail.getByRole("button", { name: "Save" }).click();
+
+  const theClient = own(page, "the Client");
+  await expect(theClient).toContainText("email owner@flyingcow.example");
+  await expect(theClient).toContainText("form");
+  await expect(entries(page).first()).toHaveText(
+    /Recipient added: the Client · email owner@flyingcow\.example · form · on.*stefan@example\.com/,
+  );
+});
+
 test("switching Michael off for Flying Cow saves, shows in History, and leaves him on for every other Client", async ({
   page,
 }) => {
