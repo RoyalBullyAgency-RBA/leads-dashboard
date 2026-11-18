@@ -4,6 +4,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,
+  FLYING_COW_CALLSLING,
   fakeCall,
   fakeDelivery,
   seededCompanies,
@@ -14,11 +15,7 @@ import { leadRows, screenshots, switcher } from "./helpers";
 
 // WB Roofing is seeded as Flying Cow Roofing's; Fresh Paint Co isn't in the companies table.
 const deliveries = [
-  fakeDelivery(
-    "cow",
-    fakeCall(1, ["Flying Cow Roofing", 43373], ["WB Roofing", 13082531]),
-    "2026-10-17T15:31:20Z",
-  ),
+  fakeDelivery("cow", fakeCall(1, ...FLYING_COW_CALLSLING), "2026-10-17T15:31:20Z"),
   fakeDelivery(
     "new",
     fakeCall(2, ["Fresh Paint Co", 50009], ["Fresh Paint Spring", 13099999]),

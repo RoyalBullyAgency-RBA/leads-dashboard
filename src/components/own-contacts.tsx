@@ -1,6 +1,6 @@
 // A Client's Own email or Own phone, edited on its config page (#108): each value can be changed
 // or removed, and another added. They start "none yet"; where they are first filled from is to be
-// discussed (Stefan, 2026-10-29). The database logs each change in the Client's History.
+// discussed (2026-10-29). The database logs each change in the Client's History.
 import { useState, type FormEvent } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import {
@@ -124,7 +124,11 @@ function OwnContact({
           type="button"
           aria-label={`Change ${contact.value}`}
           disabled={busy}
-          onClick={() => setEditing(true)}
+          // From the value shown now: the contacts may have reloaded since the row was first drawn.
+          onClick={() => {
+            setValue(contact.value);
+            setEditing(true);
+          }}
           className="text-xs font-medium text-zinc-700 underline-offset-2 hover:underline disabled:opacity-40"
         >
           Change

@@ -20,6 +20,7 @@ import {
 import { getGlobalSettings, listClientContacts, listConfigChanges } from "@/lib/contacts";
 import { healthChanges, healthRows } from "@/lib/health";
 import { getJobsCrmKeySet } from "@/lib/jobs-crm";
+import { listRecipients } from "@/lib/recipients";
 import { routeMessages, type Routing } from "@/lib/routing";
 
 export const queryKeys = {
@@ -33,6 +34,7 @@ export const queryKeys = {
   configChanges: ["config_changes"],
   jobsCrmKeys: ["jobs_crm_keys"],
   globalSettings: ["global_settings"],
+  recipients: ["recipients"],
   health: ["health"],
   healthChanges: ["health_changes"],
 } as const;
@@ -76,10 +78,11 @@ export function useClientContacts() {
   });
 }
 
-// A Client's History (#108), newest first; it reloads after each change made in the app.
-export function useConfigChanges(clientId: string) {
+// A Client's History (#108), or Global's for null (#115), newest first; it reloads after each
+// change made in the app.
+export function useConfigChanges(clientId: string | null) {
   return useQuery({
-    queryKey: [...queryKeys.configChanges, clientId],
+    queryKey: [...queryKeys.configChanges, clientId ?? "global"],
     queryFn: () => listConfigChanges(clientId),
     retry: false,
   });
@@ -101,6 +104,11 @@ export function useGlobalSettings() {
     queryFn: getGlobalSettings,
     retry: false,
   });
+}
+
+// Every recipient, a Client's and Global's (#115); they reload after each change on the Global page.
+export function useRecipients() {
+  return useQuery({ queryKey: queryKeys.recipients, queryFn: listRecipients, retry: false });
 }
 
 export function useDeliveries() {

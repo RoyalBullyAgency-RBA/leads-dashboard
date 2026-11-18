@@ -7,6 +7,7 @@ import {
   rowsOfPage,
   type ApiRow,
 } from "../../supabase/functions/_shared/callsling-rows";
+import { parse } from "../../supabase/functions/_shared/callsling-api";
 
 // Pages in the shape of the history copy's (#65), with made-up rows.
 function page(list: string, rows: unknown[]) {
@@ -32,7 +33,7 @@ describe("rowsOfPage", () => {
   it("keeps each row as CallSling sent it, with its kind, ID, feed and when it was read", () => {
     const read = rowsOfPage({
       endpoint: "all-calls",
-      body: calls,
+      page: parse(calls),
       readAt: READ_AT,
       feed: "history",
     });
@@ -63,7 +64,7 @@ describe("rowsOfPage", () => {
   ] as const)("reads %s's rows", (endpoint, list, id, kind) => {
     const read = rowsOfPage({
       endpoint,
-      body: page(list, [{ [id]: "77" }]),
+      page: parse(page(list, [{ [id]: "77" }])),
       readAt: READ_AT,
       feed: "sync",
     });
@@ -77,7 +78,7 @@ describe("rowsOfPage", () => {
     // Postgres's jsonb can't hold a NUL; one text of the history copy has one.
     const read = rowsOfPage({
       endpoint: "all-text",
-      body: page("text", [{ text_id: "9", text_body: "Sandman\u0000" }]),
+      page: parse(page("text", [{ text_id: "9", text_body: "Sandman\u0000" }])),
       readAt: READ_AT,
       feed: "history",
     }) as { rows: ApiRow[] };
@@ -89,7 +90,7 @@ describe("rowsOfPage", () => {
   it("keeps a row that carries no ID", () => {
     const read = rowsOfPage({
       endpoint: "all-calls",
-      body: page("calls", [{ call_status: "completed" }, "odd"]),
+      page: parse(page("calls", [{ call_status: "completed" }, "odd"])),
       readAt: READ_AT,
       feed: "history",
     });
@@ -107,7 +108,12 @@ describe("rowsOfPage", () => {
     ["a failure", JSON.stringify({ code: 1001, message: "HTTP Token: Access denied" }), "success"],
     ["the wrong list", page("text", []), "data.calls"],
   ])("refuses a page that is %s", (_, body, problem) => {
-    const read = rowsOfPage({ endpoint: "all-calls", body, readAt: READ_AT, feed: "history" });
+    const read = rowsOfPage({
+      endpoint: "all-calls",
+      page: parse(body),
+      readAt: READ_AT,
+      feed: "history",
+    });
 
     expect(read).toEqual({ problem: expect.stringContaining(problem) });
   });

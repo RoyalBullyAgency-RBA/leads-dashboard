@@ -59,6 +59,9 @@ against our deliveries (DB):
 
 ## 3. CallSling's 1-second timeout is shorter than our cold start
 
+**Corrected 2026-10-23:** Brandon says the docs are wrong; the timeout is **10 s**, no retries, and a
+timeout does not block later deliveries (`callsling-support-2026-10-23.md`).
+
 - Docs: "Live Callsling webhook delivery has a 1-second overall timeout" and "There is no retry
   loop in this service."
 - Our receiver, GET (stores nothing), 2026-10-22 ~11:50: first request **2.51 s** (cold), then
@@ -67,8 +70,9 @@ against our deliveries (DB):
   so several finished after CallSling's 1 s, and were stored anyway (DB). So far a timeout hasn't
   lost a delivery we know of, but CallSling's own log will record those as failures, and with no
   retry a request that never reaches us is lost.
-- **Parked** (Stefan, 2026-10-22): see `../status.md`, "Parked". Revisit only if it resurfaces;
-  first option is keeping the function warm; no receiver on our own server (no extra dependency).
+- **Parked** (Stefan, 2026-10-22), then settled by the 10 s correction above. Revisit only if a
+  delivery goes missing; first option is keeping the function warm; no receiver on our own server
+  (no extra dependency).
 
 ## 4. API access: working through our relay
 

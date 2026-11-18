@@ -1,6 +1,6 @@
 // The 15-minute CallSling sync (#69): the database's timer (*_callsling_sync_timer.sql) calls this
 // with a one-time ticket, and a run reads the recent calls and texts through the relay on our
-// server (ADR 0001) and stores them as received. Its credential is the ticket, not a user sign-in,
+// server (_shared/callsling-api.ts) and stores them as received. Its credential is the ticket, not a user sign-in,
 // so JWT checking is off for it in supabase/config.toml. Each run records Health's CallSling chain
 // and signature-key rows (#98).
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -18,14 +18,18 @@ const LEASE_SECONDS = 300;
 const REQUEST_TIMEOUT_MS = 30_000;
 
 type SyncRow = {
+  recent_cycle: SyncState["recent"];
   daily_cycle: SyncState["daily"];
+  daily_first: boolean;
   daily_read_at: string | null;
   last_request_at: string | null;
   paused_until: string | null;
 };
 
 const columnsOf = (state: SyncState) => ({
+  recent_cycle: state.recent,
   daily_cycle: state.daily,
+  daily_first: state.dailyFirst,
   daily_read_at: state.dailyReadAt,
   last_request_at: state.lastRequestAt,
   paused_until: state.pausedUntil,
@@ -49,7 +53,9 @@ Deno.serve((request) =>
       const row = (data as SyncRow[] | null)?.[0];
       if (!row) return null;
       return {
+        recent: row.recent_cycle,
         daily: row.daily_cycle,
+        dailyFirst: row.daily_first,
         dailyReadAt: row.daily_read_at,
         lastRequestAt: row.last_request_at,
         pausedUntil: row.paused_until,
