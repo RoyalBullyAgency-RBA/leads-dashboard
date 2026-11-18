@@ -9,11 +9,12 @@
 -- A Global recipient switched off for one Client is a row per Client and Global recipient that is
 -- off. Nothing else about a Global recipient changes per Client.
 --
--- A Client's list gains the Client (email to its Own email, form only, on) when its first Own email
--- is added, whatever else the list holds. Own emails start empty (#122), so until then the list
--- holds only the Global recipients and any staff added. After that the Client's recipient is
--- staff's to change: changing or removing the Own email doesn't change it, and an Own email added
--- after they remove it doesn't bring it back.
+-- A Client's list gains the Client (email to its Own email, form only, on) once the Client first
+-- has an Own email that is an address, whatever else the list holds and however the Own email came
+-- to be one: added, corrected, turned from another contact or moved from another Client. Own emails
+-- start empty (#122), so until then the list holds only the Global recipients and any staff added.
+-- After that the Client's recipient is staff's to change: changing or removing the Own email
+-- doesn't change it, and an Own email added or changed after they remove it doesn't bring it back.
 --
 -- Each change is in the Client's History.
 
@@ -142,8 +143,19 @@ create table public.client_recipient_added (
 alter table public.client_recipient_added enable row level security;
 revoke all on public.client_recipient_added from public, anon, authenticated;
 
--- The Client as its own recipient, from its Own email, unless it was given one before. An address
--- that isn't one is left out rather than refusing the Own email, and the next Own email tries again.
+-- Whether an Own email is an address the Client's recipient can use, in the shape the app checks.
+create function public.is_email_address(value text)
+returns boolean
+language sql immutable
+set search_path = ''
+as $$
+  select value ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
+$$;
+revoke all on function public.is_email_address(text) from public, anon, authenticated;
+
+-- The Client as its own recipient, from its Own email, unless it was given one before. An Own email
+-- that isn't an address is left out rather than refused, and the next write that leaves the Client
+-- an Own email that is one tries again.
 create function public.seed_client_recipient(for_client uuid, own_email text)
 returns void
 language sql security definer
@@ -152,7 +164,7 @@ as $$
   with added as (
     insert into public.client_recipient_added (client_id)
     select for_client
-    where own_email ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
+    where public.is_email_address(own_email)
     on conflict (client_id) do nothing
     returning client_id
   )
@@ -173,18 +185,21 @@ end;
 $$;
 revoke all on function public.seed_client_recipient_on_own_email()
   from public, anon, authenticated;
--- After log_client_contact_change, by name, so History shows the Own email first.
+-- On every write that leaves an Own email, not only an insert (review 2 of #163, F3): an Own email
+-- corrected into an address, a contact turned into an Own email or moved to another Client. The
+-- marker keeps it to once. After log_client_contact_change, by name, so History shows the Own email
+-- first.
 create trigger seed_client_recipient
-  after insert on public.client_contacts
+  after insert or update on public.client_contacts
   for each row when (new.kind = 'own_email')
   execute function public.seed_client_recipient_on_own_email();
 
--- Clients whose Own email was set before the list existed: from their first (none live on
--- 2026-11-05).
+-- Clients whose Own email was set before the list existed: from their first that is an address
+-- (none live on 2026-11-05).
 select public.seed_client_recipient(client_id, value)
 from (
   select distinct on (client_id) client_id, value
   from public.client_contacts
-  where kind = 'own_email'
+  where kind = 'own_email' and public.is_email_address(value)
   order by client_id, created_at, value
 ) first_own_email;

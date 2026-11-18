@@ -1382,6 +1382,8 @@ if (failures.length === 0) {
         "A | removed | own_email | c13@a.example | ",
         "B | added | own_email |  | c13@a.example",
         "B | changed | status |  | c13@a.example (unconfirmed)",
+        // B's first Own email gives it its own recipient (#116); c14's below then adds none.
+        "B | added | recipient |  | the Client · email c13@a.example · form · on",
       ],
     ],
     [
@@ -2197,8 +2199,8 @@ if (failures.length === 0) {
   // A Client's recipients (#116). A signed-in user adds, changes and removes a Client's own
   // recipients, and switches a Global recipient off for one Client: a row per Client and Global
   // recipient that is off. A Client's list gains the Client (email to its Own email, form only, on)
-  // when an Own email is added while the Client has no recipient of its own. Each change is logged
-  // under the Client, with who and when.
+  // once, when it first has an Own email that is an address. Each change is logged under the Client,
+  // with who and when.
   const C = "00000000-0000-0000-0000-00000000e116";
   const D = "00000000-0000-0000-0000-00000000f116";
   named[C] = "C";
@@ -2393,7 +2395,9 @@ if (failures.length === 0) {
     if (list !== "[]")
       fail(`an Own email changed after the Client's recipient was added or removed left ${list}`);
   } catch (error) {
-    fail(`an Own email corrected in the app didn't give the Client its recipient: ${error.message}`);
+    fail(
+      `an Own email corrected in the app didn't give the Client its recipient: ${error.message}`,
+    );
   }
   try {
     await db.query(`insert into public.clients (id, name) values ($1, 'Recipients G')`, [G]);
