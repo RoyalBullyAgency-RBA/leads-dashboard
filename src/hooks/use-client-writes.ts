@@ -1,12 +1,19 @@
 // Changes to Clients and their config, and to the Global recipients, made in the app (#29, #108,
-// #109, #115, #118). Each one reloads what it
+// #109, #111, #115, #118). Each one reloads what it
 // changed after it lands, so the list, the switcher and the Client's view show it at once (#27,
 // "Refresh"), and the History, where the database logs every config change. A refused one reloads
 // them too, since the usual reason is a Client changed elsewhere meanwhile.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/hooks/use-routing";
 import { addClient, renameClient, setBusinessDetail, setClientActive } from "@/lib/clients";
-import { addOwnContact, changeOwnContact, removeOwnContact } from "@/lib/contacts";
+import {
+  addDomain,
+  addOwnContact,
+  changeDomain,
+  changeOwnContact,
+  removeDomain,
+  removeOwnContact,
+} from "@/lib/contacts";
 import { changeJobsCrm, removeJobsCrmKey, setJobsCrmKey } from "@/lib/jobs-crm";
 import { addGlobalRecipient, changeRecipient, switchRecipient } from "@/lib/recipients";
 
@@ -30,6 +37,9 @@ export const useSetClientActive = () => useConfigWrite(setClientActive, queryKey
 export const useAddOwnContact = () => useConfigWrite(addOwnContact, queryKeys.clientContacts);
 export const useChangeOwnContact = () => useConfigWrite(changeOwnContact, queryKeys.clientContacts);
 export const useRemoveOwnContact = () => useConfigWrite(removeOwnContact, queryKeys.clientContacts);
+export const useAddDomain = () => useConfigWrite(addDomain, queryKeys.clientDomains);
+export const useChangeDomain = () => useConfigWrite(changeDomain, queryKeys.clientDomains);
+export const useRemoveDomain = () => useConfigWrite(removeDomain, queryKeys.clientDomains);
 export const useChangeJobsCrm = () => useConfigWrite(changeJobsCrm, queryKeys.clients);
 export const useSetJobsCrmKey = () => useConfigWrite(setJobsCrmKey, queryKeys.jobsCrmKeys);
 export const useRemoveJobsCrmKey = () => useConfigWrite(removeJobsCrmKey, queryKeys.jobsCrmKeys);

@@ -8,10 +8,13 @@
 // under campaign and company (#110), so they mirror CallSling.
 // So is what it gets from Global (#56): the Global recipients and the spam check, changed on the
 // Global page (#115). Its Jobs CRM is edited here, and its key set but never shown again (#118).
+// Its domains are edited here (#111), and its business details list its Client sites: its
+// domains with a Client-site role.
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useId, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { BusinessDetails, InactiveBadge } from "@/components/business-details";
+import { ClientDomains } from "@/components/client-domains";
 import { ClientFlag } from "@/components/client-flag";
 import { ClientNameForm } from "@/components/client-name-form";
 import { ConfigHistory } from "@/components/config-history";
@@ -27,19 +30,22 @@ import {
   useCallSlingCompanies,
   useCallSlingNumbers,
   useClientContacts,
+  useClientDomains,
   useClients,
   useGlobalSettings,
   useRecipients,
   useRouting,
 } from "@/hooks/use-routing";
-import type { CallSlingCompany } from "@/lib/clients";
+import type { CallSlingCompany, Client } from "@/lib/clients";
 import {
   clientContacts,
+  clientDomains,
   readFrom,
   type CallSlingPlace,
   type ClientContactView,
   type Contact,
   type ContactField,
+  type DomainRow,
   type GlobalSettings,
 } from "@/lib/contacts";
 import { globalRecipients, type RecipientRow } from "@/lib/recipients";
@@ -60,6 +66,7 @@ function ConfigPage() {
   const recipients = useRecipients();
   const apiRows = useApiRows();
   const numbers = useCallSlingNumbers();
+  const domains = useClientDomains();
   const { routing, error: routingError } = useRouting();
   const client = clients.data?.find((c) => c.id === clientId);
   // The contacts, the Facade phones CallSling lists or routing has seen, and what the Client gets
@@ -105,7 +112,16 @@ function ConfigPage() {
           label="Business details"
           hint="Who the Client is, and whether we still work for it. Each change is kept in History."
         >
-          <BusinessDetails client={client} />
+          <BusinessDetails
+            client={client}
+            clientSites={
+              <ClientSites
+                clientId={client.id}
+                domains={domains.data ?? null}
+                error={domains.error ? errorMessage(domains.error) : null}
+              />
+            }
+          />
         </Field>
         <CallSlingField
           companies={companies.data?.filter((c) => c.client_id === client.id) ?? null}
@@ -120,6 +136,12 @@ function ConfigPage() {
           settings={view?.fromGlobal ?? null}
           recipients={recipients.data ? globalRecipients(recipients.data) : null}
           error={viewError || recipients.error ? errorMessage(viewError ?? recipients.error) : null}
+        />
+        <DomainsField
+          clientId={client.id}
+          domains={domains.data ?? null}
+          clients={clients.data}
+          error={domains.error ? errorMessage(domains.error) : null}
         />
         <Field
           label="Jobs CRM"
@@ -292,6 +314,72 @@ function FromGlobalField({
       >
         See the Global page
       </Link>
+    </Field>
+  );
+}
+
+// Its Client sites (#102, story 8): the domains with a Client-site role, or "None yet" for a
+// Client with none, which is as complete a page as any. A line of its business details, changed
+// under Domains.
+function ClientSites({
+  clientId,
+  domains,
+  error,
+}: {
+  clientId: string;
+  domains: DomainRow[] | null;
+  error: string | null;
+}) {
+  let sites: ReactNode;
+  if (error) sites = <LoadError message={error} />;
+  else if (!domains) sites = <p className="text-sm text-zinc-400">Loading…</p>;
+  else {
+    const { clientSites } = clientDomains(domains, clientId);
+    sites =
+      clientSites.length === 0 ? (
+        <p className="text-sm italic text-zinc-500">None yet</p>
+      ) : (
+        <ul className="space-y-1">
+          {clientSites.map((site) => (
+            <li key={site} className="font-mono text-sm wrap-break-word">
+              {site}
+            </li>
+          ))}
+        </ul>
+      );
+  }
+  return (
+    <>
+      {sites}
+      <p className="mt-0.5 text-xs text-zinc-500">
+        Its domains with a Client-site role, changed under Domains.
+      </p>
+    </>
+  );
+}
+
+// The Client's domains, edited here (#111), with who to ask before changing one.
+function DomainsField({
+  clientId,
+  domains,
+  clients,
+  error,
+}: {
+  clientId: string;
+  domains: DomainRow[] | null;
+  clients: Client[];
+  error: string | null;
+}) {
+  let shown: ReactNode;
+  if (error) shown = <LoadError message={error} />;
+  else if (!domains) shown = <p className="text-sm text-zinc-400">Loading…</p>;
+  else shown = <ClientDomains clientId={clientId} rows={domains} clients={clients} />;
+  return (
+    <Field
+      label="Domains"
+      hint="Who owns each one, controls its DNS and hosts its mail: who to ask before changing it. Edited here, and each change is kept in History."
+    >
+      {shown}
     </Field>
   );
 }

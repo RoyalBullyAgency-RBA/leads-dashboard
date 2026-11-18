@@ -1,8 +1,9 @@
 // A Client's business details on its config page (#109, spec #102 stories 6–9, 11, 15): whether
 // Royal Bully still works for it, its trade, its service area and its owner's name, each "None yet"
 // until typed. A Client with no Client site and no CallSling company has them all the same. The
-// database logs each change in the Client's History.
-import { useId, useState, type FormEvent } from "react";
+// database logs each change in the Client's History. Its Client sites are a line here too, shown
+// only, since they are its domains with a Client-site role and changed under Domains (#111).
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { useSetBusinessDetail, useSetClientActive } from "@/hooks/use-client-writes";
 import { errorMessage } from "@/hooks/use-routing";
@@ -17,18 +18,25 @@ const SECONDARY =
 const LINK =
   "text-xs font-medium text-zinc-700 underline-offset-2 hover:underline disabled:opacity-40";
 
-export function BusinessDetails({ client }: { client: Client }) {
+export function BusinessDetails({
+  client,
+  clientSites,
+}: {
+  client: Client;
+  clientSites: ReactNode;
+}) {
   return (
     <div className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
       <ActiveLine client={client} />
       {businessDetails(client).map((detail) => (
         <DetailLine key={detail.key} client={client} detail={detail} />
       ))}
+      <Line label="Client sites">{clientSites}</Line>
     </div>
   );
 }
 
-function Line({ label, children }: { label: string; children: React.ReactNode }) {
+function Line({ label, children }: { label: string; children: ReactNode }) {
   const heading = useId();
   return (
     <div
