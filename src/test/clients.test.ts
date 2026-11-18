@@ -12,6 +12,9 @@ function client(more: Partial<Client> = {}): Client {
     service_area: null,
     owner_name: null,
     created_at: "2026-10-18T12:00:00Z",
+    jobs_crm: null,
+    jobs_intake: "unknown",
+    jobs_access: "none",
     ...more,
   };
 }

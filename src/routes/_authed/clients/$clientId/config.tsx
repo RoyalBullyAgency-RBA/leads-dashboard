@@ -7,8 +7,9 @@
 // Facade phones are every number CallSling lists for its CallSling companies, active or inactive,
 // under campaign and company (#110), so they mirror CallSling.
 // So is what it gets from Global (#56): the Global recipients and the spam check, changed on the
-// Global page (#115). Its domains are edited here (#111), and its business details list its Client
-// sites: its domains with a Client-site role.
+// Global page (#115). Its Jobs CRM is edited here, and its key set but never shown again (#118).
+// Its domains are edited here (#111), and its business details list its Client sites: its
+// domains with a Client-site role.
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useId, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
@@ -19,6 +20,7 @@ import { ClientNameForm } from "@/components/client-name-form";
 import { ConfigHistory } from "@/components/config-history";
 import { RecipientList } from "@/components/global-recipients";
 import { GlobalSettingsList } from "@/components/global-settings";
+import { JobsCrmSettings } from "@/components/jobs-crm";
 import { LoadError } from "@/components/message-list";
 import { NotAClient } from "@/components/not-a-client";
 import { OwnContacts } from "@/components/own-contacts";
@@ -141,6 +143,12 @@ function ConfigPage() {
           clients={clients.data}
           error={domains.error ? errorMessage(domains.error) : null}
         />
+        <Field
+          label="Jobs CRM"
+          hint="Where the Client keeps its own work, how its Jobs reach us, and our access."
+        >
+          <JobsCrmSettings client={client} />
+        </Field>
         <Field label="History" hint="Every change to this Client's config, newest first.">
           <ConfigHistory clientId={client.id} />
         </Field>

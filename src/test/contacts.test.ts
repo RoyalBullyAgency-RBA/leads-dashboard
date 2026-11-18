@@ -391,6 +391,42 @@ describe("configHistory", () => {
     ]);
   });
 
+  it("says what a Client's Jobs CRM, how Jobs come in and our access changed to", () => {
+    const client = { table_name: "clients", row_id: FLYING_COW, change: "changed" as const };
+    const history = configHistory(
+      [
+        entry(1, { ...client, field: "jobs_crm", after: "AccuLynx" }),
+        entry(2, { ...client, field: "jobs_intake", before: "unknown", after: "API" }),
+        entry(3, { ...client, field: "jobs_access", before: "none", after: "asked" }),
+        entry(4, { ...client, field: "jobs_crm", before: "AccuLynx", after: null }),
+      ],
+      FLYING_COW,
+    );
+    expect(history.map((e) => e.what)).toEqual([
+      "Jobs CRM cleared, was AccuLynx",
+      "Our access to the Jobs CRM changed from none to asked",
+      "How Jobs come in changed from unknown to API",
+      "Jobs CRM set to AccuLynx",
+    ]);
+  });
+
+  it("says a Jobs CRM key was set or removed, and never what it was", () => {
+    const key = { table_name: "jobs_crm_keys", row_id: FLYING_COW, field: "jobs_crm_key" };
+    const history = configHistory(
+      [
+        entry(1, { ...key, change: "added", after: "set" }),
+        entry(2, { ...key, change: "changed", before: "set", after: "set" }),
+        entry(3, { ...key, change: "removed", before: "set" }),
+      ],
+      FLYING_COW,
+    );
+    expect(history.map((e) => e.what)).toEqual([
+      "Jobs CRM key removed",
+      "Jobs CRM key set",
+      "Jobs CRM key set",
+    ]);
+  });
+
   it("says when a contact's status changed, outside the app", () => {
     const history = configHistory(
       [

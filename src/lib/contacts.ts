@@ -521,6 +521,9 @@ const FIELD_LABELS: Record<string, string> = {
   domain_owner: "Domain owner",
   domain_dns: "Domain DNS control",
   domain_mail: "Domain mail host",
+  jobs_crm: "Jobs CRM",
+  jobs_intake: "How Jobs come in",
+  jobs_access: "Our access to the Jobs CRM",
 };
 // A field another table logs under a name already taken above, by table and field.
 const TABLE_FIELD_LABELS: Record<string, string> = {
@@ -545,6 +548,8 @@ function changeText({ table_name, field, change, before, after }: ConfigChangeRo
   if (change === "server read") return `Read from our servers, ${dayMonth(after ?? "")}`;
   if (table_name === "clients" && field === "name" && change === "added")
     return `Added as a Client named ${after}`;
+  // The database logs a key as "set" or "removed", never the key itself (#118).
+  if (field === "jobs_crm_key") return `Jobs CRM key ${change === "removed" ? "removed" : "set"}`;
   // The database logs whether a Client is active as "active" or "inactive" (#109).
   if (table_name === "clients" && field === "active")
     return after === "inactive" ? "Marked inactive" : "Marked active";

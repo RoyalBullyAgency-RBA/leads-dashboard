@@ -3,11 +3,13 @@
 // by its company ID (#67). See supabase/migrations/*_clients.sql and *_by_company_id.sql.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import type { JobsCrm } from "@/lib/jobs-crm";
 
 // The generated Database types don't know these tables yet; Lovable regenerates them on sync.
 const db = () => supabase as unknown as SupabaseClient;
 
-export type Client = {
+// With its Jobs CRM, how its Jobs come in and our access (#118).
+export type Client = JobsCrm & {
   id: string;
   name: string;
   // An open question about the Client, shown as a flag until it is settled.
@@ -76,7 +78,8 @@ export type CallSlingNumber = {
   source: string | null;
 };
 
-const CLIENT_COLUMNS = "id, name, flag, active, trade, service_area, owner_name, created_at";
+const CLIENT_COLUMNS =
+  "id, name, flag, active, trade, service_area, owner_name, created_at, jobs_crm, jobs_intake, jobs_access";
 
 // Alphabetical, as the switcher and the Clients list show them.
 export async function listClients(): Promise<Client[]> {
