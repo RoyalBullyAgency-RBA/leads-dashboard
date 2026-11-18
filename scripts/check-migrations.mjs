@@ -143,7 +143,14 @@ const BEFORE = {
     insert into public.recipients (client_id, name, how, address, channels)
     values ('00000000-0000-0000-0000-00000000c116', 'Office', 'text', '(214) 555-0162', '{text}');
     insert into public.client_contacts (client_id, kind, value)
-    values ('00000000-0000-0000-0000-00000000c116', 'own_email', 'owner@c116.example')`,
+    values ('00000000-0000-0000-0000-00000000c116', 'own_email', 'owner@c116.example');
+    insert into public.clients (id, name)
+    values ('00000000-0000-0000-0000-0000000bf116', 'First Own email not an address');
+    insert into public.client_contacts (client_id, kind, value, created_at)
+    values
+      ('00000000-0000-0000-0000-0000000bf116', 'own_email', 'owner.bf116.example',
+       now() - interval '1 day'),
+      ('00000000-0000-0000-0000-0000000bf116', 'own_email', 'owner@bf116.example', now())`,
 };
 
 for (const file of readdirSync(dir)
@@ -2291,6 +2298,17 @@ if (failures.length === 0) {
   } catch (error) {
     fail(`a Client with a recipient and an Own email before the list failed: ${error.message}`);
   }
+  // Its first Own email that is an address, when an earlier one isn't (review 2 of #163, F3).
+  try {
+    const got = JSON.stringify(await ownRecipients("00000000-0000-0000-0000-0000000bf116"));
+    const want = JSON.stringify([theClient("owner@bf116.example")]);
+    if (got !== want)
+      fail(
+        `a Client whose first Own email isn't an address started its recipients as ${got}, not ${want}`,
+      );
+  } catch (error) {
+    fail(`a Client whose first Own email isn't an address failed: ${error.message}`);
+  }
   try {
     await db.query(`insert into public.clients (id, name) values ($1, 'Recipients E')`, [E]);
     await signedIn(
@@ -2324,6 +2342,90 @@ if (failures.length === 0) {
       fail(`an Own email added after the Client's recipient was removed left ${list}`);
   } catch (error) {
     fail(`an Own email added beside another recipient failed: ${error.message}`);
+  }
+
+  // The Client's recipient is added when its Own email first becomes an address, however that
+  // happens (review 2 of #163, F3): an Own email that isn't one, corrected by Change → Save; a
+  // contact turned into an Own email, or moved to the Client from one that has its recipient,
+  // outside the app. Still once: a later change, or one after staff remove it, adds nothing.
+  const F = "00000000-0000-0000-0000-00000000a116";
+  const G = "00000000-0000-0000-0000-00000000b116";
+  const H = "00000000-0000-0000-0000-0000000ab116";
+  named[F] = "F";
+  named[G] = "G";
+  named[H] = "H";
+  try {
+    await db.query(`insert into public.clients (id, name) values ($1, 'Recipients F')`, [F]);
+    await db.query(
+      `insert into public.client_contacts (client_id, kind, value)
+       values ($1, 'own_email', 'owner.client.example')`,
+      [F],
+    );
+    const before = JSON.stringify(await ownRecipients(F));
+    if (before !== "[]") fail(`an Own email that isn't an address gave the recipients ${before}`);
+    const since = await lastEntry();
+    await signedIn(
+      `update public.client_contacts set value = 'owner@client.example'
+       where client_id = $1 and kind = 'own_email'`,
+      [F],
+    );
+    const rows = await clientRecipientsLog(since);
+    const got = JSON.stringify(rows.map(asText));
+    const want = JSON.stringify([
+      "F | added | recipient |  | the Client · email owner@client.example · form · on",
+    ]);
+    if (got !== want)
+      fail(`an Own email corrected in the app gave the recipients ${got}, not ${want}`);
+    if (rows.some((e) => e.changed_by !== "stefan@example.com"))
+      fail("the Client's recipient from an Own email corrected in the app didn't name who did it");
+    await signedIn(
+      `update public.client_contacts set value = 'boss@client.example'
+       where client_id = $1 and kind = 'own_email'`,
+      [F],
+    );
+    await signedIn(`delete from public.recipients where client_id = $1`, [F]);
+    await signedIn(
+      `update public.client_contacts set value = 'again@client.example'
+       where client_id = $1 and kind = 'own_email'`,
+      [F],
+    );
+    const list = JSON.stringify(await ownRecipients(F));
+    if (list !== "[]")
+      fail(`an Own email changed after the Client's recipient was added or removed left ${list}`);
+  } catch (error) {
+    fail(`an Own email corrected in the app didn't give the Client its recipient: ${error.message}`);
+  }
+  try {
+    await db.query(`insert into public.clients (id, name) values ($1, 'Recipients G')`, [G]);
+    await db.query(`insert into public.clients (id, name) values ($1, 'Recipients H')`, [H]);
+    await db.query(
+      `insert into public.client_contacts (client_id, kind, value)
+       values ($1, 'own_phone', '(214) 555-0170'), ($2, 'own_email', 'owner@h.example')`,
+      [G, F],
+    );
+    await db.query(
+      `update public.client_contacts set kind = 'own_email', value = 'office@g.example'
+       where client_id = $1 and kind = 'own_phone'`,
+      [G],
+    );
+    await db.query(
+      `update public.client_contacts set client_id = $1 where value = 'owner@h.example'`,
+      [H],
+    );
+    const got = JSON.stringify([
+      await ownRecipients(F),
+      await ownRecipients(G),
+      await ownRecipients(H),
+    ]);
+    const want = JSON.stringify([
+      [],
+      [theClient("office@g.example")],
+      [theClient("owner@h.example")],
+    ]);
+    if (got !== want)
+      fail(`an Own email turned or moved outside the app gave the recipients ${got}, not ${want}`);
+  } catch (error) {
+    fail(`an Own email turned or moved outside the app failed: ${error.message}`);
   }
 
   // A signed-in user adds, changes and removes a Client's own recipient.
