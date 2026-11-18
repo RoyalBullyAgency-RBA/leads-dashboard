@@ -1,10 +1,11 @@
 // The agency view's Clients list (#28), where signing in lands: every Client, Royal Bully
 // included, with what is connected to it and how many Messages it has. Clients are added here
-// by name, and renamed here or on their config page (#29).
+// by name, and renamed here or on their config page (#29). An inactive Client is marked so (#109).
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Pencil, Settings } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
+import { InactiveBadge } from "@/components/business-details";
 import { ClientFlag } from "@/components/client-flag";
 import { ClientNameForm } from "@/components/client-name-form";
 import { FieldProblem } from "@/components/field-problem";
@@ -12,6 +13,7 @@ import { LoadError } from "@/components/message-list";
 import { useAddClient } from "@/hooks/use-client-writes";
 import { errorMessage, useCallSlingCompanies, useClients, useRouting } from "@/hooks/use-routing";
 import { clientNameProblem, type CallSlingCompany, type Client } from "@/lib/clients";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/clients/")({
   head: () => ({ meta: [{ title: "Clients · Leads Dashboard" }] }),
@@ -102,13 +104,19 @@ function ClientRow({
         ) : (
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
-              <Link
-                to="/clients/$clientId"
-                params={{ clientId: client.id }}
-                className="font-medium text-zinc-900 hover:underline"
-              >
-                {client.name}
-              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  to="/clients/$clientId"
+                  params={{ clientId: client.id }}
+                  className={cn(
+                    "font-medium hover:underline",
+                    client.active ? "text-zinc-900" : "text-zinc-500",
+                  )}
+                >
+                  {client.name}
+                </Link>
+                {!client.active && <InactiveBadge />}
+              </div>
               {client.flag && <ClientFlag flag={client.flag} />}
             </div>
             <button

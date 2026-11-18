@@ -19,7 +19,25 @@ export type FakeClient = {
   id: string;
   name: string;
   flag: string | null;
+  // Whether Royal Bully still works for it, and its business details (#109).
+  active: boolean;
+  trade: string | null;
+  service_area: string | null;
+  owner_name: string | null;
   created_at: string;
+  // Its Jobs CRM (#118): null is unknown.
+  jobs_crm: string | null;
+  jobs_intake: "API" | "manual export" | "unknown";
+  jobs_access: "none" | "asked" | "have access";
+};
+
+// A Client's Jobs CRM key (supabase/migrations/*_jobs_crm.sql). The browser can't read the table;
+// it sets and removes a key through the database's functions, which answer only when and by whom.
+export type FakeJobsCrmKey = {
+  client_id: string;
+  key: string;
+  set_at: string;
+  set_by: string | null;
 };
 
 export type FakeCompany = {
@@ -215,6 +233,8 @@ export type FakeTables = {
   config_changes: FakeConfigChange[];
   // Empty unless a test gives it its row: the browser can't write to it either (#56).
   global_settings: FakeGlobalSettings[];
+  // Empty unless a test gives it rows. No browser reads or writes it: the key functions do (#118).
+  jobs_crm_keys: FakeJobsCrmKey[];
   // Michael, seeded from the Global forward as the database seeds him, unless a test gives rows.
   // The browser adds and changes recipients, and removes a Client's own (#115, #116). An Own email
   // added while its Client has no recipient of its own adds the Client, as the database does.
@@ -293,6 +313,14 @@ export function fakeCall(
 }
 
 // Fixed ids, so a test can open a Client's address directly.
+// Flying Cow Roofing's CallSling company and its campaign, WB Roofing: [company, campaign], each
+// [name, ID], to spread into fakeCall. The company seededCompanies links to Flying Cow, and the one
+// most tests' calls come from, named once here (#159).
+export const FLYING_COW_CALLSLING: [[name: string, id: number], [name: string, id: number]] = [
+  ["Flying Cow Roofing", 43373],
+  ["WB Roofing", 13082531],
+];
+
 export const CLIENT_IDS = {
   anderson: "c0000000-0000-4000-8000-000000000001",
   art: "c0000000-0000-4000-8000-000000000002",
@@ -311,6 +339,9 @@ export const CLIENT_IDS = {
   trinity: "c0000000-0000-4000-8000-000000000015",
 } as const;
 
+// A Client's Jobs CRM before anyone records it, as the columns' defaults are (#118).
+const JOBS_CRM_UNKNOWN = { jobs_crm: null, jobs_intake: "unknown", jobs_access: "none" } as const;
+
 const ART_FLAG = "Two CallSling companies with this name ring different phones. One Client or two?";
 
 // The same Clients and links as the seed in supabase/migrations/*_clients.sql, plus the Clients with
@@ -320,7 +351,12 @@ export function seededClients(): FakeClient[] {
     id,
     name,
     flag,
+    active: true,
+    trade: null,
+    service_area: null,
+    owner_name: null,
     created_at: "2026-10-18T12:00:00Z",
+    ...JOBS_CRM_UNKNOWN,
   });
   const ids = CLIENT_IDS;
   return [
@@ -359,6 +395,7 @@ export function seededCompanies(): FakeCompany[] {
     client_id: clientId,
   });
   const ids = CLIENT_IDS;
+  const [[cowName, cowId], [wbName, wbId]] = FLYING_COW_CALLSLING;
   return [
     company("42140", "Anderson Plumbing", "13080964", "Anderson Plumbing", ids.anderson),
     company("43545", "Art Electric & HVAC", "13082737", "Art Electric & HVAC", ids.art),
@@ -382,7 +419,7 @@ export function seededCompanies(): FakeCompany[] {
     company("43220", "Nu Sunn", "13082339", "Nu Sunn", ids.nuSunn),
     company("36147", "RoyalBully Agency", "13074392", "RoyalBully Agency", ids.royalBully),
     company("43497", "Trake Construction", "13082681", "Trake Construction", ids.trake),
-    company("43373", "Flying Cow Roofing", "13082531", "WB Roofing", ids.flyingCow),
+    company(String(cowId), cowName, String(wbId), wbName, ids.flyingCow),
   ];
 }
 
@@ -397,6 +434,9 @@ const SIGNED_IN_EMAIL = "stefan@example.com";
 // When the database stamps a change made in a test: its own clock, not the browser's fixed "now",
 // and after the server read the tests give (29 Oct). Noon Central on Wednesday 4 Nov 2026.
 export const E2E_CHANGED_AT = new Date("2026-11-04T18:00:00Z");
+
+// The most rows the database returns for one request (Supabase's max rows).
+const MAX_ROWS = 1000;
 
 // The server read's entry for each Client and day its rows hold, as the migration enters the reads
 // already held.
@@ -476,7 +516,7 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       id: Math.max(0, ...log.map((e) => e.id)) + 1,
       client_id: clientId == null ? null : String(clientId),
       table_name: table,
-      row_id: String(row["id"] ?? row["company_id"] ?? row["recipient_id"]),
+      row_id: String(row["id"] ?? row["company_id"] ?? row["recipient_id"] ?? row["client_id"]),
       field,
       change,
       before: from == null ? null : String(from),
@@ -492,13 +532,32 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       entry(row["client_id"], kind, "changed", before["value"], after["value"]);
   }
   if (table === "clients") {
-    if (!before) {
-      entry(row["id"], "name", "added", null, after!["name"]);
-      if (after!["flag"] != null) entry(row["id"], "flag", "changed", null, after!["flag"]);
-    } else
-      for (const field of ["name", "flag"])
-        if (before[field] !== after![field])
-          entry(row["id"], field, "changed", before[field], after![field]);
+    // Whether a Client is active is logged as "active" or "inactive" (#109).
+    const logged = (r: Row | undefined, field: string) =>
+      field === "active" && r ? (r["active"] ? "active" : "inactive") : (r?.[field] ?? null);
+    // A Client added is logged by its name, then with what it was added with: a flag, inactive,
+    // or a detail.
+    if (!before) entry(row["id"], "name", "added", null, after!["name"]);
+    for (const field of CLIENT_LOGGED) {
+      if (!before && field === "name") continue;
+      const from = before ? logged(before, field) : field === "active" ? "active" : null;
+      const to = logged(after, field);
+      if (from !== to) entry(row["id"], field, "changed", before ? from : null, to);
+    }
+    // The Jobs CRM columns, by a trigger of their own that fires after the one above
+    // (*_jobs_crm.sql, #118): a Client added is logged with any not at its default.
+    for (const field of JOBS_CRM_LOGGED) {
+      const from = before ? (before[field] ?? null) : JOBS_CRM_UNKNOWN[field];
+      const to = after![field] ?? null;
+      if (from !== to) entry(row["id"], field, "changed", from, to);
+    }
+  }
+  // A key is logged as "set" or "removed", never the key (#118).
+  if (table === "jobs_crm_keys") {
+    if (!before) entry(row["client_id"], "jobs_crm_key", "added", null, "set");
+    else if (!after) entry(row["client_id"], "jobs_crm_key", "removed", "set", null);
+    else if (before["key"] !== after["key"])
+      entry(row["client_id"], "jobs_crm_key", "changed", "set", "set");
   }
   if (table === "callsling_companies" && before?.["client_id"] !== row["client_id"]) {
     const company = `${String(row["company_name"])} (Company ${String(row["company_id"])})`;
@@ -556,6 +615,10 @@ function seedClientRecipient(backend: FakeBackend, table: string, row: Row) {
   logConfigChange(backend, "recipients", undefined, recipient);
 }
 
+// The Client columns its History logs, in the trigger's order (*_client_business_details.sql).
+const CLIENT_LOGGED = ["name", "flag", "active", "trade", "service_area", "owner_name"];
+const JOBS_CRM_LOGGED = ["jobs_crm", "jobs_intake", "jobs_access"] as const;
+
 // The contacts' row-level security: the browser writes only the Own emails and Own phones typed in
 // the app; the recipients': any, but it removes only a Client's own (#116). A row it may not write
 // is hidden from a change or removal, as Postgres hides it.
@@ -569,8 +632,9 @@ const browserWrites = (table: string, row: Row, method: string) => {
 
 // The database's grants, where they are narrower than the table: the browser names a contact's
 // Client, kind and value and later changes its value alone; it names a new recipient's Client but
-// never changes one's (#116); it adds a switch-off by its Client and recipient; and it only reads
-// the History, which its triggers write (*_config_history.sql). Postgres refuses the whole write.
+// never changes one's (#116); it adds a switch-off by its Client and recipient; it only reads the
+// History, which its triggers write (*_config_history.sql); and it writes no Jobs CRM key (#118).
+// Postgres refuses the whole write.
 const RECIPIENT_COLUMNS = ["name", "how", "address", "channels", "switched_on"];
 const GRANTED_COLUMNS: Record<string, Record<string, string[]>> = {
   client_contacts: { POST: ["client_id", "kind", "value"], PATCH: ["value"] },
@@ -581,7 +645,7 @@ const GRANTED_COLUMNS: Record<string, Record<string, string[]>> = {
 const DELETABLE = ["client_contacts", "recipients", "global_recipients_off"];
 // A read never gets here.
 function refusedByGrant(table: string, method: string, body: unknown): boolean {
-  if (table === "config_changes") return true;
+  if (table === "config_changes" || table === "jobs_crm_keys") return true;
   const granted = GRANTED_COLUMNS[table]?.[method];
   if (!granted) return false;
   const rows = (Array.isArray(body) ? body : [body ?? {}]) as Row[];
@@ -604,6 +668,7 @@ export async function signedInWith(
       callsling_companies: seededCompanies(),
       callsling_numbers: [],
       global_settings: [],
+      jobs_crm_keys: [],
       callsling_api_rows: [],
       callsling_sync: [],
       callsling_recordings: [],
@@ -645,6 +710,8 @@ export async function signedInWith(
     const url = new URL(route.request().url());
     const table = /^\/rest\/v1\/([a-z_]+)$/.exec(url.pathname)?.[1];
     if (held && !["GET", "HEAD"].includes(route.request().method())) await held;
+    const rpc = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(url.pathname)?.[1];
+    if (rpc) return answerRpc(route, backend, rpc);
     if (table && table in backend.tables) return answerTable(route, backend, table, url);
     if (url.pathname.startsWith("/storage/v1/")) return answerStorage(route, backend, url);
     if (url.pathname === "/auth/v1/user") return route.fulfill({ json: user });
@@ -704,7 +771,7 @@ function answerStorage(route: Route, backend: FakeBackend, url: URL) {
 // filters, offset
 // and limit paging, inserts, upserts (`on_conflict` with merge-duplicates), updates, and removals
 // of contacts. Any other
-// filter is refused, so a test can't pass on rows the real database wouldn't send (Sol's review
+// filter is refused, so a test can't pass on rows the real database wouldn't send (review
 // of #88: texts were filtered out live, but not here). Rows come back in `order`'s order
 // (`col.desc,other`), so a limited read gets the rows the database would send (#96: Health's latest
 // changes).
@@ -734,9 +801,16 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
   const answer = (found: Row[]) =>
     route.fulfill({ status: method === "POST" ? 201 : 200, json: one ? found[0] : found });
 
+  // No browser role reads the keys (#118): Postgres refuses the whole read.
+  if (table === "jobs_crm_keys")
+    return route.fulfill({
+      status: 403,
+      json: { code: "42501", message: `permission denied for table ${table}` },
+    });
   if (method === "GET" || method === "HEAD") {
     const offset = Number(url.searchParams.get("offset") ?? 0);
-    const limit = Number(url.searchParams.get("limit") ?? rows.length);
+    // Lovable Cloud answers a read with 1000 rows at most, however many it asks for.
+    const limit = Math.min(Number(url.searchParams.get("limit") ?? rows.length), MAX_ROWS);
     const found = ordered(rows.filter(matches), url.searchParams.get("order"));
     return answer(found.slice(offset, offset + limit));
   }
@@ -768,7 +842,12 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
         ? {
             id: crypto.randomUUID(),
             flag: null,
+            active: true,
+            trade: null,
+            service_area: null,
+            owner_name: null,
             created_at: new Date().toISOString(),
+            ...JOBS_CRM_UNKNOWN,
           }
         : {}),
       // The defaults of a recipient added in the app: Global, every Channel, on.
@@ -830,6 +909,52 @@ function answerTable(route: Route, backend: FakeBackend, table: string, url: URL
     return answer(removed);
   }
   return route.fulfill({ status: 405, json: { message: `${method} isn't faked` } });
+}
+
+// The Jobs CRM key's functions (supabase/migrations/*_jobs_crm.sql, #118), called as PostgREST's
+// `rpc/<name>`. Setting or removing a key is recorded in `writes` as `rpc/<name>`; reading when it
+// was set isn't a write. The same key again changes nothing, as in the database.
+function answerRpc(route: Route, backend: FakeBackend, name: string) {
+  const args = (route.request().postDataJSON() ?? {}) as Row;
+  const keys = backend.tables.jobs_crm_keys;
+  const client = String(args["client"]);
+  const held = () => keys.find((k) => k.client_id === client);
+  const keySet = () => {
+    const k = held();
+    return k ? [{ set_at: k.set_at, set_by: k.set_by }] : [];
+  };
+  if (name === "jobs_crm_key_set") return route.fulfill({ json: keySet() });
+  if (name === "set_jobs_crm_key") {
+    backend.writes.push({ table: `rpc/${name}`, method: "POST", filters: {}, body: args });
+    const typed = String(args["jobs_crm_key"] ?? "").trim();
+    if (!typed)
+      return route.fulfill({
+        status: 400,
+        json: { code: "22023", message: "Type the Jobs CRM key." },
+      });
+    const stamp = { set_at: E2E_CHANGED_AT.toISOString(), set_by: SIGNED_IN_EMAIL };
+    const existing = held();
+    if (!existing) {
+      const added = { client_id: client, key: typed, ...stamp };
+      keys.push(added);
+      logConfigChange(backend, "jobs_crm_keys", undefined, added);
+    } else if (existing.key !== typed) {
+      const before = { ...existing };
+      Object.assign(existing, { key: typed, ...stamp });
+      logConfigChange(backend, "jobs_crm_keys", before, existing);
+    }
+    return route.fulfill({ json: keySet() });
+  }
+  if (name === "remove_jobs_crm_key") {
+    backend.writes.push({ table: `rpc/${name}`, method: "POST", filters: {}, body: args });
+    const existing = held();
+    if (existing) {
+      keys.splice(keys.indexOf(existing), 1);
+      logConfigChange(backend, "jobs_crm_keys", existing, undefined);
+    }
+    return route.fulfill({ status: 204 });
+  }
+  return route.fulfill({ status: 404, json: { message: `rpc/${name} isn't faked` } });
 }
 
 // PostgREST's `order=a.desc,b.asc`. Numbers compare as numbers, anything else as text; nulls go

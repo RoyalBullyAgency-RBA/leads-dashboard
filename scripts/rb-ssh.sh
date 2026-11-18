@@ -13,7 +13,6 @@
 # Reads don't need this: use `ssh rb-server '<command>'` directly. Host aliases live in
 # ~/.ssh/config. The locks are files under /root/agent-locks on the server, so they hold across
 # sessions, agents and repos, and any other copy of this script takes turns with this one.
-# Copied from royal-bully-ops on 2026-10-28.
 # Tests: scripts/rb-ssh.test.sh.
 set -u
 host=${1:?usage: rb-ssh.sh <rb-server|rb-dedi> <lock> < commands}

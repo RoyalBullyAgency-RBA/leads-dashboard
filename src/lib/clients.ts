@@ -3,17 +3,58 @@
 // by its company ID (#67). See supabase/migrations/*_clients.sql and *_by_company_id.sql.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import type { JobsCrm } from "@/lib/jobs-crm";
 
 // The generated Database types don't know these tables yet; Lovable regenerates them on sync.
 const db = () => supabase as unknown as SupabaseClient;
 
-export type Client = {
+// With its Jobs CRM, how its Jobs come in and our access (#118).
+export type Client = JobsCrm & {
   id: string;
   name: string;
   // An open question about the Client, shown as a flag until it is settled.
   flag: string | null;
+  // Whether Royal Bully still works for it (#109). An inactive Client's Messages are still
+  // captured and kept; it is marked inactive wherever it is listed.
+  active: boolean;
+  // Its business details (#109, spec #102 stories 6, 11): null is "None yet".
+  trade: string | null;
+  service_area: string | null;
+  owner_name: string | null;
   created_at: string;
 };
+
+export type BusinessDetailKey = "trade" | "service_area" | "owner_name";
+
+// Only these until a feature needs more (#102, story 11). The facts #126 adds for A2P and the voice
+// agent are a spec of their own, added beside these.
+const BUSINESS_DETAILS: { key: BusinessDetailKey; label: string }[] = [
+  { key: "trade", label: "Trade" },
+  { key: "service_area", label: "Service area" },
+  { key: "owner_name", label: "Owner's name" },
+];
+
+export type BusinessDetail = {
+  key: BusinessDetailKey;
+  label: string;
+  value: string | null;
+  // What the page shows: the value, or "None yet", so missing is clearly missing (#102, story 5).
+  shown: string;
+};
+
+// A Client's business details as its config page lists them. A Client with no Client site and no
+// CallSling company has them all the same (#102, story 9).
+export function businessDetails(client: Client): BusinessDetail[] {
+  return BUSINESS_DETAILS.map(({ key, label }) => {
+    const value = client[key];
+    return { key, label, value, shown: value ?? "None yet" };
+  });
+}
+
+// A detail as typed, trimmed and with runs of spaces closed up; blank is none.
+export function tidyDetail(value: string): string | null {
+  return tidyName(value) || null;
+}
 
 // Keyed by CallSling's company ID (#67): API calls carry a tracking number but no campaign, and a
 // tracking number names its company. The campaign is the one CallSling last named for it, if any.
@@ -37,9 +78,12 @@ export type CallSlingNumber = {
   source: string | null;
 };
 
+const CLIENT_COLUMNS =
+  "id, name, flag, active, trade, service_area, owner_name, created_at, jobs_crm, jobs_intake, jobs_access";
+
 // Alphabetical, as the switcher and the Clients list show them.
 export async function listClients(): Promise<Client[]> {
-  const { data, error } = await db().from("clients").select("id, name, flag, created_at");
+  const { data, error } = await db().from("clients").select(CLIENT_COLUMNS);
   if (error) throw error;
   return ((data as Client[] | null) ?? []).sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -55,7 +99,7 @@ export async function listCallSlingCompanies(): Promise<CallSlingCompany[]> {
 }
 
 // Why a name can't be saved, or null if it can. A name that differs only in case or spacing reads
-// as the same Client (#29, Claude's call), and the database's unique index compares them the same
+// as the same Client (#29), and the database's unique index compares them the same
 // way. `except` is the Client being renamed, so keeping its own name isn't a clash.
 export function clientNameProblem(
   name: string,
@@ -80,7 +124,7 @@ export async function addClient(name: string): Promise<Client> {
   const { data, error } = await db()
     .from("clients")
     .insert({ name: tidyName(name) })
-    .select("id, name, flag, created_at")
+    .select(CLIENT_COLUMNS)
     .single();
   if (error) throw writeError(error, name);
   return data as Client;
@@ -92,6 +136,26 @@ export async function renameClient({ id, name }: { id: string; name: string }): 
     .update({ name: tidyName(name) })
     .eq("id", id);
   if (error) throw writeError(error, name);
+}
+
+// Sets one business detail; blank clears it to "None yet". The database logs it in History.
+export async function setBusinessDetail(input: {
+  id: string;
+  key: BusinessDetailKey;
+  value: string;
+}): Promise<void> {
+  const { error } = await db()
+    .from("clients")
+    .update({ [input.key]: tidyDetail(input.value) })
+    .eq("id", input.id);
+  if (error) throw error;
+}
+
+// Marks a Client active or inactive. Nothing about its Messages changes: they are still captured
+// and kept (#102, story 13). The database logs it in History.
+export async function setClientActive(input: { id: string; active: boolean }): Promise<void> {
+  const { error } = await db().from("clients").update({ active: input.active }).eq("id", input.id);
+  if (error) throw error;
 }
 
 // The database's unique name is the last word, for a Client added elsewhere since the list loaded.

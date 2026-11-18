@@ -1,19 +1,23 @@
 // A Client's config page (#29), in the agency view; nothing of it shows in a Client's view. Its
-// name, Own email and Own phone are changed here (#108), and every change to its config is in its
+// name, Own email and Own phone are changed here (#108), and its business details and whether it is
+// active (#109). A Client marked inactive says so under its name. Every change to its config is in its
 // History, newest first, with who and when. Its CallSling company is only shown, since links are
 // changed on the CallSling page alone, so each link has one place (#27, story 13). Its Facade
 // emails and their forwards are only shown too (#53): a dated read of our servers (#122). Its
 // Facade phones are every number CallSling lists for its CallSling companies, active or inactive,
 // under campaign and company (#110), so they mirror CallSling.
-// So is what it gets from Global (#56), changed on the Global page. Its recipients are changed
-// here (#116): its own, and which Global recipients are off for it alone.
+// So is what it gets from Global (#56): the Global recipients and the spam check, changed on the
+// Global page (#115). Its recipients are changed here (#116): its own, and which Global recipients
+// are off for it alone. Its Jobs CRM is edited here, and its key set but never shown again (#118).
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useId, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
+import { BusinessDetails, InactiveBadge } from "@/components/business-details";
 import { ClientFlag } from "@/components/client-flag";
 import { ClientNameForm } from "@/components/client-name-form";
 import { ConfigHistory } from "@/components/config-history";
 import { GlobalSettingsList } from "@/components/global-settings";
+import { JobsCrmSettings } from "@/components/jobs-crm";
 import { LoadError } from "@/components/message-list";
 import { NotAClient } from "@/components/not-a-client";
 import { OwnContacts } from "@/components/own-contacts";
@@ -100,6 +104,12 @@ function ConfigPage() {
         <Field label="Name" hint="Royal Bully's name for the Client, not CallSling's.">
           <ClientNameForm client={client} clients={clients.data} />
         </Field>
+        <Field
+          label="Business details"
+          hint="Who the Client is, and whether we still work for it. Each change is kept in History."
+        >
+          <BusinessDetails client={client} />
+        </Field>
         <CallSlingField
           companies={companies.data?.filter((c) => c.client_id === client.id) ?? null}
           error={companies.error ? errorMessage(companies.error) : null}
@@ -126,6 +136,12 @@ function ConfigPage() {
           settings={view?.fromGlobal ?? null}
           error={viewError ? errorMessage(viewError) : null}
         />
+        <Field
+          label="Jobs CRM"
+          hint="Where the Client keeps its own work, how its Jobs reach us, and our access."
+        >
+          <JobsCrmSettings client={client} />
+        </Field>
         <Field label="History" hint="Every change to this Client's config, newest first.">
           <ConfigHistory clientId={client.id} />
         </Field>
@@ -148,6 +164,12 @@ function ConfigPage() {
             >
               See its Messages
             </Link>
+          )}
+          {client && !client.active && (
+            <span className="mt-1 flex items-center gap-2">
+              <InactiveBadge />
+              <span>We no longer work for this Client.</span>
+            </span>
           )}
           {client?.flag && <ClientFlag flag={client.flag} />}
         </>

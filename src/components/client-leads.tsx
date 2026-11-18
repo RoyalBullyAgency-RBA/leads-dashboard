@@ -1,7 +1,7 @@
 // A Client's view laid out as variant F of the #39 prototype (#51): the headline band on dark, the
 // analytics, the list of Leads beside the open Lead, and where the calls come from at the bottom.
 // Everything shown is worked out in `clientLeads`; this file only lays it out. Read-only: nothing
-// here calls, texts or changes anyone (Stefan, #39), so a text has no reply action (#70).
+// here calls, texts or changes anyone (#39), so a text has no reply action (#70).
 import {
   BriefcaseBusiness,
   ChevronDown,
@@ -429,7 +429,7 @@ function LeadPanel({
   sourceOf: (message: Message) => string;
   onClose: () => void;
 }) {
-  // Every call and text shown by default (Stefan, #39).
+  // Every call and text shown by default (#39).
   const [all, setAll] = useState(true);
   return (
     <section
@@ -532,9 +532,10 @@ function CallCard({ call, source }: { call: Message; source: string }) {
     <li className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <KindPill message={call} />
-        {call.durationSec ? (
+        {/* A stored 0 shows as 0:00; only a missing length shows nothing. */}
+        {call.durationSec !== null && (
           <span className="tabular-nums text-zinc-600">{formatDuration(call.durationSec)}</span>
-        ) : null}
+        )}
         {call.direction?.toLowerCase() === "outbound" && (
           <span className="text-xs text-zinc-500">Outbound</span>
         )}

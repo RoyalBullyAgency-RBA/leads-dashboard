@@ -187,7 +187,7 @@ test("renaming a Client shows in its History", async ({ page }) => {
   await signedInWith(page, []);
   await page.goto(`/clients/${CLIENT_IDS.northDallas}/config`);
   await page.getByLabel("Name of North Dallas Roofing").fill("Home Base Roofing");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(entries(page)).toHaveText([
     /Name changed from North Dallas Roofing to Home Base Roofing.*stefan@example\.com/,
   ]);
@@ -210,6 +210,62 @@ test("moving a CallSling company to another Client shows in both Clients' Histor
   await expect(entries(page)).toHaveText([
     /CallSling company removed: Flying Cow Roofing \(Company 43373\).*stefan@example\.com/,
   ]);
+});
+
+// Review 1, F1: a contact changed elsewhere while its row is shown opens with the value it has
+// now, so Save doesn't write the old one back.
+test("Change opens the value the contacts last reloaded with", async ({ page }) => {
+  const backend = await signedInWith(page, [], {
+    client_contacts: [
+      {
+        client_id: CLIENT_IDS.flyingCow,
+        kind: "own_email",
+        value: "old@flyingcow.example",
+        forwards_to: [],
+        status: "confirmed",
+        origin: "app",
+        origin_date: "2026-11-04",
+      },
+    ],
+  });
+  await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
+  const email = field(page, "Own email");
+  await expect(email).toContainText("old@flyingcow.example");
+
+  // Changed elsewhere; adding an Own phone here reloads the contacts.
+  for (const contact of backend.tables.client_contacts)
+    if (contact.kind === "own_email") contact.value = "new@flyingcow.example";
+  const phone = field(page, "Own phone");
+  await phone.getByLabel("Add an Own phone").fill("(214) 555-0100");
+  await phone.getByRole("button", { name: "Add" }).click();
+  await expect(email).toContainText("new@flyingcow.example");
+
+  await email.getByRole("button", { name: "Change new@flyingcow.example" }).click();
+  await expect(email.getByLabel("Own email new@flyingcow.example")).toHaveValue(
+    "new@flyingcow.example",
+  );
+});
+
+// Review 1, F2: the database answers 1000 rows a request, and a long History keeps its oldest.
+test("a History longer than one read shows every entry", async ({ page }) => {
+  const at = (minutes: number) => new Date(Date.UTC(2026, 9, 1) + minutes * 60_000).toISOString();
+  const config_changes = Array.from({ length: 1001 }, (_, i) => ({
+    id: i + 1,
+    client_id: CLIENT_IDS.northDallas,
+    table_name: "clients",
+    row_id: CLIENT_IDS.northDallas,
+    field: "flag",
+    change: "changed" as const,
+    before: null,
+    after: `Flag ${i + 1}`,
+    changed_by: null,
+    changed_at: at(i),
+  }));
+  await signedInWith(page, [], { config_changes });
+  await page.goto(`/clients/${CLIENT_IDS.northDallas}/config`);
+  await expect(entries(page)).toHaveCount(1001);
+  await expect(entries(page).first()).toContainText("Flag set to Flag 1001");
+  await expect(entries(page).last()).toContainText("Flag set to Flag 1");
 });
 
 test("no config shows in a Client's view", async ({ page }) => {

@@ -4,7 +4,7 @@
 // emails and their forwards, and the Global forward, are read from cPanel on our servers by
 // Claude's data step (#122), which writes them straight to the database. Own email and Own phone
 // start empty and are edited on the config page (#108); where they are first filled from is to be
-// discussed (Stefan, 2026-10-29). Every change to a Client's config is in its History, which the
+// discussed (2026-10-29). Every change to a Client's config is in its History, which the
 // database writes (#108). The Client's config in the app takes over from here (#102). See
 // supabase/migrations/*_client_contacts.sql, *_global_settings.sql, *_contacts_from_server_read.sql
 // and *_config_history.sql. Facade phones aren't read from our servers (#110): they are every
@@ -357,7 +357,13 @@ const FIELD_LABELS: Record<string, string> = {
   status: "Status",
   name: "Name",
   flag: "Flag",
+  trade: "Trade",
+  service_area: "Service area",
+  owner_name: "Owner's name",
   callsling_company: "CallSling company",
+  jobs_crm: "Jobs CRM",
+  jobs_intake: "How Jobs come in",
+  jobs_access: "Our access to the Jobs CRM",
 };
 // A field another table logs under a name already taken above, by table and field.
 const TABLE_FIELD_LABELS: Record<string, string> = {
@@ -383,6 +389,11 @@ function changeText({ table_name, field, change, before, after }: ConfigChangeRo
   if (change === "server read") return `Read from our servers, ${dayMonth(after ?? "")}`;
   if (table_name === "clients" && field === "name" && change === "added")
     return `Added as a Client named ${after}`;
+  // The database logs a key as "set" or "removed", never the key itself (#118).
+  if (field === "jobs_crm_key") return `Jobs CRM key ${change === "removed" ? "removed" : "set"}`;
+  // The database logs whether a Client is active as "active" or "inactive" (#109).
+  if (table_name === "clients" && field === "active")
+    return after === "inactive" ? "Marked inactive" : "Marked active";
   const label =
     TABLE_FIELD_LABELS[`${table_name}.${field}`] ?? FIELD_LABELS[field ?? ""] ?? field ?? "Config";
   if (change === "added") return `${label} added: ${after}`;
@@ -422,20 +433,29 @@ export async function removeOwnContact(id: string) {
   if (error) throw error;
 }
 
-// A Client's History, or Global's for null (#115), newest first (#108).
+// A Client's History, or Global's for null (#115), newest first (#108), a page at a time like the
+// deliveries: the database returns at most 1000 rows per request. An entry logged mid-read shifts
+// the pages down, so a row can come back twice; keyed by id, it is kept once.
 export async function listConfigChanges(clientId: string | null): Promise<ConfigChangeRow[]> {
-  const read = db()
-    .from("config_changes")
-    .select(
-      "id, client_id, table_name, row_id, field, change, before, after, changed_by, changed_at",
-    );
-  const { data, error } = await (
-    clientId === null ? read.is("client_id", null) : read.eq("client_id", clientId)
-  )
-    .order("changed_at", { ascending: false })
-    .order("id", { ascending: false });
-  if (error) throw error;
-  return (data as ConfigChangeRow[] | null) ?? [];
+  const page = 1000;
+  const all = new Map<number, ConfigChangeRow>();
+  for (let from = 0; ; from += page) {
+    const read = db()
+      .from("config_changes")
+      .select(
+        "id, client_id, table_name, row_id, field, change, before, after, changed_by, changed_at",
+      );
+    const { data, error } = await (
+      clientId === null ? read.is("client_id", null) : read.eq("client_id", clientId)
+    )
+      .order("changed_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, from + page - 1);
+    if (error) throw error;
+    const rows = (data as ConfigChangeRow[] | null) ?? [];
+    for (const row of rows) all.set(row.id, row);
+    if (rows.length < page) return [...all.values()];
+  }
 }
 
 // The one row, or null before Global is read.

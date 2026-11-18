@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,
   E2E_NOW,
+  FLYING_COW_CALLSLING,
   fakeCall,
   fakeDelivery,
   keptRecording,
@@ -17,7 +18,7 @@ const shot = screenshots(71);
 
 // A made-up Flying Cow call, answered with a recording, `hoursAgo` before the tests' now.
 function answered(id: number, caller: string, hoursAgo: number) {
-  const payload = fakeCall(id, ["Flying Cow Roofing", 43373], ["WB Roofing", 13082531], {
+  const payload = fakeCall(id, ...FLYING_COW_CALLSLING, {
     caller_phone_number: caller,
     call_duration: 125,
     recording_url: `https://callsling.com/recording-${id}`,
