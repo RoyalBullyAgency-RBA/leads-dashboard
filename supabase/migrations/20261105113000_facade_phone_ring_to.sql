@@ -3,24 +3,21 @@
 -- page. The browser compares it with the Client's Own phones (src/lib/contacts.ts), and the
 -- database's 5-minute check records Health's ring-to row from it, with no CallSling request.
 --
--- One row per tracking number, with the Client whose config page it was last typed on, which its
--- History is logged under. The Client it is checked for is the one the number's company is linked
--- to now, on the config page and here (review of #152, F1): a number whose company is relinked
--- keeps where it rings, checked against its new Client's Own phones, and typing it there moves the
--- row. The Facade phone's number is kept as the page showed it, so History and Health can name it.
--- Clearing a ring-to keeps the row with none, so the browser removes nothing.
+-- One row per tracking number in the numbers table, holding only where it rings. Which Client it
+-- is is never stored here: a number is the Facade phone of the Client its company is linked to
+-- now, which one view below says, and the config page, History and Health all read that view
+-- (review of #152, F1, F3 and F4). So a number whose company is relinked keeps where it rings,
+-- shown and checked at its new Client, and a change typed there is logged there. A number the
+-- numbers table doesn't have yet (its trigger missed it, until the hourly fill-in finds it) has
+-- no ring-to. Clearing a ring-to keeps the row with none, so the browser removes nothing.
 --
 -- Every change is in the Client's History (*_config_history.sql), written by a trigger as the
--- contacts' forwarding is: a row arriving at a Client with a ring-to is logged as set, one leaving
--- it as cleared, and a change within one Client before and after. Signed-in users read and write
--- it; access rules stay deferred (#12). The anon role gets nothing.
+-- contacts' forwarding is. Signed-in users read and write it; access rules stay deferred (#12).
+-- The anon role gets nothing.
 
 create table public.facade_phone_ring_tos (
-  -- CallSling's ID for the Facade phone, as text, as the numbers table keeps it.
-  tracking_number_id text primary key,
-  client_id uuid not null references public.clients (id),
-  -- The Facade phone as the config page showed it ("+15550100801").
-  phone_number text not null,
+  -- CallSling's ID for the Facade phone, as the numbers table keeps it.
+  tracking_number_id text primary key references public.callsling_numbers (tracking_number_id),
   -- As typed; null is "not set".
   ring_to text check (ring_to is null or btrim(ring_to) <> ''),
   created_at timestamptz not null default now()
@@ -36,16 +33,32 @@ revoke all on public.facade_phone_ring_tos from public, anon, authenticated;
 -- The browser upserts a row by its tracking number, and PostgREST's upsert updates every column it
 -- names, the conflict column too.
 grant select,
-  insert (tracking_number_id, client_id, phone_number, ring_to),
-  update (tracking_number_id, client_id, phone_number, ring_to)
+  insert (tracking_number_id, ring_to),
+  update (tracking_number_id, ring_to)
   on public.facade_phone_ring_tos to authenticated;
 
+-- Each Facade phone with the Client it is now and where it rings: every number in the numbers
+-- table whose company is linked to a Client, by that link. The one place a ring-to's Client is
+-- decided; the config page reads it (src/lib/contacts.ts), and History and Health below use it.
+-- A number linked to no Client is no Client's Facade phone, so it isn't here. It reads as the
+-- signed-in user, through each table's own policies.
+create view public.facade_phone_ring_tos_by_client
+with (security_invoker = true) as
+  select n.tracking_number_id, co.client_id, n.phone_number, r.ring_to
+    from public.callsling_numbers n
+    join public.callsling_companies co on co.company_id = n.company_id
+    left join public.facade_phone_ring_tos r on r.tracking_number_id = n.tracking_number_id
+    where co.client_id is not null;
+revoke all on public.facade_phone_ring_tos_by_client from public, anon, authenticated;
+grant select on public.facade_phone_ring_tos_by_client to authenticated;
+
 -- A ring-to number set, changed or cleared, as "+15550100801 → (214) 555-0100", "→ not set" when
--- there is none. A row that arrives at a Client, added or moved from another (a new tracking
--- number included), is logged as its ring-to being set; one that leaves, removed or moved away, as
--- its ring-to being cleared. Neither is logged without a ring-to. Within one Client, a change of
--- the ring-to is logged before and after; the Facade phone's number alone is CallSling's, and
--- isn't.
+-- there is none, in the History of the Client the number is at the time of the change, named by
+-- the numbers table's phone number. A row added with a ring-to is logged as set, one removed as
+-- cleared, and one given another tracking number as cleared on the old number and set on the new;
+-- neither is logged without a ring-to. A change of the ring-to is logged before and after. A
+-- number linked to no Client has no History to log in, and no config page shows it. A number's
+-- phone number or company changing is CallSling's, and the company's link is logged as its own.
 create function public.log_ring_to_change()
 returns trigger
 language plpgsql security definer
@@ -53,26 +66,41 @@ set search_path = ''
 as $$
 declare
   who text := nullif(auth.jwt() ->> 'email', '');
-  moved boolean := tg_op = 'UPDATE' and (old.client_id is distinct from new.client_id
-    or old.tracking_number_id is distinct from new.tracking_number_id);
+  moved boolean := tg_op = 'UPDATE'
+    and old.tracking_number_id is distinct from new.tracking_number_id;
+  old_client uuid;
+  old_phone text;
+  new_client uuid;
+  new_phone text;
 begin
-  if (tg_op = 'DELETE' or moved) and old.ring_to is not null then
-    insert into public.config_changes
-      (client_id, table_name, row_id, field, change, before, after, changed_by)
-      values (old.client_id, 'facade_phone_ring_tos', old.tracking_number_id, 'ring_to', 'changed',
-        old.phone_number || ' → ' || old.ring_to, old.phone_number || ' → not set', who);
+  if tg_op <> 'INSERT' then
+    select v.client_id, v.phone_number into old_client, old_phone
+      from public.facade_phone_ring_tos_by_client v
+      where v.tracking_number_id = old.tracking_number_id;
   end if;
-  if (tg_op = 'INSERT' or moved) and new.ring_to is not null then
+  if tg_op <> 'DELETE' then
+    select v.client_id, v.phone_number into new_client, new_phone
+      from public.facade_phone_ring_tos_by_client v
+      where v.tracking_number_id = new.tracking_number_id;
+  end if;
+  if (tg_op = 'DELETE' or moved) and old.ring_to is not null and old_client is not null then
     insert into public.config_changes
       (client_id, table_name, row_id, field, change, before, after, changed_by)
-      values (new.client_id, 'facade_phone_ring_tos', new.tracking_number_id, 'ring_to', 'changed',
-        new.phone_number || ' → not set', new.phone_number || ' → ' || new.ring_to, who);
-  elsif tg_op = 'UPDATE' and not moved and old.ring_to is distinct from new.ring_to then
+      values (old_client, 'facade_phone_ring_tos', old.tracking_number_id, 'ring_to', 'changed',
+        old_phone || ' → ' || old.ring_to, old_phone || ' → not set', who);
+  end if;
+  if (tg_op = 'INSERT' or moved) and new.ring_to is not null and new_client is not null then
     insert into public.config_changes
       (client_id, table_name, row_id, field, change, before, after, changed_by)
-      values (new.client_id, 'facade_phone_ring_tos', new.tracking_number_id, 'ring_to', 'changed',
-        old.phone_number || ' → ' || coalesce(old.ring_to, 'not set'),
-        new.phone_number || ' → ' || coalesce(new.ring_to, 'not set'), who);
+      values (new_client, 'facade_phone_ring_tos', new.tracking_number_id, 'ring_to', 'changed',
+        new_phone || ' → not set', new_phone || ' → ' || new.ring_to, who);
+  elsif tg_op = 'UPDATE' and not moved and old.ring_to is distinct from new.ring_to
+      and new_client is not null then
+    insert into public.config_changes
+      (client_id, table_name, row_id, field, change, before, after, changed_by)
+      values (new_client, 'facade_phone_ring_tos', new.tracking_number_id, 'ring_to', 'changed',
+        new_phone || ' → ' || coalesce(old.ring_to, 'not set'),
+        new_phone || ' → ' || coalesce(new.ring_to, 'not set'), who);
   end if;
   return null;
 end;
@@ -97,33 +125,11 @@ as $$
 $$;
 revoke all on function public.phone_digits(text) from public, anon, authenticated;
 
--- The Client a tracking number belongs to now, or null for none: the one its company is linked to,
--- that company being the numbers table's, else the one CallSling's newest read of the number lists
--- (CallSling's 0 is none). The config page follows a number's company the same way
--- (facadePhones, src/lib/contacts.ts).
-create function public.facade_phone_client(number_id text)
-returns uuid
-language sql stable
-set search_path = ''
-as $$
-  select co.client_id
-    from public.callsling_companies co
-    where co.company_id = coalesce(
-      (select n.company_id from public.callsling_numbers n where n.tracking_number_id = number_id),
-      (select nullif(nullif(btrim(a.payload ->> 'company_id'), ''), '0')
-         from public.callsling_api_rows a
-         where a.kind = 'tracking_number' and a.callsling_id = number_id
-           and jsonb_typeof(a.payload) = 'object'
-         order by a.read_at desc, a.stored_at desc
-         limit 1));
-$$;
-revoke all on function public.facade_phone_client(text) from public, anon, authenticated;
-
 -- Health's ring-to row (#102, story 32): failed while a ring-to number differs from every Own phone
 -- of its Client, a Client with no Own phone yet having none to match; otherwise OK, a number not
--- set included. Its Client is the one its company is linked to now; a number linked to no Client
--- is no Client's Facade phone, so it isn't checked. The message names each that differs, by its
--- Client.
+-- set included. Its Client is the one the view above gives, as on the config page; a number linked
+-- to no Client is no Client's Facade phone, so it isn't checked. The message names each that
+-- differs, by its Client.
 create function public.record_ring_to_health()
 returns void
 language plpgsql volatile security definer
@@ -154,8 +160,8 @@ begin
              exists (select 1 from public.client_contacts o
                 where o.client_id = c.id and o.kind = 'own_phone'
                   and public.phone_digits(o.value) = public.phone_digits(n.ring_to)) as matches
-        from public.facade_phone_ring_tos n
-        join public.clients c on c.id = public.facade_phone_client(n.tracking_number_id)
+        from public.facade_phone_ring_tos_by_client n
+        join public.clients c on c.id = n.client_id
         where n.ring_to is not null
     ) r;
 
