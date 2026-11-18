@@ -29,6 +29,10 @@
 //   arriving at a Client with each value it has, one leaving with its forwarding, a change within
 //   one Client field by field; a truncate of a logged table, and a Client's removal or new id, are
 //   refused (#108);
+// - a Client's Jobs CRM, how Jobs come in and our access are logged like its name; its Jobs CRM
+//   key is in a table no browser role may read or write, set and removed only through the
+//   functions, which give back when and by whom, and logged as "set" or "removed", never the key,
+//   however it was written (#118);
 // - a signed-in user adds and changes the Global recipients, and no Client's, and removes none; an
 //   address or number is checked for shape; each change to a recipient, and every kind of write
 //   outside the app, is logged under its Client, or under no Client for Global; Michael is seeded
@@ -98,8 +102,14 @@ const READ_ONLY = [
 // The browser removes rows from these alone, as their policies allow: an Own email or Own phone
 // (#108).
 const DELETABLE = ["client_contacts"];
-// No browser reads these.
-const HIDDEN = ["callsling_sync_tickets", "callsling_connection", "callsling_recording_tries"];
+// No browser reads these. A Client's Jobs CRM key is set and removed through the database's
+// functions alone (#118).
+const HIDDEN = [
+  "callsling_sync_tickets",
+  "callsling_connection",
+  "callsling_recording_tries",
+  "jobs_crm_keys",
+];
 
 // Rows a migration finds already there, put in just before it runs, as they were live (#99: the
 // recordings CallSling no longer has, marked gone by the migration itself). Each is checked below.
@@ -190,6 +200,10 @@ if (failures.length === 0) {
   }
 
   for (const table of HIDDEN) {
+    if (!names.has(table)) {
+      fail(`public.${table} doesn't exist`);
+      continue;
+    }
     const { rows } = await db.query(
       `select bool_or(has_table_privilege('authenticated', $1, p)) as allowed
        from unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) p`,
@@ -1638,6 +1652,264 @@ if (failures.length === 0) {
     try {
       await db.query(change);
       fail(`a History entry was altered: ${change}`);
+    } catch {
+      // refused, as it should be
+    }
+  }
+
+  // A Client's Jobs CRM and its key (#118). The Jobs CRM, how Jobs come in and our access are
+  // Client columns, logged like its name; the key is set and removed through the database's
+  // functions, which give back only when and by whom, and History says "set" or "removed", never
+  // the key. Every kind of write to them is logged as it happened, in the app or outside it.
+  const J = "00000000-0000-0000-0000-00000000a118";
+  const N = "00000000-0000-0000-0000-00000000b118";
+  const P = "00000000-0000-0000-0000-00000000c118";
+  const jobsNamed = { [J]: "J", [N]: "N", [P]: "P" };
+  const loggedSince = async (since) =>
+    (
+      await db.query(
+        `select client_id, change, field, before, after, changed_by from public.config_changes
+         where id > $1 order by id`,
+        [since],
+      )
+    ).rows.map((e) =>
+      [jobsNamed[e.client_id] ?? e.client_id, e.change, e.field, e.before, e.after, e.changed_by]
+        .join(" | ")
+        .replace(/ \| $/, ""),
+    );
+  const lastId = async () =>
+    (await db.query(`select coalesce(max(id), 0) as id from public.config_changes`)).rows[0].id;
+  try {
+    await db.query(`insert into public.clients (id, name) values ($1, 'Jobs J'), ($2, 'Jobs N')`, [
+      J,
+      N,
+    ]);
+  } catch (error) {
+    fail(`adding the Jobs CRM check's Clients failed: ${error.message}`);
+  }
+
+  // The keys are no browser's to read or write: only the functions reach them.
+  for (const [fn, browser] of [
+    ["public.set_jobs_crm_key(uuid, text)", true],
+    ["public.remove_jobs_crm_key(uuid)", true],
+    ["public.jobs_crm_key_set(uuid)", true],
+  ]) {
+    try {
+      const { rows } = await db.query(
+        `select has_function_privilege('authenticated', $1, 'execute') as signed_in,
+                has_function_privilege('anon', $1, 'execute') as anon`,
+        [fn],
+      );
+      if (rows[0].signed_in !== browser) fail(`a signed-in user can't run ${fn}`);
+      if (rows[0].anon) fail(`anon can run ${fn}`);
+    } catch (error) {
+      fail(`${fn} doesn't exist: ${error.message}`);
+    }
+  }
+
+  // Signed in: set, read back when and by whom, replace, set the same again, remove.
+  try {
+    const since = await lastId();
+    const set = await signedIn(`select * from public.set_jobs_crm_key($1, '  sk-first  ')`, [J]);
+    const answer = set.rows[0] ?? {};
+    if (JSON.stringify(Object.keys(answer).sort()) !== JSON.stringify(["set_at", "set_by"]))
+      fail(`setting a Jobs CRM key answered ${JSON.stringify(answer)}, not just when and by whom`);
+    if (answer.set_by !== "stefan@example.com") fail(`a key was set by ${answer.set_by}`);
+    const read = await signedIn(`select * from public.jobs_crm_key_set($1)`, [J]);
+    if (JSON.stringify(read.rows) !== JSON.stringify([answer]))
+      fail(`a set key reads back as ${JSON.stringify(read.rows)}, not ${JSON.stringify([answer])}`);
+    const none = await signedIn(`select * from public.jobs_crm_key_set($1)`, [N]);
+    if (none.rows.length !== 0)
+      fail(`a Client with no key reads back ${JSON.stringify(none.rows)}`);
+    const stored = await db.query(`select key from public.jobs_crm_keys where client_id = $1`, [J]);
+    if (stored.rows[0]?.key !== "sk-first") fail(`a key was stored as ${stored.rows[0]?.key}`);
+
+    await signedIn(`select public.set_jobs_crm_key($1, 'sk-second')`, [J]);
+    const again = await signedIn(`select * from public.set_jobs_crm_key($1, 'sk-second')`, [J]);
+    const kept = await db.query(`select key from public.jobs_crm_keys where client_id = $1`, [J]);
+    if (kept.rows[0]?.key !== "sk-second")
+      fail(`a replaced key was stored as ${kept.rows[0]?.key}`);
+    if (!again.rows[0]?.set_at) fail("setting the same key again answered no time");
+    await signedIn(`select public.remove_jobs_crm_key($1)`, [J]);
+    await signedIn(`select public.remove_jobs_crm_key($1)`, [J]);
+    const gone = await signedIn(`select * from public.jobs_crm_key_set($1)`, [J]);
+    if (gone.rows.length !== 0) fail("a removed key still reads as set");
+
+    const got = JSON.stringify(await loggedSince(since));
+    const want = JSON.stringify([
+      "J | added | jobs_crm_key |  | set | stefan@example.com",
+      "J | changed | jobs_crm_key | set | set | stefan@example.com",
+      "J | removed | jobs_crm_key | set |  | stefan@example.com",
+    ]);
+    if (got !== want) fail(`a signed-in user's key changes were logged as ${got}, not ${want}`);
+  } catch (error) {
+    fail(`setting and removing a Jobs CRM key failed: ${error.message}`);
+  }
+  for (const [what, sql, params] of [
+    ["read the keys", `select key from public.jobs_crm_keys`, []],
+    ["set an empty key", `select public.set_jobs_crm_key($1, '   ')`, [N]],
+    ["set a key for a Client that doesn't exist", `select public.set_jobs_crm_key($1, 'sk')`, [P]],
+  ]) {
+    try {
+      await signedIn(sql, params);
+      fail(`a signed-in user could ${what}`);
+    } catch {
+      // refused, as it should be
+    }
+  }
+  await refusedFromBrowser(
+    `insert into public.jobs_crm_keys (client_id, key) values ('${N}', 'sk')`,
+    "write a key straight to the keys table",
+  );
+
+  // Signed in: the Jobs CRM, how Jobs come in and our access, as the config page saves them.
+  try {
+    const since = await lastId();
+    await signedIn(
+      `update public.clients
+       set jobs_crm = 'AccuLynx', jobs_intake = 'API', jobs_access = 'asked' where id = $1`,
+      [N],
+    );
+    const got = JSON.stringify(await loggedSince(since));
+    const want = JSON.stringify([
+      "N | changed | jobs_crm |  | AccuLynx | stefan@example.com",
+      "N | changed | jobs_intake | unknown | API | stefan@example.com",
+      "N | changed | jobs_access | none | asked | stefan@example.com",
+    ]);
+    if (got !== want) fail(`a signed-in Jobs CRM edit was logged as ${got}, not ${want}`);
+  } catch (error) {
+    fail(`a signed-in user couldn't edit the Jobs CRM: ${error.message}`);
+  }
+
+  // Every kind of write outside the app, as Claude's data step may make one. Each case makes its
+  // rows, then one write, and compares what it logged; the Clients are J and N, and P is added.
+  const key = (client, value = "sk-1") =>
+    `insert into public.jobs_crm_keys (client_id, key) values ('${client}', '${value}')`;
+  const jobsWrites = [
+    [
+      "a Client added with its Jobs CRM, how Jobs come in and our access",
+      [],
+      `insert into public.clients (id, name, jobs_crm, jobs_intake, jobs_access)
+       values ('${P}', 'Jobs P', 'Jobber', 'manual export', 'have access')`,
+      [
+        "P | added | name |  | Jobs P",
+        "P | changed | jobs_crm |  | Jobber",
+        "P | changed | jobs_intake | unknown | manual export",
+        "P | changed | jobs_access | none | have access",
+      ],
+    ],
+    [
+      "a Client's Jobs CRM changed",
+      [],
+      `update public.clients set jobs_crm = 'Housecall Pro' where id = '${N}'`,
+      ["N | changed | jobs_crm | AccuLynx | Housecall Pro"],
+    ],
+    [
+      "a Client's Jobs CRM cleared to unknown",
+      [],
+      `update public.clients set jobs_crm = null where id = '${N}'`,
+      ["N | changed | jobs_crm | Housecall Pro | "],
+    ],
+    [
+      "how a Client's Jobs come in changed",
+      [],
+      `update public.clients set jobs_intake = 'manual export' where id = '${N}'`,
+      ["N | changed | jobs_intake | API | manual export"],
+    ],
+    [
+      "our access to a Client's Jobs CRM changed",
+      [],
+      `update public.clients set jobs_access = 'have access' where id = '${N}'`,
+      ["N | changed | jobs_access | asked | have access"],
+    ],
+    [
+      "a Client's Jobs CRM, intake, access and name changed at once",
+      [],
+      `update public.clients set name = 'Jobs N, renamed', jobs_crm = 'Jobber',
+         jobs_intake = 'unknown', jobs_access = 'none' where id = '${N}'`,
+      [
+        "N | changed | name | Jobs N | Jobs N, renamed",
+        "N | changed | jobs_crm |  | Jobber",
+        "N | changed | jobs_intake | manual export | unknown",
+        "N | changed | jobs_access | have access | none",
+      ],
+    ],
+    [
+      "a Client's Jobs CRM written again as it was",
+      [],
+      `update public.clients set jobs_crm = jobs_crm, jobs_intake = jobs_intake,
+         jobs_access = jobs_access where id = '${N}'`,
+      [],
+    ],
+    ["a key added", [], key(J), ["J | added | jobs_crm_key |  | set"]],
+    [
+      "a key replaced",
+      [],
+      `update public.jobs_crm_keys set key = 'sk-2' where client_id = '${J}'`,
+      ["J | changed | jobs_crm_key | set | set"],
+    ],
+    [
+      "a key written again as it was",
+      [],
+      `update public.jobs_crm_keys set key = key where client_id = '${J}'`,
+      [],
+    ],
+    [
+      "when and by whom a key was set changed",
+      [],
+      `update public.jobs_crm_keys set set_at = now() - interval '1 day', set_by = 'x@example.com'
+       where client_id = '${J}'`,
+      [],
+    ],
+    [
+      "a key moved to another Client",
+      [],
+      `update public.jobs_crm_keys set client_id = '${N}' where client_id = '${J}'`,
+      ["J | removed | jobs_crm_key | set | ", "N | added | jobs_crm_key |  | set"],
+    ],
+    [
+      "a key moved to another Client and replaced at once",
+      [],
+      `update public.jobs_crm_keys set client_id = '${J}', key = 'sk-3' where client_id = '${N}'`,
+      ["N | removed | jobs_crm_key | set | ", "J | added | jobs_crm_key |  | set"],
+    ],
+    [
+      "a key removed",
+      [],
+      `delete from public.jobs_crm_keys where client_id = '${J}'`,
+      ["J | removed | jobs_crm_key | set | "],
+    ],
+  ];
+  for (const [what, setup, write, want] of jobsWrites) {
+    try {
+      for (const sql of setup) await db.query(sql);
+      const since = await lastId();
+      await db.query(write);
+      const got = JSON.stringify(await loggedSince(since));
+      if (got !== JSON.stringify(want))
+        fail(`${what} was logged as ${got}, not ${JSON.stringify(want)}`);
+    } catch (error) {
+      fail(`${what} failed: ${error.message}`);
+    }
+  }
+  try {
+    const leaked = await db.query(
+      `select count(*)::int as n from public.config_changes
+       where before like 'sk-%' or after like 'sk-%' or before like '%sk-%' or after like '%sk-%'`,
+    );
+    if (leaked.rows[0].n !== 0) fail(`History holds a Jobs CRM key in ${leaked.rows[0].n} entries`);
+  } catch (error) {
+    fail(`reading History for keys failed: ${error.message}`);
+  }
+  for (const [what, write] of [
+    ["the keys truncated", "truncate public.jobs_crm_keys"],
+    ["how Jobs come in set to something else", `update public.clients set jobs_intake = 'email'`],
+    ["our access set to something else", `update public.clients set jobs_access = 'maybe'`],
+    ["a Jobs CRM of only spaces", `update public.clients set jobs_crm = '  ' where id = '${J}'`],
+  ]) {
+    try {
+      await db.query(write);
+      fail(`${what} wasn't refused`);
     } catch {
       // refused, as it should be
     }
