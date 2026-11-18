@@ -22,8 +22,10 @@ merge:
   unchanged and edit nothing. That spends Stefan's credits and needs his signed-in browser, so it
   is his step, or an agent's with his go-ahead; ask for it in the same message that reports the
   merge, and pull `main` afterwards, since Lovable's push changes `bun.lock` and `package.json`.
-  Without a signed-in user, a deployed function answers its own 401 and a missing one answers 404
-  `NOT_FOUND`.
+  Check a new or changed function with the method and response its handler defines: for example,
+  `callsling-webhook` answers GET with 200 `CallSling webhook receiver`, while `callsling-sync` and
+  `callsling-recordings` reject a POST without a ticket with their own 401. A gateway's 401 alone
+  doesn't prove deployment; a missing function answers 404 `NOT_FOUND`.
 - **The published app** doesn't update on merge. The connector's `deploy_project`, with `name:
 "royal-bully-lead-hub"` so the address stays, publishes the latest build (no credits). The
   response's `x-deployment-id` header names the deployment serving.
@@ -58,7 +60,7 @@ cron.job_run_details order by start_time desc limit 5`, and for a job that calls
     `client_contacts`, whose policy limits it to Own email and Own phone (#108);
   - a CallSling delivery is always stored, whatever its payload.
 
-  CI runs it on every push.
+  CI runs it on pushes to `main` and on pull requests.
 
 - Supabase grants every new public table to anon and authenticated, TRUNCATE included, and
   row-level security doesn't cover TRUNCATE. So a new table's migration revokes all from
