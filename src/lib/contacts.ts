@@ -503,7 +503,8 @@ export function whereShown({
   };
 }
 
-// As History writes it too (*_where_shown.sql).
+// A place as the page shows it: as History writes it (*_where_shown.sql), except somewhere else,
+// which the page names by its note alone ("Van wrap") and History as "Somewhere else: Van wrap".
 function placeText(row: WhereShownRow, domainOf: Map<string, DomainRow>): string {
   if (row.kind === "other") return row.note ?? WHERE_SHOWN_KINDS.other;
   const domain = row.domain_id ? domainOf.get(row.domain_id)?.name : undefined;
