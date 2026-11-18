@@ -12,29 +12,22 @@ The first reads, on 2026-11-10, weren't kept. On 2026-11-11 the same calls were 
 each response is saved in [`clickup-client-master-list-2026-11-11/`](clickup-client-master-list-2026-11-11/).
 Everything below cites those files.
 
-| File | Call | What it returned |
-|---|---|---|
-| `01-workspace-hierarchy.json` | `clickup_get_workspace_hierarchy`, `max_depth` 2, `limit` 50 | 24 spaces, `has_more: false` |
-| `02-custom-fields.json` | `clickup_get_custom_fields`, `space_id` `901313846958`, `include_workspace` true | `{"space_fields":[],"workspace_fields":[]}` |
-| `03-tasks-in-client-shaped-lists.json` | `clickup_filter_tasks`, `list_ids` `901327478932`, `901327637365`, `901327685498`, `901327350654`, closed included | 14 tasks, `has_more: false` |
-| `04-search-client-list.json` | `clickup_search` "client list", pages 1–3 | request and response for each page |
-| `05-search-master-list-clients.json` | `clickup_search` "master list clients", pages 1–3 | request and response for each page |
-| `06-message-bodies-left-out-of-05.json` | `clickup_get_chat_channel_messages` on `daily-updates (1)` (`8ckw04t-13533`), 3 pages, and `clickup_get_chat_message_replies` on `80130019153301` | the five message bodies `05` didn't keep, verbatim |
+| File | Read on | Call | What it returned |
+|---|---|---|---|
+| `01-workspace-hierarchy.json` | 2026-11-11 | `clickup_get_workspace_hierarchy`, `max_depth` 2, `limit` 50 | 24 spaces, `has_more: false` |
+| `02-custom-fields.json` | 2026-11-11 | `clickup_get_custom_fields`, `space_id` `901313846958`, `include_workspace` true | `{"space_fields":[],"workspace_fields":[]}` |
+| `03-tasks-in-client-shaped-lists.json` | 2026-11-11 | `clickup_filter_tasks`, `list_ids` `901327478932`, `901327637365`, `901327685498`, `901327350654`, closed included | 14 tasks, `has_more: false` |
+| `04-search-client-list.json` | 2026-11-11 | `clickup_search` "client list", pages 1–3 | request and response for each page |
+| `05-search-master-list-clients-2026-11-19.json` | 2026-11-19 | `clickup_search` "master list clients", pages 1–3 | request and response for each page |
 
-The responses are verbatim, with two limits:
+Each response is saved exactly as the connector returned it, with nothing removed or annotated.
+The 2026-11-11 copy of the "master list clients" search had message bodies replaced with notes,
+so that search was run again on 2026-11-19 and its file replaces it. Search ranking had shifted
+by then, so its hits differ in order and in part from the first run.
 
-- **The searches were cut off after page 3.** By then the hits were 2024 daily updates. Each
-  file's last response keeps its `next_cursor` (`1bkgvzmwaz6u35-5`, `11l9ku10mwaz6uej-6`), so
-  the next page can still be fetched.
-- **In `05`, some message bodies are bracketed notes**, not the full text. Each one points to
-  where the full body is saved. Most repeat a body saved in full in `04`. Five are 2024 daily
-  updates about CFI's inventory app, which belongs to another client and isn't about Royal
-  Bully's Clients (`80130019153151`, `…304`, `…437`, `…532`, `…543`). Those five were read again
-  from their channel on 2026-11-11, and `06` keeps each body verbatim. `05` keeps the ids, dates
-  and highlights.
-  `06` keeps only those five messages from each channel page: the pages are 100 messages of
-  daily updates each, and the rest aren't search hits. The cursors are kept, so each page can be
-  read again. The replies read is kept whole.
+One limit: **the searches stop after page 3.** By then the hits are 2024 daily updates. Each
+file's last response keeps its `next_cursor` (`1bkgvzmwaz6u35-5` in `04`, `dwnrlmwmdm2oz-7` in
+`05`), so the next page can still be fetched.
 
 ## Workspace hierarchy (`01`)
 
@@ -70,13 +63,17 @@ the workspace. So no folder or task anywhere carries a trade, service area or ow
     - two task names, `86ac1ykxx` and `86acx0tnn`;
     - the 2026-10-13 SyncUp notes doc;
     - 2024 daily reports.
-- **"master list clients"** (`05`) found:
+- **"master list clients"** (`05`, read 2026-11-19) found:
   - master citation lists (`80130078346220`, 2026-06-24, and the SyncUp AI notes
     `80130097833784`, 2026-09-23);
-  - a master SEO sheet (`80130019137770`);
+  - a master sheet of backlink sites to set up for every Client (`80130019135772`, 2023-12-28);
+  - a master SEO score sheet (`80130019137770`, 2024-05-08);
   - a phone-number sheet asked for in chat (`80130097500476`, 2026-09-22);
   - a citation tracking sheet (`80130099831307`, 2026-10-01);
-  - the 2026-10-13 SyncUp notes doc (`8ckw04t-34613`).
+  - the 2026-10-13 SyncUp notes doc (`8ckw04t-34613`) and the "Extract Permits to sheet" doc
+    (`8ckw04t-16733`);
+  - SyncUp AI notes from 2026-10-05, 2026-10-26 and 2026-11-12, and 2024 daily updates on CFI's
+    inventory app (another client's project).
 
   None is a register of Client facts.
 
