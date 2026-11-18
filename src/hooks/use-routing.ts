@@ -22,8 +22,11 @@ import {
   listClientContacts,
   listClientDomains,
   listConfigChanges,
+  listRingTos,
 } from "@/lib/contacts";
 import { healthChanges, healthRows } from "@/lib/health";
+import { getJobsCrmKeySet } from "@/lib/jobs-crm";
+import { listGlobalRecipientsOff, listRecipients } from "@/lib/recipients";
 import { routeMessages, type Routing } from "@/lib/routing";
 import { listWhereShown, type WhereShownRow } from "@/lib/where-shown";
 
@@ -36,9 +39,13 @@ export const queryKeys = {
   recordings: ["callsling_recordings"],
   clientContacts: ["client_contacts"],
   configChanges: ["config_changes"],
+  ringTos: ["facade_phone_ring_tos_by_client"],
   clientDomains: ["client_domains"],
   whereShown: ["where_shown"],
+  jobsCrmKeys: ["jobs_crm_keys"],
   globalSettings: ["global_settings"],
+  recipients: ["recipients"],
+  globalRecipientsOff: ["global_recipients_off"],
   health: ["health"],
   healthChanges: ["health_changes"],
 } as const;
@@ -83,6 +90,12 @@ export function useClientContacts() {
   });
 }
 
+// Each Facade phone the database gives a Client, with where it rings, typed on the config page
+// (#113); it reloads after each change there.
+export function useRingTos() {
+  return useQuery({ queryKey: queryKeys.ringTos, queryFn: listRingTos, retry: false });
+}
+
 // Every Client's domains (#111), which reload after each change on a config page.
 export function useClientDomains() {
   return useQuery({
@@ -92,10 +105,11 @@ export function useClientDomains() {
   });
 }
 
-// A Client's History (#108), newest first; it reloads after each change made in the app.
-export function useConfigChanges(clientId: string) {
+// A Client's History (#108), or Global's for null (#115), newest first; it reloads after each
+// change made in the app.
+export function useConfigChanges(clientId: string | null) {
   return useQuery({
-    queryKey: [...queryKeys.configChanges, clientId],
+    queryKey: [...queryKeys.configChanges, clientId ?? "global"],
     queryFn: () => listConfigChanges(clientId),
     retry: false,
   });
@@ -107,11 +121,34 @@ export function useWhereShown() {
   return useQuery({ queryKey: queryKeys.whereShown, queryFn: listWhereShown, retry: false });
 }
 
+// When a Client's Jobs CRM key was set and by whom, or null for none (#118); never the key.
+export function useJobsCrmKeySet(clientId: string) {
+  return useQuery({
+    queryKey: [...queryKeys.jobsCrmKeys, clientId],
+    queryFn: () => getJobsCrmKeySet(clientId),
+    retry: false,
+  });
+}
+
 // The Global settings, read with the contacts (#56, #122); null before they are read.
 export function useGlobalSettings() {
   return useQuery({
     queryKey: queryKeys.globalSettings,
     queryFn: getGlobalSettings,
+    retry: false,
+  });
+}
+
+// Every recipient, a Client's and Global's (#115, #116); they reload after each change in the app.
+export function useRecipients() {
+  return useQuery({ queryKey: queryKeys.recipients, queryFn: listRecipients, retry: false });
+}
+
+// Each Global recipient switched off for one Client (#116); they reload after each switch.
+export function useGlobalRecipientsOff() {
+  return useQuery({
+    queryKey: queryKeys.globalRecipientsOff,
+    queryFn: listGlobalRecipientsOff,
     retry: false,
   });
 }

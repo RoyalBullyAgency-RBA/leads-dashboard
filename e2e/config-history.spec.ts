@@ -68,6 +68,8 @@ test("changing an Own email and an Own phone saves, and each change shows in His
   await expect(entries(page)).toHaveText([
     /Own email changed from owner@flyingcow\.example to boss@flyingcow\.example.*stefan@example\.com.*4 Nov 2026, 12:00/,
     /Own phone added: \(214\) 555-0100.*stefan@example\.com.*4 Nov 2026, 12:00/,
+    // The first Own email also makes the Client its own recipient (#116).
+    /Recipient added: the Client · email owner@flyingcow\.example · form · on.*stefan@example\.com/,
     /Own email added: owner@flyingcow\.example.*stefan@example\.com.*4 Nov 2026, 12:00/,
     /Read from our servers, 29 Oct/,
   ]);
@@ -90,7 +92,8 @@ test("changing an Own email and an Own phone saves, and each change shows in His
   // The edits are still there after a reload: they were saved, not just shown.
   await page.reload();
   await expect(field(page, "Own email")).toContainText("boss@flyingcow.example");
-  await expect(entries(page)).toHaveCount(5);
+  // Five changes and the read, the Client as its own recipient among them (#116).
+  await expect(entries(page)).toHaveCount(6);
 });
 
 test("an Own email or Own phone that can't be right is refused before it is saved", async ({
@@ -184,7 +187,7 @@ test("renaming a Client shows in its History", async ({ page }) => {
   await signedInWith(page, []);
   await page.goto(`/clients/${CLIENT_IDS.northDallas}/config`);
   await page.getByLabel("Name of North Dallas Roofing").fill("Home Base Roofing");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(entries(page)).toHaveText([
     /Name changed from North Dallas Roofing to Home Base Roofing.*stefan@example\.com/,
   ]);
@@ -209,13 +212,70 @@ test("moving a CallSling company to another Client shows in both Clients' Histor
   ]);
 });
 
+// Review 1, F1: a contact changed elsewhere while its row is shown opens with the value it has
+// now, so Save doesn't write the old one back.
+test("Change opens the value the contacts last reloaded with", async ({ page }) => {
+  const backend = await signedInWith(page, [], {
+    client_contacts: [
+      {
+        client_id: CLIENT_IDS.flyingCow,
+        kind: "own_email",
+        value: "old@flyingcow.example",
+        forwards_to: [],
+        status: "confirmed",
+        origin: "app",
+        origin_date: "2026-11-04",
+      },
+    ],
+  });
+  await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
+  const email = field(page, "Own email");
+  await expect(email).toContainText("old@flyingcow.example");
+
+  // Changed elsewhere; adding an Own phone here reloads the contacts.
+  for (const contact of backend.tables.client_contacts)
+    if (contact.kind === "own_email") contact.value = "new@flyingcow.example";
+  const phone = field(page, "Own phone");
+  await phone.getByLabel("Add an Own phone").fill("(214) 555-0100");
+  await phone.getByRole("button", { name: "Add" }).click();
+  await expect(email).toContainText("new@flyingcow.example");
+
+  await email.getByRole("button", { name: "Change new@flyingcow.example" }).click();
+  await expect(email.getByLabel("Own email new@flyingcow.example")).toHaveValue(
+    "new@flyingcow.example",
+  );
+});
+
+// Review 1, F2: the database answers 1000 rows a request, and a long History keeps its oldest.
+test("a History longer than one read shows every entry", async ({ page }) => {
+  const at = (minutes: number) => new Date(Date.UTC(2026, 9, 1) + minutes * 60_000).toISOString();
+  const config_changes = Array.from({ length: 1001 }, (_, i) => ({
+    id: i + 1,
+    client_id: CLIENT_IDS.northDallas,
+    table_name: "clients",
+    row_id: CLIENT_IDS.northDallas,
+    field: "flag",
+    change: "changed" as const,
+    before: null,
+    after: `Flag ${i + 1}`,
+    changed_by: null,
+    changed_at: at(i),
+  }));
+  await signedInWith(page, [], { config_changes });
+  await page.goto(`/clients/${CLIENT_IDS.northDallas}/config`);
+  await expect(entries(page)).toHaveCount(1001);
+  await expect(entries(page).first()).toContainText("Flag set to Flag 1001");
+  await expect(entries(page).last()).toContainText("Flag set to Flag 1");
+});
+
 test("no config shows in a Client's view", async ({ page }) => {
   await signedInWith(page, [], { client_contacts: SAMPLE });
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
   const email = field(page, "Own email");
   await email.getByLabel("Add an Own email").fill("owner@flyingcow.example");
   await email.getByRole("button", { name: "Add" }).click();
-  await expect(entries(page)).toHaveCount(2);
+  // The read, the Own email, and the Client as its own recipient (#116).
+  await expect(entries(page)).toHaveCount(3);
 
   await page.getByRole("link", { name: "See its Messages" }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${CLIENT_IDS.flyingCow}$`));

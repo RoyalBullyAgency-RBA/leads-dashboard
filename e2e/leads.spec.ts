@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,
   E2E_NOW,
+  FLYING_COW_CALLSLING,
   fakeCall,
   fakeDelivery,
   signedInWith,
@@ -14,10 +15,6 @@ import {
 import { leadRows as rows, leadPanel as lead, screenshots } from "./helpers";
 
 const DAY = 86_400;
-const WB_ROOFING: [[string, number], [string, number]] = [
-  ["Flying Cow Roofing", 43373],
-  ["WB Roofing", 13082531],
-];
 
 let nextId = 1;
 // A made-up Flying Cow call from `caller`, `daysAgo` before the tests' now, to tracking number 11
@@ -30,7 +27,7 @@ function call(
   number = 11,
 ) {
   const id = nextId++;
-  const payload = fakeCall(id, ...WB_ROOFING, {
+  const payload = fakeCall(id, ...FLYING_COW_CALLSLING, {
     caller_phone_number: caller,
     call_status: status,
     call_duration: status === "completed" ? 60 : null,
@@ -148,6 +145,26 @@ test("a Client's view opens on how its callers were handled, the last 30 days", 
   await expect(page.getByText("8 calls came in through CallSling's webhook.")).toBeVisible();
   await expect(page.getByText("No Source yet")).toBeVisible();
   await shot(page, "3-where-from", page.getByText("8 calls came in"));
+});
+
+// #155: a stored length of 0 is shown as 0:00; only a call with no length stored shows none.
+test("a call of 0 seconds shows its length, and one with no length shows none", async ({
+  page,
+}) => {
+  const caller = "+15550100406";
+  await signedInWith(page, [
+    call(caller, 1, "completed", { call_duration: 0 }),
+    call(caller, 2, "completed", { call_duration: null }),
+  ]);
+  await page.goto(`/clients/${CLIENT_IDS.flyingCow}`);
+
+  const row = rows(page).filter({ hasText: "(555) 010-0406" });
+  await expect(row).toContainText("last talked Oct 19 for 0:00");
+  await row.click();
+  const calls = lead(page).getByRole("listitem");
+  await expect(calls).toHaveCount(2);
+  await expect(calls.nth(0)).toHaveText(/^Answered\(Completed\)0:00Oct 19, 12:00 PM/);
+  await expect(calls.nth(1)).toHaveText(/^Answered\(Completed\)Oct 18, 12:00 PM/);
 });
 
 test("the New leads and Follow-ups tabs narrow the list, kept in the address", async ({ page }) => {

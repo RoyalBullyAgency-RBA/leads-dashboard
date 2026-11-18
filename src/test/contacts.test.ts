@@ -6,9 +6,11 @@ import {
   configHistory,
   globalSettings,
   ownContactProblem,
+  ringToCheck,
   type ConfigChangeRow,
   type ContactRow,
   type GlobalRow,
+  type RingToRow,
 } from "@/lib/contacts";
 import { routeMessages } from "@/lib/routing";
 import { apiRow, callPayload, delivery } from "./fixtures/deliveries";
@@ -38,7 +40,7 @@ function row(
 }
 
 // A Client with no CallSling, for the tests about the server read.
-const NO_CALLSLING = { companies: [], seenNumbers: [], apiRows: [], numbers: [] };
+const NO_CALLSLING = { companies: [], seenNumbers: [], apiRows: [], numbers: [], ringTos: [] };
 
 function globalRow(more: Partial<GlobalRow> = {}): GlobalRow {
   return {
@@ -391,6 +393,67 @@ describe("configHistory", () => {
     ]);
   });
 
+  it("says what a Client's Jobs CRM, how Jobs come in and our access changed to", () => {
+    const client = { table_name: "clients", row_id: FLYING_COW, change: "changed" as const };
+    const history = configHistory(
+      [
+        entry(1, { ...client, field: "jobs_crm", after: "AccuLynx" }),
+        entry(2, { ...client, field: "jobs_intake", before: "unknown", after: "API" }),
+        entry(3, { ...client, field: "jobs_access", before: "none", after: "asked" }),
+        entry(4, { ...client, field: "jobs_crm", before: "AccuLynx", after: null }),
+      ],
+      FLYING_COW,
+    );
+    expect(history.map((e) => e.what)).toEqual([
+      "Jobs CRM cleared, was AccuLynx",
+      "Our access to the Jobs CRM changed from none to asked",
+      "How Jobs come in changed from unknown to API",
+      "Jobs CRM set to AccuLynx",
+    ]);
+  });
+
+  it("says a Jobs CRM key was set or removed, and never what it was", () => {
+    const key = { table_name: "jobs_crm_keys", row_id: FLYING_COW, field: "jobs_crm_key" };
+    const history = configHistory(
+      [
+        entry(1, { ...key, change: "added", after: "set" }),
+        entry(2, { ...key, change: "changed", before: "set", after: "set" }),
+        entry(3, { ...key, change: "removed", before: "set" }),
+      ],
+      FLYING_COW,
+    );
+    expect(history.map((e) => e.what)).toEqual([
+      "Jobs CRM key removed",
+      "Jobs CRM key set",
+      "Jobs CRM key set",
+    ]);
+  });
+
+  it("says when a Facade phone's ring-to number was set, changed or cleared", () => {
+    const ringTo = { table_name: "facade_phone_ring_tos", row_id: "501", field: "ring_to" };
+    const history = configHistory(
+      [
+        entry(1, {
+          ...ringTo,
+          change: "changed",
+          before: "+15550100001 → not set",
+          after: "+15550100001 → (214) 555-0100",
+        }),
+        entry(2, {
+          ...ringTo,
+          change: "changed",
+          before: "+15550100001 → (214) 555-0100",
+          after: "+15550100001 → not set",
+        }),
+      ],
+      FLYING_COW,
+    );
+    expect(history.map((e) => e.what)).toEqual([
+      "Ring-to number changed from +15550100001 → (214) 555-0100 to +15550100001 → not set",
+      "Ring-to number changed from +15550100001 → not set to +15550100001 → (214) 555-0100",
+    ]);
+  });
+
   it("says when a contact's status changed, outside the app", () => {
     const history = configHistory(
       [
@@ -406,6 +469,45 @@ describe("configHistory", () => {
     );
     expect(history.map((e) => e.what)).toEqual([
       "Status changed from office@cow.example (confirmed) to office@cow.example (unconfirmed)",
+    ]);
+  });
+
+  it("says when a Client's business details changed and when it was marked inactive or active", () => {
+    const client = { table_name: "clients", row_id: FLYING_COW } as const;
+    const history = configHistory(
+      [
+        entry(1, { ...client, field: "trade", change: "changed", after: "Roofing" }),
+        entry(2, {
+          ...client,
+          field: "service_area",
+          change: "changed",
+          before: "Dallas",
+          after: "Dallas–Fort Worth",
+        }),
+        entry(3, { ...client, field: "owner_name", change: "changed", before: "Pat Example" }),
+        entry(4, {
+          ...client,
+          field: "active",
+          change: "changed",
+          before: "active",
+          after: "inactive",
+        }),
+        entry(5, {
+          ...client,
+          field: "active",
+          change: "changed",
+          before: "inactive",
+          after: "active",
+        }),
+      ],
+      FLYING_COW,
+    );
+    expect(history.map((e) => e.what)).toEqual([
+      "Marked active",
+      "Marked inactive",
+      "Owner's name cleared, was Pat Example",
+      "Service area changed from Dallas to Dallas–Fort Worth",
+      "Trade set to Roofing",
     ]);
   });
 
@@ -500,16 +602,18 @@ function contactViewFor(
   deliveries = CALLS,
   apiRows: StoredApiRow[] = [],
   numbers: CallSlingNumber[] = [],
+  { rows = [], ringTos = [] }: { rows?: ContactRow[]; ringTos?: RingToRow[] } = {},
 ) {
   const { numbers: seenNumbers } = routeMessages({ deliveries, apiRows, companies, numbers });
   return clientContacts({
     clientId,
-    rows: [],
+    rows,
     global: null,
     companies,
     seenNumbers,
     apiRows,
     numbers,
+    ringTos,
   });
 }
 
@@ -752,6 +856,90 @@ describe("clientContacts' Facade phones", () => {
       empty: "None yet",
       contacts: [],
     });
+  });
+});
+
+describe("ringToCheck", () => {
+  it("matches the Own phone by digits only, however either is written", () => {
+    expect(ringToCheck("(214) 555-0100", ["2145550100"])).toBe("matches");
+    expect(ringToCheck("214.555.0100", ["(214) 555-0100"])).toBe("matches");
+    // CallSling writes numbers with the country code; staff often don't.
+    expect(ringToCheck("+1 214 555 0100", ["(214) 555-0100"])).toBe("matches");
+  });
+
+  it("matches when any one of the Client's Own phones is the number", () => {
+    expect(ringToCheck("(214) 555-0101", ["(214) 555-0100", "(214) 555-0101"])).toBe("matches");
+  });
+
+  it("differs from every Own phone, or when the Client has no Own phone to match", () => {
+    expect(ringToCheck("(214) 555-0199", ["(214) 555-0100"])).toBe("differs");
+    expect(ringToCheck("(214) 555-0199", [])).toBe("differs");
+  });
+
+  it("is not set when no ring-to number is typed", () => {
+    expect(ringToCheck(null, ["(214) 555-0100"])).toBe("not set");
+    expect(ringToCheck(null, [])).toBe("not set");
+  });
+});
+
+describe("clientContacts' ring-to numbers", () => {
+  const companies = [company("100", FLYING_COW), company("200", NU_SUNN)];
+  const apiRows = [
+    trackingNumber(501, 100, 10, "+15550100001"),
+    trackingNumber(503, 100, 10, "+15550100003"),
+    trackingNumber(504, 100, 10, "+15550100004"),
+  ];
+  // A number's row in the database's facade_phone_ring_tos_by_client: the Client its company is
+  // linked to now, and where it rings.
+  const ringTo = (id: number, value: string | null, clientId = FLYING_COW): RingToRow => ({
+    tracking_number_id: String(id),
+    client_id: clientId,
+    phone_number: `+1555010000${id % 10}`,
+    ring_to: value,
+  });
+  const ringTosOf = (rows: ContactRow[], ringTos: RingToRow[]) =>
+    facadePhone(
+      contactViewFor(FLYING_COW, companies, [], apiRows, [], { rows, ringTos }),
+    )?.contacts.map((c) => [c.value, c.ringTo]);
+
+  it("give each Facade phone where it rings, checked against the Client's Own phones", () => {
+    expect(
+      ringTosOf(
+        [row(FLYING_COW, "own_phone", "(214) 555-0100", { origin: "app" })],
+        [ringTo(501, "214-555-0100"), ringTo(503, "(214) 555-0199"), ringTo(504, null)],
+      ),
+    ).toEqual([
+      ["+15550100001", { value: "214-555-0100", check: "matches" }],
+      ["+15550100003", { value: "(214) 555-0199", check: "differs" }],
+      ["+15550100004", { value: null, check: "not set" }],
+    ]);
+  });
+
+  it("compare with this Client's Own phones only, not another Client's", () => {
+    expect(
+      ringTosOf(
+        [row(NU_SUNN, "own_phone", "(214) 555-0100", { origin: "app" })],
+        [ringTo(501, "(214) 555-0100")],
+      )?.[0],
+    ).toEqual(["+15550100001", { value: "(214) 555-0100", check: "differs" }]);
+  });
+
+  // Review 3 of #152, F3: which Client a ring-to is decided once, in the database, for the page,
+  // History and Health alike. A number the database doesn't have under this Client gets no
+  // ring-to here, however the page found it, so the page never shows or takes one Health and
+  // History would put elsewhere.
+  it("give no ring-to to a number the database doesn't have as this Client's", () => {
+    expect(
+      ringTosOf(
+        [row(FLYING_COW, "own_phone", "(214) 555-0100", { origin: "app" })],
+        [ringTo(501, "(214) 555-0199", NU_SUNN), ringTo(503, "(214) 555-0100")],
+      ),
+    ).toEqual([
+      ["+15550100001", undefined],
+      ["+15550100003", { value: "(214) 555-0100", check: "matches" }],
+      // Not in the numbers table yet: it gets its row from the fill-in, and a ring-to then.
+      ["+15550100004", undefined],
+    ]);
   });
 });
 

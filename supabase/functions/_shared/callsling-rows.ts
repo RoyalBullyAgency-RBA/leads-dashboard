@@ -1,8 +1,10 @@
 // Rows read from CallSling's API, kept as received (#68, spec #64): each page's rows, with their
 // kind, CallSling's own ID, the feed that read them and when. The history copy's loader and the
 // 15-minute sync (#69) store pages through the same path, store_callsling_api_rows
-// (supabase/migrations/*_callsling_api_rows.sql), which keeps a row only when it says something new.
+// (supabase/migrations/*_callsling_api_rows.sql), which keeps a row only when its body is new (#147).
 // Plain Web APIs only, so the edge functions and the tests share it.
+
+import { parse } from "./callsling-api.ts";
 
 export type ApiRowKind = "call" | "text" | "tracking_number" | "company" | "campaign";
 export type Feed = "history" | "sync";
@@ -34,26 +36,22 @@ export function isEndpoint(value: unknown): value is Endpoint {
   return typeof value === "string" && Object.hasOwn(ENDPOINTS, value);
 }
 
-// A page as CallSling answered it: {status: "success", data: {..., <list>: [rows]}}. Anything else
-// is refused whole, with why, so a page is never half kept.
+// A page as CallSling answered it, parsed (`parse` in callsling-api.ts, so undefined when the body
+// wasn't JSON): {status: "success", data: {..., <list>: [rows]}}. Anything else is refused whole,
+// with why, so a page is never half kept.
 export function rowsOfPage({
   endpoint,
-  body,
+  page,
   readAt,
   feed,
 }: {
   endpoint: Endpoint;
-  body: string;
+  page: unknown;
   readAt: string;
   feed: Feed;
 }): { rows: ApiRow[] } | { problem: string } {
   const { kind, list, id } = ENDPOINTS[endpoint];
-  let page: unknown;
-  try {
-    page = JSON.parse(body.charCodeAt(0) === 0xfeff ? body.slice(1) : body);
-  } catch {
-    return { problem: "isn't JSON" };
-  }
+  if (page === undefined) return { problem: "isn't JSON" };
   if (!isObject(page) || page["status"] !== "success") {
     return { problem: "isn't a page CallSling answered with success" };
   }
@@ -74,6 +72,7 @@ export function rowsOfPage({
 
 // Postgres's jsonb can't hold a NUL character, and one text of the history copy has one. `body`
 // keeps it, escaped; the parsed `payload` has U+FFFD in its place, so the row is still stored.
+// That makes a NUL and a literal U+FFFD the same payload, so rows are told apart by `body` (#147).
 function withoutNul(value: unknown): unknown {
   if (typeof value === "string") return value.replaceAll("\u0000", "�");
   if (Array.isArray(value)) return value.map(withoutNul);
@@ -124,7 +123,7 @@ export async function handleHistoryLoad(request: Request, deps: HistoryLoadDeps)
       return json(400, { error: `${where} has no time it was read` });
     }
     if (typeof body !== "string") return json(400, { error: `${where} has no body` });
-    const rows = rowsOfPage({ endpoint, body, readAt, feed: "history" });
+    const rows = rowsOfPage({ endpoint, page: parse(body), readAt, feed: "history" });
     if ("problem" in rows) return json(400, { error: `${where} (${endpoint}) ${rows.problem}` });
     read.push({ endpoint, rows: rows.rows });
   }

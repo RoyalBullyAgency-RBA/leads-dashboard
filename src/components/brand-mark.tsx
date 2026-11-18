@@ -1,7 +1,7 @@
 import { Inbox } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-// The plain "Leads Dashboard" mark (Stefan, 2026-10-17, prototype round 3).
+// The plain "Leads Dashboard" mark (2026-10-17, prototype round 3).
 export function BrandMark({ className }: { className?: string }) {
   return (
     <span

@@ -2,7 +2,7 @@
 // deliveries and API rows, read into Messages (#68), the CallSling companies with their links, and
 // the tracking numbers with their companies, and where each number is shown, which is its Source
 // (#112). Nothing is routed by names in code, and nothing is dropped: a Message no link claims
-// waits in Unassigned (Stefan, 2026-10-18, #26).
+// waits in Unassigned (2026-10-18, #26).
 import type { StoredApiRow, StoredDelivery } from "@/lib/callsling";
 import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
 import {

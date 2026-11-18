@@ -14,7 +14,7 @@ export const RECORDING_GAP_MS = 1_000;
 export const RECORDINGS_BUDGET_MS = 80_000;
 
 // A recording CallSling answers 404 for is given up on once it has failed this many tries, the
-// first 404 at least a day before (Stefan, #95): one CallSling hasn't finished yet is still
+// first 404 at least a day before (#95): one CallSling hasn't finished yet is still
 // retried, and one it has deleted stops failing forever (#99).
 export const GONE_AFTER_TRIES = 3;
 export const GONE_AFTER_MS = 24 * 3_600_000;
@@ -109,7 +109,7 @@ function markOf(queued: Queued, notFound: boolean, now: number): FailureMark {
 type Failure = { reason: string; notFound: boolean };
 
 // Reads the recording page, then the audio it plays, and keeps the audio. Anything that goes wrong
-// is the call's failure, with why in words Stefan can act on.
+// is the call's failure, with why in words a person can act on.
 async function copy(
   { callId, recordingUrl }: Queued,
   deps: RecordingDeps,

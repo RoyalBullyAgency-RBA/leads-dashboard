@@ -5,6 +5,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,
+  FLYING_COW_CALLSLING,
   fakeApiRow,
   fakeCall,
   fakeDelivery,
@@ -41,15 +42,20 @@ function campaign(id: string, companyId: string, name: string): FakeApiRow {
   });
 }
 
+// Flying Cow's company and campaign IDs, as `tracking-numbers` and `all-campaigns` give them.
+const [[, cowCompanyId], [WB_CAMPAIGN, wbCampaignId]] = FLYING_COW_CALLSLING;
+const COW_COMPANY_ID = String(cowCompanyId);
+const WB_CAMPAIGN_ID = String(wbCampaignId);
+
 // Flying Cow: one active number with calls, one inactive nobody has called. Art: a number on each
 // of its two campaigns. Nu Sunn: one of its own.
 const apiRows = [
-  trackingNumber(70011, "43373", "13082531", "Active"),
-  trackingNumber(70012, "43373", "13082531", "Inactive"),
+  trackingNumber(70011, COW_COMPANY_ID, WB_CAMPAIGN_ID, "Active"),
+  trackingNumber(70012, COW_COMPANY_ID, WB_CAMPAIGN_ID, "Inactive"),
   trackingNumber(70021, "43545", "13082737", "Active"),
   trackingNumber(70022, "43605", "13082801", "Inactive"),
   trackingNumber(70031, "43220", "13082339", "Active"),
-  campaign("13082531", "43373", "WB Roofing"),
+  campaign(WB_CAMPAIGN_ID, COW_COMPANY_ID, WB_CAMPAIGN),
   campaign("13082737", "43545", "Art Electric & HVAC"),
   campaign("13082801", "43605", "Art HVAC"),
   campaign("13082339", "43220", "Nu Sunn"),
@@ -59,7 +65,7 @@ const apiRows = [
 const deliveries = [
   fakeDelivery(
     "cow-1",
-    fakeCall(1, ["Flying Cow Roofing", 43373], ["WB Roofing", 13082531], {
+    fakeCall(1, ...FLYING_COW_CALLSLING, {
       tracking_number_id: 70011,
       tracking_phone_number: "+15550100911",
     }),
@@ -67,7 +73,7 @@ const deliveries = [
   ),
   fakeDelivery(
     "cow-new",
-    fakeCall(2, ["Flying Cow Roofing", 43373], ["WB Roofing", 13082531], {
+    fakeCall(2, ...FLYING_COW_CALLSLING, {
       tracking_number_id: 70019,
       tracking_phone_number: "+15550100919",
     }),

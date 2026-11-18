@@ -171,3 +171,28 @@ test("a taken name and a move to another Client are refused from the browser too
   ]);
   await expect.poll(() => backend.writes).toEqual([]);
 });
+
+// Review 1, F2: the database answers 1000 rows a request, so a Client whose domain comes after the
+// first 1000 still sees it, in Domains and in its Client sites.
+test("a Client's domain past the first 1000 stored still shows and can be changed", async ({
+  page,
+}) => {
+  const many = Array.from({ length: 1000 }, (_, i) => ({
+    ...nuSunnSite(),
+    id: `d0000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    name: `nusunn${i}.example`,
+  }));
+  const last: FakeDomain = {
+    ...nuSunnSite(),
+    id: "f0000000-0000-4000-8000-000000000001",
+    client_id: CLIENT_IDS.flyingCow,
+    name: "flyingcow.example",
+  };
+  await signedInWith(page, [], { client_domains: [...many, last] });
+  await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
+  await expect(domain(page, "flyingcow.example")).toContainText("Client site");
+  await expect(business(page)).toContainText("flyingcow.example");
+  await expect(
+    domain(page, "flyingcow.example").getByRole("button", { name: "Change flyingcow.example" }),
+  ).toBeVisible();
+});
