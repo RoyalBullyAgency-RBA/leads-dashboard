@@ -138,7 +138,7 @@ if (failures.length === 0) {
 
   // What anon can actually do, whether granted to it, to PUBLIC or on a column (#146), on every
   // kind of relation that takes these privileges: tables, partitioned tables, views, materialized
-  // views and foreign tables (Sol's review 1 of #149, F1).
+  // views and foreign tables (review 1 of #149, F1).
   const anon = await db.query(
     `select c.relname as name, p as privilege,
        has_table_privilege('anon', c.oid, p) as on_table,
@@ -467,7 +467,7 @@ if (failures.length === 0) {
     );
     if ((await claim()).includes("880001"))
       fail("a recording that just failed was handed out again at once");
-    // Health's "Check now" tries one waiting recording whatever its retry delay (Sol's review 1 of
+    // Health's "Check now" tries one waiting recording whatever its retry delay (review 1 of
     // #120), still one run at a time.
     const claimNow = async () =>
       (await db.query(`select * from public.claim_callsling_recording(300, true)`)).rows.map(
@@ -736,7 +736,7 @@ if (failures.length === 0) {
     await tryOnce("970007", "kept");
     await expectRecordings("ok", "3 waiting", "after a kept copy");
 
-    // Sol's review 2 of #106: C kept, A failed, A failed again, B failed is 3 failed tries in a row.
+    // Review 2 of #106: C kept, A failed, A failed again, B failed is 3 failed tries in a row.
     await db.query(`delete from public.callsling_recordings where call_id like '97%'`);
     await queue("970010", "970011", "970012");
     await tryOnce("970010", "kept");
@@ -750,7 +750,7 @@ if (failures.length === 0) {
       "after one recording failed twice and another once",
     );
 
-    // Sol's review 1 of #106: one recording failing its own 3 tries, with kept copies in between.
+    // Review 1 of #106: one recording failing its own 3 tries, with kept copies in between.
     await queue("970013", "970014", "970015");
     await tryOnce("970013", "kept");
     await tryOnce("970011", broken);
@@ -775,7 +775,7 @@ if (failures.length === 0) {
     await tryOnce("970020", notFound());
     await tryOnce("970021", notFound());
     await expectRecordings("warn", "2 answered 404", "with only 404s in their day of grace");
-    // Sol's review 4 of #106: an ordinary failure beside them, fewer than 3, is OK, not amber.
+    // Review 4 of #106: an ordinary failure beside them, fewer than 3, is OK, not amber.
     await tryOnce("970015", broken);
     await expectRecordings("ok", "5 waiting", "with a failure beside 404s in their day of grace");
     await tryOnce("970022", broken);
@@ -788,7 +788,7 @@ if (failures.length === 0) {
       "after 3 failed tries with 404s in grace between",
     );
 
-    // A 404's day of grace ends after a day, even before it is marked gone (Sol's review 1 of #106).
+    // A 404's day of grace ends after a day, even before it is marked gone (review 1 of #106).
     await db.query(`delete from public.callsling_recordings where call_id like '97%'`);
     await queue("970030", "970031", "970032", "970033");
     await tryOnce("970030", "kept");
@@ -802,7 +802,7 @@ if (failures.length === 0) {
       "after 3 tries with 404s past their day",
     );
 
-    // Sol's review 3 of #106: a recording that failed 3 times, then became gone, leaves nothing
+    // Review 3 of #106: a recording that failed 3 times, then became gone, leaves nothing
     // failing behind it.
     await db.query(`delete from public.callsling_recordings where call_id like '97%'`);
     await queue("970040");
@@ -817,7 +817,7 @@ if (failures.length === 0) {
     await tryOnce("970042", broken);
     await expectRecordings("failed", "The last 3 tries failed", "with others failing after it");
 
-    // Sol's review 3 of #106: 404s in their day of grace don't count towards a recording's 3.
+    // Review 3 of #106: 404s in their day of grace don't count towards a recording's 3.
     await db.query(`delete from public.callsling_recordings where call_id like '97%'`);
     await queue("970050", "970051", "970052", "970053");
     await tryOnce("970051", "kept");
@@ -1699,7 +1699,7 @@ if (failures.length === 0) {
     await deliver("1570010", "157010", "Missed Delivery Co");
     const missed = [numberRow("1570011", 157011), companyRow("157012", "Missed API Co")];
     await storeSynced(missed);
-    // Every write the triggers make is replayed, not only adding a number (Sol's review 1, F1):
+    // Every write the triggers make is replayed, not only adding a number (review 1, F1):
     // - a delivery with no phone number still gives a number with no company its company;
     // - an older row naming the company counts when a newer one names none, for an API row and
     //   for a delivery alike;

@@ -51,12 +51,12 @@ It is skipped where Docker isn't running, except in CI.
 
 ## Installing or changing it
 
-Claude does the server steps over SSH, only with Stefan's go-ahead. Reads are `ssh rb-server`;
+The server steps run over SSH, only with the server owner's go-ahead. Reads are `ssh rb-server`;
 changes go through `scripts/rb-ssh.sh`, which locks so parallel jobs take turns:
 `scripts/rb-ssh.sh rb-server royalbully` for steps 2–4 and `scripts/rb-ssh.sh rb-server server`
 for step 5, since AutoSSL is shared. The DNS record is in InterServer's portal, which has no
-command line, so it is Sol's browser work. The secret is generated on the server and never printed
-or read; Stefan copies it into Lovable.
+command line, so it is done in a browser. The secret is generated on the server and never printed
+or read by an agent; a person copies it into Lovable by hand (step 7).
 
 1. **DNS:** add an A record `callsling-relay` to royalbully.net's zone, pointing to the address
    the `royalbully` account's sites are served on (64.20.37.102, above), not the server's main
@@ -94,8 +94,9 @@ or read; Stefan copies it into Lovable.
    that the relay reaches CallSling. A `500` with `refused` means PHP can't read the secret
    file, for example when it runs as `nobody` rather than `royalbully`.
 
-7. **Stefan** runs `cat /home/royalbully/callsling-relay.secret` himself, copies the secret into
-   Lovable as `CALLSLING_RELAY_SECRET`, sets `CALLSLING_RELAY_URL`, then runs `clear`.
+7. **By hand:** a person with server access runs `cat /home/royalbully/callsling-relay.secret`,
+   copies the secret into Lovable as `CALLSLING_RELAY_SECRET`, sets `CALLSLING_RELAY_URL`, then
+   runs `clear`.
 8. **The app's check:** on Health, "Check now" marks our server, the relay secret, CallSling's
    allowlist, the API key and the rate limit OK.
 

@@ -18,10 +18,10 @@ merge:
 - **Migrations** (`supabase/migrations/*.sql`) don't apply themselves. Apply each new file with the
   connector's `query_database`, unchanged and in order; it spends no credits. Lovable then has no
   record of them under `drizzle/` and doesn't regenerate `types.ts`; the app depends on neither.
-- **Edge functions** don't deploy on merge. Ask Lovable in its chat to deploy the named functions
-  unchanged and edit nothing. That spends Stefan's credits and needs his signed-in browser, so it
-  is his step, or an agent's with his go-ahead; ask for it in the same message that reports the
-  merge, and pull `main` afterwards, since Lovable's push changes `bun.lock` and `package.json`.
+- **Edge functions** don't deploy on merge. Ask Lovable's agent (its chat, or the connector's
+  `send_message`) to deploy the named functions unchanged and edit nothing. That spends the
+  workspace's credits, so it needs the project owner's go-ahead; ask for it in the same message
+  that reports the merge, and pull `main` afterwards, since Lovable's push changes `bun.lock` and `package.json`.
   Check a new or changed function with the method and response its handler defines: for example,
   `callsling-webhook` answers GET with 200 `CallSling webhook receiver`, while `callsling-sync` and
   `callsling-recordings` reject a POST without a ticket with their own 401. A gateway's 401 alone
