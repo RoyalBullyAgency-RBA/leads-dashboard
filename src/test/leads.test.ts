@@ -292,7 +292,7 @@ describe("clientLeads", () => {
       ]);
     });
 
-    // Stefan, #77: the latest contact decides, and a text is a contact from the person.
+    // #77: the latest contact decides, and a text is a contact from the person.
     it.each([
       ["only texted", "never-reached", [text(A, 2), text(A, 1)]],
       ["texted, then an answered call", "reached", [text(A, 2), call(A, 1, "completed")]],

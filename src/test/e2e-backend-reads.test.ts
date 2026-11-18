@@ -41,7 +41,7 @@ describe("the lint check on reads of the fake backend", () => {
     expect(await refusals(code)).toEqual([6, 7]);
   }, 30_000);
 
-  // Sol's review of #133: each of these slipped past the first version of the check.
+  // The review of #133: each of these slipped past the first version of the check.
   it("refuses a read kept in a variable, by a quoted key, or destructured", async () => {
     const code = spec(`  const saved = backend.tables.callsling_numbers;
   let rows;

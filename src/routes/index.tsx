@@ -1,6 +1,5 @@
 // The entry page: sign in or create an account. Layout is the accepted prototype, round 3 of
-// variant A (prototype/first-pages at 3058578). Anyone can create an account (Stefan,
-// 2026-10-17); new accounts go straight in, with no email confirmation.
+// variant A (prototype/first-pages at 3058578). Anyone can create an account (2026-10-17); new accounts go straight in, with no email confirmation.
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { CheckCircle2 } from "lucide-react";
 import { useState, type FormEvent } from "react";

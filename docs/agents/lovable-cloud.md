@@ -19,8 +19,8 @@ merge:
   connector's `query_database`, unchanged and in order; it spends no credits. Lovable then has no
   record of them under `drizzle/` and doesn't regenerate `types.ts`; the app depends on neither.
 - **Edge functions** don't deploy on merge. Ask Lovable in its chat to deploy the named functions
-  unchanged and edit nothing. That spends Stefan's credits and needs his signed-in browser, so it
-  is his step, or an agent's with his go-ahead; ask for it in the same message that reports the
+  unchanged and edit nothing. That spends the workspace's credits and needs a signed-in browser, so
+  it is the Lovable account owner's step; ask for it in the same message that reports the
   merge, and pull `main` afterwards, since Lovable's push changes `bun.lock` and `package.json`.
   Without a signed-in user, a deployed function answers its own 401 and a missing one answers 404
   `NOT_FOUND`.

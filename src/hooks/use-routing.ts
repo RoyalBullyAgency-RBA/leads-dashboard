@@ -64,7 +64,7 @@ export function useCallSlingNumbers() {
   });
 }
 
-// The contacts read from our servers, which only Claude's data step changes (#53, #122), and the
+// The contacts read from our servers, which only the data step changes (#53, #122), and the
 // Own emails and Own phones typed on the config page (#108), which reload after each change there.
 export function useClientContacts() {
   return useQuery({

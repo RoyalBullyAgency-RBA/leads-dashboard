@@ -1,6 +1,6 @@
 # Review guidelines
 
-What a review of a PR in this repo checks on top of the queue runner's own review.
+What a review of a PR in this repo checks.
 
 ## Skip
 
@@ -13,7 +13,7 @@ What a review of a PR in this repo checks on top of the queue runner's own revie
 
 - **Every write path into a table whose changes are logged**, such as Health and the Config
   History. Writes made outside the app count: the edge functions, the timers, migrations, and
-  Claude's data step through `query_database`. Find every way rows reach the table, and check
+  the data step through `query_database`. Find every way rows reach the table, and check
   that each one is logged correctly.
 - **Grants and RLS on any new table**, past what CI checks: `authenticated` gets only what the
   browser uses (`docs/agents/lovable-cloud.md`, Migrations), the policies let through only the
