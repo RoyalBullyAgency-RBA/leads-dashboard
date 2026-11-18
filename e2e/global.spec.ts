@@ -25,6 +25,9 @@ const recipient = (page: Page, name: string) =>
   recipients(page).getByRole("listitem", { name, exact: true });
 const entries = (page: Page) => page.getByRole("region", { name: "History" }).getByRole("listitem");
 const addForm = (page: Page) => page.getByRole("form", { name: "Add a Global recipient" });
+// A Client's config page lists the Global recipients under its Recipients (#116).
+const clientFromGlobal = (page: Page) =>
+  page.getByRole("region", { name: "Recipients" }).getByRole("list", { name: "From Global" });
 
 test("the Global page lists Michael, seeded from the server read, with every Channel, on", async ({
   page,
@@ -97,7 +100,7 @@ test("adding a Global recipient, changing one's Channels and switching one off s
 
   // Still the Global recipients' on every Client's page.
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
-  const fromGlobal = page.getByRole("region", { name: "From Global" });
+  const fromGlobal = clientFromGlobal(page);
   await expect(fromGlobal.getByRole("listitem", { name: "Sam" })).toContainText("call, text");
   await expect(fromGlobal.getByRole("listitem", { name: "Michael" })).toContainText("Off");
 });
@@ -133,16 +136,20 @@ test("a malformed email address or phone number is refused on save with a messag
   await expect.poll(() => backend.writes).toEqual([]);
 });
 
-test("Flying Cow's config page shows the Global recipients, without changing them", async ({
+test("Flying Cow's config page shows the Global recipients from Global, changed only on the Global page", async ({
   page,
 }) => {
   const backend = await signedInWith(page, [], { global_settings: [GLOBAL] });
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
 
-  const fromGlobal = page.getByRole("region", { name: "From Global" });
-  const michael = fromGlobal.getByRole("listitem", { name: "Michael" });
+  // Only whether one is off for this Client is set on the Client's page (#116).
+  const michael = clientFromGlobal(page).getByRole("listitem", { name: "Michael" });
   await expect(michael).toContainText("email copies@agency.example");
   await expect(michael).toContainText("every Channel");
+  await expect(michael).toContainText("from Global");
+  await expect(michael.getByRole("button")).toHaveText(["Switch off for this Client"]);
+
+  const fromGlobal = page.getByRole("region", { name: "From Global" });
   await expect(setting(fromGlobal, "Spam check")).toContainText("Not yet");
   await expect(fromGlobal.getByRole("textbox")).toHaveCount(0);
   await expect(fromGlobal.getByRole("button")).toHaveCount(0);
@@ -162,8 +169,9 @@ test("before Global is read, both pages say there is no Global recipient yet", a
   await expect(entries(page)).toHaveCount(0);
 
   await page.goto(`/clients/${CLIENT_IDS.trake}/config`);
-  const fromGlobal = page.getByRole("region", { name: "From Global" });
-  await expect(setting(fromGlobal, "Global recipients")).toContainText("None yet");
+  const listed = page.getByRole("region", { name: "Recipients" });
+  await expect(listed).toContainText("None of its own yet");
+  await expect(listed.getByRole("list", { name: "From Global" })).toHaveCount(0);
 });
 
 test("on a phone, the Global page still reads", async ({ page }) => {

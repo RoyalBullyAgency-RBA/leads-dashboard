@@ -26,7 +26,7 @@ import {
 } from "@/lib/contacts";
 import { healthChanges, healthRows } from "@/lib/health";
 import { getJobsCrmKeySet } from "@/lib/jobs-crm";
-import { listRecipients } from "@/lib/recipients";
+import { listGlobalRecipientsOff, listRecipients } from "@/lib/recipients";
 import { routeMessages, type Routing } from "@/lib/routing";
 
 export const queryKeys = {
@@ -43,6 +43,7 @@ export const queryKeys = {
   jobsCrmKeys: ["jobs_crm_keys"],
   globalSettings: ["global_settings"],
   recipients: ["recipients"],
+  globalRecipientsOff: ["global_recipients_off"],
   health: ["health"],
   healthChanges: ["health_changes"],
 } as const;
@@ -129,9 +130,18 @@ export function useGlobalSettings() {
   });
 }
 
-// Every recipient, a Client's and Global's (#115); they reload after each change on the Global page.
+// Every recipient, a Client's and Global's (#115, #116); they reload after each change in the app.
 export function useRecipients() {
   return useQuery({ queryKey: queryKeys.recipients, queryFn: listRecipients, retry: false });
+}
+
+// Each Global recipient switched off for one Client (#116); they reload after each switch.
+export function useGlobalRecipientsOff() {
+  return useQuery({
+    queryKey: queryKeys.globalRecipientsOff,
+    queryFn: listGlobalRecipientsOff,
+    retry: false,
+  });
 }
 
 export function useDeliveries() {

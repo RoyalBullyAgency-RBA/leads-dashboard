@@ -8,7 +8,8 @@
 // under campaign and company (#110), so they mirror CallSling; where each one rings is typed here
 // (#113) and checked against the Client's Own phones.
 // So is what it gets from Global (#56): the Global recipients and the spam check, changed on the
-// Global page (#115). Its Jobs CRM is edited here, and its key set but never shown again (#118).
+// Global page (#115). Its recipients are changed here (#116): its own, and which Global recipients
+// are off for it alone. Its Jobs CRM is edited here, and its key set but never shown again (#118).
 // Its domains are edited here (#111), and its business details list its Client sites: its
 // domains with a Client-site role.
 import { Link, createFileRoute } from "@tanstack/react-router";
@@ -19,12 +20,12 @@ import { ClientDomains } from "@/components/client-domains";
 import { ClientFlag } from "@/components/client-flag";
 import { ClientNameForm } from "@/components/client-name-form";
 import { ConfigHistory } from "@/components/config-history";
-import { RecipientList } from "@/components/global-recipients";
 import { GlobalSettingsList } from "@/components/global-settings";
 import { JobsCrmSettings } from "@/components/jobs-crm";
 import { LoadError } from "@/components/message-list";
 import { NotAClient } from "@/components/not-a-client";
 import { OwnContacts } from "@/components/own-contacts";
+import { ClientRecipients } from "@/components/recipients";
 import { RingToNumber } from "@/components/ring-to";
 import {
   errorMessage,
@@ -34,6 +35,7 @@ import {
   useClientContacts,
   useClientDomains,
   useClients,
+  useGlobalRecipientsOff,
   useGlobalSettings,
   useRecipients,
   useRingTos,
@@ -51,7 +53,7 @@ import {
   type DomainRow,
   type GlobalSettings,
 } from "@/lib/contacts";
-import { globalRecipients, type RecipientRow } from "@/lib/recipients";
+import { clientRecipients, type ClientRecipients as ClientRecipientsView } from "@/lib/recipients";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/clients/$clientId/config")({
@@ -67,6 +69,7 @@ function ConfigPage() {
   const contacts = useClientContacts();
   const global = useGlobalSettings();
   const recipients = useRecipients();
+  const recipientsOff = useGlobalRecipientsOff();
   const apiRows = useApiRows();
   const numbers = useCallSlingNumbers();
   const ringTos = useRingTos();
@@ -139,10 +142,22 @@ function ConfigPage() {
           view={view}
           error={viewError ? errorMessage(viewError) : null}
         />
+        <RecipientsField
+          clientId={client.id}
+          view={
+            recipients.data && recipientsOff.data
+              ? clientRecipients(recipients.data, recipientsOff.data, client.id)
+              : null
+          }
+          error={
+            recipients.error || recipientsOff.error
+              ? errorMessage(recipients.error ?? recipientsOff.error)
+              : null
+          }
+        />
         <FromGlobalField
           settings={view?.fromGlobal ?? null}
-          recipients={recipients.data ? globalRecipients(recipients.data) : null}
-          error={viewError || recipients.error ? errorMessage(viewError ?? recipients.error) : null}
+          error={viewError ? errorMessage(viewError) : null}
         />
         <DomainsField
           clientId={client.id}
@@ -292,27 +307,45 @@ function ContactsField({
   );
 }
 
-// What every Client gets, shown here so its settings are in one place (#52, story 5). It is
-// changed for every Client at once, so this links to the Global page rather than saying how.
-function FromGlobalField({
-  settings,
-  recipients,
+// Who gets the Client's Messages (#116): its own recipients, then every Global recipient, each of
+// which can be switched off for this Client alone. Nothing is sent by them yet (#10).
+function RecipientsField({
+  clientId,
+  view,
   error,
 }: {
-  settings: GlobalSettings | null;
-  recipients: RecipientRow[] | null;
+  clientId: string;
+  view: ClientRecipientsView | null;
   error: string | null;
 }) {
   let shown: ReactNode;
   if (error) shown = <LoadError message={error} />;
-  else if (!settings || !recipients) shown = <p className="text-sm text-zinc-400">Loading…</p>;
-  else
-    shown = (
-      <GlobalSettingsList
-        settings={settings}
-        recipients={<RecipientList recipients={recipients} />}
-      />
-    );
+  else if (!view) shown = <p className="text-sm text-zinc-400">Loading…</p>;
+  else shown = <ClientRecipients clientId={clientId} view={view} />;
+  return (
+    <Field
+      label="Recipients"
+      hint="Who gets this Client's Messages. Nothing is sent by these settings yet."
+    >
+      {shown}
+    </Field>
+  );
+}
+
+// What every Client gets, shown here so its settings are in one place (#52, story 5). It is
+// changed for every Client at once, so this links to the Global page rather than saying how. The
+// Global recipients are listed under Recipients, with their switch for this Client.
+function FromGlobalField({
+  settings,
+  error,
+}: {
+  settings: GlobalSettings | null;
+  error: string | null;
+}) {
+  let shown: ReactNode;
+  if (error) shown = <LoadError message={error} />;
+  else if (!settings) shown = <p className="text-sm text-zinc-400">Loading…</p>;
+  else shown = <GlobalSettingsList settings={settings} />;
   return (
     <Field label="From Global" hint="What every Client gets, set on the Global page.">
       {shown}

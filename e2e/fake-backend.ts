@@ -234,6 +234,9 @@ export type FakeRecipient = {
   created_at: string;
 };
 
+// A Global recipient switched off for one Client (*_client_recipients.sql, #116).
+export type FakeGlobalRecipientOff = { client_id: string; recipient_id: string };
+
 // A Health row (supabase/migrations/*_health.sql, #96).
 export type FakeHealth = {
   system: string;
@@ -283,8 +286,11 @@ export type FakeTables = {
   // Empty unless a test gives it rows. No browser reads or writes it: the key functions do (#118).
   jobs_crm_keys: FakeJobsCrmKey[];
   // Michael, seeded from the Global forward as the database seeds him, unless a test gives rows.
-  // The browser adds and changes Global recipients, and nothing else (#115).
+  // The browser adds and changes recipients, and removes a Client's own (#115, #116). An Own email
+  // added while its Client has no recipient of its own adds the Client, as the database does.
   recipients: FakeRecipient[];
+  // Empty unless a test gives it rows. The browser adds and removes them (#116).
+  global_recipients_off: FakeGlobalRecipientOff[];
   // Empty unless a test gives it rows, as before the history is loaded (#68). Read-only too.
   callsling_api_rows: FakeApiRow[];
   // Empty unless a test gives it its row, as when the browser can't read it yet. Read-only (#69).
@@ -562,7 +568,11 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       client_id: clientId == null ? null : String(clientId),
       table_name: table,
       row_id: String(
-        row["id"] ?? row["company_id"] ?? row["tracking_number_id"] ?? row["client_id"],
+        row["id"] ??
+          row["company_id"] ??
+          row["tracking_number_id"] ??
+          row["recipient_id"] ??
+          row["client_id"],
       ),
       field,
       change,
@@ -644,8 +654,9 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
     if (at && from !== to) entry(at["client_id"], "ring_to", "changed", rings(from), rings(to));
   }
   if (table === "recipients") {
-    if (!before) {
-      entry(row["client_id"], "recipient", "added", null, recipientText(row));
+    if (!before || !after) {
+      if (after) entry(row["client_id"], "recipient", "added", null, recipientText(row));
+      else entry(row["client_id"], "recipient", "removed", recipientText(row), null);
       return;
     }
     const name = (r: Row) => String(r["name"]);
@@ -660,6 +671,39 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       if (JSON.stringify(before[field]) !== JSON.stringify(after![field]))
         entry(row["client_id"], field, "changed", show(before), show(after!));
   }
+  if (table === "global_recipients_off") {
+    const name = backend.tables.recipients.find((r) => r.id === row["recipient_id"])?.name;
+    const [from, to] = before ? ["off", "on"] : ["on", "off"];
+    entry(row["client_id"], "from_global", "changed", `${name} (${from})`, `${name} (${to})`);
+  }
+}
+
+// The Client as its own recipient, from its first Own email that is an address, added or changed
+// into one, whatever else its list holds, as the database's trigger adds it
+// (*_client_recipients.sql), and logged after the Own email. Added once: after that it is staff's,
+// so removing it doesn't bring it back with the next Own email.
+const clientRecipientAdded = new WeakMap<FakeBackend, Set<string>>();
+const EMAIL_ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function seedClientRecipient(backend: FakeBackend, table: string, row: Row) {
+  if (table !== "client_contacts" || row["kind"] !== "own_email") return;
+  if (!EMAIL_ADDRESS.test(String(row["value"]))) return;
+  const recipients = backend.tables.recipients;
+  const added = clientRecipientAdded.get(backend) ?? new Set<string>();
+  clientRecipientAdded.set(backend, added);
+  if (added.has(String(row["client_id"]))) return;
+  added.add(String(row["client_id"]));
+  const recipient: FakeRecipient = {
+    id: crypto.randomUUID(),
+    client_id: String(row["client_id"]),
+    name: "the Client",
+    how: "email",
+    address: String(row["value"]),
+    channels: ["form"],
+    switched_on: true,
+    created_at: E2E_CHANGED_AT.toISOString(),
+  };
+  recipients.push(recipient);
+  logConfigChange(backend, "recipients", undefined, recipient);
 }
 
 // The Client columns its History logs, in the trigger's order (*_client_business_details.sql).
@@ -688,10 +732,10 @@ function domainText(r: Row): string {
 }
 
 // The contacts' row-level security: the browser writes only the Own emails and Own phones typed in
-// the app; the recipients': only Global's (#115). A row it may not write is hidden from a change or
-// removal, as Postgres hides it.
-const browserWrites = (table: string, row: Row) => {
-  if (table === "recipients") return row["client_id"] == null;
+// the app; the recipients': any, but it removes only a Client's own (#116). A row it may not write
+// is hidden from a change or removal, as Postgres hides it.
+const browserWrites = (table: string, row: Row, method: string) => {
+  if (table === "recipients") return method !== "DELETE" || row["client_id"] != null;
   return (
     table !== "client_contacts" ||
     (["own_email", "own_phone"].includes(String(row["kind"])) && row["origin"] === "app")
@@ -699,11 +743,12 @@ const browserWrites = (table: string, row: Row) => {
 };
 
 // The database's grants, where they are narrower than the table: the browser names a contact's
-// Client, kind and value and later changes its value alone; it names no recipient's Client
-// (#115); it names a domain's Client when adding it, and never changes it (*_client_domains.sql);
-// it only reads the History, which its triggers write (*_config_history.sql); it writes no Jobs
-// CRM key (#118); and it names a ring-to number by its tracking number and ring-to alone, adding
-// or upserting it (*_facade_phone_ring_to.sql). Postgres refuses the whole write.
+// Client, kind and value and later changes its value alone; it names a new recipient's Client but
+// never changes one's (#116); it adds a switch-off by its Client and recipient; it names a domain's
+// Client when adding it, and never changes it (*_client_domains.sql); it only reads the History,
+// which its triggers write (*_config_history.sql); it writes no Jobs CRM key (#118); and it names a
+// ring-to number by its tracking number and ring-to alone, adding or upserting it
+// (*_facade_phone_ring_to.sql). Postgres refuses the whole write.
 const DOMAIN_FIELD_COLUMNS = [
   "name",
   "role",
@@ -718,14 +763,15 @@ const RECIPIENT_COLUMNS = ["name", "how", "address", "channels", "switched_on"];
 const GRANTED_COLUMNS: Record<string, Record<string, string[]>> = {
   client_contacts: { POST: ["client_id", "kind", "value"], PATCH: ["value"] },
   client_domains: { POST: ["client_id", ...DOMAIN_FIELD_COLUMNS], PATCH: DOMAIN_FIELD_COLUMNS },
-  recipients: { POST: RECIPIENT_COLUMNS, PATCH: RECIPIENT_COLUMNS },
+  recipients: { POST: ["client_id", ...RECIPIENT_COLUMNS], PATCH: RECIPIENT_COLUMNS },
+  global_recipients_off: { POST: ["client_id", "recipient_id"], PATCH: [] },
   facade_phone_ring_tos: {
     POST: ["tracking_number_id", "ring_to"],
     PATCH: ["tracking_number_id", "ring_to"],
   },
 };
-// The browser removes rows from these alone (#108, #111).
-const DELETABLE = ["client_contacts", "client_domains"];
+// Their policies let the browser remove rows (#108, #111, #116).
+const DELETABLE = ["client_contacts", "client_domains", "recipients", "global_recipients_off"];
 // A read never gets here.
 function refusedByGrant(table: string, method: string, body: unknown): boolean {
   if (table === "config_changes" || table === "jobs_crm_keys") return true;
@@ -757,6 +803,7 @@ export async function signedInWith(
       callsling_recordings: [],
       health: [],
       health_changes: [],
+      global_recipients_off: [],
       facade_phone_ring_tos: [],
       client_domains: [],
       ...tables,
@@ -782,6 +829,16 @@ export async function signedInWith(
       };
     },
   };
+  // A Client a test gives an Own email that is an address was given its own recipient when it was
+  // set, as the database does, so changing it adds none; a test that wants it lists it.
+  clientRecipientAdded.set(
+    backend,
+    new Set(
+      contacts
+        .filter((c) => c.kind === "own_email" && EMAIL_ADDRESS.test(c.value))
+        .map((c) => c.client_id),
+    ),
+  );
   const user = {
     id: "00000000-0000-4000-8000-000000000001",
     aud: "authenticated",
@@ -1009,7 +1066,7 @@ function answerTable(
         : {}),
       ...row,
     }));
-    if (!added.every((row) => browserWrites(table, row))) {
+    if (!added.every((row) => browserWrites(table, row, method))) {
       backend.writes.pop();
       return route.fulfill({
         status: 403,
@@ -1020,23 +1077,26 @@ function answerTable(
       });
     }
     rows.push(...added);
-    for (const row of added) logConfigChange(backend, table, undefined, row);
+    for (const row of added) {
+      logConfigChange(backend, table, undefined, row);
+      seedClientRecipient(backend, table, row);
+    }
     return answer(added);
   }
   if (method === "PATCH") {
     backend.writes.push({ table, method, filters, body });
-    const changed = rows.filter((row) => matches(row) && browserWrites(table, row));
+    const changed = rows.filter((row) => matches(row) && browserWrites(table, row, method));
     for (const row of changed) {
       const before = { ...row };
       Object.assign(row, body);
       logConfigChange(backend, table, before, row);
+      seedClientRecipient(backend, table, row);
     }
     return answer(changed);
   }
-  // Only the contacts' and the domains' policies let the browser remove a row (#108, #111).
   if (method === "DELETE" && DELETABLE.includes(table)) {
     backend.writes.push({ table, method, filters, body: null });
-    const removed = rows.filter((row) => matches(row) && browserWrites(table, row));
+    const removed = rows.filter((row) => matches(row) && browserWrites(table, row, method));
     for (const row of removed) {
       rows.splice(rows.indexOf(row), 1);
       logConfigChange(backend, table, row, undefined);

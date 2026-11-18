@@ -591,6 +591,7 @@ const TABLE_FIELD_LABELS: Record<string, string> = {
   "recipients.address": "Recipient address",
   "recipients.channels": "Recipient Channels",
   "recipients.switched_on": "Recipient on or off",
+  "global_recipients_off.from_global": "From Global",
 };
 
 // A Client's History, or Global's for null, newest first; two entries of one moment in the order

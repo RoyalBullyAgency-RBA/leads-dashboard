@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { configHistory, type ConfigChangeRow } from "@/lib/contacts";
 import {
   channelsText,
+  clientRecipients,
   globalRecipients,
   recipientProblem,
   type RecipientInput,
@@ -38,6 +39,48 @@ describe("globalRecipients", () => {
       ["michael", ["call", "text", "email", "form", "chat"]],
       ["sam", ["call", "chat"]],
     ]);
+  });
+});
+
+// A Client's recipients (#116): its own, then every Global one "from Global", off here or not.
+describe("clientRecipients", () => {
+  const FLYING_COW = "client-flying-cow";
+  const NU_SUNN = "client-nu-sunn";
+  const rows = [
+    recipient("michael"),
+    recipient("sam", { name: "Sam", created_at: "2026-11-05T13:00:00Z", switched_on: false }),
+    recipient("cow", {
+      client_id: FLYING_COW,
+      name: "the Client",
+      address: "owner@cow.example",
+      channels: ["form"],
+    }),
+    recipient("sun", { client_id: NU_SUNN, name: "the Client", address: "owner@sun.example" }),
+  ];
+  const offs = [{ client_id: FLYING_COW, recipient_id: "michael" }];
+
+  it("lists the Client's own recipients and every Global recipient, off where switched off for it", () => {
+    const view = clientRecipients(rows, offs, FLYING_COW);
+    expect(view.own.map((r) => r.id)).toEqual(["cow"]);
+    expect(view.fromGlobal.map((g) => [g.recipient.id, g.offHere])).toEqual([
+      ["michael", true],
+      ["sam", false],
+    ]);
+  });
+
+  it("leaves a Global recipient switched off for one Client on for every other", () => {
+    const view = clientRecipients(rows, offs, NU_SUNN);
+    expect(view.own.map((r) => r.id)).toEqual(["sun"]);
+    expect(view.fromGlobal.map((g) => [g.recipient.id, g.offHere])).toEqual([
+      ["michael", false],
+      ["sam", false],
+    ]);
+  });
+
+  it("holds only the Global recipients for a Client with none of its own", () => {
+    const view = clientRecipients(rows, [], "client-trake");
+    expect(view.own).toEqual([]);
+    expect(view.fromGlobal.map((g) => g.recipient.id)).toEqual(["michael", "sam"]);
   });
 });
 
@@ -166,5 +209,25 @@ describe("configHistory for Global", () => {
 
   it("leaves Global's entries out of a Client's History", () => {
     expect(configHistory([entry(1, { after: "Michael · …" })], "client-flying-cow")).toEqual([]);
+  });
+
+  it("says when a Global recipient was switched off and on for one Client, in its History", () => {
+    const off = {
+      client_id: "client-flying-cow",
+      table_name: "global_recipients_off",
+      field: "from_global",
+      change: "changed",
+    } as const;
+    const history = configHistory(
+      [
+        entry(1, { ...off, before: "Michael (on)", after: "Michael (off)" }),
+        entry(2, { ...off, before: "Michael (off)", after: "Michael (on)" }),
+      ],
+      "client-flying-cow",
+    );
+    expect(history.map((e) => e.what)).toEqual([
+      "From Global changed from Michael (off) to Michael (on)",
+      "From Global changed from Michael (on) to Michael (off)",
+    ]);
   });
 });

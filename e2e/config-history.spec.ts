@@ -68,6 +68,8 @@ test("changing an Own email and an Own phone saves, and each change shows in His
   await expect(entries(page)).toHaveText([
     /Own email changed from owner@flyingcow\.example to boss@flyingcow\.example.*stefan@example\.com.*4 Nov 2026, 12:00/,
     /Own phone added: \(214\) 555-0100.*stefan@example\.com.*4 Nov 2026, 12:00/,
+    // The first Own email also makes the Client its own recipient (#116).
+    /Recipient added: the Client · email owner@flyingcow\.example · form · on.*stefan@example\.com/,
     /Own email added: owner@flyingcow\.example.*stefan@example\.com.*4 Nov 2026, 12:00/,
     /Read from our servers, 29 Oct/,
   ]);
@@ -90,7 +92,8 @@ test("changing an Own email and an Own phone saves, and each change shows in His
   // The edits are still there after a reload: they were saved, not just shown.
   await page.reload();
   await expect(field(page, "Own email")).toContainText("boss@flyingcow.example");
-  await expect(entries(page)).toHaveCount(5);
+  // Five changes and the read, the Client as its own recipient among them (#116).
+  await expect(entries(page)).toHaveCount(6);
 });
 
 test("an Own email or Own phone that can't be right is refused before it is saved", async ({
@@ -271,7 +274,8 @@ test("no config shows in a Client's view", async ({ page }) => {
   const email = field(page, "Own email");
   await email.getByLabel("Add an Own email").fill("owner@flyingcow.example");
   await email.getByRole("button", { name: "Add" }).click();
-  await expect(entries(page)).toHaveCount(2);
+  // The read, the Own email, and the Client as its own recipient (#116).
+  await expect(entries(page)).toHaveCount(3);
 
   await page.getByRole("link", { name: "See its Messages" }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${CLIENT_IDS.flyingCow}$`));
