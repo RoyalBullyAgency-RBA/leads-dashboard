@@ -1,6 +1,7 @@
 // Applies every migration in supabase/migrations, in order, to a throwaway Postgres (PGlite, in
 // memory) and checks the rules the app relies on. Run with `npm run check:migrations`; CI runs it
-// on every push; `node scripts/check-migrations.mjs <dir>` checks another folder's (the tests' probes).
+// on pushes to main and on pull requests; `node scripts/check-migrations.mjs <dir>` checks another
+// folder's (the tests' probes).
 // Supabase's roles and auth.uid() are stubbed, so nothing here reaches Lovable Cloud.
 // Added after the #27 review (2026-10-18): its migrations could only be checked by reading them.
 //

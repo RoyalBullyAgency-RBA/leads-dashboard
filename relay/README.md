@@ -12,11 +12,11 @@ the secret is stripped. CallSling's status and body come back unchanged.
 
 Every answer says where it came from in `X-CallSling-Relay`:
 
-| Value | Meaning | Body |
-|---|---|---|
-| `forwarded` | CallSling's own answer | CallSling's, unchanged |
-| `refused` | The relay refused: 403 plain HTTP, 401 missing or wrong secret, 404 not one endpoint, 405 not POST, 500 no secret on the server | `{"relay":"refused","reason":…}` |
-| `unreachable` | 502: CallSling didn't answer the relay | `{"relay":"unreachable","reason":…}` |
+| Value         | Meaning                                                                                                                         | Body                                 |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `forwarded`   | CallSling's own answer                                                                                                          | CallSling's, unchanged               |
+| `refused`     | The relay refused: 403 plain HTTP, 401 missing or wrong secret, 404 not one endpoint, 405 not POST, 500 no secret on the server | `{"relay":"refused","reason":…}`     |
+| `unreachable` | 502: CallSling didn't answer the relay                                                                                          | `{"relay":"unreachable","reason":…}` |
 
 The app reads these in `supabase/functions/_shared/callsling-api.ts`. The relay writes nothing,
 and `.user.ini` stops PHP from parsing a form or upload itself, so every body goes on unchanged
@@ -90,9 +90,10 @@ or read; Stefan copies it into Lovable.
      | grep -i -e '^HTTP' -e '^x-callsling-relay' -e 'message'                         # forwarded, CallSling's no-key answer
    ```
 
-   The third check sends no API key, so CallSling refuses it. A `forwarded` answer still shows
+   The last check sends no API key, so CallSling refuses it. A `forwarded` answer still shows
    that the relay reaches CallSling. A `500` with `refused` means PHP can't read the secret
    file, for example when it runs as `nobody` rather than `royalbully`.
+
 7. **Stefan** runs `cat /home/royalbully/callsling-relay.secret` himself, copies the secret into
    Lovable as `CALLSLING_RELAY_SECRET`, sets `CALLSLING_RELAY_URL`, then runs `clear`.
 8. **The app's check:** on Health, "Check now" marks our server, the relay secret, CallSling's

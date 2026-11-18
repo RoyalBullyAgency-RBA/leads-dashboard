@@ -32,8 +32,9 @@ npm run lint
 npm run check:migrations    # every migration on a throwaway Postgres, and the rules the app relies on
 ```
 
-CI runs all of them on every push (`.github/workflows/check.yml`). Turn on the pre-commit secrets
-check once per clone: `git config core.hooksPath scripts/hooks`.
+CI runs typecheck, lint, unit tests, browser tests and the migration check on pushes to `main`
+and on pull requests (`.github/workflows/check.yml`). Turn on the pre-commit secrets check once
+per clone: `git config core.hooksPath scripts/hooks`.
 
 ## Pull requests
 
