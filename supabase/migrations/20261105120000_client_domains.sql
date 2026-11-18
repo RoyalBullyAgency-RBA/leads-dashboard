@@ -62,7 +62,9 @@ grant insert (client_id, name, role, owner, owner_company, dns_control, dns_comp
   on public.client_domains to authenticated;
 
 -- A name another domain has is refused naming its Client, whoever writes it; the unique
--- constraint stays as the guard.
+-- constraint stays as the guard. Two writes of one name wait their turn on it, so the second sees
+-- the first once it commits and is refused naming its Client too, not by the constraint alone
+-- (review 1, F3).
 create function public.refuse_taken_domain()
 returns trigger
 language plpgsql security definer
@@ -71,6 +73,7 @@ as $$
 declare
   holder text;
 begin
+  perform pg_advisory_xact_lock(hashtextextended('client_domains.name:' || new.name, 0));
   select c.name into holder
   from public.client_domains d join public.clients c on c.id = d.client_id
   where d.name = new.name
