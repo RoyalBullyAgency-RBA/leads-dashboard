@@ -3,6 +3,7 @@
 // by its company ID (#67). See supabase/migrations/*_clients.sql and *_by_company_id.sql.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { readAll } from "@/lib/read-all";
 
 // The generated Database types don't know these tables yet; Lovable regenerates them on sync.
 const db = () => supabase as unknown as SupabaseClient;
@@ -85,14 +86,15 @@ export async function listClients(): Promise<Client[]> {
   return ((data as Client[] | null) ?? []).sort((a, b) => a.name.localeCompare(b.name));
 }
 
+// Every company, a page at a time, as the numbers are: which Client a Facade phone and its
+// ring-to belong to rests on them (#113).
 export async function listCallSlingCompanies(): Promise<CallSlingCompany[]> {
-  const { data, error } = await db()
-    .from("callsling_companies")
-    .select("company_id, company_name, campaign_id, campaign_name, client_id");
-  if (error) throw error;
-  return ((data as CallSlingCompany[] | null) ?? []).sort((a, b) =>
-    a.company_name.localeCompare(b.company_name),
+  const companies = await readAll<CallSlingCompany>(
+    "callsling_companies",
+    "company_id, company_name, campaign_id, campaign_name, client_id",
+    "company_id",
   );
+  return companies.sort((a, b) => a.company_name.localeCompare(b.company_name));
 }
 
 // Why a name can't be saved, or null if it can. A name that differs only in case or spacing reads
@@ -177,12 +179,15 @@ export async function addCallSlingCompany(company: CallSlingCompany) {
   if (error) throw error;
 }
 
-export async function listCallSlingNumbers(): Promise<CallSlingNumber[]> {
-  const { data, error } = await db()
-    .from("callsling_numbers")
-    .select("tracking_number_id, phone_number, company_id, source");
-  if (error) throw error;
-  return (data as CallSlingNumber[] | null) ?? [];
+// Every number, a page at a time: a number's company here decides its Client on the config page,
+// as in the database's view of ring-to numbers (#113), so a number past the first 1000 rows
+// mustn't fall back to another company.
+export function listCallSlingNumbers(): Promise<CallSlingNumber[]> {
+  return readAll<CallSlingNumber>(
+    "callsling_numbers",
+    "tracking_number_id, phone_number, company_id, source",
+    "tracking_number_id",
+  );
 }
 
 // Saves a number's Source label on the CallSling page (#32); empty clears it. An upsert, so it also

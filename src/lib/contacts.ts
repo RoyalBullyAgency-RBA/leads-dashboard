@@ -13,6 +13,7 @@
 // CallSling's API can't tell us, and checked against the Client's Own phones.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { readAll } from "@/lib/read-all";
 import type { StoredApiRow } from "@/lib/callsling";
 import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
 import { trackingNumbersOf } from "@/lib/messages";
@@ -437,12 +438,14 @@ function changeText({ table_name, field, change, before, after }: ConfigChangeRo
   return `${label} changed from ${before} to ${after}`;
 }
 
-export async function listClientContacts(): Promise<ContactRow[]> {
-  const { data, error } = await db()
-    .from("client_contacts")
-    .select("id, client_id, kind, value, forwards_to, status, origin, origin_date");
-  if (error) throw error;
-  return (data as ContactRow[] | null) ?? [];
+// Every Client's contacts, a page at a time: a Facade phone's ring-to is checked against its
+// Client's Own phones among them (#113).
+export function listClientContacts(): Promise<ContactRow[]> {
+  return readAll<ContactRow>(
+    "client_contacts",
+    "id, client_id, kind, value, forwards_to, status, origin, origin_date",
+    "id",
+  );
 }
 
 // The database fills in the rest: typed in the app, today, confirmed. Its trigger logs each
@@ -490,12 +493,14 @@ export async function listConfigChanges(clientId: string): Promise<ConfigChangeR
   }
 }
 
-export async function listRingTos(): Promise<RingToRow[]> {
-  const { data, error } = await db()
-    .from("facade_phone_ring_tos_by_client")
-    .select("tracking_number_id, client_id, phone_number, ring_to");
-  if (error) throw error;
-  return (data as RingToRow[] | null) ?? [];
+// Every Facade phone the database gives a Client, a page at a time: the view lists each one,
+// with a ring-to or not, so it passes the database's 1000 rows long before the ring-to numbers do.
+export function listRingTos(): Promise<RingToRow[]> {
+  return readAll<RingToRow>(
+    "facade_phone_ring_tos_by_client",
+    "tracking_number_id, client_id, phone_number, ring_to",
+    "tracking_number_id",
+  );
 }
 
 // Sets or clears where a Facade phone rings. The row names only the number: the database's

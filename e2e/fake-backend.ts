@@ -597,7 +597,7 @@ export async function signedInWith(
     const url = new URL(route.request().url());
     const table = /^\/rest\/v1\/([a-z_]+)$/.exec(url.pathname)?.[1];
     if (held && !["GET", "HEAD"].includes(route.request().method())) await held;
-    if (table === RING_TOS_BY_CLIENT) return answerView(route, backend);
+    if (table === RING_TOS_BY_CLIENT) return answerView(route, backend, url);
     if (table && table in backend.tables) return answerTable(route, backend, table, url);
     if (url.pathname.startsWith("/storage/v1/")) return answerStorage(route, backend, url);
     if (url.pathname === "/auth/v1/user") return route.fulfill({ json: user });
@@ -654,13 +654,17 @@ function answerStorage(route: Route, backend: FakeBackend, url: URL) {
 }
 
 // The ring-to numbers by Client, as the database's view gives them; a write to it is refused.
-function answerView(route: Route, backend: FakeBackend) {
+// Read a page at a time, in `order`'s order, as a table is.
+function answerView(route: Route, backend: FakeBackend, url: URL) {
   if (!["GET", "HEAD"].includes(route.request().method()))
     return route.fulfill({
       status: 403,
       json: { code: "42501", message: `permission denied for view ${RING_TOS_BY_CLIENT}` },
     });
-  return route.fulfill({ json: ringTosByClient(backend.tables) });
+  const rows = ordered(ringTosByClient(backend.tables), url.searchParams.get("order"));
+  const offset = Number(url.searchParams.get("offset") ?? 0);
+  const limit = Math.min(Number(url.searchParams.get("limit") ?? rows.length), MAX_ROWS);
+  return route.fulfill({ json: rows.slice(offset, offset + limit) });
 }
 
 // Enough of PostgREST for what the app sends: `col=eq.value` and `col=in.(a,b)` filters, offset
