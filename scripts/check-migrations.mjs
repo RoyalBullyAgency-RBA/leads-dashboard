@@ -1538,7 +1538,12 @@ if (failures.length === 0) {
       ringTo("920001", "(214) 555-0101"),
       ["A | changed | ring_to | +1555920001 → not set | +1555920001 → (214) 555-0101"],
     ],
-    ["a Facade phone's row added with no ring-to number", facade("920002", A), ringTo("920002", null), []],
+    [
+      "a Facade phone's row added with no ring-to number",
+      facade("920002", A),
+      ringTo("920002", null),
+      [],
+    ],
     [
       "a ring-to number changed",
       [...facade("920003", A), ringTo("920003", "(214) 555-0101")],

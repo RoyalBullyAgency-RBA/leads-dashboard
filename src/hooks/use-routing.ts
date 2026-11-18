@@ -35,7 +35,7 @@ export const queryKeys = {
   recordings: ["callsling_recordings"],
   clientContacts: ["client_contacts"],
   configChanges: ["config_changes"],
-  ringTos: ["facade_phone_ring_tos"],
+  ringTos: ["facade_phone_ring_tos_by_client"],
   globalSettings: ["global_settings"],
   health: ["health"],
   healthChanges: ["health_changes"],
@@ -80,7 +80,8 @@ export function useClientContacts() {
   });
 }
 
-// Where each Facade phone rings, typed on the config page (#113); it reloads after each change there.
+// Each Facade phone the database gives a Client, with where it rings, typed on the config page
+// (#113); it reloads after each change there.
 export function useRingTos() {
   return useQuery({ queryKey: queryKeys.ringTos, queryFn: listRingTos, retry: false });
 }

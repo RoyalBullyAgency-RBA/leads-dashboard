@@ -94,13 +94,12 @@ test("Flying Cow's Facade phones are CallSling's numbers, active and inactive, w
   await expect(phones).toContainText("ours");
   await expect(phones).toContainText("CallSling");
   await expect(phones).toContainText("Campaign WB Roofing · Company Flying Cow Roofing");
-  // Each with where it rings, typed on this page (#113); none is set yet.
   await expect(phones.getByRole("listitem")).toHaveText([
-    "+15550100911activeRings: not setSet",
+    "+15550100911active",
     // Inactive, and never called.
-    "+15550100912inactiveRings: not setSet",
+    "+15550100912inactive",
     // Called, but not in CallSling's list yet.
-    "+15550100919not in CallSling's list yetRings: not setSet",
+    "+15550100919not in CallSling's list yet",
   ]);
   // Nobody else's numbers.
   await expect(phones).not.toContainText("+15550100921");
@@ -118,8 +117,8 @@ test("Art Electric & HVAC lists a number under each of its two campaigns", async
   await expect(phones).toContainText("Campaign Art Electric & HVAC · Company Art Electric & HVAC");
   await expect(phones).toContainText("Campaign Art HVAC · Company Art Electric & HVAC");
   await expect(phones.getByRole("listitem")).toHaveText([
-    /^\+15550100921active/,
-    /^\+15550100922inactive/,
+    "+15550100921active",
+    "+15550100922inactive",
   ]);
   await shot(page, "2-art-two-campaigns", page.getByRole("region", { name: "Contacts" }));
 });

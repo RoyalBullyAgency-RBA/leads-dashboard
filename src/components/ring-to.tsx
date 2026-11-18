@@ -17,7 +17,7 @@ const PRIMARY =
 const SECONDARY =
   "shrink-0 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-40";
 
-export function RingToNumber({ clientId, phone }: { clientId: string; phone: Contact }) {
+export function RingToNumber({ phone }: { phone: Contact }) {
   const ringTo = phone.ringTo!;
   const [editing, setEditing] = useState(false);
   // What the editor opened with, the number saved then, and what is typed. A refresh may bring
@@ -38,12 +38,7 @@ export function RingToNumber({ clientId, phone }: { clientId: string; phone: Con
     setProblem(refused);
     if (refused) return;
     try {
-      await set.mutateAsync({
-        clientId,
-        trackingNumberId: phone.callsling!.trackingNumberId,
-        phoneNumber: phone.value,
-        ringTo: value,
-      });
+      await set.mutateAsync({ trackingNumberId: phone.callsling!.trackingNumberId, ringTo: value });
       setEditing(false);
     } catch (error) {
       setProblem(errorMessage(error));

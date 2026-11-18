@@ -341,7 +341,7 @@ function ContactLine({ clientId, field }: { clientId: string; field: ContactFiel
         ) : field.contacts.length === 0 ? (
           <p className="text-sm italic text-zinc-500">{field.empty}</p>
         ) : field.kind === "facade_phone" ? (
-          <FacadePhones clientId={clientId} contacts={field.contacts} />
+          <FacadePhones contacts={field.contacts} />
         ) : (
           <ul className="space-y-1.5">
             {field.contacts.map((contact) => (
@@ -375,8 +375,8 @@ function ContactLine({ clientId, field }: { clientId: string; field: ContactFiel
 }
 
 // Each number under its CallSling campaign and company, as the view orders them (#110, story 19),
-// with where it rings (#113).
-function FacadePhones({ clientId, contacts }: { clientId: string; contacts: Contact[] }) {
+// with where it rings (#113) once the database has it as this Client's.
+function FacadePhones({ contacts }: { contacts: Contact[] }) {
   const groups: { place: CallSlingPlace | undefined; phones: Contact[] }[] = [];
   for (const contact of contacts) {
     const last = groups.at(-1);
@@ -404,7 +404,7 @@ function FacadePhones({ clientId, contacts }: { clientId: string; contacts: Cont
               >
                 <span className="font-mono">{contact.value}</span>
                 {contact.callsling && <NumberStatus place={contact.callsling} />}
-                <RingToNumber clientId={clientId} phone={contact} />
+                {contact.ringTo && <RingToNumber phone={contact} />}
               </li>
             ))}
           </ul>

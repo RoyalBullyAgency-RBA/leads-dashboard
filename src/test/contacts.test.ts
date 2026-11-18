@@ -581,9 +581,6 @@ function contactViewFor(
   });
 }
 
-// A Facade phone with no ring-to number typed yet.
-const NOT_SET = { ringTo: { value: null, check: "not set" } };
-
 // A number's row in the numbers table, which gives routing its company.
 function numberRow(id: number, phone: string, companyId: string): CallSlingNumber {
   return {
@@ -632,7 +629,6 @@ describe("clientContacts' Facade phones", () => {
           listed: true,
           status: "active",
         },
-        ...NOT_SET,
       },
       {
         value: "+15550100003",
@@ -645,7 +641,6 @@ describe("clientContacts' Facade phones", () => {
           listed: true,
           status: "inactive",
         },
-        ...NOT_SET,
       },
     ]);
   });
@@ -675,7 +670,6 @@ describe("clientContacts' Facade phones", () => {
             listed: false,
             status: null,
           },
-          ...NOT_SET,
         },
         {
           value: "+15550100001",
@@ -688,7 +682,6 @@ describe("clientContacts' Facade phones", () => {
             listed: true,
             status: "active",
           },
-          ...NOT_SET,
         },
       ],
     });
@@ -861,6 +854,8 @@ describe("clientContacts' ring-to numbers", () => {
     trackingNumber(503, 100, 10, "+15550100003"),
     trackingNumber(504, 100, 10, "+15550100004"),
   ];
+  // A number's row in the database's facade_phone_ring_tos_by_client: the Client its company is
+  // linked to now, and where it rings.
   const ringTo = (id: number, value: string | null, clientId = FLYING_COW): RingToRow => ({
     tracking_number_id: String(id),
     client_id: clientId,
@@ -876,7 +871,7 @@ describe("clientContacts' ring-to numbers", () => {
     expect(
       ringTosOf(
         [row(FLYING_COW, "own_phone", "(214) 555-0100", { origin: "app" })],
-        [ringTo(501, "214-555-0100"), ringTo(503, "(214) 555-0199")],
+        [ringTo(501, "214-555-0100"), ringTo(503, "(214) 555-0199"), ringTo(504, null)],
       ),
     ).toEqual([
       ["+15550100001", { value: "214-555-0100", check: "matches" }],
@@ -894,17 +889,21 @@ describe("clientContacts' ring-to numbers", () => {
     ).toEqual(["+15550100001", { value: "(214) 555-0100", check: "differs" }]);
   });
 
-  // Review of #152, F1: a number belongs to the Client its company is linked to now. One whose
-  // company was relinked here keeps where it rings, checked against this Client's Own phones.
-  it("show a number's ring-to typed for another Client before its company moved here, checked against this Client's Own phones", () => {
-    const own = [row(FLYING_COW, "own_phone", "(214) 555-0199", { origin: "app" })];
-    expect(ringTosOf(own, [ringTo(501, "(214) 555-0199", NU_SUNN)])?.[0]).toEqual([
-      "+15550100001",
-      { value: "(214) 555-0199", check: "matches" },
-    ]);
-    expect(ringTosOf(own, [ringTo(501, "(214) 555-0100", NU_SUNN)])?.[0]).toEqual([
-      "+15550100001",
-      { value: "(214) 555-0100", check: "differs" },
+  // Review 3 of #152, F3: which Client a ring-to is decided once, in the database, for the page,
+  // History and Health alike. A number the database doesn't have under this Client gets no
+  // ring-to here, however the page found it, so the page never shows or takes one Health and
+  // History would put elsewhere.
+  it("give no ring-to to a number the database doesn't have as this Client's", () => {
+    expect(
+      ringTosOf(
+        [row(FLYING_COW, "own_phone", "(214) 555-0100", { origin: "app" })],
+        [ringTo(501, "(214) 555-0199", NU_SUNN), ringTo(503, "(214) 555-0100")],
+      ),
+    ).toEqual([
+      ["+15550100001", undefined],
+      ["+15550100003", { value: "(214) 555-0100", check: "matches" }],
+      // Not in the numbers table yet: it gets its row from the fill-in, and a ring-to then.
+      ["+15550100004", undefined],
     ]);
   });
 });

@@ -35,8 +35,8 @@ describe("RingToNumber", () => {
   beforeEach(() => write.mutateAsync.mockClear());
 
   it("opens with the ring-to number a refresh brought, and saving it unedited writes nothing", () => {
-    const { rerender } = render(<RingToNumber clientId="c1" phone={phone("2145550100")} />);
-    rerender(<RingToNumber clientId="c1" phone={phone("2145550199")} />);
+    const { rerender } = render(<RingToNumber phone={phone("2145550100")} />);
+    rerender(<RingToNumber phone={phone("2145550199")} />);
     expect(screen.getByText("2145550199")).toBeInTheDocument();
 
     open();
@@ -46,42 +46,42 @@ describe("RingToNumber", () => {
   });
 
   it("opens empty to set a number a refresh found cleared", () => {
-    const { rerender } = render(<RingToNumber clientId="c1" phone={phone("2145550100")} />);
-    rerender(<RingToNumber clientId="c1" phone={phone(null)} />);
+    const { rerender } = render(<RingToNumber phone={phone("2145550100")} />);
+    rerender(<RingToNumber phone={phone(null)} />);
 
     open();
     expect(input().value).toBe("");
   });
 
   it("opens with the saved number again after an edit was cancelled and a refresh changed it", () => {
-    const { rerender } = render(<RingToNumber clientId="c1" phone={phone("2145550100")} />);
+    const { rerender } = render(<RingToNumber phone={phone("2145550100")} />);
     open();
     fireEvent.change(input(), { target: { value: "2145550142" } });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    rerender(<RingToNumber clientId="c1" phone={phone("2145550199")} />);
+    rerender(<RingToNumber phone={phone("2145550199")} />);
 
     open();
     expect(input().value).toBe("2145550199");
   });
 
   it("writes nothing when saved unedited after a refresh changed the number while it was open", () => {
-    const { rerender } = render(<RingToNumber clientId="c1" phone={phone("2145550100")} />);
+    const { rerender } = render(<RingToNumber phone={phone("2145550100")} />);
     open();
-    rerender(<RingToNumber clientId="c1" phone={phone("2145550199")} />);
+    rerender(<RingToNumber phone={phone("2145550199")} />);
     save();
     expect(write.mutateAsync).not.toHaveBeenCalled();
     expect(screen.getByText("2145550199")).toBeInTheDocument();
   });
 
   it("saves what was typed", () => {
-    render(<RingToNumber clientId="c1" phone={phone("2145550100")} />);
+    render(<RingToNumber phone={phone("2145550100")} />);
     open();
     fireEvent.change(input(), { target: { value: "(214) 555-0142" } });
     save();
+    // Only the number and where it rings: its Client is the database's to say (review 3 of
+    // #152, F4).
     expect(write.mutateAsync).toHaveBeenCalledWith({
-      clientId: "c1",
       trackingNumberId: "911",
-      phoneNumber: "+15550100911",
       ringTo: "(214) 555-0142",
     });
   });

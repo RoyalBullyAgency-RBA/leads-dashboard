@@ -9,6 +9,7 @@ import {
   signedInWith,
   type FakeApiRow,
   type FakeContact,
+  type FakeNumber,
 } from "./fake-backend";
 import { screenshots } from "./helpers";
 
@@ -28,6 +29,15 @@ function trackingNumber(id: number, status: "Active" | "Inactive"): FakeApiRow {
   });
 }
 const apiRows = [trackingNumber(70011, "Active"), trackingNumber(70012, "Inactive")];
+// Their rows in the numbers table, as the database's triggers record them from those reads. A
+// ring-to number is kept only for a number the table has, at the Client its company is linked to.
+const numberRow = (id: number, companyId = "43373"): FakeNumber => ({
+  tracking_number_id: String(id),
+  phone_number: `+155501009${id % 100}`,
+  company_id: companyId,
+  source: null,
+});
+const callslingNumbers = [numberRow(70011), numberRow(70012)];
 
 const OWN_PHONE: FakeContact = {
   client_id: CLIENT_IDS.flyingCow,
@@ -52,6 +62,7 @@ test("typing a ring-to number saves, is checked against the Own phone, and shows
 }) => {
   const backend = await signedInWith(page, [], {
     callsling_api_rows: apiRows,
+    callsling_numbers: callslingNumbers,
     client_contacts: [OWN_PHONE],
   });
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
@@ -94,36 +105,9 @@ test("typing a ring-to number saves, is checked against the Own phone, and shows
   await expect
     .poll(() => backend.writes.map((w) => [w.table, w.method, w.body]))
     .toEqual([
-      [
-        "facade_phone_ring_tos",
-        "POST",
-        {
-          tracking_number_id: "70011",
-          client_id: CLIENT_IDS.flyingCow,
-          phone_number: "+15550100911",
-          ring_to: "2145550100",
-        },
-      ],
-      [
-        "facade_phone_ring_tos",
-        "POST",
-        {
-          tracking_number_id: "70012",
-          client_id: CLIENT_IDS.flyingCow,
-          phone_number: "+15550100912",
-          ring_to: "(214) 555-0199",
-        },
-      ],
-      [
-        "facade_phone_ring_tos",
-        "POST",
-        {
-          tracking_number_id: "70011",
-          client_id: CLIENT_IDS.flyingCow,
-          phone_number: "+15550100911",
-          ring_to: null,
-        },
-      ],
+      ["facade_phone_ring_tos", "POST", { tracking_number_id: "70011", ring_to: "2145550100" }],
+      ["facade_phone_ring_tos", "POST", { tracking_number_id: "70012", ring_to: "(214) 555-0199" }],
+      ["facade_phone_ring_tos", "POST", { tracking_number_id: "70011", ring_to: null }],
     ]);
   // Still there after a reload: saved, not just shown.
   await page.reload();
@@ -136,14 +120,8 @@ test("a ring-to number with no Own phone to match is marked, and one that isn't 
 }) => {
   const backend = await signedInWith(page, [], {
     callsling_api_rows: apiRows,
-    facade_phone_ring_tos: [
-      {
-        tracking_number_id: "70011",
-        client_id: CLIENT_IDS.flyingCow,
-        phone_number: "+15550100911",
-        ring_to: "(214) 555-0100",
-      },
-    ],
+    callsling_numbers: callslingNumbers,
+    facade_phone_ring_tos: [{ tracking_number_id: "70011", ring_to: "(214) 555-0100" }],
   });
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
 
@@ -155,4 +133,56 @@ test("a ring-to number with no Own phone to match is marked, and one that isn't 
   await inactive.getByRole("button", { name: "Save" }).click();
   await expect(inactive).toContainText("A phone number needs at least 10 digits.");
   await expect.poll(() => backend.writes).toEqual([]);
+});
+
+// Review 3 of #152, F4: a ring-to number typed while the number was Flying Cow's stays with the
+// number when its company moves to Art. Art's page shows it, and clearing it there goes in Art's
+// History, as the database's trigger logs it.
+test("a ring-to number whose number moved to another Client is cleared in that Client's History", async ({
+  page,
+}) => {
+  const backend = await signedInWith(page, [], {
+    callsling_api_rows: apiRows,
+    // 70011 now belongs to Art's company in the numbers table, so it is Art's Facade phone.
+    callsling_numbers: [numberRow(70011, "43545"), numberRow(70012)],
+    facade_phone_ring_tos: [{ tracking_number_id: "70011", ring_to: "(214) 555-0100" }],
+  });
+
+  await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
+  await expect(phone(page, "+15550100912")).toContainText("Rings: not set");
+  await expect(phone(page, "+15550100911")).toHaveCount(0);
+
+  await page.goto(`/clients/${CLIENT_IDS.art}/config`);
+  const moved = phone(page, "+15550100911");
+  await expect(moved).toContainText("Rings: (214) 555-0100");
+  await moved.getByRole("button", { name: "Change the ring-to number for +15550100911" }).click();
+  await moved.getByLabel("Ring-to number for +15550100911").fill("");
+  await moved.getByRole("button", { name: "Save" }).click();
+  await expect(moved).toContainText("Rings: not set");
+  await expect(entries(page).first()).toContainText(
+    "Ring-to number changed from +15550100911 → (214) 555-0100 to +15550100911 → not set",
+  );
+  await expect
+    .poll(() =>
+      backend.tables.config_changes
+        .filter((e) => e.table_name === "facade_phone_ring_tos")
+        .map((e) => e.client_id),
+    )
+    .toEqual([CLIENT_IDS.art]);
+});
+
+// Review 3 of #152, F3: a number the numbers table doesn't have yet (its trigger missed it) is
+// listed, but has no ring-to until the database's hourly fill-in records it, so the page never
+// takes one that Health and History couldn't place.
+test("a Facade phone the numbers table doesn't have yet offers no ring-to number", async ({
+  page,
+}) => {
+  await signedInWith(page, [], {
+    callsling_api_rows: apiRows,
+    callsling_numbers: [numberRow(70012)],
+  });
+  await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
+
+  await expect(phone(page, "+15550100911")).toHaveText("+15550100911active");
+  await expect(phone(page, "+15550100912")).toContainText("Rings: not set");
 });

@@ -48,18 +48,18 @@ export type Contact = {
   unconfirmed: boolean;
   // A Facade phone's place in CallSling; only Facade phones have one.
   callsling?: CallSlingPlace;
-  // Where a Facade phone rings; only Facade phones have one.
+  // Where a Facade phone rings; only Facade phones the database has as this Client's have one.
   ringTo?: RingTo;
 };
 
-// The number CallSling rings for a Facade phone, typed on the config page (#113), as the database
-// keeps it (supabase/migrations/*_facade_phone_ring_to.sql): one per tracking number, with the
-// Client it was last typed for, which History logs it under. Which Client it is checked for is
-// the one its company is linked to now. A ring-to cleared on the page is null.
+// A Facade phone with where it rings, typed on the config page (#113), as the database's
+// facade_phone_ring_tos_by_client gives it (supabase/migrations/*_facade_phone_ring_to.sql): each
+// number the numbers table has, with the Client its company is linked to now. That view is the
+// one place a ring-to's Client is decided; History and Health read it too (review of #152). Null
+// is not set, a cleared one included.
 export type RingToRow = {
   tracking_number_id: string;
   client_id: string;
-  // The Facade phone as the page showed it, which History and Health name it by.
   phone_number: string;
   ring_to: string | null;
 };
@@ -170,7 +170,7 @@ export function clientContacts({
   apiRows: StoredApiRow[];
   numbers: CallSlingNumber[];
   seenNumbers: SeenNumber[];
-  // Every ring-to number typed, for any Client.
+  // Every Facade phone the database gives a Client, with where it rings.
   ringTos: RingToRow[];
 }): ClientContactView {
   const clientRows = rows.filter((r) => r.client_id === clientId);
@@ -181,13 +181,16 @@ export function clientContacts({
   const valuesOf = (kind: ContactKind): Pick<ContactField, "contacts" | "origin"> => {
     if (kind === "facade_phone") {
       const ownPhones = clientRows.filter((r) => r.kind === "own_phone").map((r) => r.value);
-      // A number is this Client's while its company is linked here, so where it rings is too,
-      // even if it was typed for another Client before the company moved (review of #152, F1).
-      // The database's Health check follows the same link (public.facade_phone_client).
-      const ringToOf = new Map(ringTos.map((r) => [r.tracking_number_id, r.ring_to]));
+      // Where a number rings is shown, and can be typed, only where the database has it as this
+      // Client's, so the page, History and Health never put it at different Clients (review of
+      // #152, F1, F3 and F4). A number the numbers table doesn't have yet has none until it does.
+      const ringToOf = new Map(
+        ringTos.filter((r) => r.client_id === clientId).map((r) => [r.tracking_number_id, r]),
+      );
       const contacts = facadePhones(linked, apiRows, numbers, seenNumbers).map((c) => {
-        const value = ringToOf.get(c.callsling!.trackingNumberId) ?? null;
-        return { ...c, ringTo: { value, check: ringToCheck(value, ownPhones) } };
+        const row = ringToOf.get(c.callsling!.trackingNumberId);
+        if (!row) return c;
+        return { ...c, ringTo: { value: row.ring_to, check: ringToCheck(row.ring_to, ownPhones) } };
       });
       return { contacts, origin: "CallSling" };
     }
@@ -489,31 +492,19 @@ export async function listConfigChanges(clientId: string): Promise<ConfigChangeR
 
 export async function listRingTos(): Promise<RingToRow[]> {
   const { data, error } = await db()
-    .from("facade_phone_ring_tos")
+    .from("facade_phone_ring_tos_by_client")
     .select("tracking_number_id, client_id, phone_number, ring_to");
   if (error) throw error;
   return (data as RingToRow[] | null) ?? [];
 }
 
-// Sets or clears where a Facade phone rings, for the Client whose config page it was typed on.
-// One row per number, so saving it for a number that moved here from another Client takes its
-// row along: the database's trigger logs it cleared there and set here, and each other change in
-// the Client's History.
-export async function setRingTo(input: {
-  clientId: string;
-  trackingNumberId: string;
-  phoneNumber: string;
-  ringTo: string;
-}) {
+// Sets or clears where a Facade phone rings. The row names only the number: the database's
+// trigger logs each change in the History of the Client the number is at then.
+export async function setRingTo(input: { trackingNumberId: string; ringTo: string }) {
   const { error } = await db()
     .from("facade_phone_ring_tos")
     .upsert(
-      {
-        tracking_number_id: input.trackingNumberId,
-        client_id: input.clientId,
-        phone_number: input.phoneNumber,
-        ring_to: input.ringTo.trim() || null,
-      },
+      { tracking_number_id: input.trackingNumberId, ring_to: input.ringTo.trim() || null },
       { onConflict: "tracking_number_id" },
     );
   if (error) throw error;
