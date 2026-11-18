@@ -13,10 +13,11 @@
 -- label. The label column goes, and the browser no longer writes the numbers: the sync and the
 -- deliveries' trigger add their rows.
 --
--- Signed-in users add, change and remove entries on a Client's config page. Access rules stay
--- deferred (#12). Every change is in the number's Client's History (*_config_history.sql): an
--- entry arriving at a number, added or moved from another, is logged with its place; one leaving
--- with its place in its removal; a change of place before and after. A number's Client is the
+-- Signed-in users add and remove entries on a Client's config page, and change none: the page
+-- changes a place by removing it and adding the new one. Access rules stay deferred (#12). Every
+-- change is in the number's Client's History (*_config_history.sql): an entry arriving at a
+-- number, added or moved from another, is logged with its place; one leaving with its place in
+-- its removal; a change of place, made outside the app, before and after. A number's Client is the
 -- Client its company is linked to now, as facade_phone_ring_tos_by_client says
 -- (*_facade_phone_ring_to.sql), the one place the config page, History and Health decide it
 -- (review of #152); an entry for a number no Client has is nobody's config and isn't logged, nor
@@ -49,14 +50,11 @@ create policy "Signed-in users read where numbers are shown" on public.where_sho
   for select to authenticated using (true);
 create policy "Signed-in users add where numbers are shown" on public.where_shown
   for insert to authenticated with check (true);
-create policy "Signed-in users change where numbers are shown" on public.where_shown
-  for update to authenticated using (true) with check (true);
 create policy "Signed-in users remove where numbers are shown" on public.where_shown
   for delete to authenticated using (true);
 revoke all on public.where_shown from public, anon, authenticated;
 grant select, delete on public.where_shown to authenticated;
-grant insert (tracking_number_id, kind, domain_id, note), update (kind, domain_id, note)
-  on public.where_shown to authenticated;
+grant insert (tracking_number_id, kind, domain_id, note) on public.where_shown to authenticated;
 
 -- How History says an entry: the number and its place, "+12145550100 (Client site flyingcow.com:
 -- header)", or somewhere else with its name, "+12145550100 (Somewhere else: Van wrap)", so no two

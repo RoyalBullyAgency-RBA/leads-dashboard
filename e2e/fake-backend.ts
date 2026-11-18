@@ -854,7 +854,8 @@ const browserWrites = (table: string, row: Row, method: string) => {
 // Client when adding it, and never changes it (*_client_domains.sql); it only reads the History,
 // which its triggers write (*_config_history.sql); it writes no Jobs CRM key (#118); and it names a
 // ring-to number by its tracking number and ring-to alone, adding or upserting it
-// (*_facade_phone_ring_to.sql). Postgres refuses the whole write.
+// (*_facade_phone_ring_to.sql); and it adds and removes where a Facade phone is shown, and changes
+// no entry (*_where_shown.sql). Postgres refuses the whole write.
 const DOMAIN_FIELD_COLUMNS = [
   "name",
   "role",
@@ -875,10 +876,7 @@ const GRANTED_COLUMNS: Record<string, Record<string, string[]>> = {
     POST: ["tracking_number_id", "ring_to"],
     PATCH: ["tracking_number_id", "ring_to"],
   },
-  where_shown: {
-    POST: ["tracking_number_id", "kind", "domain_id", "note"],
-    PATCH: ["kind", "domain_id", "note"],
-  },
+  where_shown: { POST: ["tracking_number_id", "kind", "domain_id", "note"], PATCH: [] },
 };
 // Their policies let the browser remove rows (#108, #111, #112, #116).
 const DELETABLE = [

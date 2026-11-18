@@ -48,9 +48,9 @@
 //   outside the app, is logged under its Client, or under no Client for Global; Michael is seeded
 //   from the Global forward the server read found, once (#115);
 // - where a Facade phone is shown is in its Client's History the same way, each kind of write
-//   outside the app and signed in, a Client-site domain's removal included; the Source labels typed
-//   before become where their numbers are shown, and the browser no longer writes the numbers
-//   (#112);
+//   outside the app and signed in, a Client-site domain's removal included; a signed-in user adds
+//   and removes entries and changes none; the Source labels typed before become where their
+//   numbers are shown, and the browser no longer writes the numbers (#112);
 // - the CallSling connection row isn't readable at all (#84), and since Health took over its
 //   checks it holds only the last refused delivery, with no status function over it (#101);
 // - `authenticated` may TRUNCATE no public table, since row-level security doesn't cover it, and
@@ -2457,14 +2457,18 @@ if (failures.length === 0) {
     }
   }
 
-  // Signed in, an entry is added, changed and removed on the config page, each logged with who.
+  // Signed in, an entry is added and removed on the config page, each logged with who. The page
+  // never changes an entry, so a signed-in change is refused.
   try {
     const since = (await db.query(`select max(id) as id from public.config_changes`)).rows[0].id;
     await signedIn(
       `insert into public.where_shown (tracking_number_id, kind, note)
        values ('n1', 'ad', 'Signed in')`,
     );
-    await signedIn(`update public.where_shown set kind = 'social_media' where note = 'Signed in'`);
+    await refusedFromBrowser(
+      `update public.where_shown set kind = 'social_media' where note = 'Signed in'`,
+      "change where a number is shown",
+    );
     await signedIn(`delete from public.where_shown where note = 'Signed in'`);
     const { rows } = await db.query(
       `select change, changed_by from public.config_changes
@@ -2472,14 +2476,10 @@ if (failures.length === 0) {
       [since],
     );
     const got = JSON.stringify(rows.map((e) => [e.change, e.changed_by].join(" | ")));
-    const want = JSON.stringify([
-      "added | stefan@example.com",
-      "changed | stefan@example.com",
-      "removed | stefan@example.com",
-    ]);
+    const want = JSON.stringify(["added | stefan@example.com", "removed | stefan@example.com"]);
     if (got !== want) fail(`where a number is shown, signed in, was logged as ${got}, not ${want}`);
   } catch (error) {
-    fail(`adding, changing or removing where a number is shown signed in failed: ${error.message}`);
+    fail(`adding or removing where a number is shown signed in failed: ${error.message}`);
   }
   await refusedFromBrowser(
     `insert into public.where_shown (tracking_number_id, kind, created_at)
