@@ -34,8 +34,14 @@ export function ClientSwitcher({ clientId }: { clientId: string | null }) {
   const inactive = listed.inactive.filter(kept);
   const showAgency = switcherMatches("Agency", query);
 
+  // Every way the switcher closes goes through here, so the query never outlives it: picking a
+  // choice closes it directly, which the popover doesn't report through onOpenChange.
+  const show = (next: boolean) => {
+    setOpen(next);
+    if (!next) setQuery("");
+  };
   const go = (id: string | null) => {
-    setOpen(false);
+    show(false);
     void (id
       ? navigate({ to: "/clients/$clientId", params: { clientId: id } })
       : navigate({ to: "/clients" }));
@@ -55,13 +61,7 @@ export function ClientSwitcher({ clientId }: { clientId: string | null }) {
   );
 
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setQuery("");
-      }}
-    >
+    <Popover open={open} onOpenChange={show}>
       <PopoverTrigger
         aria-label={`Switch Client (now ${label})`}
         className="flex min-w-0 max-w-full items-center gap-2.5 rounded-lg border border-zinc-200 bg-white py-1.5 pl-1.5 pr-3 text-left hover:bg-zinc-50 data-[state=open]:bg-zinc-50"

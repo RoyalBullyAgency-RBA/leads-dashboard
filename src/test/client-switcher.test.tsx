@@ -81,4 +81,32 @@ describe("ClientSwitcher", () => {
     type("zzz");
     expect(screen.getByText("No Client by that name.")).toBeTruthy();
   });
+
+  it("opens with all choices after switching between Client Leads pages", () => {
+    const { rerender } = render(<ClientSwitcher clientId="1" />);
+    const show = () => fireEvent.click(screen.getByRole("button", { name: /Switch Client/ }));
+    show();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "rep" } });
+    fireEvent.click(screen.getByRole("option", { name: /Roof Repair/ }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    rerender(<ClientSwitcher clientId="3" />);
+    show();
+    expect(screen.getByRole("combobox")).toHaveValue("");
+    expect(screen.getByRole("option", { name: /Agency/ })).toBeVisible();
+  });
+
+  it("opens with all choices after picking Agency from a search", () => {
+    const { rerender } = render(<ClientSwitcher clientId="1" />);
+    const show = () => fireEvent.click(screen.getByRole("button", { name: /Switch Client/ }));
+    show();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "age" } });
+    fireEvent.click(screen.getByRole("option", { name: /Agency/ }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    rerender(<ClientSwitcher clientId={null} />);
+    show();
+    expect(screen.getByRole("combobox")).toHaveValue("");
+    expect(screen.getByRole("option", { name: /Roof Repair/ })).toBeVisible();
+  });
 });
