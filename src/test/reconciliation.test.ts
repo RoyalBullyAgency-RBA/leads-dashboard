@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { everyLead } from "@/lib/leads";
 import type { Message } from "@/lib/messages";
 import type { Job, JobPhone } from "@/lib/jobs";
+import { phoneMatchDigits } from "@/lib/phone-match";
 import { reconcile } from "@/lib/reconciliation";
 
 // Made-up rows only.
@@ -42,8 +43,7 @@ const sourceOf = (m: Message) => SOURCES[m.trackingNumber ?? ""] ?? "None";
 const leadsOf = (messages: Message[]) => everyLead({ messages, sourceOf, now: NOW });
 
 function phone(kind: JobPhone["kind"], given: string): JobPhone {
-  const digits = given.replace(/\D/g, "").slice(-10);
-  return { kind, given, tenDigits: digits.length === 10 ? digits : null };
+  return { kind, given, tenDigits: phoneMatchDigits(given) };
 }
 
 function job(id: string, fields: Partial<Job> = {}): Job {
@@ -95,6 +95,84 @@ describe("reconcile", () => {
       jobs: [job("j1", { phones: [phone("mobile", "5550000101")] })],
     });
     expect(result.matched).toHaveLength(1);
+  });
+
+  it("reads a caller's number after a 001 dialing prefix as its last ten digits", () => {
+    const result = reconcile({
+      leads: leadsOf([
+        message("0015550000101", "2026-10-05T15:00:00Z"),
+        message("00 1 555 000 0102", "2026-10-05T16:00:00Z"),
+      ]),
+      jobs: [
+        job("j1", { phones: [phone("mobile", "5550000101")] }),
+        job("j2", { phones: [phone("home", "(555) 000-0102")] }),
+      ],
+    });
+    expect(result.matched.map((m) => m.job.crmJobId)).toEqual(["j1", "j2"]);
+    expect(result.own).toEqual([]);
+  });
+
+  it("counts a caller written two ways as one Lead for a Job", () => {
+    // The Leads module keys a Lead by the number as stored, so these are two Lead objects.
+    const leads = leadsOf([
+      message("5550000101", "2026-10-07T15:00:00Z"),
+      message("+15550000101", "2026-10-05T15:00:00Z"),
+    ]);
+    expect(leads).toHaveLength(2);
+    const result = reconcile({
+      leads,
+      jobs: [job("j1", { phones: [phone("mobile", "5550000101")] })],
+    });
+    const [match] = result.matched;
+    expect(match!.label).toBeNull();
+    expect(match!.reason).toBe("Mobile phone (555) 000-0101 first called Oct 5 on (555) 000-0900");
+    expect(match!.firstMessageAt).toEqual(new Date("2026-10-05T15:00:00Z"));
+    expect(result.leadsWithNoJob).toEqual([]);
+  });
+
+  it("labels a Job by its distinct people when one of them is written two ways", () => {
+    const leads = leadsOf([
+      message("+15550000101", "2026-10-09T15:00:00Z"),
+      message("5550000101", "2026-10-04T15:00:00Z"),
+      message("+15550000102", "2026-10-03T15:00:00Z"),
+    ]);
+    const result = reconcile({
+      leads,
+      jobs: [
+        job("j1", {
+          phones: [
+            phone("mobile", "5550000101"),
+            phone("home", "+1 555 000 0101"),
+            phone("work", "5550000102"),
+          ],
+        }),
+      ],
+    });
+    const [match] = result.matched;
+    expect(match!.label).toBe("matches 2 Leads: (555) 000-0102, (555) 000-0101");
+    expect(match!.reason.split("; ")).toHaveLength(2);
+    expect(result.totals.overall.jobs).toBe(1);
+  });
+
+  it("matches a Lead whose only Message is a routed webhook call with no tracking number or ID", () => {
+    // Every Message the Leads module reads came through a CallSling tracking number Royal Bully
+    // owns (GLOSSARY.md, Facade phone; Message), routed by the linked company when the payload
+    // names no number: a Client's Lead has contacted us by construction (#223).
+    const webhook: Message = {
+      ...message("+15550000101", "2026-10-05T15:00:00Z", ""),
+      trackingNumber: null,
+      trackingNumberId: null,
+      company: { id: "cs_company_1", name: "Made-up company" },
+      shown: { recordId: "w1", feed: "webhook", at: new Date("2026-10-05T15:00:00Z"), fields: [] },
+    };
+    const result = reconcile({
+      leads: leadsOf([webhook]),
+      jobs: [job("j1", { phones: [phone("mobile", "5550000101")], amountCents: 40_000 })],
+    });
+    expect(result.matched.map((m) => m.reason)).toEqual([
+      "Mobile phone (555) 000-0101 first called Oct 5",
+    ]);
+    expect(result.totals.overall.amountCents).toBe(40_000);
   });
 
   it("flags a Job created before the first call, and still counts it", () => {

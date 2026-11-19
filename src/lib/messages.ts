@@ -502,19 +502,14 @@ export function statusLabel(status: string | null): string {
   return status ? status.charAt(0).toUpperCase() + status.slice(1) : "";
 }
 
-// A US number's ten digits, without the country code; null when it isn't one. A Job's phones are
-// read the same way (src/lib/jobs.ts).
-export function tenDigits(phone: string): string | null {
-  const digits = phone.replace(/\D/g, "");
-  const local = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
-  return local.length === 10 ? local : null;
-}
-
 // A US number as people write it, (972) 555-0100; anything else as stored.
 export function formatPhone(e164: string | null): string {
   if (!e164) return "No number";
-  const local = tenDigits(e164);
-  return local ? `(${local.slice(0, 3)}) ${local.slice(3, 6)}-${local.slice(6)}` : e164;
+  const digits = e164.replace(/\D/g, "");
+  const local = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
+  return local.length === 10
+    ? `(${local.slice(0, 3)}) ${local.slice(3, 6)}-${local.slice(6)}`
+    : e164;
 }
 
 export function formatDuration(seconds: number | null): string {

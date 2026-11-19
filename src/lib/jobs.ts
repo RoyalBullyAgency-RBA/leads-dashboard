@@ -1,9 +1,9 @@
 // A Client's Jobs (#226, spec #224 stories 6-10): each record its Jobs CRM gave us, kept as
 // received with every earlier version (supabase/migrations/*_jobs.sql), read here into one shape
 // whichever CRM it came from. Housecall Pro is the first reader. Plain code with no app imports
-// but the Leads module's phone reading, so the load script runs it under Node too
+// but the phone reading Jobs and Leads are matched by, so the load script runs it under Node too
 // (scripts/build-oak-point-jobs.mjs).
-import { tenDigits } from "./messages.ts";
+import { phoneMatchDigits } from "./phone-match.ts";
 
 // The Jobs CRM's name, as a Client's `jobs_crm` holds it (#118).
 export const HOUSECALL_PRO = "Housecall Pro";
@@ -28,7 +28,8 @@ export type JobToStore = Omit<StoredJob, "id" | "stored_at">;
 export type JobPhone = {
   kind: "mobile" | "home" | "work";
   given: string;
-  // Read as the Leads module reads a caller's number; null when it isn't ten digits.
+  // The last ten digits, as a Job and a Lead are matched (src/lib/phone-match.ts); null when the
+  // number has fewer than ten.
   tenDigits: string | null;
 };
 
@@ -94,8 +95,11 @@ export function readJobs(stored: StoredJob[]): ClientJob[] {
     const key = JSON.stringify([row.client_id, row.jobs_crm, row.crm_job_id]);
     byJob.set(key, [...(byJob.get(key) ?? []), row]);
   }
+  // To the microsecond the database keeps, which a Date would cut to the millisecond (review 1 of
+  // #242, F3).
   const newestFirst = (a: StoredJob, b: StoredJob) =>
-    Date.parse(b.read_at) - Date.parse(a.read_at) || b.stored_at.localeCompare(a.stored_at);
+    compare(exactInstant(b.read_at), exactInstant(a.read_at)) ||
+    compare(exactInstant(b.stored_at), exactInstant(a.stored_at));
   return [...byJob.values()]
     .map((versions) => {
       const reads = versions.sort(newestFirst).map(readJob);
@@ -108,6 +112,39 @@ export function readJobs(stored: StoredJob[]): ClientJob[] {
     );
 }
 
+const compare = (a: bigint, b: bigint) => (a > b ? 1 : a < b ? -1 : 0);
+
+const TIMESTAMP =
+  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(?:(Z)|([+-])(\d{2})(?::?(\d{2}))?)$/i;
+
+// A timestamp with its zone, as the database or a CRM writes it, as nanoseconds since 1970 UTC,
+// with every digit given kept. Read from its digits, never through a Date, so two reads in the
+// same millisecond still compare.
+export function exactInstant(timestamp: string): bigint {
+  const parts = TIMESTAMP.exec(timestamp);
+  if (!parts) throw new Error(`Not a timestamp with its zone: ${timestamp}`);
+  const [, y, mo, d, h, mi, sec, fraction = "", , sign, zoneHours = "0", zoneMinutes = "0"] = parts;
+  const offsetMinutes = (sign === "-" ? -1 : 1) * (Number(zoneHours) * 60 + Number(zoneMinutes));
+  const seconds =
+    daysSince1970(Number(y), Number(mo), Number(d)) * 86400 +
+    Number(h) * 3600 +
+    Number(mi) * 60 +
+    Number(sec) -
+    offsetMinutes * 60;
+  return BigInt(seconds) * 1_000_000_000n + BigInt(fraction.padEnd(9, "0"));
+}
+
+// Days from 1970-01-01 to a day of the Gregorian calendar (Howard Hinnant's days_from_civil).
+function daysSince1970(year: number, month: number, day: number): number {
+  const y = month <= 2 ? year - 1 : year;
+  const era = Math.floor(y / 400);
+  const yearOfEra = y - era * 400;
+  const dayOfYear = Math.floor((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) + day - 1;
+  const dayOfEra =
+    yearOfEra * 365 + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100) + dayOfYear;
+  return era * 146097 + dayOfEra - 719468;
+}
+
 // A Housecall Pro API job: `customer` holds the name, numbers and email, amounts are cents.
 function housecallPro(payload: unknown): Partial<Job> {
   const job = record(payload);
@@ -116,7 +153,7 @@ function housecallPro(payload: unknown): Partial<Job> {
   const phones: JobPhone[] = [];
   for (const kind of ["mobile", "home", "work"] as const) {
     const given = text(customer[`${kind}_number`]);
-    if (given) phones.push({ kind, given, tenDigits: tenDigits(given) });
+    if (given) phones.push({ kind, given, tenDigits: phoneMatchDigits(given) });
   }
   const name = [text(customer["first_name"]), text(customer["last_name"])].filter(Boolean);
   return {

@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { formatDollars } from "../src/lib/jobs.ts";
 import { everyLead } from "../src/lib/leads.ts";
-import { tenDigits } from "../src/lib/messages.ts";
+import { phoneMatchDigits } from "../src/lib/phone-match.ts";
 import { reconcile } from "../src/lib/reconciliation.ts";
 
 const folder = process.argv[2] ?? ".scratch/leads-dashboard/michael-lead-to-job-audit";
@@ -24,9 +24,12 @@ const sheet = (file, name) => {
   return { header, rows };
 };
 
-// A caller as CallSling gives one, +1 and ten digits, so a number written two ways is one Lead.
-const caller = (given) => {
-  const ten = tenDigits(String(given));
+// A tracking number as CallSling gives one, +1 and ten digits, so the 3773 filter below reads it.
+// Callers stay as his files write them: one written two ways is two Lead objects, as the Leads
+// module makes them, and reconcile counts them as one person.
+const caller = (given) => String(given).trim();
+const tracking = (given) => {
+  const ten = phoneMatchDigits(String(given));
   return ten ? `+1${ten}` : String(given).trim();
 };
 
@@ -41,7 +44,7 @@ function call(callerGiven, wallTime, trackingGiven) {
     channel: "call",
     direction: null,
     callerNumber: caller(callerGiven),
-    trackingNumber: trackingGiven === null ? null : caller(trackingGiven),
+    trackingNumber: trackingGiven === null ? null : tracking(trackingGiven),
     trackingNumberId: null,
     at,
     status: null,
@@ -100,7 +103,11 @@ function jobs({ mainPhoneOnly }) {
   return rows.map((row, i) => {
     const phones = (mainPhoneOnly ? columns.slice(0, 1) : columns)
       .filter(([, c]) => row[c] !== null && row[c] !== undefined && String(row[c]).trim())
-      .map(([kind, c]) => ({ kind, given: String(row[c]), tenDigits: tenDigits(String(row[c])) }));
+      .map(([kind, c]) => ({
+        kind,
+        given: String(row[c]),
+        tenDigits: phoneMatchDigits(String(row[c])),
+      }));
     const createdAt = new Date(row[created]);
     return {
       jobsCrm: "Housecall Pro",

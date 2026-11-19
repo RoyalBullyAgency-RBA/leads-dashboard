@@ -4,10 +4,12 @@
 --
 -- A Job is keyed by its Client, its Jobs CRM (the Client column's value, such as 'Housecall Pro')
 -- and the CRM's own job ID. Each record is stored with where it came from (the CRM's API, or a
--- file), which pull or file that was, and when the CRM was read. A new version is stored only when
--- it says something new against the version read just before it, so a changed status or amount
--- keeps what the Job said before, and loading the same records again stores nothing. Nothing is
--- ever changed or removed: a trigger refuses it, whoever asks.
+-- file), which pull or file that was, and when the CRM was read. Every read is kept, an unchanged
+-- one too, since it is the CRM saying that then: a Job's current version is its newest read by
+-- `read_at`, whatever order the reads were loaded in, so an older export loaded late never hides
+-- a newer read (review 1 of #242, F2). A changed status or amount keeps what the Job said
+-- before, and loading the same records again stores nothing. Nothing is ever changed or removed:
+-- a trigger refuses it, whoever asks.
 --
 -- Jobs are written only through store_jobs, with the service role. Anyone signed in reads them.
 -- The anon role gets nothing.
@@ -58,11 +60,13 @@ create trigger refuse_jobs_truncate
   for each statement execute function public.refuse_job_change();
 
 -- Stores each record of `rows` (a JSON array of {client_id, jobs_crm, crm_job_id, source,
--- source_name, read_at, body, payload}) unless the same read of the same Job already stored that
--- body, or the version read just before it has the same body. Records are taken in order, so one
--- repeated within a call is stored once, and a load may be sent in chunks. Writers take turns, so
--- two loads at once can't both store the same version. Returns how many were stored, as
--- store_callsling_api_rows does (*_callsling_api_rows_lossless.sql).
+-- source_name, read_at, body, payload}) unless the same read of the same Job (its `read_at`, to the
+-- microsecond) already stored that body. Unlike store_callsling_api_rows
+-- (*_callsling_api_rows_lossless.sql), a read that repeats the version before it is still kept:
+-- dropping it lost when the CRM last said so, and an older export loaded later then read as
+-- current. Records are taken in order, so one repeated within a call is stored once, and a load
+-- may be sent in chunks. Writers take turns, so two loads at once can't both store the same read.
+-- Returns how many were stored.
 create function public.store_jobs(rows jsonb)
 returns integer
 language plpgsql volatile security definer
@@ -84,17 +88,6 @@ begin
       where v.client_id = r.client_id and v.jobs_crm = r.jobs_crm and v.crm_job_id = r.crm_job_id
         and v.read_at = r.read_at
         and v.body = r.body
-    )
-    and not exists (
-      select 1 from (
-        select v.body from public.jobs v
-        where v.client_id = r.client_id and v.jobs_crm = r.jobs_crm
-          and v.crm_job_id = r.crm_job_id
-          and v.read_at <= r.read_at
-        order by v.read_at desc, v.stored_at desc
-        limit 1
-      ) before_it
-      where before_it.body = r.body
     ) then
       insert into public.jobs
         (client_id, jobs_crm, crm_job_id, source, source_name, read_at, body, payload)
