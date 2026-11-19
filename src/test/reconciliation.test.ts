@@ -1,0 +1,236 @@
+import { describe, expect, it } from "vitest";
+import { everyLead } from "@/lib/leads";
+import type { Message } from "@/lib/messages";
+import type { Job, JobPhone } from "@/lib/jobs";
+import { reconcile } from "@/lib/reconciliation";
+
+// Made-up rows only.
+const NOW = new Date("2026-10-20T17:00:00Z");
+let nextId = 1;
+
+function message(
+  caller: string,
+  at: string,
+  tracking = "+15550000900",
+  channel: Message["channel"] = "call",
+): Message {
+  const key = `${channel}:${nextId++}`;
+  return {
+    key,
+    channel,
+    direction: null,
+    callerNumber: caller,
+    trackingNumber: tracking,
+    trackingNumberId: null,
+    at: new Date(at),
+    status: "completed",
+    durationSec: 60,
+    recordingUrl: null,
+    body: null,
+    company: null,
+    campaign: null,
+    shown: { recordId: key, feed: "sync", at: new Date(at), fields: [] },
+    others: [],
+  };
+}
+
+const SOURCES: Record<string, string> = {
+  "+15550000900": "Google Ads",
+  "+15550000901": "Google Business Profile",
+};
+const sourceOf = (m: Message) => SOURCES[m.trackingNumber ?? ""] ?? "None";
+const leadsOf = (messages: Message[]) => everyLead({ messages, sourceOf, now: NOW });
+
+function phone(kind: JobPhone["kind"], given: string): JobPhone {
+  const digits = given.replace(/\D/g, "").slice(-10);
+  return { kind, given, tenDigits: digits.length === 10 ? digits : null };
+}
+
+function job(id: string, fields: Partial<Job> = {}): Job {
+  const createdAt = fields.createdAt ?? new Date("2026-10-10T17:00:00Z");
+  return {
+    jobsCrm: "Housecall Pro",
+    crmJobId: id,
+    crmCustomerId: `cus_${id}`,
+    customerName: null,
+    phones: [],
+    email: null,
+    address: null,
+    createdAt,
+    createdDay: createdAt.toISOString().slice(0, 10),
+    scheduledAt: null,
+    status: "scheduled",
+    amountCents: 10_000,
+    owedCents: 0,
+    readAt: NOW,
+    source: "file",
+    sourceName: "test",
+    ...fields,
+  };
+}
+
+describe("reconcile", () => {
+  it("matches a Job to a Lead by its home number, saying which phone, call and tracking number", () => {
+    const leads = leadsOf([
+      message("+15550000101", "2026-10-05T15:00:00Z"),
+      message("+15550000101", "2026-10-08T15:00:00Z"),
+    ]);
+    const result = reconcile({
+      leads,
+      jobs: [
+        job("j1", { phones: [phone("mobile", "555-000-0199"), phone("home", "(555) 000-0101")] }),
+      ],
+    });
+    expect(result.matched).toHaveLength(1);
+    const [match] = result.matched;
+    expect(match!.leads.map((l) => l.key)).toEqual(["+15550000101"]);
+    expect(match!.label).toBeNull();
+    expect(match!.reason).toBe("Home phone (555) 000-0101 first called Oct 5 on (555) 000-0900");
+    expect(match!.flags).toEqual({ createdBeforeFirstMessage: false, alreadyCustomer: false });
+  });
+
+  it("reads a caller's number with or without the leading 1 as the Job's ten digits", () => {
+    const result = reconcile({
+      leads: leadsOf([message("15550000101", "2026-10-05T15:00:00Z")]),
+      jobs: [job("j1", { phones: [phone("mobile", "5550000101")] })],
+    });
+    expect(result.matched).toHaveLength(1);
+  });
+
+  it("flags a Job created before the first call, and still counts it", () => {
+    const result = reconcile({
+      leads: leadsOf([message("+15550000101", "2026-10-05T15:00:00Z")]),
+      jobs: [
+        job("j1", {
+          phones: [phone("mobile", "5550000101")],
+          createdAt: new Date("2026-10-01T15:00:00Z"),
+        }),
+      ],
+    });
+    expect(result.matched[0]!.flags.createdBeforeFirstMessage).toBe(true);
+    expect(result.totals.overall.jobs).toBe(1);
+  });
+
+  it("flags a Job whose customer already had a Job before the first call", () => {
+    const earlier = job("j0", {
+      crmCustomerId: "cus_1",
+      createdAt: new Date("2026-09-01T15:00:00Z"),
+    });
+    const later = job("j1", { crmCustomerId: "cus_1", phones: [phone("mobile", "5550000101")] });
+    const result = reconcile({
+      leads: leadsOf([message("+15550000101", "2026-10-05T15:00:00Z")]),
+      jobs: [later, earlier],
+    });
+    expect(result.matched.map((m) => [m.job.crmJobId, m.flags.alreadyCustomer])).toEqual([
+      ["j1", true],
+    ]);
+    expect(result.own.map((j) => j.crmJobId)).toEqual(["j0"]);
+  });
+
+  it("matches a Job whose phones are two Leads' to both, labelled, counted once, flagged by the earliest", () => {
+    const leads = leadsOf([
+      message("+15550000101", "2026-10-09T15:00:00Z"),
+      message("+15550000102", "2026-10-03T15:00:00Z", "+15550000901"),
+    ]);
+    const result = reconcile({
+      leads,
+      jobs: [
+        job("j1", {
+          phones: [phone("mobile", "5550000101"), phone("home", "5550000102")],
+          createdAt: new Date("2026-10-06T15:00:00Z"),
+          amountCents: 25_000,
+        }),
+      ],
+    });
+    expect(result.matched).toHaveLength(1);
+    const [match] = result.matched;
+    expect(match!.leads.map((l) => l.key)).toEqual(["+15550000102", "+15550000101"]);
+    expect(match!.label).toBe("matches 2 Leads: (555) 000-0102, (555) 000-0101");
+    expect(match!.firstMessageAt).toEqual(new Date("2026-10-03T15:00:00Z"));
+    expect(match!.flags.createdBeforeFirstMessage).toBe(false);
+    expect(result.totals.overall).toEqual({ jobs: 1, amountCents: 25_000, owedCents: 0 });
+    expect(result.leadsWithNoJob).toEqual([]);
+  });
+
+  it("counts a $0 Job, adding nothing", () => {
+    const result = reconcile({
+      leads: leadsOf([message("+15550000101", "2026-10-05T15:00:00Z")]),
+      jobs: [job("j1", { phones: [phone("mobile", "5550000101")], amountCents: 0, owedCents: 0 })],
+    });
+    expect(result.totals.overall).toEqual({ jobs: 1, amountCents: 0, owedCents: 0 });
+  });
+
+  it("totals the matched Jobs by status, keeping the CRM's words, with the overall line", () => {
+    const result = reconcile({
+      leads: leadsOf([
+        message("+15550000101", "2026-10-05T15:00:00Z"),
+        message("+15550000102", "2026-10-05T16:00:00Z"),
+        message("+15550000103", "2026-10-05T17:00:00Z"),
+      ]),
+      jobs: [
+        job("j1", {
+          phones: [phone("mobile", "5550000101")],
+          status: "complete rated",
+          amountCents: 30_000,
+          owedCents: 0,
+        }),
+        job("j2", {
+          phones: [phone("mobile", "5550000102")],
+          status: "complete rated",
+          amountCents: 12_345,
+          owedCents: 2_345,
+        }),
+        job("j3", {
+          phones: [phone("mobile", "5550000103")],
+          status: "scheduled",
+          amountCents: 50_000,
+          owedCents: 50_000,
+        }),
+        job("j4", { status: "complete rated", amountCents: 99_999 }),
+      ],
+    });
+    expect(result.totals.byStatus).toEqual([
+      { status: "complete rated", jobs: 2, amountCents: 42_345, owedCents: 2_345 },
+      { status: "scheduled", jobs: 1, amountCents: 50_000, owedCents: 50_000 },
+    ]);
+    expect(result.totals.overall).toEqual({ jobs: 3, amountCents: 92_345, owedCents: 52_345 });
+  });
+
+  it("keeps a Job with no Lead as the Client's own, and a Lead with no Job", () => {
+    const result = reconcile({
+      leads: leadsOf([message("+15550000101", "2026-10-05T15:00:00Z")]),
+      jobs: [job("j1", { phones: [phone("mobile", "5550000199")] })],
+    });
+    expect(result.matched).toEqual([]);
+    expect(result.own.map((j) => j.crmJobId)).toEqual(["j1"]);
+    expect(result.leadsWithNoJob.map((l) => l.key)).toEqual(["+15550000101"]);
+  });
+
+  it("slices by the Job's created date, inclusive, and by the matched Lead's Source", () => {
+    const leads = leadsOf([
+      message("+15550000101", "2026-09-01T15:00:00Z", "+15550000900"),
+      message("+15550000102", "2026-09-01T15:00:00Z", "+15550000901"),
+      message("+15550000103", "2026-09-01T15:00:00Z", "+15550000901"),
+    ]);
+    const jobs = [
+      job("sep", {
+        phones: [phone("mobile", "5550000101")],
+        createdAt: new Date("2026-09-30T17:00:00Z"),
+      }),
+      job("oct", {
+        phones: [phone("mobile", "5550000102")],
+        createdAt: new Date("2026-10-01T17:00:00Z"),
+      }),
+      job("own", { createdAt: new Date("2026-10-02T17:00:00Z") }),
+    ];
+    const october = reconcile({ leads, jobs, from: "2026-10-01", to: "2026-10-31" });
+    expect(october.matched.map((m) => m.job.crmJobId)).toEqual(["oct"]);
+    expect(october.own.map((j) => j.crmJobId)).toEqual(["own"]);
+    expect(october.totals.overall.jobs).toBe(1);
+
+    const profile = reconcile({ leads, jobs, source: "Google Business Profile" });
+    expect(profile.matched.map((m) => m.job.crmJobId)).toEqual(["oct"]);
+    expect(profile.own).toEqual([]);
+    expect(profile.leadsWithNoJob.map((l) => l.key)).toEqual(["+15550000103"]);
+  });
+});
