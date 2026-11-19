@@ -486,7 +486,7 @@ describe("which calls the app reads as a Message (review 2 of #239, F4)", () => 
 
   it("shows the copy row's Message when the delivery of the same call can't be read", () => {
     const unreadable = callPayload();
-    delete (unreadable.call as Record<string, unknown>).company;
+    delete (unreadable.call as Record<string, unknown>)["company"];
     const { messages, unread } = toMessages(
       [delivery("d1", unreadable)],
       [apiRow("o1", "call", apiCallPayload(), { feed: "oak-point-copy" })],
