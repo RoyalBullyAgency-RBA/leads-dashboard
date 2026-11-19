@@ -70,15 +70,15 @@ export function michaelTranscripts(sheet: string[][], calls: CopiedCall[]) {
   let joinedById = 0;
   let joinedByNumberAndTime = 0;
 
-  rows.forEach((row, i) => {
+  for (const [i, row] of rows.entries()) {
     const text = (row[TEXT] ?? "").trim();
-    if (NO_TRANSCRIPT.has(text)) return;
+    if (NO_TRANSCRIPT.has(text)) continue;
     transcripts++;
     const recordingCallId = (row[URL] ?? "").trim().match(/(\d+)\/?$/)?.[1] ?? null;
     const callDate = row[DATE] ?? "";
     const callerNumber = row[CALLER] ?? "";
     const left = (reason: string) =>
-      unjoined.push({ sheetRow: i + 2, callDate, callerNumber, recordingCallId, reason });
+      void unjoined.push({ sheetRow: i + 2, callDate, callerNumber, recordingCallId, reason });
 
     let callId: string | null = null;
     let how: "id" | "number and time" | null = null;
@@ -94,11 +94,18 @@ export function michaelTranscripts(sheet: string[][], calls: CopiedCall[]) {
         callId = String(near[0]!.call_id);
         how = "number and time";
       } else if (near.length > 1) {
-        return left("more than one call of this caller at this time");
+        left("more than one call of this caller at this time");
+        continue;
       }
     }
-    if (!callId) return left("no call with this ID, nor of this caller at this time");
-    if (taken.has(callId)) return left("another row already has this call");
+    if (!callId) {
+      left("no call with this ID, nor of this caller at this time");
+      continue;
+    }
+    if (taken.has(callId)) {
+      left("another row already has this call");
+      continue;
+    }
     taken.add(callId);
     if (how === "id") joinedById++;
     else joinedByNumberAndTime++;
@@ -110,7 +117,7 @@ export function michaelTranscripts(sheet: string[][], calls: CopiedCall[]) {
       text,
       transcribed_at: null,
     });
-  });
+  }
 
   return {
     payload,
