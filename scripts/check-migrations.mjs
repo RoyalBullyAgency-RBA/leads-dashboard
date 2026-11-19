@@ -61,6 +61,10 @@
 //   keeps what it has, its Client above all (#69); a tracking number's company is added as Not
 //   assigned, and the fill-in finds a number or company the triggers missed in the stored
 //   deliveries and API rows, overwriting no company ID, Source label, name or Client (#157);
+// - a copy of calls another app read from CallSling's API loads under its own feed, storing only
+//   calls the app holds under no feed, once, in chunks or again; only the service role loads it;
+//   a tracking number's company, however it is written, is logged in the History of the Client
+//   that company is linked to, and the numbers can't be truncated (#225);
 // - a call whose API row names a recording is queued for download once, the row is stored
 //   whatever it says, and a queued recording goes to one download run at a time (#71). The
 //   recordings queue is read-only from the browser. A recording marked gone at CallSling is never
@@ -3380,6 +3384,128 @@ if (failures.length === 0) {
     if (rows[0].signed_in || rows[0].anon) fail("a browser role can run the fill-in");
   } catch (error) {
     fail(`the fill-in's grants couldn't be read: ${error.message}`);
+  }
+
+  // A copy of a Client's calls read from CallSling's API by another app (#225: Oak Point's 2025
+  // calls, from reports.royalbully.com) is loaded under its own feed, a call at a time, and only a
+  // call the app doesn't hold under any feed is stored: the held ones would otherwise come in as
+  // new versions, their JSON re-serialised. Loading again, or in chunks, stores nothing twice; a
+  // row that isn't a call with an ID refuses the whole load. Only the service role may run it.
+  const copiedCall = (id, extra = {}) => {
+    const payload = { call_id: Number(id), call_status: "Missed", ...extra };
+    return {
+      kind: "call",
+      callsling_id: id,
+      feed: "oak-point-copy",
+      read_at: "2025-12-02T13:28:39Z",
+      body: JSON.stringify(payload),
+      payload,
+    };
+  };
+  const callVersions = async (id) =>
+    (
+      await db.query(
+        `select count(*)::int as n from public.callsling_api_rows where kind = 'call' and callsling_id = $1`,
+        [id],
+      )
+    ).rows[0].n;
+  const storeCopied = async (rows) =>
+    (
+      await db.query(`select public.store_new_callsling_calls($1::jsonb) as stored`, [
+        JSON.stringify(rows),
+      ])
+    ).rows[0].stored;
+  try {
+    await db.query(`select public.store_callsling_api_rows($1::jsonb)`, [
+      JSON.stringify([{ ...copiedCall("9922501"), feed: "sync", read_at: "2026-01-19T12:00:00Z" }]),
+    ]);
+    const load = [
+      copiedCall("9922501", { call_duration: 12 }),
+      copiedCall("9922502"),
+      copiedCall("9922502"),
+      copiedCall("9922503"),
+    ];
+    const first = await storeCopied(load.slice(0, 2));
+    const second = await storeCopied(load.slice(2));
+    if (first + second !== 2) fail(`loading a copy in two chunks stored ${first + second} of 2 new calls`);
+    if ((await callVersions("9922501")) !== 1) fail("a copied call the app already held was stored again");
+    if ((await callVersions("9922502")) !== 1) fail("a call repeated in a copy was stored twice");
+    const again = await storeCopied(load);
+    if (again !== 0) fail(`loading the same copy again stored ${again}`);
+    const feed = await db.query(
+      `select feed from public.callsling_api_rows where kind = 'call' and callsling_id = '9922503'`,
+    );
+    if (feed.rows[0]?.feed !== "oak-point-copy") fail(`a copied call was stored as ${JSON.stringify(feed.rows)}`);
+  } catch (error) {
+    fail(`loading a copy of calls failed: ${error.message}`);
+  }
+  for (const [what, row] of [
+    ["a row that isn't a call", { ...copiedCall("9922504"), kind: "text" }],
+    ["a call with no ID", { ...copiedCall("9922505"), callsling_id: "" }],
+    ["a feed the app doesn't know", { ...copiedCall("9922506"), feed: "made-up" }],
+  ]) {
+    try {
+      await storeCopied([copiedCall("9922507"), row]);
+      fail(`loading a copy with ${what} was accepted`);
+    } catch {
+      // refused, as it should be
+    }
+  }
+  if ((await callVersions("9922507")) !== 0) fail("a refused copy load stored part of its rows");
+  try {
+    const { rows } = await db.query(
+      `select has_function_privilege('authenticated', $1, 'execute') as signed_in,
+              has_function_privilege('anon', $1, 'execute') as anon,
+              has_function_privilege('service_role', $1, 'execute') as service`,
+      ["public.store_new_callsling_calls(jsonb)"],
+    );
+    if (rows[0].signed_in || rows[0].anon) fail("a browser role can load a copy of calls");
+    if (!rows[0].service) fail("the service role can't load a copy of calls");
+  } catch (error) {
+    fail(`the copy load's grants couldn't be read: ${error.message}`);
+  }
+
+  // A tracking number given a company, or moved off one, shows in the History of the Client that
+  // company is linked to, however it was written (#225): it routes the number's calls there. A
+  // number whose company is linked to no Client has no History to log in.
+  const numberClient = "00000000-0000-0000-0000-000000000225";
+  const numberHistory = async () =>
+    (
+      await db.query(
+        `select change, field, before, after, changed_by from public.config_changes
+         where client_id = $1 and table_name = 'callsling_numbers' order by id`,
+        [numberClient],
+      )
+    ).rows.map((e) => [e.change, e.field, e.before, e.after, e.changed_by].join(" | "));
+  try {
+    await db.query(`insert into public.clients (id, name) values ($1, 'Numbers N')`, [numberClient]);
+    await db.query(
+      `insert into public.callsling_companies (company_id, company_name, client_id)
+       values ('9922600', 'Made-up HVAC', $1), ('9922699', 'Unlinked Co', null)`,
+      [numberClient],
+    );
+    await db.query(
+      `insert into public.callsling_numbers (tracking_number_id, phone_number, company_id) values
+         ('9922601', '+15550000601', null), ('9922602', '+15550000602', '9922600')`,
+    );
+    await db.query(`update public.callsling_numbers set company_id = '9922600' where tracking_number_id = '9922601'`);
+    await db.query(`update public.callsling_numbers set source = 'Google Organic' where tracking_number_id = '9922601'`);
+    await db.query(`update public.callsling_numbers set company_id = '9922699' where tracking_number_id = '9922602'`);
+    const got = JSON.stringify(await numberHistory());
+    const want = JSON.stringify([
+      "added | callsling_number |  | +15550000602 (Number 9922602) | ",
+      "added | callsling_number |  | +15550000601 (Number 9922601) | ",
+      "removed | callsling_number | +15550000602 (Number 9922602) |  | ",
+    ]);
+    if (got !== want) fail(`a number's company was logged as ${got}, not ${want}`);
+  } catch (error) {
+    fail(`a number's company change failed: ${error.message}`);
+  }
+  try {
+    await db.query("truncate public.callsling_numbers");
+    fail("the CallSling numbers were truncated, unlogged");
+  } catch {
+    // refused, as it should be
   }
 }
 
