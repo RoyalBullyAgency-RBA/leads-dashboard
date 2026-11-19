@@ -223,9 +223,11 @@ export function clientLeads({
     calls: 0,
   }));
   // A picked Source's people's calls, whichever number each call came in on, as the list counts
-  // them (review of #51). Texts aren't calls.
+  // them (review of #51). Texts aren't calls. A range's weeks count only its own days' calls: its
+  // first and last weeks run past it (review 2 of #239, F7).
   const calls = everyone.filter(theirs).flatMap((lead) => lead.messages);
-  for (const message of calls.filter((m) => m.channel === "call")) {
+  const counted = (m: Message) => m.channel === "call" && (!period || within(m));
+  for (const message of calls.filter(counted)) {
     const i = count - 1 - (thisWeek - mondayOf(message.at)) / 7;
     if (i >= 0 && i < count) weeks[i]!.calls++;
   }

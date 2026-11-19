@@ -442,6 +442,62 @@ describe("clientLeads", () => {
       expect(periodOf("2025-01-05", undefined)).toBeUndefined();
     });
 
+    // Review 2 of #239, F5: a date of the right shape that's no day at all is no range either.
+    it.each([
+      ["2025-13-01", "2025-12-01"],
+      ["2025-01-05", "2025-00-31"],
+      ["2025-01-32", "2025-02-01"],
+      ["2025-01-05", "9999-99-99"],
+    ])("takes no range from %s to %s, and doesn't throw", (from, to) => {
+      expect(periodOf(from, to)).toBeUndefined();
+    });
+
+    // Review 2 of #239, F7: a week cut by the range counts only its calls in the range.
+    it("counts a call after the range's last day in no week", () => {
+      const view = leadsFrom(
+        [
+          // 11:30 PM Central on Jan 31, and 12:30 AM on Feb 1, the same week.
+          callAt(A, "2025-02-01T05:30:00Z"),
+          callAt(B, "2025-02-01T06:30:00Z"),
+        ],
+        undefined,
+        JANUARY,
+      );
+
+      expect(view.leads.map((l) => l.callerNumber)).toEqual([A]);
+      expect(view.weeks.at(-1)).toEqual({ label: "Jan 27, 2025", calls: 1 });
+    });
+
+    it("counts a call before the range's first day in no week", () => {
+      const view = leadsFrom(
+        [
+          // Monday Jan 6 and Wednesday Jan 8, Central, the same week.
+          callAt(A, "2025-01-06T18:00:00Z"),
+          callAt(B, "2025-01-08T18:00:00Z"),
+        ],
+        undefined,
+        { from: "2025-01-08", to: "2025-01-31" },
+      );
+
+      expect(view.leads.map((l) => l.callerNumber)).toEqual([B]);
+      expect(view.weeks.find((w) => w.label === "Jan 6, 2025")).toEqual({
+        label: "Jan 6, 2025",
+        calls: 1,
+      });
+    });
+
+    it("counts a Lead's calls outside the range in no week", () => {
+      // One person, called in the range and again after it.
+      const view = leadsFrom(
+        [callAt(A, "2025-01-30T18:00:00Z"), callAt(A, "2025-02-01T18:00:00Z")],
+        undefined,
+        JANUARY,
+      );
+
+      expect(view.leads).toHaveLength(1);
+      expect(view.weeks.reduce((n, w) => n + w.calls, 0)).toBe(1);
+    });
+
     it("names the Central days holding every Message, for a Client with none lately", () => {
       const { messages } = toMessages(
         [callAt(A, "2025-01-05T13:39:00Z"), callAt(B, "2026-01-01T05:30:00Z")],
