@@ -156,8 +156,16 @@ describe("readJobs, a Client's Jobs", () => {
 describe("jobsOfReportsCopy, another tool's copy of Housecall Pro jobs", () => {
   const copy = {
     rows: [
-      { job_id: "job_a", synced_at: "2025-12-02T09:00:00.123456+00:00", job_data: hcpJob({ id: "job_a" }) },
-      { job_id: "job_b", synced_at: "2025-12-02T09:00:01.5+00:00", job_data: hcpJob({ id: "job_b" }) },
+      {
+        job_id: "job_a",
+        synced_at: "2025-12-02T09:00:00.123456+00:00",
+        job_data: hcpJob({ id: "job_a" }),
+      },
+      {
+        job_id: "job_b",
+        synced_at: "2025-12-02T09:00:01.5+00:00",
+        job_data: hcpJob({ id: "job_b" }),
+      },
     ],
   };
 
