@@ -1,14 +1,27 @@
 // A Client's Jobs matched to its Leads (#227, spec #224 stories 11-17, by #34's rule), worked out
-// on read like the Leads themselves: nothing is stored. A Job is a Lead's when one of its phones,
-// read as ten digits, is the Lead's number, whenever either happened. A Job whose phones are
-// several Leads' is all of theirs, labelled, and counted once. Flags are shown, never filtered on.
+// on read like the Leads themselves: nothing is stored. A Job is a Lead's when one of its phones
+// and the Lead's number read the same as phoneMatchDigits (src/lib/phone-match.ts), whenever either
+// happened. A Job whose phones are several people's is all of theirs, labelled, and counted once.
+// Flags are shown, never filtered on.
+//
+// A person is one number as phoneMatchDigits reads it. The Leads module keys a Lead by the number
+// as stored, so one caller written +1 and as ten digits is two Lead objects; here they are one
+// Lead: counted, labelled and given a reason once, from the earliest of their Messages.
+//
+// Every Lead is someone who contacted a number Royal Bully owns: every Message the Leads module
+// reads is a CallSling call or text through a tracking number (GLOSSARY.md, Facade phone), routed
+// to the Client by its linked company even when the payload names no number. So a Lead's phone is
+// proof enough (#223: "as long as They contacted us too"), and a reason names the tracking number
+// only when the Message has one.
 // Plain code with relative imports, so the answer-key script runs it under Node too
 // (scripts/check-michael-audit.mjs).
 //
 // A Job's email isn't matched yet: a Lead is a CallSling caller, and holds no email.
 import type { Job, JobPhone } from "./jobs.ts";
 import type { Lead } from "./leads.ts";
-import { formatPhone, tenDigits } from "./messages.ts";
+import type { Message } from "./messages.ts";
+import { formatPhone } from "./messages.ts";
+import { phoneMatchDigits } from "./phone-match.ts";
 
 export type JobFlags = {
   // Created before the first Message the app holds from its Lead (the earliest, for several).
@@ -19,11 +32,12 @@ export type JobFlags = {
 
 export type MatchedJob = {
   job: Job;
-  // Its Leads, the earliest first Message first.
+  // Its Leads, the earliest first Message first: every Lead object, so one person written two ways
+  // is both of theirs.
   leads: Lead[];
-  // One line per Lead, joined: which phone on the Job, which first Message, on which number.
+  // One line per person, joined: which phone on the Job, which first Message, on which number.
   reason: string;
-  // "matches 2 Leads: (555) 000-0102, (555) 000-0101", or null for one Lead.
+  // "matches 2 Leads: (555) 000-0102, (555) 000-0101", one per person, or null for one person.
   label: string | null;
   firstMessageAt: Date;
   flags: JobFlags;
@@ -67,39 +81,46 @@ export function reconcile({
   // A Source: only its Leads' Jobs, and its Leads with no Job. The Client's own have none.
   source?: string | undefined;
 }): Reconciliation {
-  const byNumber = new Map<string, Lead[]>();
+  const people = new Map<string, Person>();
   for (const lead of leads) {
-    const number = lead.callerNumber && tenDigits(lead.callerNumber);
+    const number = lead.callerNumber && phoneMatchDigits(lead.callerNumber);
     if (!number) continue;
-    byNumber.set(number, [...(byNumber.get(number) ?? []), lead]);
+    const person = people.get(number);
+    if (!person) people.set(number, { leads: [lead], first: firstOf(lead) });
+    else {
+      person.leads.push(lead);
+      if (firstOf(lead).at.getTime() < person.first.at.getTime()) person.first = firstOf(lead);
+    }
   }
 
   const matched: MatchedJob[] = [];
   const own: Job[] = [];
   const withJob = new Set<Lead>();
   for (const job of jobs) {
-    const found = new Map<Lead, JobPhone>();
+    const found = new Map<Person, JobPhone>();
     for (const phone of job.phones) {
-      for (const lead of (phone.tenDigits && byNumber.get(phone.tenDigits)) || []) {
-        if (!found.has(lead)) found.set(lead, phone);
-      }
+      const person = phone.tenDigits ? people.get(phone.tenDigits) : undefined;
+      if (person && !found.has(person)) found.set(person, phone);
     }
     if (found.size === 0) {
       own.push(job);
       continue;
     }
     const theirs = [...found.entries()].sort(
-      ([a], [b]) => firstOf(a).at.getTime() - firstOf(b).at.getTime(),
+      ([a], [b]) => a.first.at.getTime() - b.first.at.getTime(),
     );
-    theirs.forEach(([lead]) => withJob.add(lead));
-    const firstMessageAt = firstOf(theirs[0]![0]).at;
+    const theirLeads = theirs.flatMap(([person]) =>
+      [...person.leads].sort((a, b) => firstOf(a).at.getTime() - firstOf(b).at.getTime()),
+    );
+    theirLeads.forEach((lead) => withJob.add(lead));
+    const firstMessageAt = theirs[0]![0].first.at;
     matched.push({
       job,
-      leads: theirs.map(([lead]) => lead),
-      reason: theirs.map(([lead, phone]) => reasonOf(lead, phone)).join("; "),
+      leads: theirLeads,
+      reason: theirs.map(([person, phone]) => reasonOf(person.first, phone)).join("; "),
       label:
         theirs.length > 1
-          ? `matches ${theirs.length} Leads: ${theirs.map(([lead]) => formatPhone(lead.callerNumber)).join(", ")}`
+          ? `matches ${theirs.length} Leads: ${theirs.map(([person]) => formatPhone(person.first.callerNumber)).join(", ")}`
           : null,
       firstMessageAt,
       flags: {
@@ -151,6 +172,10 @@ function totalsOf(jobs: Job[]): Reconciliation["totals"] {
   };
 }
 
+// One caller, as phoneMatchDigits reads their number: every Lead object with it, and the earliest
+// of their Messages.
+type Person = { leads: Lead[]; first: Message };
+
 // A Lead's Messages are newest first.
 function firstOf(lead: Lead) {
   return lead.messages.at(-1)!;
@@ -163,8 +188,7 @@ function before(job: Job, at: Date): boolean {
 const KIND = { mobile: "Mobile", home: "Home", work: "Work" } as const;
 
 // "Home phone (555) 000-0101 first called Oct 5 on (555) 000-0900".
-function reasonOf(lead: Lead, phone: JobPhone): string {
-  const first = firstOf(lead);
+function reasonOf(first: Message, phone: JobPhone): string {
   const verb = first.channel === "text" ? "texted" : "called";
   const on = first.trackingNumber ? ` on ${formatPhone(first.trackingNumber)}` : "";
   return `${KIND[phone.kind]} phone ${formatPhone(phone.given)} first ${verb} ${DATE.format(first.at)}${on}`;
