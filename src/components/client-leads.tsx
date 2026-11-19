@@ -14,6 +14,7 @@ import {
 import { useState, type ReactNode } from "react";
 import { CallRecording } from "@/components/call-recording";
 import { TextBody, VersionList } from "@/components/message-list";
+import { errorMessage, useTranscripts } from "@/hooks/use-routing";
 import {
   PERIOD_DAYS,
   kindOf,
@@ -29,6 +30,7 @@ import {
   statusLabel,
   type Message,
 } from "@/lib/messages";
+import { callIdOf, sourceLabel, transcriptsByCall } from "@/lib/transcripts";
 import { cn } from "@/lib/utils";
 
 export type LeadsTab = "new" | "follow-ups";
@@ -459,10 +461,7 @@ function LeadPanel({
         <Slot icon={<BriefcaseBusiness className="size-4" />} title="Outcome: not known yet">
           Whether this Lead became a Job, read from the Client's Jobs CRM in a later effort.
         </Slot>
-        <Slot icon={<MessageSquareText className="size-4" />} title="From the calls: not yet">
-          Name, address and what they asked for, read from the call transcripts, each labelled with
-          the call it came from. A separate effort.
-        </Slot>
+        <FromTheCalls messages={lead.messages} />
 
         <button
           type="button"
@@ -484,6 +483,69 @@ function LeadPanel({
             )}
           </ul>
         )}
+      </div>
+    </section>
+  );
+}
+
+// The Lead's calls' transcripts (#233), each under the call it came from and labelled with its
+// source. Reading name, address and what they asked for out of them is a later effort.
+function FromTheCalls({ messages }: { messages: Message[] }) {
+  const callIds = messages.flatMap((m) => callIdOf(m) ?? []);
+  const transcripts = useTranscripts(callIds);
+  const icon = <MessageSquareText className="size-4" />;
+  if (transcripts.error)
+    return (
+      <Slot icon={icon} title="From the calls">
+        The transcripts couldn't be loaded: {errorMessage(transcripts.error)}
+      </Slot>
+    );
+  if (callIds.length > 0 && transcripts.isPending)
+    return (
+      <Slot icon={icon} title="From the calls">
+        Loading the transcripts…
+      </Slot>
+    );
+  const heard = transcriptsByCall(messages, transcripts.data ?? []);
+  if (heard.length === 0)
+    return (
+      <Slot icon={icon} title="From the calls: no transcript yet">
+        A call's transcript shows here once one is kept. Name, address and what they asked for, read
+        from them, is a separate effort.
+      </Slot>
+    );
+  return (
+    <section
+      aria-label="From the calls"
+      className="rounded-lg border border-zinc-200 bg-white p-3 text-sm"
+    >
+      <h3 className="flex items-center gap-2 font-semibold text-zinc-800">
+        <span className="text-zinc-500">{icon}</span>
+        From the calls
+      </h3>
+      {/* Not a list: the Lead's list items are its calls and texts. */}
+      <div className="mt-2 space-y-3">
+        {heard.map(({ call, transcripts: kept }) => (
+          <div key={call.key}>
+            <p className="text-xs font-medium tabular-nums text-zinc-500">
+              Call on {formatCentral(call.at)}
+            </p>
+            <div className="mt-1 space-y-2">
+              {kept.map((t) => (
+                <article
+                  key={t.source}
+                  aria-label={sourceLabel(t)}
+                  className="rounded-md border border-zinc-200 bg-zinc-50 p-2"
+                >
+                  <p className="text-xs text-zinc-500">{sourceLabel(t)}</p>
+                  <p className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap text-zinc-800">
+                    {t.text}
+                  </p>
+                </article>
+              ))}
+            </div>
+          </div>
+        ))}
       </div>
     </section>
   );

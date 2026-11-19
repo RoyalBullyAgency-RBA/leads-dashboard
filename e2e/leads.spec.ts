@@ -193,7 +193,7 @@ test("a picked Lead shows every call, the slots to come, and each call's raw rec
   await expect(panel.getByRole("heading", { level: 2 })).toHaveText("(555) 010-0401");
   await expect(panel).toContainText("Reached");
   await expect(panel).toContainText("Outcome: not known yet");
-  await expect(panel).toContainText("From the calls: not yet");
+  await expect(panel).toContainText("From the calls: no transcript yet");
   const calls = panel.getByRole("listitem");
   await expect(calls).toHaveCount(3);
   await expect(calls.nth(0)).toContainText("Answered");

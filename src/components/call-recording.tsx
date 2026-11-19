@@ -15,7 +15,7 @@ export function CallRecording({ call }: { call: Message }) {
   if (kept) {
     if (address.data) {
       return (
-        // The app's copy, unchanged from CallSling's. No captions: there's no transcript yet (#73).
+        // The app's copy, unchanged from CallSling's. No captions: transcripts show in From the calls (#233).
         <audio
           controls
           preload="metadata"

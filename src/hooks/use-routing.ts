@@ -28,6 +28,7 @@ import { healthChanges, healthRows } from "@/lib/health";
 import { getJobsCrmKeySet } from "@/lib/jobs-crm";
 import { listGlobalRecipientsOff, listRecipients } from "@/lib/recipients";
 import { routeMessages, type Routing } from "@/lib/routing";
+import { transcriptsFor } from "@/lib/transcripts";
 
 export const queryKeys = {
   clients: ["clients"],
@@ -36,6 +37,7 @@ export const queryKeys = {
   deliveries: ["callsling_deliveries"],
   apiRows: ["callsling_api_rows"],
   recordings: ["callsling_recordings"],
+  transcripts: ["call_transcripts"],
   clientContacts: ["client_contacts"],
   configChanges: ["config_changes"],
   ringTos: ["facade_phone_ring_tos_by_client"],
@@ -167,6 +169,17 @@ export function useRecordings() {
   return useQuery({
     queryKey: queryKeys.recordings,
     queryFn: async () => new Map((await allRecordings()).map((r) => [r.call_id, r])),
+    refetchInterval: API_REFRESH_MS,
+    retry: false,
+  });
+}
+
+// The transcripts of a Lead's calls (#233), by CallSling call ID. They change only when a load runs.
+export function useTranscripts(callIds: string[]) {
+  return useQuery({
+    queryKey: [...queryKeys.transcripts, ...callIds],
+    queryFn: () => transcriptsFor(callIds),
+    enabled: callIds.length > 0,
     refetchInterval: API_REFRESH_MS,
     retry: false,
   });
