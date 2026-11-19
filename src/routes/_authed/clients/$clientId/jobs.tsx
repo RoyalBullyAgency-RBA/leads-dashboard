@@ -22,24 +22,42 @@ import {
   type Totals,
 } from "@/lib/reconciliation";
 
-type JobsSearch = { from?: string; to?: string; source?: string };
+// Every key is set, to undefined when the address's value isn't one: the router lays a route's
+// search over the address's own ({...raw, ...validated}), so a key left out would come through
+// unchecked (as in review 2 of #239, F5).
+type JobsSearch = {
+  from?: string | undefined;
+  to?: string | undefined;
+  source?: string | undefined;
+};
 
-const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+// A day of the calendar, YYYY-MM-DD: one that parses and names itself back. The shape alone isn't
+// enough: 2026-08-32 doesn't parse, so formatting it throws, and 2026-02-30 parses as March 2
+// (review 1 of #246, F1).
+function isCalendarDay(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const t = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === value;
+}
 
 export const Route = createFileRoute("/_authed/clients/$clientId/jobs")({
   head: () => ({ meta: [{ title: "Jobs · Leads Dashboard" }] }),
-  // A day is YYYY-MM-DD; anything else leaves the range open. A Source the Client's Leads don't
-  // have falls back to every Source when the page is worked out.
+  // A day is a calendar day, YYYY-MM-DD; anything else leaves that end of the range open. A
+  // Source the Client's Leads don't have falls back to every Source when the page is worked out.
   validateSearch: (search: Record<string, unknown>): JobsSearch => {
-    const out: JobsSearch = {};
-    for (const key of ["from", "to"] as const) {
-      const value = search[key];
-      if (typeof value === "string" && DAY_PATTERN.test(value)) out[key] = value;
-    }
+    const day = (value: unknown) =>
+      typeof value === "string" && isCalendarDay(value) ? value : undefined;
     const source = search["source"];
-    if (typeof source === "string" && source) out.source = source;
-    else if (typeof source === "number") out.source = String(source);
-    return out;
+    return {
+      from: day(search["from"]),
+      to: day(search["to"]),
+      source:
+        typeof source === "string" && source
+          ? source
+          : typeof source === "number"
+            ? String(source)
+            : undefined,
+    };
   },
   component: JobsView,
 });
@@ -82,7 +100,7 @@ function JobsView() {
   }, [routing, jobs.data, clientId, now, search.from, search.to, search.source]);
 
   // A choice set back to its default leaves the address.
-  const set = (change: { [K in keyof JobsSearch]?: JobsSearch[K] | undefined }) =>
+  const set = (change: JobsSearch) =>
     void navigate({
       search: (prev) => {
         const next = { ...prev, ...change };

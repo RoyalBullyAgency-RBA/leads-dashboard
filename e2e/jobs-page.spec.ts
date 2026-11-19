@@ -262,6 +262,21 @@ test("the date range and Source are kept in the address, and the page opens on e
   await expect(matched(page)).toHaveCount(1);
 });
 
+test("a date in the address that isn't a calendar day leaves the range open", async ({ page }) => {
+  // Each is shaped YYYY-MM-DD but names no day: the page opens as with no range, not the error
+  // screen (review 1 of #246, F1).
+  for (const search of ["?from=2026-08-32", "?to=2026-02-30", "?from=2026-13-01&to=2026-00-10"]) {
+    await open(page, search);
+    await expect(page.getByText("Every Job, from every Source")).toBeVisible();
+    await expect(matched(page)).toHaveCount(4);
+    await expect(page.getByLabel("Created from")).toHaveValue("");
+    await expect(page.getByLabel("Created to")).toHaveValue("");
+  }
+  // A real day beside a non-day keeps the real one.
+  await open(page, "?from=2026-08-07&to=2026-02-30");
+  await expect(page.getByText("Jobs created from Aug 7, 2026, from every Source")).toBeVisible();
+});
+
 test("the print layout is the report: headline, matched Jobs with reasons, own total, filters", async ({
   page,
 }) => {
