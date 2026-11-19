@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { feedCounts, feedsOf, formatCentral, toMessages, wallTimeIn } from "@/lib/messages";
+import { FEED_LABEL, feedCounts, feedsOf, formatCentral, toMessages, wallTimeIn } from "@/lib/messages";
 import {
   apiCallPayload,
   apiTextPayload,
@@ -386,6 +386,7 @@ describe("toMessages from deliveries and API rows together (#68)", () => {
       webhook: { calls: 2, texts: 0 },
       history: { calls: 1, texts: 0 },
       sync: { calls: 1, texts: 0 },
+      "oak-point-copy": { calls: 0, texts: 0 },
     });
   });
 
@@ -404,7 +405,40 @@ describe("toMessages from deliveries and API rows together (#68)", () => {
       webhook: { calls: 0, texts: 0 },
       history: { calls: 1, texts: 2 },
       sync: { calls: 0, texts: 1 },
+      "oak-point-copy": { calls: 0, texts: 0 },
     });
+  });
+
+  // #225: reports.royalbully.com kept Oak Point's calls as jsonb, so the copy's rows come with
+  // their keys in jsonb's order (shortest first), not CallSling's. Read the same as the history's.
+  it("reads a call from the Oak Point copy as the history's, and counts it under its own feed", () => {
+    const call = apiCallPayload({ call_id: 114, call_date: "2025-01-05 07:39:26" });
+    const jsonbOrder = Object.fromEntries(
+      Object.entries(call).sort(([a], [b]) => a.length - b.length || a.localeCompare(b)),
+    );
+    const { messages, unread } = toMessages(
+      [],
+      [
+        apiRow("h1", "call", call),
+        apiRow("o1", "call", jsonbOrder, { feed: "oak-point-copy", readAt: "2025-12-02T13:28:39Z" }),
+      ],
+    );
+
+    expect(unread).toEqual([]);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({
+      callerNumber: "+15550000001",
+      status: "Missed",
+      durationSec: 25,
+      at: new Date("2025-01-05T13:39:26.000Z"),
+      shown: { recordId: "h1", feed: "history" },
+      others: [expect.objectContaining({ recordId: "o1", feed: "oak-point-copy" })],
+    });
+    expect(feedCounts(messages)).toMatchObject({
+      history: { calls: 1, texts: 0 },
+      "oak-point-copy": { calls: 1, texts: 0 },
+    });
+    expect(FEED_LABEL["oak-point-copy"]).toBe("CallSling's API, Oak Point copy from reports.royalbully.com");
   });
 });
 

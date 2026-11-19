@@ -7,7 +7,9 @@
 import { parse } from "./callsling-api.ts";
 
 export type ApiRowKind = "call" | "text" | "tracking_number" | "company" | "campaign";
-export type Feed = "history" | "sync";
+// "oak-point-copy" is Oak Point's calls as reports.royalbully.com read them (#225), loaded once
+// through store_new_callsling_calls; no edge function reads it.
+export type Feed = "history" | "sync" | "oak-point-copy";
 
 export type ApiRow = {
   kind: ApiRowKind;

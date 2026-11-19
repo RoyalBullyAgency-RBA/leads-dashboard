@@ -573,6 +573,8 @@ const FIELD_LABELS: Record<string, string> = {
   service_area: "Service area",
   owner_name: "Owner's name",
   callsling_company: "CallSling company",
+  // A tracking number given a company linked to the Client, or taken off it (#225).
+  callsling_number: "CallSling number",
   ring_to: "Ring-to number",
   domain: "Domain",
   domain_role: "Domain role",

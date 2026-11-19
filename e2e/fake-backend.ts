@@ -62,7 +62,7 @@ export type FakeApiRow = {
   id: string;
   kind: "call" | "text" | "tracking_number" | "company" | "campaign";
   callsling_id: string | null;
-  feed: "history" | "sync";
+  feed: "history" | "sync" | "oak-point-copy";
   read_at: string;
   stored_at: string;
   body: string;

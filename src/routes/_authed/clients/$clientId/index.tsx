@@ -205,6 +205,7 @@ const FEED_SENTENCE: Record<Feed, string> = {
   webhook: "came in through CallSling's webhook.",
   history: "were read from CallSling's API for the history copy.",
   sync: "were read from CallSling's API by the 15-minute sync.",
+  "oak-point-copy": "were read from CallSling's API by reports.royalbully.com, in Oak Point's copy.",
 };
 
 // What feeds the Client, read-only (#27, story 29): each linked CallSling company with the numbers

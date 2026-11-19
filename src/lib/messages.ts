@@ -8,10 +8,11 @@ import type { StoredApiRow, StoredDelivery } from "@/lib/callsling";
 export type Field = [path: string, value: unknown];
 
 // Which feed a version of a call came through: the webhook, or CallSling's API, read for the
-// history copy or by the 15-minute sync (#69).
-export type Feed = "webhook" | "history" | "sync";
+// history copy, by the 15-minute sync (#69), or by reports.royalbully.com for Oak Point's copy
+// (#225).
+export type Feed = "webhook" | "history" | "sync" | "oak-point-copy";
 
-export const FEEDS: Feed[] = ["webhook", "history", "sync"];
+export const FEEDS: Feed[] = ["webhook", "history", "sync", "oak-point-copy"];
 
 // One version of a call or text as one feed had it: a webhook delivery, or an API row. `at` is
 // when it was received or read.
@@ -154,6 +155,7 @@ export function feedCounts(messages: Message[]): Record<Feed, FeedCount> {
     webhook: { calls: 0, texts: 0 },
     history: { calls: 0, texts: 0 },
     sync: { calls: 0, texts: 0 },
+    "oak-point-copy": { calls: 0, texts: 0 },
   };
   for (const message of messages)
     for (const feed of feedsOf(message))
@@ -482,6 +484,7 @@ export const FEED_LABEL: Record<Feed, string> = {
   webhook: "CallSling's webhook",
   history: "CallSling's API, history copy",
   sync: "CallSling's API, 15-minute sync",
+  "oak-point-copy": "CallSling's API, Oak Point copy from reports.royalbully.com",
 };
 
 // Central, matching the Clients' Texas hours (#14, story 21).

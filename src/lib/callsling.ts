@@ -27,8 +27,9 @@ export type StoredApiRow = {
   kind: "call" | "text" | "tracking_number" | "company" | "campaign";
   // CallSling's own ID for the row; null for a row that carried none.
   callsling_id: string | null;
-  // The history copy of 2026-10-20, or the 15-minute sync (#69).
-  feed: "history" | "sync";
+  // The history copy of 2026-10-20, the 15-minute sync (#69), or Oak Point's calls as
+  // reports.royalbully.com read them (#225).
+  feed: "history" | "sync" | "oak-point-copy";
   read_at: string;
   stored_at: string;
   body: string;

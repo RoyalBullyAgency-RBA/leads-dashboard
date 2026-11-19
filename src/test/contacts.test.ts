@@ -393,6 +393,22 @@ describe("configHistory", () => {
     ]);
   });
 
+  // #225: a number given a company linked to this Client, or taken off it.
+  it("says when a CallSling number came to the Client or left it", () => {
+    const number = { table_name: "callsling_numbers", row_id: "20170334", field: "callsling_number" };
+    const history = configHistory(
+      [
+        entry(1, { ...number, change: "added", after: "+15550000601 (Number 20170334)", changed_by: null }),
+        entry(2, { ...number, change: "removed", before: "+15550000601 (Number 20170334)" }),
+      ],
+      FLYING_COW,
+    );
+    expect(history.map((e) => e.what)).toEqual([
+      "CallSling number removed: +15550000601 (Number 20170334)",
+      "CallSling number added: +15550000601 (Number 20170334)",
+    ]);
+  });
+
   it("says what a Client's Jobs CRM, how Jobs come in and our access changed to", () => {
     const client = { table_name: "clients", row_id: FLYING_COW, change: "changed" as const };
     const history = configHistory(
