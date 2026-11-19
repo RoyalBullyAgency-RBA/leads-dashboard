@@ -1,6 +1,7 @@
 // The Client switcher in the header, like CallSling's (#26), as a combobox you type into (#174):
 // Agency first, then every Client with a connection alphabetically, then the inactive ones in their
-// own group. A Client with no connection is reached from the agency Clients page only, and still
+// own group. The order stays put while typing: the switcher filters by name itself and keeps
+// `switcherClients`' order, since cmdk's own search re-sorts what it keeps. A Client with no connection is reached from the agency Clients page only, and still
 // opens by its address. The choice is the address, so a view can be linked to and back works.
 import { useNavigate } from "@tanstack/react-router";
 import { Building2, Check, ChevronsUpDown } from "lucide-react";
@@ -16,7 +17,7 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useCallSlingCompanies, useClients } from "@/hooks/use-routing";
-import { switcherClients, type Client } from "@/lib/clients";
+import { switcherClients, switcherMatches, type Client } from "@/lib/clients";
 import { cn } from "@/lib/utils";
 
 export function ClientSwitcher({ clientId }: { clientId: string | null }) {
@@ -24,9 +25,14 @@ export function ClientSwitcher({ clientId }: { clientId: string | null }) {
   const { data: companies } = useCallSlingCompanies();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const current = clientId ? clients?.find((c) => c.id === clientId) : null;
   const label = clientId ? (current?.name ?? "Client") : "Agency";
-  const { active, inactive } = switcherClients(clients ?? [], companies ?? []);
+  const listed = switcherClients(clients ?? [], companies ?? []);
+  const kept = (c: Client) => switcherMatches(c.name, query);
+  const active = listed.active.filter(kept);
+  const inactive = listed.inactive.filter(kept);
+  const showAgency = switcherMatches("Agency", query);
 
   const go = (id: string | null) => {
     setOpen(false);
@@ -37,9 +43,8 @@ export function ClientSwitcher({ clientId }: { clientId: string | null }) {
   const item = (client: Client) => (
     <CommandItem
       key={client.id}
-      // cmdk filters by the value; the id keeps two Clients of one name apart.
+      // The id keeps two Clients of one name apart for cmdk's selection.
       value={`${client.name} ${client.id}`}
-      keywords={[client.name]}
       onSelect={() => go(client.id)}
       className={cn("gap-2.5 py-1.5", client.id === clientId && "font-medium")}
     >
@@ -50,7 +55,13 @@ export function ClientSwitcher({ clientId }: { clientId: string | null }) {
   );
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setQuery("");
+      }}
+    >
       <PopoverTrigger
         aria-label={`Switch Client (now ${label})`}
         className="flex min-w-0 max-w-full items-center gap-2.5 rounded-lg border border-zinc-200 bg-white py-1.5 pl-1.5 pr-3 text-left hover:bg-zinc-50 data-[state=open]:bg-zinc-50"
@@ -65,26 +76,32 @@ export function ClientSwitcher({ clientId }: { clientId: string | null }) {
         <ChevronsUpDown className="ml-1 size-4 shrink-0 text-zinc-400" />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-72 p-0">
-        <Command label="Clients">
-          <CommandInput placeholder="Type a Client's name…" />
+        <Command label="Clients" shouldFilter={false}>
+          <CommandInput
+            placeholder="Type a Client's name…"
+            value={query}
+            onValueChange={setQuery}
+          />
           <CommandList className="max-h-[60vh]">
             <CommandEmpty>No Client by that name.</CommandEmpty>
-            <CommandGroup>
-              <CommandItem
-                value="Agency"
-                onSelect={() => go(null)}
-                className={cn("gap-2.5 py-1.5", !clientId && "font-medium")}
-              >
-                <Badge agency name="Agency" />
-                <span className="min-w-0 flex-1 leading-tight">
-                  <span className="block font-semibold">Agency</span>
-                  <span className="block text-xs text-zinc-500">Clients and connections</span>
-                </span>
-                {!clientId && <Check className="size-4 shrink-0" aria-label="Open now" />}
-              </CommandItem>
-            </CommandGroup>
-            <CommandSeparator />
-            <CommandGroup heading="Clients">{active.map(item)}</CommandGroup>
+            {showAgency && (
+              <CommandGroup>
+                <CommandItem
+                  value="Agency"
+                  onSelect={() => go(null)}
+                  className={cn("gap-2.5 py-1.5", !clientId && "font-medium")}
+                >
+                  <Badge agency name="Agency" />
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <span className="block font-semibold">Agency</span>
+                    <span className="block text-xs text-zinc-500">Clients and connections</span>
+                  </span>
+                  {!clientId && <Check className="size-4 shrink-0" aria-label="Open now" />}
+                </CommandItem>
+              </CommandGroup>
+            )}
+            {showAgency && active.length + inactive.length > 0 && <CommandSeparator />}
+            {active.length > 0 && <CommandGroup heading="Clients">{active.map(item)}</CommandGroup>}
             {inactive.length > 0 && (
               <CommandGroup heading="Inactive" className="opacity-80">
                 {inactive.map(item)}

@@ -240,3 +240,12 @@ export function switcherClients<T extends Pick<Client, "id" | "name" | "active">
     inactive: listed.filter((c) => !c.active),
   };
 }
+
+// What typing in the switcher keeps (#174): a name holding every typed word, in any case. The
+// switcher filters with this instead of the combobox's own fuzzy ranking, which reorders the
+// options it keeps and so shifts the alphabetical order (review 3 of #181, F3).
+export function switcherMatches(name: string, query: string): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const lower = name.toLowerCase();
+  return words.every((w) => lower.includes(w));
+}
