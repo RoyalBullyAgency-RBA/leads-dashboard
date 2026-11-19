@@ -19,6 +19,7 @@ import { Route as AuthedUnassignedRouteImport } from './routes/_authed/unassigne
 import { Route as AuthedClientsIndexRouteImport } from './routes/_authed/clients/index'
 import { Route as AuthedClientsClientIdIndexRouteImport } from './routes/_authed/clients/$clientId/index'
 import { Route as AuthedClientsClientIdConfigRouteImport } from './routes/_authed/clients/$clientId/config'
+import { Route as AuthedClientsClientIdJobsRouteImport } from './routes/_authed/clients/$clientId/jobs'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -71,6 +72,12 @@ const AuthedClientsClientIdConfigRoute =
     path: '/clients/$clientId/config',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedClientsClientIdJobsRoute =
+  AuthedClientsClientIdJobsRouteImport.update({
+    id: '/clients/$clientId/jobs',
+    path: '/clients/$clientId/jobs',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -81,6 +88,7 @@ export interface FileRoutesByFullPath {
   '/unassigned': typeof AuthedUnassignedRoute
   '/clients/': typeof AuthedClientsIndexRoute
   '/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
+  '/clients/$clientId/jobs': typeof AuthedClientsClientIdJobsRoute
   '/clients/$clientId/': typeof AuthedClientsClientIdIndexRoute
 }
 export interface FileRoutesByTo {
@@ -92,6 +100,7 @@ export interface FileRoutesByTo {
   '/unassigned': typeof AuthedUnassignedRoute
   '/clients': typeof AuthedClientsIndexRoute
   '/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
+  '/clients/$clientId/jobs': typeof AuthedClientsClientIdJobsRoute
   '/clients/$clientId': typeof AuthedClientsClientIdIndexRoute
 }
 export interface FileRoutesById {
@@ -105,6 +114,7 @@ export interface FileRoutesById {
   '/_authed/unassigned': typeof AuthedUnassignedRoute
   '/_authed/clients/': typeof AuthedClientsIndexRoute
   '/_authed/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
+  '/_authed/clients/$clientId/jobs': typeof AuthedClientsClientIdJobsRoute
   '/_authed/clients/$clientId/': typeof AuthedClientsClientIdIndexRoute
 }
 export interface FileRouteTypes {
@@ -118,6 +128,7 @@ export interface FileRouteTypes {
     | '/unassigned'
     | '/clients/'
     | '/clients/$clientId/config'
+    | '/clients/$clientId/jobs'
     | '/clients/$clientId/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -129,6 +140,7 @@ export interface FileRouteTypes {
     | '/unassigned'
     | '/clients'
     | '/clients/$clientId/config'
+    | '/clients/$clientId/jobs'
     | '/clients/$clientId'
   id:
     | '__root__'
@@ -141,6 +153,7 @@ export interface FileRouteTypes {
     | '/_authed/unassigned'
     | '/_authed/clients/'
     | '/_authed/clients/$clientId/config'
+    | '/_authed/clients/$clientId/jobs'
     | '/_authed/clients/$clientId/'
   fileRoutesById: FileRoutesById
 }
@@ -221,6 +234,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedClientsClientIdConfigRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/clients/$clientId/jobs': {
+      id: '/_authed/clients/$clientId/jobs'
+      path: '/clients/$clientId/jobs'
+      fullPath: '/clients/$clientId/jobs'
+      preLoaderRoute: typeof AuthedClientsClientIdJobsRouteImport
+      parentRoute: typeof AuthedRoute
+    }
   }
 }
 
@@ -232,6 +252,7 @@ interface AuthedRouteChildren {
   AuthedUnassignedRoute: typeof AuthedUnassignedRoute
   AuthedClientsIndexRoute: typeof AuthedClientsIndexRoute
   AuthedClientsClientIdConfigRoute: typeof AuthedClientsClientIdConfigRoute
+  AuthedClientsClientIdJobsRoute: typeof AuthedClientsClientIdJobsRoute
   AuthedClientsClientIdIndexRoute: typeof AuthedClientsClientIdIndexRoute
 }
 
@@ -243,6 +264,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedUnassignedRoute: AuthedUnassignedRoute,
   AuthedClientsIndexRoute: AuthedClientsIndexRoute,
   AuthedClientsClientIdConfigRoute: AuthedClientsClientIdConfigRoute,
+  AuthedClientsClientIdJobsRoute: AuthedClientsClientIdJobsRoute,
   AuthedClientsClientIdIndexRoute: AuthedClientsClientIdIndexRoute,
 }
 

@@ -40,6 +40,21 @@ export type FakeJobsCrmKey = {
   set_by: string | null;
 };
 
+// One version of a Job as the database keeps it (supabase/migrations/*_jobs.sql, #226). The browser
+// only reads them: store_jobs loads them, outside the app.
+export type FakeJob = {
+  id: string;
+  client_id: string;
+  jobs_crm: string;
+  crm_job_id: string;
+  source: "API" | "file";
+  source_name: string;
+  read_at: string;
+  stored_at: string;
+  body: string;
+  payload: unknown;
+};
+
 export type FakeCompany = {
   company_id: string;
   company_name: string;
@@ -285,6 +300,8 @@ export type FakeTables = {
   global_settings: FakeGlobalSettings[];
   // Empty unless a test gives it rows. No browser reads or writes it: the key functions do (#118).
   jobs_crm_keys: FakeJobsCrmKey[];
+  // Empty unless a test gives it rows, as for a Client with no Jobs read. Read-only (#226).
+  jobs: FakeJob[];
   // Michael, seeded from the Global forward as the database seeds him, unless a test gives rows.
   // The browser adds and changes recipients, and removes a Client's own (#115, #116). An Own email
   // added while its Client has no recipient of its own adds the Client, as the database does.
@@ -774,7 +791,7 @@ const GRANTED_COLUMNS: Record<string, Record<string, string[]>> = {
 const DELETABLE = ["client_contacts", "client_domains", "recipients", "global_recipients_off"];
 // A read never gets here.
 function refusedByGrant(table: string, method: string, body: unknown): boolean {
-  if (table === "config_changes" || table === "jobs_crm_keys") return true;
+  if (table === "config_changes" || table === "jobs_crm_keys" || table === "jobs") return true;
   const granted = GRANTED_COLUMNS[table]?.[method];
   if (!granted) return false;
   const rows = (Array.isArray(body) ? body : [body ?? {}]) as Row[];
@@ -798,6 +815,7 @@ export async function signedInWith(
       callsling_numbers: [],
       global_settings: [],
       jobs_crm_keys: [],
+      jobs: [],
       callsling_api_rows: [],
       callsling_sync: [],
       callsling_recordings: [],

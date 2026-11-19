@@ -24,6 +24,7 @@ import {
   listConfigChanges,
   listRingTos,
 } from "@/lib/contacts";
+import { clientHasJobs, clientJobs } from "@/lib/client-jobs";
 import { healthChanges, healthRows } from "@/lib/health";
 import { getJobsCrmKeySet } from "@/lib/jobs-crm";
 import { listGlobalRecipientsOff, listRecipients } from "@/lib/recipients";
@@ -41,6 +42,7 @@ export const queryKeys = {
   ringTos: ["facade_phone_ring_tos_by_client"],
   clientDomains: ["client_domains"],
   jobsCrmKeys: ["jobs_crm_keys"],
+  jobs: ["jobs"],
   globalSettings: ["global_settings"],
   recipients: ["recipients"],
   globalRecipientsOff: ["global_recipients_off"],
@@ -117,6 +119,24 @@ export function useJobsCrmKeySet(clientId: string) {
   return useQuery({
     queryKey: [...queryKeys.jobsCrmKeys, clientId],
     queryFn: () => getJobsCrmKeySet(clientId),
+    retry: false,
+  });
+}
+
+// A Client's Jobs (#226), read when its Jobs page opens; they change only when Jobs are loaded.
+export function useClientJobs(clientId: string) {
+  return useQuery({
+    queryKey: [...queryKeys.jobs, clientId],
+    queryFn: () => clientJobs(clientId),
+    retry: false,
+  });
+}
+
+// Whether the Client has any Jobs, for the link to its Jobs page (#228).
+export function useClientHasJobs(clientId: string) {
+  return useQuery({
+    queryKey: [...queryKeys.jobs, clientId, "any"],
+    queryFn: () => clientHasJobs(clientId),
     retry: false,
   });
 }

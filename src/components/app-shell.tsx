@@ -8,14 +8,17 @@ import { LogOut } from "lucide-react";
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { ClientSwitcher } from "@/components/client-switcher";
-import { useClients, useHealth, useRouting } from "@/hooks/use-routing";
+import { useClientHasJobs, useClients, useHealth, useRouting } from "@/hooks/use-routing";
 import { supabase } from "@/integrations/supabase/client";
 import { displayName } from "@/lib/auth";
 import { failingRows } from "@/lib/health";
 import { cn } from "@/lib/utils";
 
-// Which side of the switcher a page is on.
-export type ShellView = { kind: "agency"; page: AgencyPage } | { kind: "client"; clientId: string };
+// Which side of the switcher a page is on, and for a Client which of its pages: its Leads, or its
+// Jobs (#228).
+export type ShellView =
+  | { kind: "agency"; page: AgencyPage }
+  | { kind: "client"; clientId: string; page?: "leads" | "jobs" };
 
 type AgencyPage = "clients" | "global" | "callsling" | "health" | "unassigned";
 
@@ -82,8 +85,9 @@ export function AppShell({
   }
 
   return (
-    <div className="flex h-screen bg-zinc-50 text-zinc-900">
-      <nav className="hidden w-64 shrink-0 flex-col border-r border-zinc-200 bg-white md:flex">
+    // Printed, a page is its title and content alone (#228: the Jobs page prints as the report).
+    <div className="flex h-screen bg-zinc-50 text-zinc-900 print:block print:h-auto print:bg-white">
+      <nav className="hidden w-64 shrink-0 flex-col border-r border-zinc-200 bg-white md:flex print:hidden">
         <div className="flex items-center gap-2.5 px-5 py-5">
           <BrandMark />
           <span className="font-semibold tracking-tight">Leads Dashboard</span>
@@ -104,25 +108,27 @@ export function AppShell({
       </nav>
 
       <section className="flex min-w-0 flex-1 flex-col">
-        <header className="border-b border-zinc-200 bg-white px-4 py-4 md:px-8">
-          <div className="flex items-center gap-3">
+        <header className="border-b border-zinc-200 bg-white px-4 py-4 md:px-8 print:border-0 print:px-0">
+          <div className="flex items-center gap-3 print:hidden">
             <BrandMark className="shrink-0 md:hidden" />
             <div className="min-w-0 flex-1">
               <ClientSwitcher clientId={view.kind === "client" ? view.clientId : null} />
             </div>
             <SignOutButton onClick={signOut} className="md:hidden" />
           </div>
-          <div className="mt-4 min-w-0">
+          <div className="mt-4 min-w-0 print:mt-0">
             <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
             <div className="text-sm text-zinc-500">{subtitle}</div>
           </div>
           {/* The sidebar is hidden on small screens, so its links sit under the title there. */}
-          <div className="mt-4 flex gap-1 overflow-x-auto md:hidden">
+          <div className="mt-4 flex gap-1 overflow-x-auto md:hidden print:hidden">
             <ViewLinks view={view} />
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto px-4 py-8 md:px-8">{children}</div>
+        <div className="flex-1 overflow-y-auto px-4 py-8 md:px-8 print:overflow-visible print:px-0 print:py-4">
+          {children}
+        </div>
       </section>
     </div>
   );
@@ -131,28 +137,7 @@ export function AppShell({
 function ViewLinks({ view }: { view: ShellView }) {
   const counts = useAgencyCounts();
   const failing = useFailingCount();
-  if (view.kind === "client")
-    return (
-      <>
-        <Link
-          to="/clients/$clientId"
-          params={{ clientId: view.clientId }}
-          className={sideLinkClass(true)}
-        >
-          <SideLabel label="Messages" active />
-        </Link>
-        {/* A Client's view stays about the Client: Health shows here only while something has
-            failed, so it's seen in the view used most (#97). */}
-        {failing > 0 && (
-          <Link
-            to="/health"
-            className="flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-red-700 hover:bg-red-50 md:mb-0.5"
-          >
-            <SideLabel label="Health" active={false} count={{ count: failing, failing: true }} />
-          </Link>
-        )}
-      </>
-    );
+  if (view.kind === "client") return <ClientLinks view={view} failing={failing} />;
   return (
     <>
       {AGENCY_PAGES.map(({ page, to, label }) => (
@@ -160,6 +145,48 @@ function ViewLinks({ view }: { view: ShellView }) {
           <SideLabel label={label} active={view.page === page} count={counts[page]} />
         </Link>
       ))}
+    </>
+  );
+}
+
+// A Client's pages: its Leads, and its Jobs once it has any (#228).
+function ClientLinks({
+  view,
+  failing,
+}: {
+  view: Extract<ShellView, { kind: "client" }>;
+  failing: number;
+}) {
+  const hasJobs = useClientHasJobs(view.clientId);
+  const onJobs = view.page === "jobs";
+  return (
+    <>
+      <Link
+        to="/clients/$clientId"
+        params={{ clientId: view.clientId }}
+        className={sideLinkClass(!onJobs)}
+      >
+        <SideLabel label="Messages" active={!onJobs} />
+      </Link>
+      {(onJobs || hasJobs.data) && (
+        <Link
+          to="/clients/$clientId/jobs"
+          params={{ clientId: view.clientId }}
+          className={sideLinkClass(onJobs)}
+        >
+          <SideLabel label="Jobs" active={onJobs} />
+        </Link>
+      )}
+      {/* A Client's view stays about the Client: Health shows here only while something has
+            failed, so it's seen in the view used most (#97). */}
+      {failing > 0 && (
+        <Link
+          to="/health"
+          className="flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-red-700 hover:bg-red-50 md:mb-0.5"
+        >
+          <SideLabel label="Health" active={false} count={{ count: failing, failing: true }} />
+        </Link>
+      )}
     </>
   );
 }
