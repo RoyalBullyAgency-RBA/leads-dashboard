@@ -192,6 +192,7 @@ test("the switcher lists Agency, then every connected Client alphabetically, and
 test("the switcher lists connected inactive Clients in their own group at the bottom", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 }); // the whole Inactive group in the shot
   const inactive = new Set<string>([CLIENT_IDS.johns, CLIENT_IDS.drainiacz, CLIENT_IDS.svi]);
   await signedInWith(page, mixed, {
     clients: seededClients().map((c) => (inactive.has(c.id) ? { ...c, active: false } : c)),
@@ -203,6 +204,7 @@ test("the switcher lists connected inactive Clients in their own group at the bo
   await expect(inactiveGroup.getByRole("option")).toHaveText([/Drainiacz$/, /Johns Roofing$/]);
   await expect(switcherOptions(page).last()).toHaveText(/Johns Roofing$/);
   await expect(switcherOption(page, /SVI/)).toHaveCount(0);
+  await screenshots(174)(page, "5-switcher-inactive");
 
   await page.getByPlaceholder("Type a Client's name…").fill("roof");
   await expect(switcherOptions(page)).toHaveText([
