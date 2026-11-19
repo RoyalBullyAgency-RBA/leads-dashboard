@@ -56,7 +56,7 @@ async function openLead(page: Page, caller: string) {
     [answered(2331, HEARD, 3), answered(2332, HEARD, 2), answered(2333, UNHEARD, 1)],
     { call_transcripts: transcripts },
   );
-  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.setViewportSize({ width: 1440, height: 1400 });
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}?lead=${encodeURIComponent(caller)}`);
   await expect(lead(page).getByRole("heading", { level: 2 })).toBeVisible();
   return lead(page);
@@ -66,7 +66,7 @@ test("a call's transcripts show in From the calls, each with its call and source
   page,
 }) => {
   const panel = await openLead(page, HEARD);
-  await shot(page, "lead-with-transcripts");
+  await shot(page, "lead-with-transcripts", panel.getByText(/^From the calls/).first());
 
   const slot = panel.getByRole("region", { name: "From the calls" });
   await expect(slot).toContainText("Call on Oct 20, 9:00 AM");
@@ -84,7 +84,7 @@ test("a call's transcripts show in From the calls, each with its call and source
 
 test("a Lead whose calls have no transcript says so", async ({ page }) => {
   const panel = await openLead(page, UNHEARD);
-  await shot(page, "lead-without-transcripts");
+  await shot(page, "lead-without-transcripts", panel.getByText(/^From the calls/).first());
   await expect(panel).toContainText("From the calls: no transcript yet");
   await expect(panel.getByRole("region", { name: "From the calls" })).toHaveCount(0);
 });
