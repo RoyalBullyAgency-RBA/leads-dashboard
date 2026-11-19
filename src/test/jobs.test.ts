@@ -1,6 +1,7 @@
 // A Client's Jobs read into one shape (#226), from made-up Housecall Pro records.
 import { describe, expect, it } from "vitest";
 import {
+  exactInstant,
   formatDollars,
   jobsOfReportsCopy,
   monthTotals,
@@ -65,7 +66,7 @@ describe("readJob, a Housecall Pro job", () => {
           {
             mobile_number: "(214) 555-0101",
             home_number: "+1 972-555-0102",
-            work_number: "469.555.0103 x4",
+            work_number: "00 1 469 555 0103",
           },
         ),
       ),
@@ -73,9 +74,14 @@ describe("readJob, a Housecall Pro job", () => {
     expect(job.phones).toEqual([
       { kind: "mobile", given: "(214) 555-0101", tenDigits: "2145550101" },
       { kind: "home", given: "+1 972-555-0102", tenDigits: "9725550102" },
-      // Not ten digits once the extension is in: kept as given, with no ten digits.
-      { kind: "work", given: "469.555.0103 x4", tenDigits: null },
+      // A 00 dialing prefix and a country code: the last ten digits (review 1 of #242, F4).
+      { kind: "work", given: "00 1 469 555 0103", tenDigits: "4695550103" },
     ]);
+  });
+
+  it("keeps a number of fewer than ten digits as given, with no ten digits", () => {
+    const job = readJob(stored(hcpJob({}, { mobile_number: "555-0105" })));
+    expect(job.phones).toEqual([{ kind: "mobile", given: "555-0105", tenDigits: null }]);
   });
 
   it("reads a job with no phone with none", () => {
@@ -150,6 +156,58 @@ describe("readJobs, a Client's Jobs", () => {
       ["complete rated", 0],
       ["scheduled", 5],
     ]);
+  });
+});
+
+describe("readJobs, which version is current (review 1 of #242, F3)", () => {
+  const at = (status: string, readAt: string, storedAt: string) => ({
+    ...stored(hcpJob({ work_status: status }), readAt),
+    stored_at: storedAt,
+  });
+
+  it("follows the time read to the microsecond, not the order stored", () => {
+    // The complete read is 333 microseconds newer, but stored first: both fall in one millisecond.
+    const complete = at(
+      "complete",
+      "2025-12-02T10:00:00.123456+00:00",
+      "2026-01-01T00:00:01+00:00",
+    );
+    const scheduled = at(
+      "scheduled",
+      "2025-12-02T10:00:00.123123+00:00",
+      "2026-01-01T00:00:02+00:00",
+    );
+    const { job, reads } = readJobs([scheduled, complete])[0]!;
+    expect(job.status).toBe("complete");
+    expect(reads.map((read) => read.status)).toEqual(["complete", "scheduled"]);
+  });
+
+  it("compares times by the instant they name, whatever their offset", () => {
+    // 04:00:00.6 in UTC-6 is 10:00:00.6 UTC, a tenth of a second after the other read.
+    const utc = at("scheduled", "2025-12-02T10:00:00.5+00:00", "2026-01-01T00:00:02+00:00");
+    const central = at("complete", "2025-12-02T04:00:00.6-06:00", "2026-01-01T00:00:01+00:00");
+    expect(readJobs([utc, central])[0]!.job.status).toBe("complete");
+  });
+
+  it("takes the one stored last, to the microsecond, when two were read at once", () => {
+    const first = at("scheduled", "2025-12-02T10:00:00Z", "2026-01-01T00:00:00.000001+00:00");
+    const second = at("complete", "2025-12-02T10:00:00Z", "2026-01-01T00:00:00.000002+00:00");
+    expect(readJobs([second, first])[0]!.job.status).toBe("complete");
+  });
+});
+
+describe("exactInstant", () => {
+  it("reads a timestamp to the microsecond as one number", () => {
+    expect(exactInstant("1970-01-01T00:00:00Z")).toBe(0n);
+    expect(exactInstant("1970-01-01 00:00:01.000001+00")).toBe(1_000_001_000n);
+    expect(exactInstant("2025-12-02T04:00:00-06:00")).toBe(exactInstant("2025-12-02T10:00:00Z"));
+    expect(exactInstant("2024-02-29T00:00:00.5+05:30")).toBe(
+      BigInt(Date.UTC(2024, 1, 28, 18, 30)) * 1_000_000n + 500_000_000n,
+    );
+  });
+
+  it("refuses what isn't a timestamp with its zone", () => {
+    expect(() => exactInstant("2025-12-02")).toThrow("Not a timestamp with its zone: 2025-12-02");
   });
 });
 
