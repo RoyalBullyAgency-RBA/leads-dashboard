@@ -149,7 +149,318 @@
       "callId": null,
       "payload": [{ "call": { "call_id": 7700020 } }]
     },
-    { "case": "no payload (not JSON)", "callId": null, "payload": null }
+    { "case": "no payload (not JSON)", "callId": null, "payload": null },
+    {
+      "case": "a company name that's only a tab (U+0009)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710000",
+          "company": { "company_id": 41994, "company_name": "\t\t" },
+          "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" }
+        }
+      }
+    },
+    {
+      "case": "a campaign name that's only a line feed (U+000A)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710001",
+          "company": { "company_id": 41994, "company_name": "Made-up HVAC" },
+          "campaign": { "campaign_id": 501, "campaign_name": "\n" }
+        }
+      }
+    },
+    {
+      "case": "a company name that's only a vertical tab (U+000B)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710002",
+          "company": { "company_id": 41994, "company_name": "\u000b\u000b" },
+          "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" }
+        }
+      }
+    },
+    {
+      "case": "a campaign name that's only a form feed (U+000C)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710003",
+          "company": { "company_id": 41994, "company_name": "Made-up HVAC" },
+          "campaign": { "campaign_id": 501, "campaign_name": "\f" }
+        }
+      }
+    },
+    {
+      "case": "a company name that's only a carriage return (U+000D)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710004",
+          "company": { "company_id": 41994, "company_name": "\r\r" },
+          "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" }
+        }
+      }
+    },
+    {
+      "case": "a campaign name that's only a space (U+0020)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710005",
+          "company": { "company_id": 41994, "company_name": "Made-up HVAC" },
+          "campaign": { "campaign_id": 501, "campaign_name": " " }
+        }
+      }
+    },
+    {
+      "case": "a company name that's only a no-break space (U+00A0)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710006",
+          "company": { "company_id": 41994, "company_name": "\u00a0\u00a0" },
+          "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" }
+        }
+      }
+    },
+    {
+      "case": "a campaign name that's only an Ogham space mark (U+1680)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710007",
+          "company": { "company_id": 41994, "company_name": "Made-up HVAC" },
+          "campaign": { "campaign_id": 501, "campaign_name": "\u1680" }
+        }
+      }
+    },
+    {
+      "case": "a company name that's only an en quad (U+2000)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710008",
+          "company": { "company_id": 41994, "company_name": "\u2000\u2000" },
+          "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" }
+        }
+      }
+    },
+    {
+      "case": "a campaign name that's only an em quad (U+2001)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710009",
+          "company": { "company_id": 41994, "company_name": "Made-up HVAC" },
+          "campaign": { "campaign_id": 501, "campaign_name": "\u2001" }
+        }
+      }
+    },
+    {
+      "case": "a company name that's only an en space (U+2002)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710010",
+          "company": { "company_id": 41994, "company_name": "\u2002\u2002" },
+          "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" }
+        }
+      }
+    },
+    {
+      "case": "a campaign name that's only an em space (U+2003)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710011",
+          "company": { "company_id": 41994, "company_name": "Made-up HVAC" },
+          "campaign": { "campaign_id": 501, "campaign_name": "\u2003" }
+        }
+      }
+    },
+    {
+      "case": "a company name that's only a three-per-em space (U+2004)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710012",
+          "company": { "company_id": 41994, "company_name": "\u2004\u2004" },
+          "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" }
+        }
+      }
+    },
+    {
+      "case": "a campaign name that's only a four-per-em space (U+2005)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710013",
+          "company": { "company_id": 41994, "company_name": "Made-up HVAC" },
+          "campaign": { "campaign_id": 501, "campaign_name": "\u2005" }
+        }
+      }
+    },
+    {
+      "case": "a company name that's only a six-per-em space (U+2006)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710014",
+          "company": { "company_id": 41994, "company_name": "\u2006\u2006" },
+          "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" }
+        }
+      }
+    },
+    {
+      "case": "a campaign name that's only a figure space (U+2007)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710015",
+          "company": { "company_id": 41994, "company_name": "Made-up HVAC" },
+          "campaign": { "campaign_id": 501, "campaign_name": "\u2007" }
+        }
+      }
+    },
+    {
+      "case": "a company name that's only a punctuation space (U+2008)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710016",
+          "company": { "company_id": 41994, "company_name": "\u2008\u2008" },
+          "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" }
+        }
+      }
+    },
+    {
+      "case": "a campaign name that's only a thin space (U+2009)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710017",
+          "company": { "company_id": 41994, "company_name": "Made-up HVAC" },
+          "campaign": { "campaign_id": 501, "campaign_name": "\u2009" }
+        }
+      }
+    },
+    {
+      "case": "a company name that's only a hair space (U+200A)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710018",
+          "company": { "company_id": 41994, "company_name": "\u200a\u200a" },
+          "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" }
+        }
+      }
+    },
+    {
+      "case": "a campaign name that's only a line separator (U+2028)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710019",
+          "company": { "company_id": 41994, "company_name": "Made-up HVAC" },
+          "campaign": { "campaign_id": 501, "campaign_name": "\u2028" }
+        }
+      }
+    },
+    {
+      "case": "a company name that's only a paragraph separator (U+2029)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710020",
+          "company": { "company_id": 41994, "company_name": "\u2029\u2029" },
+          "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" }
+        }
+      }
+    },
+    {
+      "case": "a campaign name that's only a narrow no-break space (U+202F)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710021",
+          "company": { "company_id": 41994, "company_name": "Made-up HVAC" },
+          "campaign": { "campaign_id": 501, "campaign_name": "\u202f" }
+        }
+      }
+    },
+    {
+      "case": "a company name that's only a medium mathematical space (U+205F)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710022",
+          "company": { "company_id": 41994, "company_name": "\u205f\u205f" },
+          "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" }
+        }
+      }
+    },
+    {
+      "case": "a campaign name that's only an ideographic space (U+3000)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710023",
+          "company": { "company_id": 41994, "company_name": "Made-up HVAC" },
+          "campaign": { "campaign_id": 501, "campaign_name": "\u3000" }
+        }
+      }
+    },
+    {
+      "case": "a company name that's only a zero width no-break space (U+FEFF)",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710024",
+          "company": { "company_id": 41994, "company_name": "\ufeff\ufeff" },
+          "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" }
+        }
+      }
+    },
+    {
+      "case": "a company name that's every JavaScript space mixed",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710030",
+          "company": {
+            "company_id": 41994,
+            "company_name": "\t\n\u000b\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+          },
+          "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" }
+        }
+      }
+    },
+    {
+      "case": "a campaign name that's every JavaScript space mixed",
+      "callId": null,
+      "payload": {
+        "call": {
+          "call_id": "7710031",
+          "company": { "company_id": 41994, "company_name": "Made-up HVAC" },
+          "campaign": { "campaign_id": 501, "campaign_name": "\u3000\t\u00a0\ufeff\u2028 " }
+        }
+      }
+    },
+    {
+      "case": "a call ID and names with Unicode spaces around them",
+      "callId": "7710032",
+      "payload": {
+        "call": {
+          "call_id": "\u00a07710032\u202f",
+          "company": { "company_id": 41994, "company_name": "\u00a0Made-up HVAC\u3000" },
+          "campaign": { "campaign_id": 501, "campaign_name": "\ufeffMade-up campaign\u2029" }
+        }
+      }
+    }
   ],
   "apiCalls": [
     {
@@ -164,6 +475,16 @@
     },
     { "case": "no call ID", "callId": null, "payload": { "call_status": "Missed" } },
     { "case": "a blank call ID", "callId": null, "payload": { "call_id": "" } },
-    { "case": "a payload that's a list", "callId": null, "payload": [{ "call_id": 7700103 }] }
+    { "case": "a payload that's a list", "callId": null, "payload": [{ "call_id": 7700103 }] },
+    {
+      "case": "a call ID with Unicode spaces around it",
+      "callId": "7710033",
+      "payload": { "call_id": "\u3000\u20057710033\ufeff" }
+    },
+    {
+      "case": "a call ID that's only Unicode spaces",
+      "callId": null,
+      "payload": { "call_id": "\u00a0\u2028\u205f" }
+    }
   ]
 }
