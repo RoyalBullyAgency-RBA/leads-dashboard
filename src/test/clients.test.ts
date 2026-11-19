@@ -61,7 +61,8 @@ describe("tidyDetail", () => {
   });
 });
 
-const listedClient = (id: string, name: string, active?: boolean) => ({ id, name, active });
+// A Client as listed, by #109's `active` flag.
+const listedClient = (id: string, name: string, active = true) => client({ id, name, active });
 const link = (clientId: string | null) => ({ client_id: clientId });
 
 describe("switcherClients (#174)", () => {
@@ -79,18 +80,22 @@ describe("switcherClients (#174)", () => {
     expect(listed.inactive).toEqual([]);
   });
 
-  it("groups inactive Clients apart, once the flag exists, and counts a Client with none as active", () => {
+  // #109's flag: an inactive Client with a connection is still listed, in its own group at the
+  // bottom, alphabetically (stories 10–12); one with no connection stays out like any other.
+  it("puts connected Clients marked inactive in their own group, alphabetically", () => {
     const listed = switcherClients(
       [
         listedClient("w", "WB Roofing", false),
-        listedClient("a", "Art's Gutters", true),
+        listedClient("a", "Art's Gutters"),
+        listedClient("d", "Drainiacz", false),
         listedClient("f", "Flying Cow"),
+        listedClient("o", "Omerta", false),
       ],
-      [link("w"), link("a"), link("f")],
+      [link("w"), link("a"), link("d"), link("f")],
     );
 
-    expect(listed.active.map((c) => c.id)).toEqual(["a", "f"]);
-    expect(listed.inactive.map((c) => c.id)).toEqual(["w"]);
+    expect(listed.active.map((c) => c.name)).toEqual(["Art's Gutters", "Flying Cow"]);
+    expect(listed.inactive.map((c) => c.name)).toEqual(["Drainiacz", "WB Roofing"]);
   });
 
   it("reads a connection as any linked CallSling company", () => {

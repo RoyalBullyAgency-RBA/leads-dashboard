@@ -224,18 +224,19 @@ export function connectedClientIds(companies: Pick<CallSlingCompany, "client_id"
   return new Set(companies.flatMap((c) => (c.client_id ? [c.client_id] : [])));
 }
 
-// The switcher's Clients (#174): every Client with a connection, alphabetically, the inactive ones
-// in their own group. A Client with no connection is left out; the agency Clients page still lists
-// it. Inactive reads #109's `active` flag; until a Client has one, it counts as active.
-export function switcherClients<
-  T extends Pick<Client, "id" | "name"> & { active?: boolean | null | undefined },
->(clients: T[], companies: Pick<CallSlingCompany, "client_id">[]): { active: T[]; inactive: T[] } {
+// The switcher's Clients (#174): every Client with a connection, alphabetically, the ones #109
+// marks inactive in their own group. A Client with no connection is left out; the agency Clients
+// page still lists it.
+export function switcherClients<T extends Pick<Client, "id" | "name" | "active">>(
+  clients: T[],
+  companies: Pick<CallSlingCompany, "client_id">[],
+): { active: T[]; inactive: T[] } {
   const connected = connectedClientIds(companies);
   const listed = clients
     .filter((c) => connected.has(c.id))
     .sort((a, b) => a.name.localeCompare(b.name));
   return {
-    active: listed.filter((c) => c.active !== false),
-    inactive: listed.filter((c) => c.active === false),
+    active: listed.filter((c) => c.active),
+    inactive: listed.filter((c) => !c.active),
   };
 }
