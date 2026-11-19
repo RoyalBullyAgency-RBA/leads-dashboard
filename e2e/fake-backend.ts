@@ -109,6 +109,18 @@ export type FakeRecording = {
   gone_at?: string | null;
 };
 
+// A call's transcript as the app keeps it (supabase/migrations/*_call_transcripts.sql, #233): one
+// per call and source, a named file or a model.
+export type FakeTranscript = {
+  call_id: string;
+  source: string;
+  source_kind: "file" | "model";
+  source_version: string | null;
+  text: string;
+  transcribed_at: string | null;
+  stored_at: string;
+};
+
 // A kept recording: its copy plays from the fake bucket.
 export function keptRecording(callId: string): FakeRecording {
   return {
@@ -297,6 +309,8 @@ export type FakeTables = {
   callsling_sync: FakeSync[];
   // Empty unless a test gives it rows, as before any recording is queued. Read-only (#71).
   callsling_recordings: FakeRecording[];
+  // Empty unless a test gives it rows, as before any transcript is loaded. Read-only (#233).
+  call_transcripts: FakeTranscript[];
   // Empty unless a test gives them rows, as before anything is checked. Read-only (#96).
   health: FakeHealth[];
   health_changes: FakeHealthChange[];
@@ -748,7 +762,7 @@ const browserWrites = (table: string, row: Row, method: string) => {
 // Client when adding it, and never changes it (*_client_domains.sql); it only reads the History,
 // which its triggers write (*_config_history.sql); it writes no Jobs CRM key (#118); and it names a
 // ring-to number by its tracking number and ring-to alone, adding or upserting it
-// (*_facade_phone_ring_to.sql). Postgres refuses the whole write.
+// (*_facade_phone_ring_to.sql); it writes no transcript. Postgres refuses the whole write.
 const DOMAIN_FIELD_COLUMNS = [
   "name",
   "role",
@@ -769,6 +783,8 @@ const GRANTED_COLUMNS: Record<string, Record<string, string[]>> = {
     POST: ["tracking_number_id", "ring_to"],
     PATCH: ["tracking_number_id", "ring_to"],
   },
+  // Read-only: the store function loads them (*_call_transcripts.sql, #233).
+  call_transcripts: { POST: [], PATCH: [] },
 };
 // Their policies let the browser remove rows (#108, #111, #116).
 const DELETABLE = ["client_contacts", "client_domains", "recipients", "global_recipients_off"];
@@ -801,6 +817,7 @@ export async function signedInWith(
       callsling_api_rows: [],
       callsling_sync: [],
       callsling_recordings: [],
+      call_transcripts: [],
       health: [],
       health_changes: [],
       global_recipients_off: [],
