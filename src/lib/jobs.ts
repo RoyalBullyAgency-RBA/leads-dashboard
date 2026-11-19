@@ -1,9 +1,9 @@
 // A Client's Jobs (#226, spec #224 stories 6-10): each record its Jobs CRM gave us, kept as
 // received with every earlier version (supabase/migrations/*_jobs.sql), read here into one shape
 // whichever CRM it came from. Housecall Pro is the first reader. Plain code with no app imports
-// but the Leads module's phone reading, so the load script runs it under Node too
+// but the phone reading Jobs and Leads are matched by, so the load script runs it under Node too
 // (scripts/build-oak-point-jobs.mjs).
-import { tenDigits } from "./messages.ts";
+import { phoneMatchDigits } from "./phone-match.ts";
 
 // The Jobs CRM's name, as a Client's `jobs_crm` holds it (#118).
 export const HOUSECALL_PRO = "Housecall Pro";
@@ -28,7 +28,8 @@ export type JobToStore = Omit<StoredJob, "id" | "stored_at">;
 export type JobPhone = {
   kind: "mobile" | "home" | "work";
   given: string;
-  // Read as the Leads module reads a caller's number; null when it isn't ten digits.
+  // The last ten digits, as a Job and a Lead are matched (src/lib/phone-match.ts); null when the
+  // number has fewer than ten.
   tenDigits: string | null;
 };
 
@@ -152,7 +153,7 @@ function housecallPro(payload: unknown): Partial<Job> {
   const phones: JobPhone[] = [];
   for (const kind of ["mobile", "home", "work"] as const) {
     const given = text(customer[`${kind}_number`]);
-    if (given) phones.push({ kind, given, tenDigits: tenDigits(given) });
+    if (given) phones.push({ kind, given, tenDigits: phoneMatchDigits(given) });
   }
   const name = [text(customer["first_name"]), text(customer["last_name"])].filter(Boolean);
   return {

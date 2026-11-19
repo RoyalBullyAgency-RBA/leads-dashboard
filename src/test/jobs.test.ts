@@ -66,7 +66,7 @@ describe("readJob, a Housecall Pro job", () => {
           {
             mobile_number: "(214) 555-0101",
             home_number: "+1 972-555-0102",
-            work_number: "469.555.0103 x4",
+            work_number: "00 1 469 555 0103",
           },
         ),
       ),
@@ -74,9 +74,14 @@ describe("readJob, a Housecall Pro job", () => {
     expect(job.phones).toEqual([
       { kind: "mobile", given: "(214) 555-0101", tenDigits: "2145550101" },
       { kind: "home", given: "+1 972-555-0102", tenDigits: "9725550102" },
-      // Not ten digits once the extension is in: kept as given, with no ten digits.
-      { kind: "work", given: "469.555.0103 x4", tenDigits: null },
+      // A 00 dialing prefix and a country code: the last ten digits (review 1 of #242, F4).
+      { kind: "work", given: "00 1 469 555 0103", tenDigits: "4695550103" },
     ]);
+  });
+
+  it("keeps a number of fewer than ten digits as given, with no ten digits", () => {
+    const job = readJob(stored(hcpJob({}, { mobile_number: "555-0105" })));
+    expect(job.phones).toEqual([{ kind: "mobile", given: "555-0105", tenDigits: null }]);
   });
 
   it("reads a job with no phone with none", () => {
