@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { everyLead } from "@/lib/leads";
+import { routeMessages } from "@/lib/routing";
+import type { CallSlingCompany } from "@/lib/clients";
+import { callPayload, delivery } from "./fixtures/deliveries";
 import type { Message } from "@/lib/messages";
 import type { Job, JobPhone } from "@/lib/jobs";
 import { phoneMatchDigits } from "@/lib/phone-match";
@@ -40,7 +43,8 @@ const SOURCES: Record<string, string> = {
   "+15550000901": "Google Business Profile",
 };
 const sourceOf = (m: Message) => SOURCES[m.trackingNumber ?? ""] ?? "None";
-const leadsOf = (messages: Message[]) => everyLead({ messages, sourceOf, now: NOW });
+const isOurs = (n: string) => n in SOURCES;
+const leadsOf = (messages: Message[]) => everyLead({ messages, sourceOf, isOurs, now: NOW });
 
 function phone(kind: JobPhone["kind"], given: string): JobPhone {
   return { kind, given, tenDigits: phoneMatchDigits(given) };
@@ -155,9 +159,8 @@ describe("reconcile", () => {
   });
 
   it("matches a Lead whose only Message is a routed webhook call with no tracking number or ID", () => {
-    // Every Message the Leads module reads came through a CallSling tracking number Royal Bully
-    // owns (GLOSSARY.md, Facade phone; Message), routed by the linked company when the payload
-    // names no number: a Client's Lead has contacted us by construction (#223).
+    // A call with no direction is inbound (src/lib/messages.ts, directionOf): the person called a
+    // number Royal Bully owns, routed by the linked company when the payload names no number.
     const webhook: Message = {
       ...message("+15550000101", "2026-10-05T15:00:00Z", ""),
       trackingNumber: null,
@@ -173,6 +176,106 @@ describe("reconcile", () => {
       "Mobile phone (555) 000-0101 first called Oct 5",
     ]);
     expect(result.totals.overall.amountCents).toBe(40_000);
+  });
+
+  // Review 2 of #243, F3; #224 story 12: a Match needs the person to have contacted us. CallSling
+  // delivers `user.call` for a call started in its app too, routed to the Client by company.
+  describe("a person the Client only called or texted out to", () => {
+    const CLIENT = "client-made-up";
+    const companies: CallSlingCompany[] = [
+      {
+        company_id: "1",
+        company_name: "Made-up company",
+        campaign_id: "10",
+        campaign_name: "Made-up campaign",
+        client_id: CLIENT,
+      },
+    ];
+    const at = Date.parse("2026-10-05T15:00:00Z") / 1000;
+    const callOf = (id: number, fields: Record<string, unknown>, seconds = at) =>
+      delivery(
+        `d${id}`,
+        callPayload(
+          {
+            call_id: id,
+            company: { company_name: "Made-up company", company_id: 1 },
+            campaign: { campaign_name: "Made-up campaign", campaign_id: 10 },
+            ...fields,
+          },
+          seconds,
+        ),
+      );
+    const reconciled = (deliveries: ReturnType<typeof delivery>[]) => {
+      const routed = routeMessages({ deliveries, companies });
+      const leads = everyLead({
+        messages: routed.messagesFor(CLIENT),
+        sourceOf: routed.sourceOf,
+        isOurs: routed.isOurs,
+        now: NOW,
+      });
+      return reconcile({
+        leads,
+        jobs: [job("j1", { phones: [phone("mobile", "5550000101")], amountCents: 40_000 })],
+      });
+    };
+    const OURS = "+15550000900";
+    const PERSON = "+15550000101";
+
+    it("makes no Match from an outbound call with no tracking fields", () => {
+      const result = reconciled([
+        callOf(1, {
+          direction: "Outbound",
+          caller_phone_number: PERSON,
+          tracking_phone_number: null,
+          tracking_number_id: null,
+        }),
+      ]);
+      expect(result.totals.overall).toEqual({ jobs: 0, amountCents: 0, owedCents: 0 });
+    });
+
+    it("makes no Match from outbound calls that name the person and our number", () => {
+      const result = reconciled([
+        callOf(1, {
+          direction: "Outbound",
+          caller_phone_number: OURS,
+          tracking_phone_number: PERSON,
+          tracking_number_id: 222,
+        }),
+        callOf(3, {
+          direction: "Incoming",
+          caller_phone_number: "+15550000199",
+          tracking_phone_number: OURS,
+          tracking_number_id: 222,
+        }),
+      ]);
+      expect(result.totals.overall).toEqual({ jobs: 0, amountCents: 0, owedCents: 0 });
+    });
+
+    it("still matches once the person called in, from their inbound call", () => {
+      const result = reconciled([
+        callOf(
+          1,
+          {
+            direction: "Outbound",
+            caller_phone_number: OURS,
+            tracking_phone_number: PERSON,
+            tracking_number_id: 222,
+          },
+          at - 86_400,
+        ),
+        callOf(2, {
+          direction: "Incoming",
+          caller_phone_number: PERSON,
+          tracking_phone_number: OURS,
+          tracking_number_id: 222,
+        }),
+      ]);
+      expect(result.totals.overall.jobs).toBe(1);
+      expect(result.totals.overall.amountCents).toBe(40_000);
+      expect(result.matched.map((m) => m.reason)).toEqual([
+        "Mobile phone (555) 000-0101 first called Oct 5 on (555) 000-0900",
+      ]);
+    });
   });
 
   it("flags a Job created before the first call, and still counts it", () => {

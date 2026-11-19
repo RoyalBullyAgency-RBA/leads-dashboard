@@ -18,6 +18,8 @@ import { Route as AuthedHealthRouteImport } from './routes/_authed/health'
 import { Route as AuthedUnassignedRouteImport } from './routes/_authed/unassigned'
 import { Route as AuthedClientsIndexRouteImport } from './routes/_authed/clients/index'
 import { Route as AuthedClientsClientIdIndexRouteImport } from './routes/_authed/clients/$clientId/index'
+import { Route as AuthedClientsClientIdActivityRouteImport } from './routes/_authed/clients/$clientId/activity'
+import { Route as AuthedClientsClientIdCallslingRouteImport } from './routes/_authed/clients/$clientId/callsling'
 import { Route as AuthedClientsClientIdConfigRouteImport } from './routes/_authed/clients/$clientId/config'
 import { Route as AuthedClientsClientIdJobsRouteImport } from './routes/_authed/clients/$clientId/jobs'
 
@@ -66,6 +68,18 @@ const AuthedClientsClientIdIndexRoute =
     path: '/clients/$clientId/',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedClientsClientIdActivityRoute =
+  AuthedClientsClientIdActivityRouteImport.update({
+    id: '/clients/$clientId/activity',
+    path: '/clients/$clientId/activity',
+    getParentRoute: () => AuthedRoute,
+  } as any)
+const AuthedClientsClientIdCallslingRoute =
+  AuthedClientsClientIdCallslingRouteImport.update({
+    id: '/clients/$clientId/callsling',
+    path: '/clients/$clientId/callsling',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedClientsClientIdConfigRoute =
   AuthedClientsClientIdConfigRouteImport.update({
     id: '/clients/$clientId/config',
@@ -87,6 +101,8 @@ export interface FileRoutesByFullPath {
   '/health': typeof AuthedHealthRoute
   '/unassigned': typeof AuthedUnassignedRoute
   '/clients/': typeof AuthedClientsIndexRoute
+  '/clients/$clientId/activity': typeof AuthedClientsClientIdActivityRoute
+  '/clients/$clientId/callsling': typeof AuthedClientsClientIdCallslingRoute
   '/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
   '/clients/$clientId/jobs': typeof AuthedClientsClientIdJobsRoute
   '/clients/$clientId/': typeof AuthedClientsClientIdIndexRoute
@@ -99,6 +115,8 @@ export interface FileRoutesByTo {
   '/health': typeof AuthedHealthRoute
   '/unassigned': typeof AuthedUnassignedRoute
   '/clients': typeof AuthedClientsIndexRoute
+  '/clients/$clientId/activity': typeof AuthedClientsClientIdActivityRoute
+  '/clients/$clientId/callsling': typeof AuthedClientsClientIdCallslingRoute
   '/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
   '/clients/$clientId/jobs': typeof AuthedClientsClientIdJobsRoute
   '/clients/$clientId': typeof AuthedClientsClientIdIndexRoute
@@ -113,6 +131,8 @@ export interface FileRoutesById {
   '/_authed/health': typeof AuthedHealthRoute
   '/_authed/unassigned': typeof AuthedUnassignedRoute
   '/_authed/clients/': typeof AuthedClientsIndexRoute
+  '/_authed/clients/$clientId/activity': typeof AuthedClientsClientIdActivityRoute
+  '/_authed/clients/$clientId/callsling': typeof AuthedClientsClientIdCallslingRoute
   '/_authed/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
   '/_authed/clients/$clientId/jobs': typeof AuthedClientsClientIdJobsRoute
   '/_authed/clients/$clientId/': typeof AuthedClientsClientIdIndexRoute
@@ -127,6 +147,8 @@ export interface FileRouteTypes {
     | '/health'
     | '/unassigned'
     | '/clients/'
+    | '/clients/$clientId/activity'
+    | '/clients/$clientId/callsling'
     | '/clients/$clientId/config'
     | '/clients/$clientId/jobs'
     | '/clients/$clientId/'
@@ -139,6 +161,8 @@ export interface FileRouteTypes {
     | '/health'
     | '/unassigned'
     | '/clients'
+    | '/clients/$clientId/activity'
+    | '/clients/$clientId/callsling'
     | '/clients/$clientId/config'
     | '/clients/$clientId/jobs'
     | '/clients/$clientId'
@@ -152,6 +176,8 @@ export interface FileRouteTypes {
     | '/_authed/health'
     | '/_authed/unassigned'
     | '/_authed/clients/'
+    | '/_authed/clients/$clientId/activity'
+    | '/_authed/clients/$clientId/callsling'
     | '/_authed/clients/$clientId/config'
     | '/_authed/clients/$clientId/jobs'
     | '/_authed/clients/$clientId/'
@@ -227,6 +253,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedClientsClientIdIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/clients/$clientId/activity': {
+      id: '/_authed/clients/$clientId/activity'
+      path: '/clients/$clientId/activity'
+      fullPath: '/clients/$clientId/activity'
+      preLoaderRoute: typeof AuthedClientsClientIdActivityRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/clients/$clientId/callsling': {
+      id: '/_authed/clients/$clientId/callsling'
+      path: '/clients/$clientId/callsling'
+      fullPath: '/clients/$clientId/callsling'
+      preLoaderRoute: typeof AuthedClientsClientIdCallslingRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/clients/$clientId/config': {
       id: '/_authed/clients/$clientId/config'
       path: '/clients/$clientId/config'
@@ -251,6 +291,8 @@ interface AuthedRouteChildren {
   AuthedHealthRoute: typeof AuthedHealthRoute
   AuthedUnassignedRoute: typeof AuthedUnassignedRoute
   AuthedClientsIndexRoute: typeof AuthedClientsIndexRoute
+  AuthedClientsClientIdActivityRoute: typeof AuthedClientsClientIdActivityRoute
+  AuthedClientsClientIdCallslingRoute: typeof AuthedClientsClientIdCallslingRoute
   AuthedClientsClientIdConfigRoute: typeof AuthedClientsClientIdConfigRoute
   AuthedClientsClientIdJobsRoute: typeof AuthedClientsClientIdJobsRoute
   AuthedClientsClientIdIndexRoute: typeof AuthedClientsClientIdIndexRoute
@@ -263,6 +305,8 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedHealthRoute: AuthedHealthRoute,
   AuthedUnassignedRoute: AuthedUnassignedRoute,
   AuthedClientsIndexRoute: AuthedClientsIndexRoute,
+  AuthedClientsClientIdActivityRoute: AuthedClientsClientIdActivityRoute,
+  AuthedClientsClientIdCallslingRoute: AuthedClientsClientIdCallslingRoute,
   AuthedClientsClientIdConfigRoute: AuthedClientsClientIdConfigRoute,
   AuthedClientsClientIdJobsRoute: AuthedClientsClientIdJobsRoute,
   AuthedClientsClientIdIndexRoute: AuthedClientsClientIdIndexRoute,

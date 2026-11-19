@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { feedCounts, feedsOf, formatCentral, toMessages, wallTimeIn } from "@/lib/messages";
+import {
+  directionOf,
+  feedCounts,
+  feedsOf,
+  formatCentral,
+  toMessages,
+  wallTimeIn,
+} from "@/lib/messages";
 import {
   apiCallPayload,
   apiTextPayload,
@@ -7,6 +14,7 @@ import {
   callPayload,
   delivery,
   numberAndCampaign,
+  textPayload,
 } from "./fixtures/deliveries";
 
 describe("toMessages", () => {
@@ -405,6 +413,73 @@ describe("toMessages from deliveries and API rows together (#68)", () => {
       history: { calls: 1, texts: 2 },
       sync: { calls: 0, texts: 1 },
     });
+  });
+});
+
+describe("direction and the webhook's texts (#174)", () => {
+  it.each([
+    ["Outbound", "outbound"],
+    ["outbound", "outbound"],
+    ["OUTBOUND", "outbound"],
+    ["Incoming", "inbound"],
+    [null, "inbound"],
+  ] as const)("reads a delivery's direction %s as %s", (direction, expected) => {
+    const message = toMessages([delivery("d1", callPayload({ direction }))]).messages[0]!;
+
+    expect(directionOf(message)).toBe(expected);
+  });
+
+  it("reads an API call row, which names no direction, as inbound", () => {
+    const message = toMessages([], [apiRow("r1", "call", apiCallPayload())]).messages[0]!;
+
+    expect(message.direction).toBeNull();
+    expect(directionOf(message)).toBe("inbound");
+  });
+
+  it("reads a webhook text into a text Message, its company through its tracking number", () => {
+    const { messages, unread } = toMessages(
+      [delivery("d1", textPayload({ direction: "outbound" }))],
+      [],
+      {
+        companyOfNumber: (id) => (id === "222" ? { id: "1", name: "RoyalBully Agency" } : null),
+        company: (id) => ({ id, name: `Company ${id}` }),
+      },
+    );
+
+    expect(unread).toEqual([]);
+    expect(messages[0]!).toMatchObject({
+      key: "text:4727866",
+      channel: "text",
+      direction: "outbound",
+      callerNumber: "+15550000001",
+      trackingNumber: "+15550000002",
+      trackingNumberId: "222",
+      body: "Can you come look at my roof?",
+      company: { id: "1", name: "RoyalBully Agency" },
+      shown: { recordId: "d1", feed: "webhook" },
+    });
+    expect(messages[0]!.at.toISOString()).toBe("2026-10-31T00:23:55.000Z");
+    expect(directionOf(messages[0]!)).toBe("outbound");
+  });
+
+  it("shows a text the webhook and the API both have once, by the webhook's direction", () => {
+    const { messages } = toMessages(
+      [delivery("d1", textPayload({ direction: "outbound" }))],
+      [apiRow("r1", "text", apiTextPayload())],
+    );
+
+    expect(messages).toHaveLength(1);
+    expect(messages[0]!).toMatchObject({ key: "text:4727866", shown: { feed: "history" } });
+    expect(directionOf(messages[0]!)).toBe("outbound");
+  });
+
+  it("keeps a webhook text with no id as unread", () => {
+    const { messages, unread } = toMessages([
+      delivery("d1", textPayload({ sms_id: null, text_id: null })),
+    ]);
+
+    expect(messages).toEqual([]);
+    expect(unread).toEqual([expect.objectContaining({ deliveryId: "d1", reason: "No text id" })]);
   });
 });
 

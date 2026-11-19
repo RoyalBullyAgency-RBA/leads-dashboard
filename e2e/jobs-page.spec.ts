@@ -323,6 +323,6 @@ test("the Jobs link shows on a Client's page only when the Client has Jobs", asy
 
   await page.goto(`/clients/${CLIENT_IDS.anderson}`);
   await expect(page.locator("h1")).toHaveText("Anderson Plumbing");
-  await expect(page.getByRole("navigation").getByRole("link", { name: "Messages" })).toBeVisible();
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Leads" })).toBeVisible();
   await expect(sideLink(page)).toHaveCount(0);
 });

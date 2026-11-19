@@ -79,6 +79,7 @@ function JobsView() {
     const leads = everyLead({
       messages: routing.messagesFor(clientId),
       sourceOf: routing.sourceOf,
+      isOurs: routing.isOurs,
       now,
     });
     const sources = [...new Set(leads.map((lead) => lead.source))].sort((a, b) =>
@@ -366,7 +367,7 @@ function LeadLink({ clientId, lead }: { clientId: string; lead: Lead }) {
       search={{ lead: lead.key }}
       className="font-medium text-zinc-800 underline underline-offset-2 hover:text-zinc-950 print:no-underline"
     >
-      {formatPhone(lead.callerNumber)}
+      {formatPhone(lead.phoneNumber)}
     </Link>
   );
 }

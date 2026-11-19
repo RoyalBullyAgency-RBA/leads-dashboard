@@ -2,7 +2,8 @@
 // deliveries and the rows read from CallSling's API (#68) stay the record, exactly as received.
 // Webhook deliveries are read against the real `user.call` delivery of 2026-10-17, API rows against
 // the history copy's pages (#65). Anything else a delivery sends is listed as unread rather than
-// dropped. Texts are read from the API only (#70): the webhook has never sent one.
+// dropped. Texts are read from the API (#70) and, since the webhook began sending `user.text`
+// deliveries, from those too (#174): the API doesn't return a text the Client sends.
 import type { StoredApiRow, StoredDelivery } from "@/lib/callsling";
 
 export type Field = [path: string, value: unknown];
@@ -22,9 +23,11 @@ export type Message = {
   // both feeds. Calls and texts are numbered apart, so the key names which.
   key: string;
   channel: "call" | "text";
-  // A text's is CallSling's text type, which is always `Incoming` (#65).
+  // As CallSling wrote it ("Incoming", "Outbound", "outbound"); `directionOf` reads it. An API
+  // call row names none; an API text's is its text type, always `Incoming` (#65).
   direction: string | null;
-  // Who called, or who sent the text.
+  // Who called, or who sent the text, as CallSling names it. On an outbound Message it may be
+  // either end, so `personOf` in the Leads module works out the person (#174).
   callerNumber: string | null;
   trackingNumber: string | null;
   // CallSling's ID for the tracking number, which a Source label is given to (#27).
@@ -126,7 +129,8 @@ export function toMessages(
         ...shown!.message,
         trackingNumberId,
         trackingNumber: shown!.message.trackingNumber ?? delivered?.message.trackingNumber ?? null,
-        direction: shown!.message.direction ?? delivered?.message.direction ?? null,
+        // The webhook's direction wins: an API text's type says Incoming whichever way it went.
+        direction: delivered?.message.direction ?? shown!.message.direction ?? null,
         at: delivered?.message.at ?? shown!.message.at,
         company,
         campaign: delivered?.message.campaign ?? shown!.message.campaign,
@@ -137,6 +141,14 @@ export function toMessages(
     .sort((a, b) => b.at.getTime() - a.at.getTime());
   unread.sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
   return { messages, unread };
+}
+
+// Which way a Message went, read case-blind (#174): CallSling writes "Outbound" for a call and
+// "outbound" for a text. One with no direction (an API call row, #65) is inbound, as it always was.
+export type Direction = "inbound" | "outbound";
+
+export function directionOf(message: Pick<Message, "direction">): Direction {
+  return message.direction?.toLowerCase() === "outbound" ? "outbound" : "inbound";
 }
 
 // The feeds a call or text came through, in FEEDS' order.
@@ -184,6 +196,10 @@ export type CallFields = {
   campaign: { id: string; name: string } | null;
   trackingNumberId: string | null;
   trackingNumber: string | null;
+  // As CallSling wrote them; `directionOf` reads the direction. On an outbound call either number
+  // may be ours (#174, review 1 of #181).
+  direction: string | null;
+  callerNumber: string | null;
 };
 
 export function readCallFields(delivery: StoredDelivery): CallFields | null {
@@ -202,6 +218,8 @@ export function readCallFields(delivery: StoredDelivery): CallFields | null {
     campaign: named(call["campaign"], "campaign"),
     trackingNumberId: idOf(call["tracking_number_id"]),
     trackingNumber: text(call["tracking_phone_number"]),
+    direction: text(call["direction"]),
+    callerNumber: text(call["caller_phone_number"]),
   };
 }
 
@@ -227,6 +245,7 @@ function readDelivery(delivery: StoredDelivery): Read | UnreadDelivery {
 
   if (!isObject(payload)) return unread("Not JSON");
   const event = text(payload["event"]);
+  if (event === "user.text" && isObject(payload["text"])) return readDeliveredText(delivery);
   const read = readCallFields(delivery);
   const call = payload["call"];
   if (!read || !isObject(call)) return unread("Not a call", event);
@@ -248,8 +267,8 @@ function readDelivery(delivery: StoredDelivery): Read | UnreadDelivery {
     message: {
       key: callKey,
       channel: "call",
-      direction: text(call["direction"]),
-      callerNumber: text(call["caller_phone_number"]),
+      direction: read.direction,
+      callerNumber: read.callerNumber,
       trackingNumber: read.trackingNumber,
       at: read.at,
       status: text(call["call_status"]),
@@ -258,6 +277,51 @@ function readDelivery(delivery: StoredDelivery): Read | UnreadDelivery {
       body: null,
       company,
       campaign,
+    },
+  };
+}
+
+// A `user.text` delivery, as the webhook sent them from late October (read 2026-11-10): direction,
+// sender and tracking numbers, `sms_id` (the API's `text_id`; the delivery's own `text_id` is null),
+// the body and a Unix `timestamp`, but no company or campaign, so its company is its tracking
+// number's, as for an API row.
+function readDeliveredText(delivery: StoredDelivery): Read | UnreadDelivery {
+  const payload = delivery.payload as Record<string, unknown>;
+  const sms = payload["text"] as Record<string, unknown>;
+  const textId = idOf(sms["sms_id"]) ?? idOf(sms["text_id"]);
+  if (!textId)
+    return {
+      deliveryId: delivery.id,
+      receivedAt: new Date(delivery.received_at),
+      event: "user.text",
+      reason: "No text id",
+      fields: flatten(payload),
+    };
+  const sent = new Date(Number(payload["timestamp"]) * 1000);
+  const key = `text:${textId}`;
+  return {
+    key,
+    trackingNumberId: idOf(sms["tracking_number_id"]),
+    companyId: null,
+    version: {
+      recordId: delivery.id,
+      feed: "webhook",
+      at: new Date(delivery.received_at),
+      fields: flatten(payload),
+    },
+    message: {
+      key,
+      channel: "text",
+      direction: text(sms["direction"]),
+      callerNumber: text(sms["sender_phone_number"]),
+      trackingNumber: text(sms["tracking_phone_number"]),
+      at: sent.getTime() > 0 ? sent : new Date(delivery.received_at),
+      status: null,
+      durationSec: null,
+      recordingUrl: null,
+      body: typeof sms["text_body"] === "string" ? sms["text_body"] : null,
+      company: null,
+      campaign: null,
     },
   };
 }
