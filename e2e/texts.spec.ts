@@ -1,6 +1,6 @@
 // #70: texts in a Client's view, here read from CallSling's API (the webhook's are #174's). A
 // person's texts and calls make one Lead; a text's body shows in the Lead's thread, with no reply
-// action; the headline counts someone who only texted as Never reached (Stefan, #77); and "Where
+// action; the headline counts someone who only texted as Never reached (#77); and "Where
 // this comes from", on the Client's CallSling page since #174, counts texts per feed. Screenshots go to
 // .scratch/leads-dashboard/screens/70/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";

@@ -34,7 +34,7 @@ dist-ssr
 # Repo-local (secrets, local agent settings). .env itself is committed: it holds only the
 # browser's public Supabase URL and publishable key, which Lovable's build needs.
 .env.*
-# .claude/ is committed for cloud sessions (docs/agents/cloud-sessions.md); its local parts aren't.
+# Local Claude Code files.
 /.claude/settings.local.json
 /.claude/worktrees/
 /.claude/scheduled_tasks.lock

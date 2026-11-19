@@ -2,7 +2,7 @@
 // analytics, one row per person under the tabs, and the open Lead as a conversation thread. How it
 // looks is #174's starting point until its prototype pass settles it. Everything shown is worked
 // out in `clientLeads`; this file only lays it out. Read-only: nothing here calls, texts or changes
-// anyone (Stefan, #39), so a text has no reply action (#70).
+// anyone (#39), so a text has no reply action (#70).
 import {
   BriefcaseBusiness,
   CircleCheck,

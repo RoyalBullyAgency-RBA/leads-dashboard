@@ -1,10 +1,10 @@
 // Health's CallSling chain (#98, spec #95). A request to CallSling passes our server, then the
 // relay's secret, then CallSling's allowlist of our server's address, the API key and the rate
-// limit (ADR 0001). One answer tells how far it got: the parts before the one that failed are OK,
+// limit (callsling-api.ts). One answer tells how far it got: the parts before the one that failed are OK,
 // that one failed, and the ones after it weren't reached. Every writer turns its answer into
 // Health's results here: the sync, and "Check now". Plain Web APIs only, so the edge functions and
 // the tests share it.
-import type { CallSlingAnswer } from "./callsling-api.ts";
+import { parse, relayFailureOf, type CallSlingAnswer } from "./callsling-api.ts";
 import { SIGNATURE_KEY_SECRET, redactKey } from "./callsling-keys.ts";
 
 export type HealthStatus = "ok" | "failed" | "warn" | "info" | "not-reached";
@@ -76,11 +76,11 @@ function resultsOf(check: ChainCheck): HealthResult[] {
   const { answer } = check;
   switch (answer.kind) {
     case "no-relay":
-      return failAt("server", answer.reason);
+      return failAt("server", relayFailureOf(answer));
     case "refused":
-      return failAt("relay-secret", `Our server's relay refused the app (HTTP ${answer.status}): ${answer.reason}`);
+      return failAt("relay-secret", relayFailureOf(answer));
     case "unreachable":
-      return failAt("allowlist", `Our server couldn't reach CallSling: ${answer.reason}`);
+      return failAt("allowlist", relayFailureOf(answer));
     case "answered":
       break;
   }
@@ -108,9 +108,9 @@ function resultsOf(check: ChainCheck): HealthResult[] {
 export function relayProbeResults(answer: CallSlingAnswer, secrets: string[]): HealthResult[] {
   const results =
     answer.kind === "no-relay"
-      ? failAt("server", answer.reason)
+      ? failAt("server", relayFailureOf(answer))
       : answer.kind === "refused" && answer.status !== 405
-        ? failAt("relay-secret", `Our server's relay refused the app (HTTP ${answer.status}): ${answer.reason}`)
+        ? failAt("relay-secret", relayFailureOf(answer))
         : failAt("allowlist", "");
   return results.slice(0, CHAIN.indexOf("allowlist")).map((result) => ({
     ...result,
@@ -162,15 +162,6 @@ export function messageIn(parsed: unknown): string | null {
     if (typeof said === "string" && said.trim()) return said;
   }
   return null;
-}
-
-// CallSling's answer as JSON, a byte-order mark allowed; null if it isn't.
-export function parse(body: string): unknown {
-  try {
-    return JSON.parse(body.charCodeAt(0) === 0xfeff ? body.slice(1) : body);
-  } catch {
-    return null;
-  }
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

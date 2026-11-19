@@ -1,7 +1,7 @@
 # The CallSling relay
 
 CallSling answers its API only from addresses it has approved, and Lovable Cloud has no fixed
-address, so the app's API requests go through this relay on `server.royalbully.net` (ADR 0001).
+address, so the app's API requests go through this relay on `server.royalbully.net`.
 CallSling approved the server's outgoing address on 2026-10-20 (Zendesk 14046). If the server's
 address changes, CallSling must approve the new one.
 
@@ -12,11 +12,11 @@ the secret is stripped. CallSling's status and body come back unchanged.
 
 Every answer says where it came from in `X-CallSling-Relay`:
 
-| Value | Meaning | Body |
-|---|---|---|
-| `forwarded` | CallSling's own answer | CallSling's, unchanged |
-| `refused` | The relay refused: 403 plain HTTP, 401 missing or wrong secret, 404 not one endpoint, 405 not POST, 500 no secret on the server | `{"relay":"refused","reason":…}` |
-| `unreachable` | 502: CallSling didn't answer the relay | `{"relay":"unreachable","reason":…}` |
+| Value         | Meaning                                                                                                                         | Body                                 |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `forwarded`   | CallSling's own answer                                                                                                          | CallSling's, unchanged               |
+| `refused`     | The relay refused: 403 plain HTTP, 401 missing or wrong secret, 404 not one endpoint, 405 not POST, 500 no secret on the server | `{"relay":"refused","reason":…}`     |
+| `unreachable` | 502: CallSling didn't answer the relay                                                                                          | `{"relay":"unreachable","reason":…}` |
 
 The app reads these in `supabase/functions/_shared/callsling-api.ts`. The relay writes nothing,
 and `.user.ini` stops PHP from parsing a form or upload itself, so every body goes on unchanged
@@ -51,12 +51,12 @@ It is skipped where Docker isn't running, except in CI.
 
 ## Installing or changing it
 
-Claude does the server steps over SSH, only with Stefan's go-ahead. Reads are `ssh rb-server`;
+The server steps run over SSH, only with the server owner's go-ahead. Reads are `ssh rb-server`;
 changes go through `scripts/rb-ssh.sh`, which locks so parallel jobs take turns:
 `scripts/rb-ssh.sh rb-server royalbully` for steps 2–4 and `scripts/rb-ssh.sh rb-server server`
 for step 5, since AutoSSL is shared. The DNS record is in InterServer's portal, which has no
-command line, so it is Sol's browser work. The secret is generated on the server and never printed
-or read; Stefan copies it into Lovable.
+command line, so it is done in a browser. The secret is generated on the server and never printed
+or read by an agent; a person copies it into Lovable by hand (step 7).
 
 1. **DNS:** add an A record `callsling-relay` to royalbully.net's zone, pointing to the address
    the `royalbully` account's sites are served on (64.20.37.102, above), not the server's main
@@ -90,11 +90,13 @@ or read; Stefan copies it into Lovable.
      | grep -i -e '^HTTP' -e '^x-callsling-relay' -e 'message'                         # forwarded, CallSling's no-key answer
    ```
 
-   The third check sends no API key, so CallSling refuses it. A `forwarded` answer still shows
+   The last check sends no API key, so CallSling refuses it. A `forwarded` answer still shows
    that the relay reaches CallSling. A `500` with `refused` means PHP can't read the secret
    file, for example when it runs as `nobody` rather than `royalbully`.
-7. **Stefan** runs `cat /home/royalbully/callsling-relay.secret` himself, copies the secret into
-   Lovable as `CALLSLING_RELAY_SECRET`, sets `CALLSLING_RELAY_URL`, then runs `clear`.
+
+7. **By hand:** a person with server access runs `cat /home/royalbully/callsling-relay.secret`,
+   copies the secret into Lovable as `CALLSLING_RELAY_SECRET`, sets `CALLSLING_RELAY_URL`, then
+   runs `clear`.
 8. **The app's check:** on Health, "Check now" marks our server, the relay secret, CallSling's
    allowlist, the API key and the rate limit OK.
 

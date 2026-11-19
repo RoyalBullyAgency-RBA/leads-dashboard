@@ -91,6 +91,7 @@ test("each row shows its status, message, when it was checked, and since when it
     /^Webhook/,
     /^Refused deliveries/,
     /^Signature key/,
+    /^Ring-to numbers/,
   ]);
 
   const allowlist = row(page, "CallSling's allowlist");
@@ -128,6 +129,49 @@ test("a rate-limit pause is amber, with when the sync retries", async ({ page })
   const rateLimit = row(page, "Rate limit");
   await expect(rateLimit.getByLabel("Needs attention")).toBeVisible();
   await expect(rateLimit).toContainText(/Retries after 20 Oct, \d\d:05:00/);
+});
+
+// #113: the database's 5-minute check records the ring-to row from the ring-to numbers typed on
+// the config pages (supabase/migrations/*_facade_phone_ring_to.sql); here, as it records them.
+test("a ring-to number that differs from its Client's Own phone fails the ring-to row", async ({
+  page,
+}) => {
+  await signedInWith(page, [], {
+    health: [
+      result(
+        "ring-to",
+        "failed",
+        "1 of 2 set differs: Flying Cow Roofing's +15550100912 rings (214) 555-0199, not an Own phone.",
+        { failing_since: "2026-10-20T16:55:00Z" },
+      ),
+    ],
+  });
+  await page.goto("/health");
+
+  const ringTo = row(page, "Ring-to numbers");
+  await expect(ringTo.getByLabel("Failed")).toBeVisible();
+  await expect(ringTo).toContainText(
+    "Flying Cow Roofing's +15550100912 rings (214) 555-0199, not an Own phone.",
+  );
+  await expect(
+    page.getByRole("navigation").getByRole("link", { name: /^Health/ }),
+  ).toHaveAccessibleName("Health 1 failing");
+  await screenshots(113)(page, "4-health-failed", ringTo);
+});
+
+test("ring-to numbers all matching, or none set, show the ring-to row OK", async ({ page }) => {
+  const backend = await signedInWith(page, [], {
+    health: [result("ring-to", "ok", "2 set, each matching an Own phone of its Client.")],
+  });
+  await page.goto("/health");
+
+  const ringTo = row(page, "Ring-to numbers");
+  await expect(ringTo.getByLabel("OK")).toBeVisible();
+  await expect(ringTo).toContainText("2 set, each matching an Own phone of its Client.");
+
+  backend.tables.health[0] = result("ring-to", "ok", "No ring-to number is set yet.");
+  await expect(ringTo).toContainText("No ring-to number is set yet.", { timeout: 15_000 });
+  await expect(ringTo.getByLabel("OK")).toBeVisible();
 });
 
 test("a row recorded under a key the page doesn't know still shows", async ({ page }) => {
@@ -180,7 +224,7 @@ test("with nothing recorded yet, every row says so", async ({ page }) => {
   await signedInWith(page, []);
   await page.goto("/health");
 
-  await expect(page.getByLabel("Not checked yet")).toHaveCount(10);
+  await expect(page.getByLabel("Not checked yet")).toHaveCount(11);
   await expect(page.getByText("No changes yet.")).toBeVisible();
 });
 

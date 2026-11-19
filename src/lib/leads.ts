@@ -1,7 +1,7 @@
 // A Client's Leads over a period (#51, from #39's variant F; reworked by #174): who reached out,
 // whether there was two-way contact, and whose move it is now, worked out from the Client's
 // Messages so the page only lays it out. A Lead is one person's phone number, whether they called
-// or texted or the Client called or texted them (Stefan, #39; #64, story 45): Messages merge only
+// or texted or the Client called or texted them (#39; #64, story 45): Messages merge only
 // when that is certain, so an inbound call with no caller number is a Lead of its own.
 import { directionOf, formatDuration, type Message } from "@/lib/messages";
 
@@ -27,7 +27,7 @@ export const LEAD_STATES = ["never-reached", "needs-follow-up", "reached"] as co
 export type LeadState = (typeof LEAD_STATES)[number];
 
 // The Leads tabs: All, then one per state, so the three counts add up to All. New is a marker on a
-// row, not a tab (Stefan, 2026-11-10).
+// row, not a tab (#174).
 export type LeadsTab = "all" | LeadState;
 
 // Whose turn a Message is: the person's (inbound) or the Client's (outbound).
@@ -49,7 +49,7 @@ export type Lead = {
   isNew: boolean;
   firstAt: Date;
   latestAt: Date;
-  // What happened, in words, so the list reads without clicking (Stefan, #39): "Called 3 times
+  // What happened, in words, so the list reads without clicking (#39): "Called 3 times
   // since Oct 11 · texted once · missed twice, answered once · last talked Oct 17 for 2:45".
   sentence: string;
   // The Source of its latest Message, as the CallSling page labels its tracking number.
@@ -92,7 +92,7 @@ export type ClientLeads = {
   weeks: { label: string; calls: number }[];
 };
 
-// The period is the last 30 days; a custom range is deferred (Stefan, #39).
+// The period is the last 30 days; a custom range is deferred (#39).
 export const PERIOD_DAYS = 30;
 const WEEKS = 26;
 const DAY_MS = 86_400_000;

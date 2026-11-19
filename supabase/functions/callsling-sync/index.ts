@@ -1,6 +1,6 @@
 // The 15-minute CallSling sync (#69): the database's timer (*_callsling_sync_timer.sql) calls this
 // with a one-time ticket, and a run reads the recent calls and texts through the relay on our
-// server (ADR 0001) and stores them as received. Its credential is the ticket, not a user sign-in,
+// server (_shared/callsling-api.ts) and stores them as received. Its credential is the ticket, not a user sign-in,
 // so JWT checking is off for it in supabase/config.toml. Each run records Health's CallSling chain
 // and signature-key rows (#98).
 import { createClient } from "npm:@supabase/supabase-js@2";

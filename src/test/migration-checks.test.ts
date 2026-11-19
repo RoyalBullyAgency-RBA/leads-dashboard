@@ -183,7 +183,7 @@ describe("check-migrations", () => {
     expect(code).toBe(1);
   }, 60_000);
 
-  // Every kind of relation anon could be granted, not only ordinary tables (Sol's review 1, F1).
+  // Every kind of relation anon could be granted, not only ordinary tables (review 1, F1).
   it.each([
     ["a view", "create view public.exposed as select name from public.clients"],
     ["a materialized view", "create materialized view public.exposed as select 1 as id"],

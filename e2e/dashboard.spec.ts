@@ -1,7 +1,7 @@
 // #28: Clients, the Client switcher and a Client's view, over stored CallSling calls (#23), with
 // the details alongside. Screenshots go to .scratch/leads-dashboard/screens/28/ for the ticket.
 import { expect, test } from "@playwright/test";
-import { CLIENT_IDS, fakeDelivery, signedInWith } from "./fake-backend";
+import { CLIENT_IDS, FLYING_COW_CALLSLING, fakeDelivery, signedInWith } from "./fake-backend";
 import {
   leadRows,
   leadPanel,
@@ -54,10 +54,6 @@ function madeUpCall(id: number, company: [string, number], campaign: [string, nu
 
 // CallSling companies by their company and campaign IDs (supabase/migrations/*_clients.sql and
 // *_by_company_id.sql).
-const FLYING_COW: [[string, number], [string, number]] = [
-  ["Flying Cow Roofing", 43373],
-  ["WB Roofing", 13082531],
-];
 const ART_ELECTRIC: [[string, number], [string, number]] = [
   ["Art Electric & HVAC", 43545],
   ["Art Electric & HVAC", 13082737],
@@ -70,7 +66,11 @@ const ART_HVAC: [[string, number], [string, number]] = [
 // Calls from three Clients, one company no link claims, and a delivery the app can't read.
 const mixed = [
   realDelivery,
-  fakeDelivery("cow", madeUpCall(1, ...FLYING_COW, { call_duration: 184 }), "2026-10-17T15:31:20Z"),
+  fakeDelivery(
+    "cow",
+    madeUpCall(1, ...FLYING_COW_CALLSLING, { call_duration: 184 }),
+    "2026-10-17T15:31:20Z",
+  ),
   fakeDelivery("art-1", madeUpCall(2, ...ART_ELECTRIC), "2026-10-17T14:31:20Z"),
   fakeDelivery(
     "art-2",
