@@ -3467,6 +3467,27 @@ if (failures.length === 0) {
     const unreadHeld = await storeCopied([copiedCall("9922510"), copiedCall("9922511")]);
     if (unreadHeld !== 2)
       fail(`of 2 calls the app holds only in forms it can't read, ${unreadHeld} were stored`);
+    // Blank as JavaScript's trim() reads it (review 3 of #239, F4): a company name that's only a
+    // no-break space is blank, so that delivery holds nothing and its call's copy is stored; a
+    // call ID with an ideographic space and a no-break space around it is read trimmed, so held.
+    const nbsp = String.fromCharCode(0xa0);
+    const ideographic = String.fromCharCode(0x3000);
+    await deliver({
+      ...readableCall(9922512),
+      call: { ...readableCall(9922512).call, company: { company_id: 41994, company_name: nbsp } },
+    });
+    await deliver(readableCall(`${ideographic}9922513${nbsp}`));
+    const spacesRead = await storeCopied([copiedCall("9922512"), copiedCall("9922513")]);
+    if ((await callVersions("9922512")) !== 1)
+      fail(
+        "a copied call held only by a delivery whose company name is a no-break space was skipped",
+      );
+    if ((await callVersions("9922513")) !== 0)
+      fail(
+        "a copied call held by a delivery whose call ID has Unicode spaces around it was stored",
+      );
+    if (spacesRead !== 1)
+      fail(`of 1 call held in a form the app can't read, ${spacesRead} were stored`);
     const feed = await db.query(
       `select feed from public.callsling_api_rows where kind = 'call' and callsling_id = '9922503'`,
     );

@@ -23,8 +23,21 @@ alter table public.callsling_api_rows add constraint callsling_api_rows_feed_che
 -- Message under, or null when it lists the payload as unread. A held call is one the app shows,
 -- so an unread delivery or API row holds nothing. src/test/fixtures/call-reads.json has the cases,
 -- run through both these and the app's reader, so the two can't drift apart unnoticed.
--- idOf: a number, or text not blank, trimmed. JavaScript's trim also takes Unicode spaces, which
--- CallSling's IDs don't have.
+-- Text trimmed as JavaScript's trim() trims it, or null when nothing is left: every ECMAScript
+-- whitespace and line terminator (tab, LF, VT, FF, CR, space, U+00A0, U+1680, U+2000 to U+200A,
+-- U+2028, U+2029, U+202F, U+205F, U+3000, U+FEFF), not only the spaces btrim takes or the ASCII
+-- ones a regex's \s matches. Every blank test below goes through it, so a name the app reads as
+-- blank is blank here too (review 3 of #239, F4).
+create function public.callsling_trimmed(value text)
+returns text
+language sql immutable
+set search_path = ''
+as $$
+  select nullif(regexp_replace(regexp_replace(value,
+    '^[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+', ''),
+    '[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$', ''), '')
+$$;
+-- idOf: a number, or text not blank, trimmed.
 create function public.callsling_id_of(value jsonb)
 returns text
 language sql immutable
@@ -32,7 +45,7 @@ set search_path = ''
 as $$
   select case jsonb_typeof(value)
     when 'number' then value #>> '{}'
-    when 'string' then nullif(regexp_replace(value #>> '{}', '^\s+|\s+$', '', 'g'), '')
+    when 'string' then public.callsling_trimmed(value #>> '{}')
   end
 $$;
 -- text: text not blank, trimmed.
@@ -42,7 +55,7 @@ language sql immutable
 set search_path = ''
 as $$
   select case when jsonb_typeof(value) = 'string'
-    then nullif(regexp_replace(value #>> '{}', '^\s+|\s+$', '', 'g'), '') end
+    then public.callsling_trimmed(value #>> '{}') end
 $$;
 -- readDelivery: a call with an ID, a company and a campaign, each with an ID and a name.
 create function public.callsling_delivery_call_id(payload jsonb)
@@ -70,8 +83,9 @@ as $$
   select case when jsonb_typeof(payload) = 'object'
     then public.callsling_id_of(payload -> 'call_id') end
 $$;
-revoke all on function public.callsling_id_of(jsonb), public.callsling_text_of(jsonb),
-  public.callsling_delivery_call_id(jsonb), public.callsling_api_call_id(jsonb)
+revoke all on function public.callsling_trimmed(text), public.callsling_id_of(jsonb),
+  public.callsling_text_of(jsonb), public.callsling_delivery_call_id(jsonb),
+  public.callsling_api_call_id(jsonb)
   from public, anon, authenticated;
 
 -- Stores each row of `rows` (a JSON array of {kind, callsling_id, feed, read_at, body, payload},
@@ -94,7 +108,7 @@ begin
     where e.r ->> 'kind' is distinct from 'call'
       or public.callsling_api_call_id(e.r -> 'payload') is null
       or public.callsling_api_call_id(e.r -> 'payload')
-        is distinct from btrim(e.r ->> 'callsling_id')
+        is distinct from public.callsling_trimmed(e.r ->> 'callsling_id')
   ) then
     raise exception 'Only calls the app reads under their CallSling ID are loaded this way: nothing was stored';
   end if;
@@ -104,12 +118,12 @@ begin
     union
     select public.callsling_delivery_call_id(d.payload) from public.callsling_deliveries d
   ), incoming as (
-    select distinct on (btrim(e.r ->> 'callsling_id'))
-        btrim(e.r ->> 'callsling_id') as callsling_id, e.r ->> 'feed' as feed,
+    select distinct on (public.callsling_trimmed(e.r ->> 'callsling_id'))
+        public.callsling_trimmed(e.r ->> 'callsling_id') as callsling_id, e.r ->> 'feed' as feed,
         (e.r ->> 'read_at')::timestamptz as read_at, e.r ->> 'body' as body,
         e.r -> 'payload' as payload
       from jsonb_array_elements(rows) with ordinality as e(r, n)
-      order by btrim(e.r ->> 'callsling_id'), e.n
+      order by public.callsling_trimmed(e.r ->> 'callsling_id'), e.n
   ), stored_rows as (
     insert into public.callsling_api_rows (kind, callsling_id, feed, read_at, body, payload)
       select 'call', i.callsling_id, i.feed, i.read_at, i.body, i.payload
