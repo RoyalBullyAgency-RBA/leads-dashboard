@@ -292,10 +292,13 @@ function PeriodPicker({
   );
 }
 
-function WeekBars({ weeks, custom }: { weeks: ClientLeads["weeks"]; custom: boolean }) {
-  const [hover, setHover] = useState<number | null>(null);
+export function WeekBars({ weeks, custom }: { weeks: ClientLeads["weeks"]; custom: boolean }) {
+  // The week pointed at, by its label: the weeks change under it when the range does, and a week
+  // the new list lacks falls back to the last (review 2 of #239, F6).
+  const [hover, setHover] = useState<string | null>(null);
   const max = Math.max(1, ...weeks.map((w) => w.calls));
-  const shown = hover ?? weeks.length - 1;
+  const pointed = weeks.findIndex((w) => w.label === hover);
+  const shown = pointed >= 0 ? pointed : weeks.length - 1;
   return (
     <div>
       <p className="h-5 text-sm">
@@ -305,12 +308,12 @@ function WeekBars({ weeks, custom }: { weeks: ClientLeads["weeks"]; custom: bool
       <div className="mt-3 flex h-40 items-end gap-0.5 border-b border-zinc-300">
         {weeks.map((w, i) => (
           <button
-            key={i}
+            key={w.label}
             type="button"
             aria-label={`Week of ${w.label}: ${w.calls} calls`}
-            onMouseEnter={() => setHover(i)}
+            onMouseEnter={() => setHover(w.label)}
             onMouseLeave={() => setHover(null)}
-            onFocus={() => setHover(i)}
+            onFocus={() => setHover(w.label)}
             onBlur={() => setHover(null)}
             className="flex h-full flex-1 items-end"
           >
