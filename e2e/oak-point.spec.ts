@@ -11,7 +11,7 @@ import {
   signedInWith,
   type FakeNumber,
 } from "./fake-backend";
-import { leadPanel, leadRows, screenshots, switcher } from "./helpers";
+import { leadPanel, leadRows, screenshots, switcher, switcherOption } from "./helpers";
 
 const shot = screenshots(225);
 
@@ -73,6 +73,25 @@ test("a Client's view shows the copy's calls, back to January 2025, under their 
   const rows = leadRows(page);
   await expect(rows).toHaveCount(1);
   await expect(rows.nth(0)).toContainText("Called 2 times since Jan 5");
+
+  await rows.nth(0).click();
+  const calls = leadPanel(page).getByRole("listitem");
+  await expect(calls).toHaveCount(2);
+  // The thread runs oldest first since #174.
+  await expect(calls.nth(0)).toContainText("Jan 5, 7:39 AM");
+  const version = calls.nth(1);
+  await version.getByText("Everything CallSling sent").click();
+  await expect(version).toContainText(
+    "Shown · CallSling's API, history copy · read Oct 20, 1:08 PM",
+  );
+  await expect(version).toContainText(
+    "CallSling's API, Oak Point copy from reports.royalbully.com · read Dec 2, 7:28 AM",
+  );
+  await shot(page, "2-both-feeds", version);
+
+  // What feeds the Client is on its CallSling page since #174.
+  await page.getByRole("navigation").getByRole("link", { name: "CallSling" }).click();
+  await expect(page).toHaveURL(new RegExp(`/clients/${CLIENT_IDS.anderson}/callsling$`));
   await expect(
     page.getByText(
       "2 calls were read from CallSling's API by reports.royalbully.com, in Oak Point's copy.",
@@ -82,20 +101,6 @@ test("a Client's view shows the copy's calls, back to January 2025, under their 
     page.getByText(/^1 call were read from CallSling's API for the history copy/),
   ).toBeVisible();
   await shot(page, "1-client-view", page.getByText("in Oak Point's copy"));
-
-  await rows.nth(0).click();
-  const calls = leadPanel(page).getByRole("listitem");
-  await expect(calls).toHaveCount(2);
-  await expect(calls.nth(1)).toContainText("Jan 5, 7:39 AM");
-  const version = calls.nth(0);
-  await version.getByText("Everything CallSling sent").click();
-  await expect(version).toContainText(
-    "Shown · CallSling's API, history copy · read Oct 20, 1:08 PM",
-  );
-  await expect(version).toContainText(
-    "CallSling's API, Oak Point copy from reports.royalbully.com · read Dec 2, 7:28 AM",
-  );
-  await shot(page, "2-both-feeds", version);
 });
 
 test("a number given the Client's company shows in its History", async ({ page }) => {
@@ -194,7 +199,7 @@ test("a Client whose calls are all from 2025 is in the switcher, and its calls a
   await expect(page.locator("h1")).toHaveText("Anderson Plumbing");
 
   await switcher(page).click();
-  const item = page.getByRole("menuitem", { name: /Oak Point HVAC$/ });
+  const item = switcherOption(page, /Oak Point HVAC/);
   await expect(item).toBeVisible();
   await shot(page, "4-switcher-open");
   await item.click();
@@ -203,7 +208,7 @@ test("a Client whose calls are all from 2025 is in the switcher, and its calls a
 
   // As it opens: the last 30 days, with nobody in them, and where its calls are.
   const list = page.getByRole("region", { name: "Leads", exact: true });
-  await expect(list).toContainText("Nobody called in the last 30 days.");
+  await expect(list).toContainText("Nobody called or texted in the last 30 days.");
   await expect(list).toContainText(
     "The app holds 5 calls and texts for it, from Jan 5, 2025 to Dec 1, 2025.",
   );
@@ -219,14 +224,12 @@ test("a Client whose calls are all from 2025 is in the switcher, and its calls a
   const rows = leadRows(page);
   await expect(rows).toHaveCount(4);
   // Latest first; 11:30 PM Central on Nov 30 is Nov 30, though December in UTC.
-  await expect(page.getByRole("heading", { level: 3 })).toHaveText([
-    /^Monday, December 1/,
-    /^Sunday, November 30/,
-    /^Monday, June 30/,
-    /^Friday, March 14/,
-  ]);
+  await expect(rows.nth(0)).toContainText("latest Dec 1");
+  await expect(rows.nth(1)).toContainText("latest Nov 30");
+  await expect(rows.nth(2)).toContainText("latest Jun 30");
+  await expect(rows.nth(3)).toContainText("latest Mar 14");
   await expect(rows.nth(2)).toContainText("Called 2 times since Jan 5");
-  await expect(page.getByRole("group", { name: "People who called or texted" })).toContainText("4");
+  await expect(page.getByRole("button", { name: "People: 4, show them" })).toBeVisible();
   await shot(page, "6-range-2025");
 
   // A narrower range, from its own dates; then back to the last 30 days.
@@ -235,7 +238,7 @@ test("a Client whose calls are all from 2025 is in the switcher, and its calls a
   await expect(rows).toHaveCount(3);
   await page.getByRole("button", { name: "Last 30 days" }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${oakPoint}$`));
-  await expect(list).toContainText("Nobody called in the last 30 days.");
+  await expect(list).toContainText("Nobody called or texted in the last 30 days.");
 
   // Review 2 of #239, F6: the 49-week range's last bar focused, then Back to the 26 weeks.
   await page.getByRole("link", { name: "Show them" }).click();
@@ -244,11 +247,11 @@ test("a Client whose calls are all from 2025 is in the switcher, and its calls a
   await expect(chart).toContainText("calls, week of Dec 1, 2025");
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/clients/${oakPoint}$`));
-  await expect(list).toContainText("Nobody called in the last 30 days.");
+  await expect(list).toContainText("Nobody called or texted in the last 30 days.");
   await expect(chart.getByRole("button")).toHaveCount(26);
 
   // Review 2 of #239, F5: a range that's no days at all opens the last 30 days.
   await page.goto(`/clients/${oakPoint}?from=2025-13-01&to=2025-12-01`);
   await expect(page.locator("h1")).toHaveText("Oak Point HVAC");
-  await expect(list).toContainText("Nobody called in the last 30 days.");
+  await expect(list).toContainText("Nobody called or texted in the last 30 days.");
 });

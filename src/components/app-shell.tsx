@@ -1,35 +1,48 @@
 // The signed-in frame: sidebar with the pages and the account, header with the Client switcher,
 // scrolling content. Layout is the accepted prototype (round 3 of variant A), with the switcher
 // and the agency view from #26's prototype: the agency view is for setup, a Client's view for
-// analysis.
-import { Link, useNavigate } from "@tanstack/react-router";
+// analysis. Both sidebars are in headed groups (#174's starting point, until its prototype pass
+// settles the look).
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import type { Session } from "@supabase/supabase-js";
 import { LogOut } from "lucide-react";
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { ClientSwitcher } from "@/components/client-switcher";
-import { useClients, useHealth, useRouting } from "@/hooks/use-routing";
+import { useCallSlingCompanies, useClients, useHealth, useRouting } from "@/hooks/use-routing";
 import { supabase } from "@/integrations/supabase/client";
 import { displayName } from "@/lib/auth";
+import { connectedClientIds } from "@/lib/clients";
 import { failingRows } from "@/lib/health";
 import { cn } from "@/lib/utils";
 
-// Which side of the switcher a page is on.
-export type ShellView = { kind: "agency"; page: AgencyPage } | { kind: "client"; clientId: string };
+// Which side of the switcher a page is on, and which of its pages.
+export type ShellView =
+  { kind: "agency"; page: AgencyPage } | { kind: "client"; clientId: string; page: ClientPage };
 
 type AgencyPage = "clients" | "global" | "callsling" | "health" | "unassigned";
+export type ClientPage = "leads" | "activity" | "callsling";
 
-// The agency view's pages, in the sidebar's order. A new page is a new entry here.
-const AGENCY_PAGES: {
-  page: AgencyPage;
-  to: "/clients" | "/global" | "/callsling" | "/health" | "/unassigned";
-  label: string;
+// The agency view's pages, in the sidebar's groups and order (#174, story 20). A new page is a new
+// entry here.
+const AGENCY_GROUPS: {
+  heading: string;
+  pages: {
+    page: AgencyPage;
+    to: "/clients" | "/global" | "/callsling" | "/health" | "/unassigned";
+    label: string;
+  }[];
 }[] = [
-  { page: "clients", to: "/clients", label: "Clients" },
-  { page: "global", to: "/global", label: "Global" },
-  { page: "callsling", to: "/callsling", label: "CallSling" },
-  { page: "health", to: "/health", label: "Health" },
-  { page: "unassigned", to: "/unassigned", label: "Unassigned" },
+  {
+    heading: "Clients",
+    pages: [
+      { page: "clients", to: "/clients", label: "Clients" },
+      { page: "unassigned", to: "/unassigned", label: "Unassigned" },
+    ],
+  },
+  { heading: "Connections", pages: [{ page: "callsling", to: "/callsling", label: "CallSling" }] },
+  { heading: "Settings", pages: [{ page: "global", to: "/global", label: "Global" }] },
+  { heading: "System", pages: [{ page: "health", to: "/health", label: "Health" }] },
 ];
 
 // The count beside a page's link; `alert` highlights it when something needs doing, and `failing`
@@ -131,36 +144,90 @@ export function AppShell({
 function ViewLinks({ view }: { view: ShellView }) {
   const counts = useAgencyCounts();
   const failing = useFailingCount();
-  if (view.kind === "client")
+  const { data: companies } = useCallSlingCompanies();
+  // The picked Source goes along between Leads and Activity (#174, story 58).
+  const { source } = useSearch({ strict: false }) as { source?: unknown };
+  const keep = typeof source === "string" && source ? { source } : {};
+  if (view.kind === "client") {
+    const { clientId, page } = view;
+    const params = { clientId };
+    // The CallSling page shows only while a CallSling company is linked to the Client (story 16).
+    const connected = companies ? connectedClientIds(companies).has(clientId) : false;
     return (
       <>
-        <Link
-          to="/clients/$clientId"
-          params={{ clientId: view.clientId }}
-          className={sideLinkClass(true)}
-        >
-          <SideLabel label="Messages" active />
-        </Link>
-        {/* A Client's view stays about the Client: Health shows here only while something has
-            failed, so it's seen in the view used most (#97). */}
-        {failing > 0 && (
+        <NavGroup heading="Leads">
           <Link
-            to="/health"
-            className="flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-red-700 hover:bg-red-50 md:mb-0.5"
+            to="/clients/$clientId"
+            params={params}
+            search={keep}
+            className={sideLinkClass(page === "leads")}
           >
-            <SideLabel label="Health" active={false} count={{ count: failing, failing: true }} />
+            <SideLabel label="Leads" active={page === "leads"} />
           </Link>
+          <Link
+            to="/clients/$clientId/activity"
+            params={params}
+            search={keep}
+            className={sideLinkClass(page === "activity")}
+          >
+            <SideLabel label="Activity" active={page === "activity"} />
+          </Link>
+        </NavGroup>
+        {connected && (
+          <NavGroup heading="Connections">
+            <Link
+              to="/clients/$clientId/callsling"
+              params={params}
+              className={sideLinkClass(page === "callsling")}
+            >
+              <SideLabel label="CallSling" active={page === "callsling"} />
+            </Link>
+          </NavGroup>
         )}
+        <NavGroup heading="Setup">
+          {/* The config page is the agency view's (story 18). */}
+          <Link to="/clients/$clientId/config" params={params} className={sideLinkClass(false)}>
+            <SideLabel label="Config" active={false} />
+          </Link>
+          {/* A Client's view stays about the Client: Health shows here only while something has
+              failed, so it's seen in the view used most (#97). */}
+          {failing > 0 && (
+            <Link
+              to="/health"
+              className="flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-red-700 hover:bg-red-50 md:mb-0.5"
+            >
+              <SideLabel label="Health" active={false} count={{ count: failing, failing: true }} />
+            </Link>
+          )}
+        </NavGroup>
       </>
     );
+  }
   return (
     <>
-      {AGENCY_PAGES.map(({ page, to, label }) => (
-        <Link key={page} to={to} className={sideLinkClass(view.page === page)}>
-          <SideLabel label={label} active={view.page === page} count={counts[page]} />
-        </Link>
+      {AGENCY_GROUPS.map(({ heading, pages }) => (
+        <NavGroup key={heading} heading={heading}>
+          {pages.map(({ page, to, label }) => (
+            <Link key={page} to={to} className={sideLinkClass(view.page === page)}>
+              <SideLabel label={label} active={view.page === page} count={counts[page]} />
+            </Link>
+          ))}
+        </NavGroup>
       ))}
     </>
+  );
+}
+
+// A headed group of the sidebar. On a phone the links sit in one row under the title, so the
+// heading gives way and the group's links run on.
+function NavGroup({ heading, children }: { heading: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={heading} className="flex shrink-0 gap-1 md:mb-4 md:block">
+      <p className="hidden px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 md:block">
+        {heading}
+      </p>
+      {children}
+    </div>
   );
 }
 
