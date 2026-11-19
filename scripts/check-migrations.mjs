@@ -73,6 +73,11 @@
 //   refused-deliveries rows as spec #95 says (#96), and a failed sync run is "not reached" only when
 //   the chain's failure was recorded by that run or since (#98).
 //
+// - a call's transcripts are read-only from the browser and stored only through their store
+//   function, which no browser role may run; a call keeps one per source, a file's beside a
+//   model's; storing the same rows again, whole or in chunks, stores 0, a changed one replaces the
+//   kept one, and a malformed row refuses the call (#233).
+//
 // Supabase grants every new public table to anon and authenticated by default, and the stub does
 // the same. So a table whose migration forgets to revoke anon's grants fails here, and a read-only
 // table whose migration forgets to revoke the writes fails as it would be writable live (#63: the
@@ -106,6 +111,7 @@ const READ_ONLY = [
   "callsling_sync",
   "callsling_deliveries",
   "callsling_recordings",
+  "call_transcripts",
   "health",
   "health_changes",
 ];
@@ -3380,6 +3386,87 @@ if (failures.length === 0) {
     if (rows[0].signed_in || rows[0].anon) fail("a browser role can run the fill-in");
   } catch (error) {
     fail(`the fill-in's grants couldn't be read: ${error.message}`);
+  }
+  // A call's transcripts (#233).
+  try {
+    const store = async (rows) =>
+      (
+        await db.query(`select public.store_call_transcripts($1::jsonb) as n`, [
+          JSON.stringify(rows),
+        ])
+      ).rows[0].n;
+    const file = {
+      call_id: "233001",
+      source: "Made-up file.xlsx",
+      source_kind: "file",
+      text: "A made-up transcript.",
+    };
+    const model = {
+      call_id: "233001",
+      source: "Made-up/model",
+      source_kind: "model",
+      source_version: "rev1",
+      text: "a made up transcript",
+      transcribed_at: "2026-11-19T17:30:00Z",
+    };
+    const other = { ...file, call_id: "233002", source_version: null, transcribed_at: null };
+    const first = await store([file, model, other]);
+    if (first !== 3) fail(`storing 3 new transcripts stored ${first}`);
+    const kept = await db.query(
+      `select source from public.call_transcripts where call_id = '233001' order by source`,
+    );
+    if (kept.rows.map((r) => r.source).join(",") !== "Made-up file.xlsx,Made-up/model")
+      fail("a call doesn't keep a file's transcript beside a model's");
+    const again = await store([file, model, other]);
+    if (again !== 0) fail(`storing the same transcripts again stored ${again}`);
+    const chunked = (await store([other])) + (await store([model, file]));
+    if (chunked !== 0) fail(`storing the same transcripts in chunks stored ${chunked}`);
+    const changed = await store([{ ...model, source_version: "rev2", text: "a newer run" }]);
+    if (changed !== 1) fail(`storing a changed transcript stored ${changed}`);
+    const newest = await db.query(
+      `select text, source_version from public.call_transcripts
+       where call_id = '233001' and source = 'Made-up/model'`,
+    );
+    if (newest.rows[0]?.text !== "a newer run" || newest.rows[0]?.source_version !== "rev2")
+      fail("a changed transcript didn't replace the kept one");
+    const count = async () =>
+      Number((await db.query(`select count(*) as n from public.call_transcripts`)).rows[0].n);
+    const before = await count();
+    for (const [what, rows] of [
+      [
+        "a row with no text",
+        [
+          { ...file, call_id: "233003" },
+          { ...file, text: undefined },
+        ],
+      ],
+      ["a row with an unknown kind", [{ ...file, call_id: "233004", source_kind: "guess" }]],
+      ["a row with an empty call ID", [{ ...file, call_id: " " }]],
+      ["something other than an array", { ...file, call_id: "233005" }],
+    ]) {
+      try {
+        await store(rows);
+        fail(`the store function took ${what}`);
+      } catch {
+        // refused, as it should be
+      }
+    }
+    if ((await count()) !== before) fail("a refused load kept some of its transcripts");
+    await db.query(`delete from public.call_transcripts where call_id like '2330%'`);
+  } catch (error) {
+    fail(`the transcripts couldn't be stored: ${error.message}`);
+  }
+  try {
+    const { rows } = await db.query(
+      `select has_function_privilege('authenticated', $1, 'execute') as signed_in,
+              has_function_privilege('anon', $1, 'execute') as anon,
+              has_function_privilege('service_role', $1, 'execute') as service`,
+      ["public.store_call_transcripts(jsonb)"],
+    );
+    if (rows[0].signed_in || rows[0].anon) fail("a browser role can store transcripts");
+    if (!rows[0].service) fail("the service role can't store transcripts");
+  } catch (error) {
+    fail(`the transcript store function's grants couldn't be read: ${error.message}`);
   }
 }
 
