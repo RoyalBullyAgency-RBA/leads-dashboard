@@ -236,4 +236,19 @@ test("a Client whose calls are all from 2025 is in the switcher, and its calls a
   await page.getByRole("button", { name: "Last 30 days" }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${oakPoint}$`));
   await expect(list).toContainText("Nobody called in the last 30 days.");
+
+  // Review 2 of #239, F6: the 49-week range's last bar focused, then Back to the 26 weeks.
+  await page.getByRole("link", { name: "Show them" }).click();
+  const chart = page.getByRole("region", { name: "Calls per week" });
+  await chart.getByRole("button", { name: /^Week of Dec 1, 2025:/ }).focus();
+  await expect(chart).toContainText("calls, week of Dec 1, 2025");
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/clients/${oakPoint}$`));
+  await expect(list).toContainText("Nobody called in the last 30 days.");
+  await expect(chart.getByRole("button")).toHaveCount(26);
+
+  // Review 2 of #239, F5: a range that's no days at all opens the last 30 days.
+  await page.goto(`/clients/${oakPoint}?from=2025-13-01&to=2025-12-01`);
+  await expect(page.locator("h1")).toHaveText("Oak Point HVAC");
+  await expect(list).toContainText("Nobody called in the last 30 days.");
 });

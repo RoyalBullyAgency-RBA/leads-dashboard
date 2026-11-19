@@ -16,23 +16,31 @@ import { PERIOD_DAYS, clientLeads, dayLabel, heldPeriod, periodOf } from "@/lib/
 import { FEEDS, feedCounts, type Feed, type FeedCount, type Message } from "@/lib/messages";
 import type { Routing } from "@/lib/routing";
 
-// `from` and `to` are Central days, YYYY-MM-DD, and come only together.
-type ClientSearch = { from?: string; to?: string; source?: string; tab?: LeadsTab; lead?: string };
+// `from` and `to` are Central days, YYYY-MM-DD, and come only together. Every key is set, to
+// undefined when the address's value isn't one: the router lays a route's search over the
+// address's own, so a key left out would come through unchecked (review 2 of #239, F5).
+type ClientSearch = {
+  from?: string | undefined;
+  to?: string | undefined;
+  source?: string | undefined;
+  tab?: LeadsTab | undefined;
+  lead?: string | undefined;
+};
 
 export const Route = createFileRoute("/_authed/clients/$clientId/")({
   head: () => ({ meta: [{ title: "Leads Dashboard" }] }),
   // A Source is its label, or the phone number of a number with none; a Lead is its caller number.
   // A value the view doesn't know falls back to the default when the view is worked out.
   validateSearch: (search: Record<string, unknown>): ClientSearch => {
-    const out: ClientSearch = {};
     const period = periodOf(text(search["from"]), text(search["to"]));
-    if (period) Object.assign(out, period);
-    const source = text(search["source"]);
-    if (source) out.source = source;
-    if (search["tab"] === "new" || search["tab"] === "follow-ups") out.tab = search["tab"];
-    const lead = text(search["lead"]);
-    if (lead) out.lead = lead;
-    return out;
+    const tab = search["tab"];
+    return {
+      from: period?.from,
+      to: period?.to,
+      source: text(search["source"]),
+      tab: tab === "new" || tab === "follow-ups" ? tab : undefined,
+      lead: text(search["lead"]),
+    };
   },
   component: ClientView,
 });
