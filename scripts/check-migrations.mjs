@@ -43,6 +43,9 @@
 //   key is in a table no browser role may read or write, set and removed only through the
 //   functions, which give back when and by whom, and logged as "set" or "removed", never the key,
 //   however it was written (#118);
+// - a Client's Jobs are read-only from the browser and kept as received: the same records again
+//   store nothing, every read of a Job is kept with when it was read, so the newest read is its
+//   current version whatever order they were loaded in, a stored one is never changed or removed, and only the service role stores them (#226);
 // - a signed-in user adds and changes the Global recipients, and no Client's, and removes none; an
 //   address or number is checked for shape; each change to a recipient, and every kind of write
 //   outside the app, is logged under its Client, or under no Client for Global; Michael is seeded
@@ -98,7 +101,7 @@ await db.exec(`
 
 // The Global settings (#56), and CallSling's API rows (#68). The sync's state (#69) and the webhook
 // deliveries (#84) are written by the edge functions alone, and a config change's History entry by
-// the database's trigger alone (#108).
+// the database's trigger alone (#108). A Client's Jobs are stored through store_jobs alone (#226).
 const READ_ONLY = [
   "global_settings",
   "config_changes",
@@ -108,6 +111,7 @@ const READ_ONLY = [
   "callsling_recordings",
   "health",
   "health_changes",
+  "jobs",
 ];
 // The browser removes rows from these alone, as their policies allow: an Own email or Own phone
 // (#108), a Client's domain (#111), a Client's own recipient, and a Global recipient's switch-off
@@ -3207,6 +3211,114 @@ if (failures.length === 0) {
     } catch {
       // refused, as it should be
     }
+  }
+
+  // A Client's Jobs, kept as received (#226): each record stored once, the same records again
+  // store nothing, and a Job read again with something new is stored as a new version beside the
+  // one before it. A stored Job is never changed or removed, and no browser role may store one.
+  const jobsClient = "00000000-0000-0000-0000-00000000a226";
+  await db.query(`insert into public.clients (id, name) values ($1, 'Jobs check')`, [jobsClient]);
+  const jobRow = (id, status, readAt) => {
+    const payload = { id, work_status: status, total_amount: 12345 };
+    return {
+      client_id: jobsClient,
+      jobs_crm: "Housecall Pro",
+      crm_job_id: id,
+      source: "file",
+      source_name: "Made-up export",
+      read_at: readAt,
+      body: JSON.stringify(payload),
+      payload,
+    };
+  };
+  const jobCount = async () =>
+    (await db.query(`select count(*)::int as n from public.jobs`)).rows[0].n;
+  const storeJobs = async (rows) => {
+    const before = await jobCount();
+    const { stored } = (
+      await db.query(`select public.store_jobs($1::jsonb) as stored`, [JSON.stringify(rows)])
+    ).rows[0];
+    const added = (await jobCount()) - before;
+    if (added !== stored) fail(`store_jobs reported ${stored} Job(s) stored, but ${added} were`);
+    return added;
+  };
+  try {
+    const first = [
+      jobRow("job_1", "scheduled", "2026-11-01T12:00:00Z"),
+      jobRow("job_2", "scheduled", "2026-11-01T12:00:00Z"),
+      jobRow("job_2", "scheduled", "2026-11-01T12:00:00Z"),
+    ];
+    const stored = await storeJobs(first);
+    if (stored !== 2) fail(`store_jobs stored ${stored} of 2 Jobs`);
+    const again = await storeJobs(first);
+    if (again !== 0) fail(`storing the same Jobs again stored ${again}`);
+    const later = await storeJobs([
+      jobRow("job_1", "complete rated", "2026-11-02T12:00:00Z"),
+      jobRow("job_2", "scheduled", "2026-11-02T12:00:00Z"),
+    ]);
+    // Every read is kept with its time, the unchanged one too: it is the source saying so then.
+    if (later !== 2) fail(`two Jobs read again, one with a new status, stored ${later} of 2`);
+    const { rows } = await db.query(
+      `select payload ->> 'work_status' as status from public.jobs
+       where crm_job_id = 'job_1' order by read_at`,
+    );
+    if (JSON.stringify(rows.map((r) => r.status)) !== '["scheduled","complete rated"]')
+      fail(`a Job read again lost what it said before: ${JSON.stringify(rows)}`);
+    // An older export loaded after newer reads (review 1 of #242, F2): job_3 read scheduled on
+    // the 1st and again, unchanged, on the 3rd, then a copy from the 2nd saying complete. The
+    // newest read still says scheduled, so the Job's current version is scheduled.
+    await storeJobs([jobRow("job_3", "scheduled", "2026-11-01T12:00:00Z")]);
+    await storeJobs([jobRow("job_3", "scheduled", "2026-11-03T12:00:00Z")]);
+    const backfill = await storeJobs([jobRow("job_3", "complete", "2026-11-02T12:00:00Z")]);
+    if (backfill !== 1) fail(`an older export of a changed Job stored ${backfill} of 1`);
+    const current = async (id) =>
+      (
+        await db.query(
+          `select payload ->> 'work_status' as status from public.jobs where crm_job_id = $1
+           order by read_at desc, stored_at desc limit 1`,
+          [id],
+        )
+      ).rows[0]?.status;
+    if ((await current("job_3")) !== "scheduled")
+      fail(`an older export loaded late became job_3's current version: ${await current("job_3")}`);
+    // And the same reads, microseconds apart, loaded newest first: the order follows read_at to
+    // the microsecond, not the order stored.
+    await storeJobs([jobRow("job_4", "complete", "2026-11-04T12:00:00.123456Z")]);
+    await storeJobs([jobRow("job_4", "scheduled", "2026-11-04T12:00:00.123123Z")]);
+    if ((await current("job_4")) !== "complete")
+      fail(`a read a few microseconds older became job_4's current version`);
+    const reload = await storeJobs([
+      jobRow("job_3", "scheduled", "2026-11-01T12:00:00Z"),
+      jobRow("job_3", "scheduled", "2026-11-03T12:00:00Z"),
+      jobRow("job_3", "complete", "2026-11-02T12:00:00Z"),
+      jobRow("job_4", "complete", "2026-11-04T12:00:00.123456Z"),
+      jobRow("job_4", "scheduled", "2026-11-04T12:00:00.123123Z"),
+    ]);
+    if (reload !== 0) fail(`loading job_3's and job_4's reads again stored ${reload}`);
+  } catch (error) {
+    fail(`a Job was refused: ${error.message}`);
+  }
+  for (const change of [
+    "update public.jobs set source = 'API'",
+    "delete from public.jobs",
+    "truncate public.jobs",
+  ]) {
+    try {
+      await db.query(change);
+      fail(`a stored Job was changed: ${change}`);
+    } catch {
+      // refused, as it should be
+    }
+  }
+  try {
+    const { rows } = await db.query(
+      `select has_function_privilege('authenticated', $1, 'execute') as signed_in,
+              has_function_privilege('anon', $1, 'execute') as anon`,
+      ["public.store_jobs(jsonb)"],
+    );
+    if (rows[0].signed_in || rows[0].anon) fail("a browser role can store Jobs");
+  } catch (error) {
+    fail(`store_jobs's grants couldn't be read: ${error.message}`);
   }
 
   // A tracking number's company is added as Not assigned, and the fill-in finds a number or
