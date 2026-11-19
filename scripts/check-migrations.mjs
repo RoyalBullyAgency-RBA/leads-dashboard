@@ -62,7 +62,8 @@
 //   assigned, and the fill-in finds a number or company the triggers missed in the stored
 //   deliveries and API rows, overwriting no company ID, Source label, name or Client (#157);
 // - a copy of calls another app read from CallSling's API loads under its own feed, storing only
-//   calls the app holds under no feed, once, in chunks or again; only the service role loads it;
+//   calls the app doesn't show as a Message from any feed, read as the app reads them (the cases
+//   in src/test/fixtures/call-reads.json), once, in chunks or again; only the service role loads it;
 //   a tracking number's company, however it is written, is logged in the History of the Client
 //   that company is linked to, and the numbers can't be truncated (#225);
 // - a call whose API row names a recording is queued for download once, the row is stored
@@ -3435,18 +3436,37 @@ if (failures.length === 0) {
     const again = await storeCopied(load);
     if (again !== 0) fail(`loading the same copy again stored ${again}`);
     // A call the app holds only from CallSling's webhook (review 1 of #239, F2), its ID a number
-    // there and with spaces around it in a second delivery, is held too: nothing is stored.
-    for (const callId of [9922508, " 9922509 "]) {
-      const json = JSON.stringify({ event: "user.call", call: { call_id: callId } });
+    // there and with spaces around it in a second delivery, is held too: nothing is stored. A
+    // delivery the app can't read as a Message (no company or campaign: review 2 of #239, F4)
+    // holds nothing, so its call's copy is stored; so is one whose API row can't be read.
+    const readableCall = (callId) => ({
+      event: "user.call",
+      call: {
+        call_id: callId,
+        company: { company_id: 41994, company_name: "Made-up HVAC" },
+        campaign: { campaign_id: 501, campaign_name: "Made-up campaign" },
+      },
+    });
+    const deliver = async (payload) => {
+      const json = JSON.stringify(payload);
       await db.query(
         `insert into public.callsling_deliveries (headers, body, payload) values ('{}', $1, $2::jsonb)`,
         [json, json],
       );
-    }
+    };
+    await deliver(readableCall(9922508));
+    await deliver(readableCall(" 9922509 "));
+    await deliver({ event: "user.call", call: { call_id: 9922510 } });
+    await db.query(`select public.store_callsling_api_rows($1::jsonb)`, [
+      JSON.stringify([{ ...copiedCall("9922511"), feed: "sync", payload: { call_status: "x" } }]),
+    ]);
     const webhookHeld = await storeCopied([copiedCall("9922508"), copiedCall("9922509")]);
     if (webhookHeld !== 0) fail(`a copied call held from the webhook was stored (${webhookHeld})`);
     if ((await callVersions("9922508")) + (await callVersions("9922509")) !== 0)
       fail("a copied call held from the webhook was stored as an API row");
+    const unreadHeld = await storeCopied([copiedCall("9922510"), copiedCall("9922511")]);
+    if (unreadHeld !== 2)
+      fail(`of 2 calls the app holds only in forms it can't read, ${unreadHeld} were stored`);
     const feed = await db.query(
       `select feed from public.callsling_api_rows where kind = 'call' and callsling_id = '9922503'`,
     );
@@ -3454,6 +3474,27 @@ if (failures.length === 0) {
       fail(`a copied call was stored as ${JSON.stringify(feed.rows)}`);
   } catch (error) {
     fail(`loading a copy of calls failed: ${error.message}`);
+  }
+  // The SQL that decides a call is held reads each payload as the app's reader does: the cases in
+  // src/test/fixtures/call-reads.json, which src/test/messages.test.ts runs through the app.
+  const callReads = JSON.parse(
+    readFileSync(new URL("../src/test/fixtures/call-reads.json", import.meta.url), "utf8"),
+  );
+  for (const [fn, cases] of [
+    ["callsling_delivery_call_id", callReads.deliveries],
+    ["callsling_api_call_id", callReads.apiCalls],
+  ]) {
+    for (const { case: what, payload, callId } of cases) {
+      try {
+        const { rows } = await db.query(`select public.${fn}($1::jsonb) as id`, [
+          payload === null ? null : JSON.stringify(payload),
+        ]);
+        if (rows[0].id !== callId)
+          fail(`${fn} read ${what} as ${JSON.stringify(rows[0].id)}, the app as ${callId}`);
+      } catch (error) {
+        fail(`${fn} couldn't read ${what}: ${error.message}`);
+      }
+    }
   }
   for (const [what, row] of [
     ["a row that isn't a call", { ...copiedCall("9922504"), kind: "text" }],

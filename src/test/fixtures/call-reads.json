@@ -1,0 +1,28 @@
+{
+  "about": "Which CallSling payloads the app reads as a call Message, and under which call ID. src/test/messages.test.ts runs every case through the app's reader (toMessages), scripts/check-migrations.mjs through the SQL that store_new_callsling_calls holds calls by (callsling_delivery_call_id, callsling_api_call_id), so the two can't disagree unnoticed (review 2 of #239, F4). callId null: the app lists it as unread.",
+  "deliveries": [
+    { "case": "a full user.call", "callId": "7700001", "payload": { "event": "user.call", "timestamp": 1736100000, "call": { "call_id": 7700001, "company": { "company_id": 41994, "company_name": "Made-up HVAC" }, "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" } } } },
+    { "case": "IDs as text with spaces around them", "callId": "7700002", "payload": { "event": "user.call", "call": { "call_id": " 7700002\t", "company": { "company_id": " 41994 ", "company_name": " Made-up HVAC " }, "campaign": { "campaign_id": "501\n", "campaign_name": "Made-up campaign" } } } },
+    { "case": "a company ID of 0", "callId": "7700003", "payload": { "call": { "call_id": "7700003", "company": { "company_id": 0, "company_name": "Made-up HVAC" }, "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" } } } },
+    { "case": "no company or campaign (Sol's F4)", "callId": null, "payload": { "event": "user.call", "call": { "call_id": 7700011 } } },
+    { "case": "no campaign", "callId": null, "payload": { "call": { "call_id": 7700012, "company": { "company_id": 41994, "company_name": "Made-up HVAC" } } } },
+    { "case": "no company", "callId": null, "payload": { "call": { "call_id": 7700013, "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" } } } },
+    { "case": "a company with no name", "callId": null, "payload": { "call": { "call_id": 7700014, "company": { "company_id": 41994 }, "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" } } } },
+    { "case": "a company name that's blank", "callId": null, "payload": { "call": { "call_id": 7700015, "company": { "company_id": 41994, "company_name": "  " }, "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" } } } },
+    { "case": "a company name that's a number", "callId": null, "payload": { "call": { "call_id": 7700016, "company": { "company_id": 41994, "company_name": 7 }, "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" } } } },
+    { "case": "a campaign ID that's blank", "callId": null, "payload": { "call": { "call_id": 7700017, "company": { "company_id": 41994, "company_name": "Made-up HVAC" }, "campaign": { "campaign_id": "", "campaign_name": "Made-up campaign" } } } },
+    { "case": "a campaign that's a list", "callId": null, "payload": { "call": { "call_id": 7700018, "company": { "company_id": 41994, "company_name": "Made-up HVAC" }, "campaign": [{ "campaign_id": 501, "campaign_name": "Made-up campaign" }] } } },
+    { "case": "a blank call ID", "callId": null, "payload": { "call": { "call_id": " ", "company": { "company_id": 41994, "company_name": "Made-up HVAC" }, "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" } } } },
+    { "case": "a call ID that's true", "callId": null, "payload": { "call": { "call_id": true, "company": { "company_id": 41994, "company_name": "Made-up HVAC" }, "campaign": { "campaign_id": 501, "campaign_name": "Made-up campaign" } } } },
+    { "case": "a call that's a list", "callId": null, "payload": { "call": [{ "call_id": 7700019 }] } },
+    { "case": "a payload that's a list", "callId": null, "payload": [{ "call": { "call_id": 7700020 } }] },
+    { "case": "no payload (not JSON)", "callId": null, "payload": null }
+  ],
+  "apiCalls": [
+    { "case": "a call ID that's a number", "callId": "7700101", "payload": { "call_id": 7700101, "call_status": "Missed" } },
+    { "case": "a call ID as text with spaces around it", "callId": "7700102", "payload": { "call_id": " 7700102 " } },
+    { "case": "no call ID", "callId": null, "payload": { "call_status": "Missed" } },
+    { "case": "a blank call ID", "callId": null, "payload": { "call_id": "" } },
+    { "case": "a payload that's a list", "callId": null, "payload": [{ "call_id": 7700103 }] }
+  ]
+}

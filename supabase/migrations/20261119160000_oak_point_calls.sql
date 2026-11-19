@@ -5,8 +5,8 @@
 -- as jsonb, so each row's body is its JSON re-serialised, not the bytes CallSling sent.
 --
 -- 1. callsling_api_rows takes the new feed.
--- 2. store_new_callsling_calls stores a copy's calls, skipping every call whose CallSling ID the
---    app already holds in any form: an API row under any feed, or a webhook delivery.
+-- 2. store_new_callsling_calls stores a copy's calls, skipping every call the app already shows
+--    as a Message: from an API row under any feed, or a webhook delivery, as the app reads them.
 --    store_callsling_api_rows would keep a held call again as a new version, its body differing
 --    only in key order. Loading again, or in chunks, stores 0.
 --    It is the service role's alone; the load is a one-off step after the merge.
@@ -19,12 +19,67 @@ alter table public.callsling_api_rows drop constraint callsling_api_rows_feed_ch
 alter table public.callsling_api_rows add constraint callsling_api_rows_feed_check
   check (feed in ('history', 'sync', 'oak-point-copy'));
 
+-- What the app reads a call payload as (src/lib/messages.ts): the call ID it shows the call's
+-- Message under, or null when it lists the payload as unread. A held call is one the app shows,
+-- so an unread delivery or API row holds nothing. src/test/fixtures/call-reads.json has the cases,
+-- run through both these and the app's reader, so the two can't drift apart unnoticed.
+-- idOf: a number, or text not blank, trimmed. JavaScript's trim also takes Unicode spaces, which
+-- CallSling's IDs don't have.
+create function public.callsling_id_of(value jsonb)
+returns text
+language sql immutable
+set search_path = ''
+as $$
+  select case jsonb_typeof(value)
+    when 'number' then value #>> '{}'
+    when 'string' then nullif(regexp_replace(value #>> '{}', '^\s+|\s+$', '', 'g'), '')
+  end
+$$;
+-- text: text not blank, trimmed.
+create function public.callsling_text_of(value jsonb)
+returns text
+language sql immutable
+set search_path = ''
+as $$
+  select case when jsonb_typeof(value) = 'string'
+    then nullif(regexp_replace(value #>> '{}', '^\s+|\s+$', '', 'g'), '') end
+$$;
+-- readDelivery: a call with an ID, a company and a campaign, each with an ID and a name.
+create function public.callsling_delivery_call_id(payload jsonb)
+returns text
+language sql immutable
+set search_path = ''
+as $$
+  select case
+    when jsonb_typeof(payload -> 'call') = 'object'
+      and jsonb_typeof(payload #> '{call,company}') = 'object'
+      and public.callsling_id_of(payload #> '{call,company,company_id}') is not null
+      and public.callsling_text_of(payload #> '{call,company,company_name}') is not null
+      and jsonb_typeof(payload #> '{call,campaign}') = 'object'
+      and public.callsling_id_of(payload #> '{call,campaign,campaign_id}') is not null
+      and public.callsling_text_of(payload #> '{call,campaign,campaign_name}') is not null
+    then public.callsling_id_of(payload #> '{call,call_id}')
+  end
+$$;
+-- readApiCall: a call with an ID.
+create function public.callsling_api_call_id(payload jsonb)
+returns text
+language sql immutable
+set search_path = ''
+as $$
+  select case when jsonb_typeof(payload) = 'object'
+    then public.callsling_id_of(payload -> 'call_id') end
+$$;
+revoke all on function public.callsling_id_of(jsonb), public.callsling_text_of(jsonb),
+  public.callsling_delivery_call_id(jsonb), public.callsling_api_call_id(jsonb)
+  from public, anon, authenticated;
+
 -- Stores each row of `rows` (a JSON array of {kind, callsling_id, feed, read_at, body, payload},
--- as store_callsling_api_rows takes) unless the app already holds a call with its CallSling ID, in
--- any form, as the app reads it (`call:<id>`): an API row under any feed, a webhook delivery whose
--- call has that call_id, or a row earlier in this load. Every row must be a call with an ID, or
--- nothing is stored. Writers take turns with store_callsling_api_rows, so a sync storing the same
--- call meanwhile can't make two. Returns how many were stored.
+-- as store_callsling_api_rows takes) unless the app already shows a call with its ID, as it reads
+-- them: from an API row under any feed, a webhook delivery, or a row earlier in this load. Every
+-- row must be a call whose payload the app reads under its callsling_id, or nothing is stored.
+-- Writers take turns with store_callsling_api_rows, so a sync storing the same call meanwhile
+-- can't make two. Returns how many were stored.
 create function public.store_new_callsling_calls(rows jsonb)
 returns integer
 language plpgsql volatile security definer
@@ -35,12 +90,20 @@ declare
 begin
   perform pg_advisory_xact_lock(hashtext('public.callsling_api_rows'));
   if exists (
-    select 1 from jsonb_to_recordset(rows) as x(kind text, callsling_id text)
-    where x.kind is distinct from 'call' or nullif(btrim(x.callsling_id), '') is null
+    select 1 from jsonb_array_elements(rows) as e(r)
+    where e.r ->> 'kind' is distinct from 'call'
+      or public.callsling_api_call_id(e.r -> 'payload') is null
+      or public.callsling_api_call_id(e.r -> 'payload')
+        is distinct from btrim(e.r ->> 'callsling_id')
   ) then
-    raise exception 'Only calls with a CallSling ID are loaded this way: nothing was stored';
+    raise exception 'Only calls the app reads under their CallSling ID are loaded this way: nothing was stored';
   end if;
-  with incoming as (
+  with held as (
+    select public.callsling_api_call_id(v.payload) as call_id
+      from public.callsling_api_rows v where v.kind = 'call'
+    union
+    select public.callsling_delivery_call_id(d.payload) from public.callsling_deliveries d
+  ), incoming as (
     select distinct on (btrim(e.r ->> 'callsling_id'))
         btrim(e.r ->> 'callsling_id') as callsling_id, e.r ->> 'feed' as feed,
         (e.r ->> 'read_at')::timestamptz as read_at, e.r ->> 'body' as body,
@@ -51,14 +114,7 @@ begin
     insert into public.callsling_api_rows (kind, callsling_id, feed, read_at, body, payload)
       select 'call', i.callsling_id, i.feed, i.read_at, i.body, i.payload
         from incoming i
-        where not exists (
-            select 1 from public.callsling_api_rows v
-            where v.kind = 'call' and v.callsling_id = i.callsling_id
-          )
-          and not exists (
-            select 1 from public.callsling_deliveries d
-            where btrim(d.payload #>> '{call,call_id}') = i.callsling_id
-          )
+        where not exists (select 1 from held h where h.call_id = i.callsling_id)
       returning 1
   )
   select count(*)::integer into stored from stored_rows;

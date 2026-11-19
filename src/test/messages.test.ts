@@ -15,6 +15,7 @@ import {
   delivery,
   numberAndCampaign,
 } from "./fixtures/deliveries";
+import callReads from "./fixtures/call-reads.json";
 
 describe("toMessages", () => {
   it("reads a call delivery into a Message", () => {
@@ -451,6 +452,48 @@ describe("toMessages from deliveries and API rows together (#68)", () => {
     expect(FEED_LABEL["oak-point-copy"]).toBe(
       "CallSling's API, Oak Point copy from reports.royalbully.com",
     );
+  });
+});
+
+describe("which calls the app reads as a Message (review 2 of #239, F4)", () => {
+  // The same cases are run through the SQL that store_new_callsling_calls holds calls by
+  // (scripts/check-migrations.mjs), so a held call is one the app shows.
+  it.each(callReads.deliveries)("a delivery with $case", ({ payload, callId }) => {
+    const { messages, unread } = toMessages([delivery("d1", payload)]);
+    expect(messages.map((m) => m.key)).toEqual(callId ? [`call:${callId}`] : []);
+    expect(unread).toHaveLength(callId ? 0 : 1);
+  });
+
+  it.each(callReads.apiCalls)("an API call with $case", ({ payload, callId }) => {
+    const { messages, unread } = toMessages([], [apiRow("a1", "call", payload)]);
+    expect(messages.map((m) => m.key)).toEqual(callId ? [`call:${callId}`] : []);
+    expect(unread).toHaveLength(callId ? 0 : 1);
+  });
+
+  it("shows one Message for a readable delivery and a copy row of the same call", () => {
+    const { messages, unread } = toMessages(
+      [delivery("d1", callPayload())],
+      [apiRow("o1", "call", apiCallPayload(), { feed: "oak-point-copy" })],
+    );
+    expect(unread).toEqual([]);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({
+      key: "call:111",
+      shown: { recordId: "o1", feed: "oak-point-copy" },
+      others: [expect.objectContaining({ recordId: "d1", feed: "webhook" })],
+    });
+  });
+
+  it("shows the copy row's Message when the delivery of the same call can't be read", () => {
+    const unreadable = callPayload();
+    delete (unreadable.call as Record<string, unknown>).company;
+    const { messages, unread } = toMessages(
+      [delivery("d1", unreadable)],
+      [apiRow("o1", "call", apiCallPayload(), { feed: "oak-point-copy" })],
+    );
+    expect(unread).toHaveLength(1);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({ key: "call:111", shown: { recordId: "o1" }, others: [] });
   });
 });
 
