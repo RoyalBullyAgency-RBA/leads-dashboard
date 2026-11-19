@@ -37,7 +37,15 @@ export type Lead = {
   sentence: string;
   // The Source of its latest Message, as the CallSling page labels its tracking number.
   source: string;
+  // Its latest Message in the period, which places it in the list: with a range that ended
+  // before its latest Message, not that one.
+  latest: Message;
 };
+
+// A range of whole Central days, as YYYY-MM-DD, `from` no later than `to` (review 1 of #239: a
+// Client whose calls are all older than the last 30 days, Oak Point's 2025 ones, is browsed by
+// range). With none, the period is the last 30 days, rolling.
+export type Period = { from: string; to: string };
 
 export type ClientLeads = {
   // Leads with a call or text in the period, the latest first; one Source's only, if one is given.
@@ -55,11 +63,17 @@ export type ClientLeads = {
   // another can be picked.
   bySource: { source: string; people: number; neverReached: number }[];
   // Calls per Central week, Monday to Sunday, the last 26 weeks ending with this one, each named
-  // by its Monday. Only the calls of one Source's people, if one is given.
+  // by its Monday. With a range, the weeks end with its last, and go back 26 weeks or to its
+  // first, whichever is further; their names carry the year. Only the calls of one Source's
+  // people, if one is given.
   weeks: { label: string; calls: number }[];
+  // The period shown: a range, or the last 30 days, whose dates are the Central days it touches.
+  // `label` heads the page ("Last 30 days", "Jan 5, 2025 – Jan 31, 2025"); `inWords` ends a
+  // sentence ("in the last 30 days", "between Jan 5, 2025 and Jan 31, 2025").
+  period: Period & { custom: boolean; label: string; inWords: string };
 };
 
-// The period is the last 30 days; a custom range is deferred (#39).
+// The period with no range given: the last 30 days.
 export const PERIOD_DAYS = 30;
 const WEEKS = 26;
 const DAY_MS = 86_400_000;
@@ -83,6 +97,53 @@ const MONDAY = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
 });
+const FULL_DATE = new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC",
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+
+// The moment a Central calendar day (YYYY-MM-DD) starts: 05:00 UTC in daylight time, 06:00 in
+// standard time. Daylight saving changes at 2 AM, never at midnight.
+function centralStart(date: string): number {
+  const utc = Date.parse(`${date}T00:00:00Z`);
+  for (const hours of [5, 6]) {
+    const t = utc + hours * 3_600_000;
+    if (ISO_DATE.format(t) === date && ISO_DATE.format(t - 1) !== date) return t;
+  }
+  return utc + 6 * 3_600_000;
+}
+
+// The day after a YYYY-MM-DD date.
+function nextDay(date: string): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10);
+}
+
+// A range from the address, or undefined unless both are real dates and `from` isn't after `to`.
+export function periodOf(from: string | undefined, to: string | undefined): Period | undefined {
+  const real = (date: string | undefined): date is string =>
+    !!date &&
+    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    new Date(`${date}T00:00:00Z`).toISOString().startsWith(date);
+  return real(from) && real(to) && from <= to ? { from, to } : undefined;
+}
+
+// The Central days of the first and last of `messages`, the range holding every one; null for
+// none. A Client with nothing in the last 30 days is pointed to it.
+export function heldPeriod(messages: Message[]): Period | null {
+  if (messages.length === 0) return null;
+  const times = messages.map((m) => m.at.getTime());
+  return {
+    from: ISO_DATE.format(Math.min(...times)),
+    to: ISO_DATE.format(Math.max(...times)),
+  };
+}
+
+// "Jan 5, 2025", a Central day.
+export function dayLabel(date: string): string {
+  return FULL_DATE.format(Date.parse(`${date}T00:00:00Z`));
+}
 
 // The Monday of a moment's Central week, as a day number since 1970-01-01 (a Thursday).
 function mondayOf(date: Date): number {
@@ -95,11 +156,13 @@ export function clientLeads({
   sourceOf,
   now,
   source,
+  period,
 }: {
   messages: Message[];
   sourceOf: (message: Message) => string;
   now: Date;
   source?: string | undefined;
+  period?: Period | undefined;
 }): ClientLeads {
   const byCaller = new Map<string, Message[]>();
   for (const message of messages) {
@@ -108,7 +171,10 @@ export function clientLeads({
     theirs.push(message);
     byCaller.set(key, theirs);
   }
-  const since = now.getTime() - PERIOD_DAYS * DAY_MS;
+  // A range is its days whole; the last 30 days end now, and nothing is later.
+  const since = period ? centralStart(period.from) : now.getTime() - PERIOD_DAYS * DAY_MS;
+  const until = period ? centralStart(nextDay(period.to)) : Infinity;
+  const within = (m: Message) => m.at.getTime() >= since && m.at.getTime() < until;
   const everyone = [...byCaller.entries()].map(([key, theirs]): Lead => {
     const sorted = theirs.sort((a, b) => b.at.getTime() - a.at.getTime());
     return {
@@ -119,12 +185,13 @@ export function clientLeads({
       isNew: sorted.at(-1)!.at.getTime() >= since,
       sentence: sentenceOf(sorted),
       source: sourceOf(sorted[0]!),
+      latest: sorted.find(within) ?? sorted[0]!,
     };
   });
   const theirs = (lead: Lead) => source === undefined || lead.source === source;
   const inPeriod = everyone
-    .filter((lead) => lead.messages[0]!.at.getTime() >= since)
-    .sort((a, b) => b.messages[0]!.at.getTime() - a.messages[0]!.at.getTime());
+    .filter((lead) => within(lead.latest))
+    .sort((a, b) => b.latest.at.getTime() - a.latest.at.getTime());
 
   const sources = new Map<string, { source: string; people: number; neverReached: number }>();
   for (const lead of inPeriod) {
@@ -140,37 +207,59 @@ export function clientLeads({
 
   const days: ClientLeads["days"] = [];
   for (const lead of leads) {
-    const label = DAY.format(lead.messages[0]!.at);
+    const label = DAY.format(lead.latest.at);
     if (days.at(-1)?.label === label) days.at(-1)!.leads.push(lead);
     else days.push({ label, leads: [lead] });
   }
 
-  const thisWeek = mondayOf(now);
-  const weeks = Array.from({ length: WEEKS }, (_, i) => ({
-    label: MONDAY.format(new Date((thisWeek - (WEEKS - 1 - i) * 7) * DAY_MS)),
+  const thisWeek = mondayOf(period ? new Date(until - 1) : now);
+  const count = period ? Math.max(WEEKS, (thisWeek - mondayOf(new Date(since))) / 7 + 1) : WEEKS;
+  const name = period ? FULL_DATE : MONDAY;
+  const weeks = Array.from({ length: count }, (_, i) => ({
+    label: name.format(new Date((thisWeek - (count - 1 - i) * 7) * DAY_MS)),
     calls: 0,
   }));
   // A picked Source's people's calls, whichever number each call came in on, as the list counts
   // them (review of #51). Texts aren't calls.
   const calls = everyone.filter(theirs).flatMap((lead) => lead.messages);
   for (const message of calls.filter((m) => m.channel === "call")) {
-    const i = WEEKS - 1 - (thisWeek - mondayOf(message.at)) / 7;
-    if (i >= 0 && i < WEEKS) weeks[i]!.calls++;
+    const i = count - 1 - (thisWeek - mondayOf(message.at)) / 7;
+    if (i >= 0 && i < count) weeks[i]!.calls++;
   }
 
-  const count = (keep: (lead: Lead) => boolean) => leads.filter(keep).length;
+  const tally = (keep: (lead: Lead) => boolean) => leads.filter(keep).length;
   return {
     leads,
     headline: {
       people: leads.length,
-      new: count((l) => l.isNew),
-      reached: count((l) => l.state === "reached"),
-      followUps: count((l) => l.state === "follow-up"),
-      neverReached: count((l) => l.state === "never-reached"),
+      new: tally((l) => l.isNew),
+      reached: tally((l) => l.state === "reached"),
+      followUps: tally((l) => l.state === "follow-up"),
+      neverReached: tally((l) => l.state === "never-reached"),
     },
     days,
     bySource,
     weeks,
+    period: period
+      ? {
+          ...period,
+          custom: true,
+          label:
+            period.from === period.to
+              ? dayLabel(period.from)
+              : `${dayLabel(period.from)} – ${dayLabel(period.to)}`,
+          inWords:
+            period.from === period.to
+              ? `on ${dayLabel(period.from)}`
+              : `between ${dayLabel(period.from)} and ${dayLabel(period.to)}`,
+        }
+      : {
+          from: ISO_DATE.format(since),
+          to: ISO_DATE.format(now),
+          custom: false,
+          label: `Last ${PERIOD_DAYS} days`,
+          inWords: `in the last ${PERIOD_DAYS} days`,
+        },
   };
 }
 

@@ -1,8 +1,8 @@
-// A Client's view (#28), for analysis: its Leads over the last 30 days, laid out as variant F of
-// #39's prototype (#51). Which Messages are its comes from the CallSling links (#27, "Routing");
-// Messages no link claims wait in Unassigned instead. The picked Source (#32), tab and open Lead
-// are kept in the address, so a view can be linked to and the back button undoes a choice. What
-// feeds the Client sits at the bottom.
+// A Client's view (#28), for analysis: its Leads over the last 30 days, or a range of days, laid
+// out as variant F of #39's prototype (#51). Which Messages are its comes from the CallSling links
+// (#27, "Routing"); Messages no link claims wait in Unassigned instead. The range (review 1 of
+// #239), picked Source (#32), tab and open Lead are kept in the address, so a view can be linked
+// to and the back button undoes a choice. What feeds the Client sits at the bottom.
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
@@ -12,11 +12,12 @@ import { LoadError } from "@/components/message-list";
 import { NotAClient } from "@/components/not-a-client";
 import { errorMessage, useCallSlingCompanies, useClients, useRouting } from "@/hooks/use-routing";
 import type { CallSlingCompany } from "@/lib/clients";
-import { PERIOD_DAYS, clientLeads } from "@/lib/leads";
+import { PERIOD_DAYS, clientLeads, dayLabel, heldPeriod, periodOf } from "@/lib/leads";
 import { FEEDS, feedCounts, type Feed, type FeedCount, type Message } from "@/lib/messages";
 import type { Routing } from "@/lib/routing";
 
-type ClientSearch = { source?: string; tab?: LeadsTab; lead?: string };
+// `from` and `to` are Central days, YYYY-MM-DD, and come only together.
+type ClientSearch = { from?: string; to?: string; source?: string; tab?: LeadsTab; lead?: string };
 
 export const Route = createFileRoute("/_authed/clients/$clientId/")({
   head: () => ({ meta: [{ title: "Leads Dashboard" }] }),
@@ -24,6 +25,8 @@ export const Route = createFileRoute("/_authed/clients/$clientId/")({
   // A value the view doesn't know falls back to the default when the view is worked out.
   validateSearch: (search: Record<string, unknown>): ClientSearch => {
     const out: ClientSearch = {};
+    const period = periodOf(text(search["from"]), text(search["to"]));
+    if (period) Object.assign(out, period);
     const source = text(search["source"]);
     if (source) out.source = source;
     if (search["tab"] === "new" || search["tab"] === "follow-ups") out.tab = search["tab"];
@@ -56,14 +59,15 @@ function ClientView() {
   const now = useNow();
   const view = useMemo(() => {
     if (!routing) return null;
+    const period = search.from && search.to ? { from: search.from, to: search.to } : undefined;
     const work = (source?: string) =>
-      clientLeads({ messages: all, sourceOf: routing.sourceOf, now, source });
+      clientLeads({ messages: all, sourceOf: routing.sourceOf, now, source, period });
     const everyone = work();
     // A Source with nobody in the period (relabelled since, say) shows everyone.
     return everyone.bySource.some((s) => s.source === search.source)
       ? { leads: work(search.source), source: search.source }
       : { leads: everyone, source: undefined };
-  }, [routing, all, search.source, now]);
+  }, [routing, all, search.from, search.to, search.source, now]);
 
   let body: ReactNode;
   if (clients.error) body = <LoadError message={errorMessage(clients.error)} />;
@@ -114,6 +118,8 @@ function ClientView() {
           onTab={(tab) => set({ tab })}
           onOpen={(lead) => set({ lead: lead.key })}
           onClose={() => set({ lead: undefined })}
+          onPeriod={(period) => set({ from: period?.from, to: period?.to })}
+          emptyNote={<HeldNote messages={all} />}
           footer={<WhereFrom messages={all} linked={linked} routing={routing} />}
         />
       </>
@@ -129,7 +135,7 @@ function ClientView() {
       title={client?.name ?? "Client"}
       subtitle={
         <>
-          {`Its Leads, the last ${PERIOD_DAYS} days${names ? ` · CallSling: ${names}` : ""}`}
+          {`Its Leads, ${view?.leads.period.custom ? view.leads.period.label : `the last ${PERIOD_DAYS} days`}${names ? ` · CallSling: ${names}` : ""}`}
           {client?.flag && <ClientFlag flag={client.flag} />}
         </>
       }
@@ -147,6 +153,31 @@ function useNow(): Date {
     return () => clearInterval(timer);
   }, []);
   return now;
+}
+
+// Under a list with nobody in the period: the days this Client's calls and texts run over, linked
+// as a range, so a Client whose calls are all older (Oak Point's, from 2025) is found.
+function HeldNote({ messages }: { messages: Message[] }) {
+  const held = heldPeriod(messages);
+  if (!held) return null;
+  const n = messages.length;
+  return (
+    <p>
+      The app holds {n} {n === 1 ? "call or text" : "calls and texts"} for it,{" "}
+      {held.from === held.to
+        ? `on ${dayLabel(held.from)}`
+        : `from ${dayLabel(held.from)} to ${dayLabel(held.to)}`}
+      .{" "}
+      <Link
+        from={Route.fullPath}
+        to="."
+        search={(prev) => ({ ...prev, ...held })}
+        className="font-medium text-zinc-700 underline underline-offset-2 hover:text-zinc-900"
+      >
+        Show {n === 1 ? "it" : "them"}
+      </Link>
+    </p>
+  );
 }
 
 // Where the calls and texts come from: how many came in through each feed (#68, #70), and what

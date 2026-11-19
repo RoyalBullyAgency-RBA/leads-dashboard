@@ -15,12 +15,12 @@ import { useState, type ReactNode } from "react";
 import { CallRecording } from "@/components/call-recording";
 import { TextBody, VersionList } from "@/components/message-list";
 import {
-  PERIOD_DAYS,
   kindOf,
   type CallKind,
   type ClientLeads,
   type Lead,
   type LeadState,
+  type Period,
 } from "@/lib/leads";
 import {
   formatCentral,
@@ -56,6 +56,8 @@ export function ClientLeadsView({
   onTab,
   onOpen,
   onClose,
+  onPeriod,
+  emptyNote,
   footer,
 }: {
   view: ClientLeads;
@@ -70,23 +72,41 @@ export function ClientLeadsView({
   onTab: (tab: LeadsTab | undefined) => void;
   onOpen: (lead: Lead) => void;
   onClose: () => void;
+  // A range picked, or undefined for the last 30 days again; the page keeps it in the address.
+  onPeriod: (period: Period | undefined) => void;
+  // Under a list with nobody in the period: where this Client's calls are.
+  emptyNote?: ReactNode;
   footer: ReactNode;
 }) {
   return (
     <div className="-mx-4 -my-8 md:-mx-8">
-      <HeadlineBand view={view} source={source} />
+      <HeadlineBand view={view} source={source} onPeriod={onPeriod} />
       <div className="space-y-6 bg-zinc-100 px-4 py-6 md:px-8">
         <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-          <Panel title="Calls per week" note="Last 26 weeks">
-            <WeekBars weeks={view.weeks} />
+          <Panel
+            title="Calls per week"
+            note={
+              view.period.custom
+                ? `${view.weeks.length} weeks to ${view.weeks.at(-1)!.label}`
+                : "Last 26 weeks"
+            }
+          >
+            <WeekBars weeks={view.weeks} custom={view.period.custom} />
           </Panel>
-          <Panel title="People by Source" note={`Last ${PERIOD_DAYS} days`}>
+          <Panel title="People by Source" note={view.period.label}>
             <SourcePicker view={view} source={source} onSource={onSource} />
           </Panel>
         </div>
 
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-          <LeadList view={view} tab={tab} openKey={open?.key} onTab={onTab} onOpen={onOpen} />
+          <LeadList
+            view={view}
+            tab={tab}
+            openKey={open?.key}
+            onTab={onTab}
+            onOpen={onOpen}
+            emptyNote={emptyNote}
+          />
           {open && (
             <div className={cn(!openChosen && "hidden lg:block")}>
               {/* Keyed, so a Lead opens with every call shown whatever the last one had. */}
@@ -101,7 +121,15 @@ export function ClientLeadsView({
   );
 }
 
-function HeadlineBand({ view, source }: { view: ClientLeads; source: string | undefined }) {
+function HeadlineBand({
+  view,
+  source,
+  onPeriod,
+}: {
+  view: ClientLeads;
+  source: string | undefined;
+  onPeriod: (period: Period | undefined) => void;
+}) {
   const { headline } = view;
   const pct = (n: number) => (headline.people ? Math.round((n / headline.people) * 100) : 0);
   const counts: Record<LeadState, number> = {
@@ -110,11 +138,17 @@ function HeadlineBand({ view, source }: { view: ClientLeads; source: string | un
     "never-reached": headline.neverReached,
   };
   return (
-    <section aria-label="Last 30 days" className="bg-zinc-900 px-4 pb-7 pt-6 text-white md:px-8">
-      <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
-        Last {PERIOD_DAYS} days{source ? ` · ${source}` : ""} · did the people who called or texted
-        get reached?
-      </p>
+    <section
+      aria-label={view.period.label}
+      className="bg-zinc-900 px-4 pb-7 pt-6 text-white md:px-8"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
+          {view.period.label}
+          {source ? ` · ${source}` : ""} · did the people who called or texted get reached?
+        </p>
+        <PeriodPicker period={view.period} onPeriod={onPeriod} />
+      </div>
       <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile
           label="People who called or texted"
@@ -206,7 +240,57 @@ export function Panel({
   );
 }
 
-function WeekBars({ weeks }: { weeks: ClientLeads["weeks"] }) {
+// Two Central days, from and to, each changing the range at once; the last 30 days' own days
+// show until one is picked.
+function PeriodPicker({
+  period,
+  onPeriod,
+}: {
+  period: ClientLeads["period"];
+  onPeriod: (period: Period | undefined) => void;
+}) {
+  const pick = (change: Partial<Period>) => {
+    const next = { from: period.from, to: period.to, ...change };
+    if (next.from && next.to && next.from <= next.to) onPeriod(next);
+  };
+  const input =
+    "rounded-md bg-zinc-800 px-2 py-1 text-sm tabular-nums text-white ring-1 ring-inset ring-zinc-700 [color-scheme:dark]";
+  return (
+    <div role="group" aria-label="Dates" className="flex flex-wrap items-center gap-2 text-xs">
+      <label className="flex items-center gap-1.5 text-zinc-400">
+        From
+        <input
+          type="date"
+          value={period.from}
+          max={period.to}
+          onChange={(e) => pick({ from: e.target.value })}
+          className={input}
+        />
+      </label>
+      <label className="flex items-center gap-1.5 text-zinc-400">
+        To
+        <input
+          type="date"
+          value={period.to}
+          min={period.from}
+          onChange={(e) => pick({ to: e.target.value })}
+          className={input}
+        />
+      </label>
+      {period.custom && (
+        <button
+          type="button"
+          onClick={() => onPeriod(undefined)}
+          className="rounded-md px-2 py-1 text-sm font-medium text-zinc-200 underline underline-offset-2 hover:text-white"
+        >
+          Last 30 days
+        </button>
+      )}
+    </div>
+  );
+}
+
+function WeekBars({ weeks, custom }: { weeks: ClientLeads["weeks"]; custom: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...weeks.map((w) => w.calls));
   const shown = hover ?? weeks.length - 1;
@@ -219,7 +303,7 @@ function WeekBars({ weeks }: { weeks: ClientLeads["weeks"] }) {
       <div className="mt-3 flex h-40 items-end gap-0.5 border-b border-zinc-300">
         {weeks.map((w, i) => (
           <button
-            key={w.label}
+            key={i}
             type="button"
             aria-label={`Week of ${w.label}: ${w.calls} calls`}
             onMouseEnter={() => setHover(i)}
@@ -237,7 +321,7 @@ function WeekBars({ weeks }: { weeks: ClientLeads["weeks"] }) {
       </div>
       <div className="mt-1 flex justify-between text-xs text-zinc-500">
         <span>{weeks[0]!.label}</span>
-        <span>This week</span>
+        <span>{custom ? weeks.at(-1)!.label : "This week"}</span>
       </div>
     </div>
   );
@@ -300,12 +384,14 @@ function LeadList({
   openKey,
   onTab,
   onOpen,
+  emptyNote,
 }: {
   view: ClientLeads;
   tab: LeadsTab | undefined;
   openKey: string | undefined;
   onTab: (tab: LeadsTab | undefined) => void;
   onOpen: (lead: Lead) => void;
+  emptyNote: ReactNode;
 }) {
   const keep = (lead: Lead) =>
     tab === "new" ? lead.isNew : tab === "follow-ups" ? lead.state === "follow-up" : true;
@@ -333,7 +419,7 @@ function LeadList({
       className="overflow-hidden rounded-xl border border-zinc-300 bg-white shadow-sm"
     >
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-5 py-3">
-        <h2 className="font-semibold tracking-tight">Last {PERIOD_DAYS} days, latest first</h2>
+        <h2 className="font-semibold tracking-tight">{view.period.label}, latest first</h2>
         <div role="tablist" className="flex rounded-lg bg-zinc-200 p-0.5">
           {tabButton(undefined, "All leads", view.headline.people)}
           {tabButton("new", "New leads", view.headline.new)}
@@ -358,11 +444,12 @@ function LeadList({
         </div>
       ))}
       {days.length === 0 && (
-        <p className="p-8 text-center text-sm text-zinc-500">
-          {view.headline.people === 0
-            ? `Nobody called in the last ${PERIOD_DAYS} days.`
-            : "Nobody here."}
-        </p>
+        <div className="p-8 text-center text-sm text-zinc-500">
+          <p>
+            {view.headline.people === 0 ? `Nobody called ${view.period.inWords}.` : "Nobody here."}
+          </p>
+          {view.headline.people === 0 && emptyNote && <div className="mt-2">{emptyNote}</div>}
+        </div>
       )}
     </section>
   );
@@ -407,7 +494,7 @@ function LeadRow({ lead, open, onOpen }: { lead: Lead; open: boolean; onOpen: ()
       >
         <span className="flex items-center gap-3">
           <span className="w-16 shrink-0 text-xs tabular-nums text-zinc-500">
-            {TIME.format(lead.messages[0]!.at)}
+            {TIME.format(lead.latest.at)}
           </span>
           <span className="font-semibold tabular-nums">{formatPhone(lead.callerNumber)}</span>
           <StateChip state={lead.state} />

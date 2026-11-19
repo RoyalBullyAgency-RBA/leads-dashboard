@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clientLeads } from "@/lib/leads";
+import { clientLeads, heldPeriod, periodOf, type Period } from "@/lib/leads";
 import { toMessages, type Message } from "@/lib/messages";
 import type { StoredApiRow } from "@/lib/callsling";
 import { apiRow, apiTextPayload, callPayload, delivery } from "./fixtures/deliveries";
@@ -54,7 +54,11 @@ function text(sender: string, daysAgo: number): StoredApiRow {
   );
 }
 
-function leadsFrom(stored: (ReturnType<typeof call> | StoredApiRow)[], source?: string) {
+function leadsFrom(
+  stored: (ReturnType<typeof call> | StoredApiRow)[],
+  source?: string,
+  period?: Period,
+) {
   const deliveries = stored.filter((s): s is ReturnType<typeof call> => !("kind" in s));
   const apiRows = stored.filter((s): s is StoredApiRow => "kind" in s);
   return clientLeads({
@@ -62,8 +66,13 @@ function leadsFrom(stored: (ReturnType<typeof call> | StoredApiRow)[], source?: 
     sourceOf,
     now: NOW,
     source,
+    period,
   });
 }
+
+// One stored call, made up, at a moment given in UTC.
+const callAt = (caller: string, at: string, status = "completed") =>
+  call(caller, (NOW.getTime() - Date.parse(at)) / DAY, status);
 
 const A = "+15550100001";
 const B = "+15550100002";
@@ -339,6 +348,108 @@ describe("clientLeads", () => {
       const view = leadsFrom([call(A, 0.1), text(A, 0.2), text(B, 0.3)]);
 
       expect(view.weeks.at(-1)).toEqual({ label: "Oct 19", calls: 1 });
+    });
+  });
+
+  // Review 1 of #239 (F1): a Client whose calls are all from 2025 is browsed by range.
+  describe("a date range", () => {
+    const C = "+15550100003";
+    const D = "+15550100004";
+    const JANUARY: Period = { from: "2025-01-05", to: "2025-01-31" };
+
+    it("lists the Leads with a call between two Central days, both whole, by their latest in it", () => {
+      const view = leadsFrom(
+        [
+          // 7:39 AM Central on Jan 5, and again this month.
+          callAt(A, "2025-01-05T13:39:00Z"),
+          callAt(A, "2026-10-15T14:00:00Z"),
+          // 11:30 PM Central on Jan 31, already February in UTC: in the range.
+          callAt(B, "2025-02-01T05:30:00Z", "missed"),
+          // 12:30 AM Central on Feb 1, and 11:59 PM on Jan 4: outside it.
+          callAt(C, "2025-02-01T06:30:00Z"),
+          callAt(D, "2025-01-05T05:59:00Z"),
+        ],
+        undefined,
+        JANUARY,
+      );
+
+      expect(view.leads.map((l) => l.callerNumber)).toEqual([B, A]);
+      expect(view.days.map((d) => d.label)).toEqual(["Friday, January 31", "Sunday, January 5"]);
+      // Placed by its Jan 5 call, holding every call the app has from it.
+      expect(view.leads[1]!.latest.at.toISOString()).toBe("2025-01-05T13:39:00.000Z");
+      expect(view.leads[1]!.messages).toHaveLength(2);
+      expect(view.headline).toMatchObject({ people: 2, new: 2, neverReached: 1 });
+      expect(view.period).toEqual({
+        ...JANUARY,
+        custom: true,
+        label: "Jan 5, 2025 – Jan 31, 2025",
+        inWords: "between Jan 5, 2025 and Jan 31, 2025",
+      });
+    });
+
+    it("counts calls per week for the 26 weeks ending with the range's last, named with the year", () => {
+      const view = leadsFrom(
+        [callAt(A, "2025-01-05T13:39:00Z"), callAt(B, "2025-02-01T05:30:00Z")],
+        undefined,
+        JANUARY,
+      );
+
+      expect(view.weeks).toHaveLength(26);
+      expect(view.weeks.slice(-2)).toEqual([
+        { label: "Jan 20, 2025", calls: 0 },
+        { label: "Jan 27, 2025", calls: 1 },
+      ]);
+      expect(view.weeks.find((w) => w.label === "Dec 30, 2024")).toEqual({
+        label: "Dec 30, 2024",
+        calls: 1,
+      });
+    });
+
+    it("goes back to a longer range's first week, so none of its calls is left off", () => {
+      const view = leadsFrom(
+        [callAt(A, "2025-01-05T13:39:00Z"), callAt(B, "2025-12-01T14:15:00Z")],
+        undefined,
+        { from: "2025-01-05", to: "2025-12-01" },
+      );
+
+      // Dec 30, 2024 (the Monday of Jan 5) to Dec 1, 2025.
+      expect(view.weeks).toHaveLength(49);
+      expect(view.weeks[0]).toEqual({ label: "Dec 30, 2024", calls: 1 });
+      expect(view.weeks.at(-1)).toEqual({ label: "Dec 1, 2025", calls: 1 });
+    });
+
+    it("is the last 30 days with none, named as before", () => {
+      const view = leadsFrom([call(A, 2)]);
+
+      expect(view.period).toEqual({
+        from: "2026-09-20",
+        to: "2026-10-20",
+        custom: false,
+        label: "Last 30 days",
+        inWords: "in the last 30 days",
+      });
+    });
+
+    it("takes a range from the address only when both are real dates in order", () => {
+      expect(periodOf("2025-01-05", "2025-01-31")).toEqual(JANUARY);
+      expect(periodOf("2025-01-05", "2025-01-05")).toEqual({
+        from: "2025-01-05",
+        to: "2025-01-05",
+      });
+      expect(periodOf("2025-01-31", "2025-01-05")).toBeUndefined();
+      expect(periodOf("2025-02-30", "2025-03-01")).toBeUndefined();
+      expect(periodOf("2025-1-5", "2025-01-31")).toBeUndefined();
+      expect(periodOf("2025-01-05", undefined)).toBeUndefined();
+    });
+
+    it("names the Central days holding every Message, for a Client with none lately", () => {
+      const { messages } = toMessages(
+        [callAt(A, "2025-01-05T13:39:00Z"), callAt(B, "2026-01-01T05:30:00Z")],
+        [],
+      );
+
+      expect(heldPeriod(messages)).toEqual({ from: "2025-01-05", to: "2025-12-31" });
+      expect(heldPeriod([])).toBeNull();
     });
   });
 });
