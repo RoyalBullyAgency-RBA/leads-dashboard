@@ -129,19 +129,22 @@ test("a Client's view shows calls read from CallSling's API, back to before the 
   await expect(rows.nth(1)).toContainText("(555) 010-0501");
   await expect(rows.nth(1)).toContainText("Called 2 times since Nov 20");
 
-  // Where the calls come from: each feed's calls, the one in both counted in each.
+  // The thread runs oldest first (#174).
+  await rows.nth(1).click();
+  const calls = leadPanel(page).getByRole("listitem");
+  await expect(calls).toHaveCount(2);
+  await expect(calls.nth(0)).toContainText("Nov 20, 9:15 AM");
+  await expect(calls.nth(1)).toContainText("Oct 15, 10:00 AM");
+
+  // Where the calls come from, on the Client's CallSling page since #174: each feed's calls, the
+  // one in both counted in each.
+  await page.getByRole("navigation").getByRole("link", { name: "CallSling" }).click();
   await expect(page.getByText("1 call came in through CallSling's webhook.")).toBeVisible();
   await expect(
     page.getByText("3 calls were read from CallSling's API for the history copy."),
   ).toBeVisible();
   await expect(page.getByText("A call or text that came through more than one")).toBeVisible();
   await shot(page, "1-client-view", page.getByText("1 call came in"));
-
-  await rows.nth(1).click();
-  const calls = leadPanel(page).getByRole("listitem");
-  await expect(calls).toHaveCount(2);
-  await expect(calls.nth(0)).toContainText("Oct 15, 10:00 AM");
-  await expect(calls.nth(1)).toContainText("Nov 20, 9:15 AM");
 });
 
 test("a call both feeds hold shows once, as the API has it, with the webhook's version kept", async ({

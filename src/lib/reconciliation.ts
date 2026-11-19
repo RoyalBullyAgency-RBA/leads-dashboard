@@ -83,7 +83,7 @@ export function reconcile({
 }): Reconciliation {
   const people = new Map<string, Person>();
   for (const lead of leads) {
-    const number = lead.callerNumber && phoneMatchDigits(lead.callerNumber);
+    const number = lead.phoneNumber && phoneMatchDigits(lead.phoneNumber);
     if (!number) continue;
     const person = people.get(number);
     if (!person) people.set(number, { leads: [lead], first: firstOf(lead) });

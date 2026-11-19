@@ -1,8 +1,21 @@
 // #28: Clients, the Client switcher and a Client's view, over stored CallSling calls (#23), with
 // the details alongside. Screenshots go to .scratch/leads-dashboard/screens/28/ for the ticket.
 import { expect, test } from "@playwright/test";
-import { CLIENT_IDS, FLYING_COW_CALLSLING, fakeDelivery, signedInWith } from "./fake-backend";
-import { leadRows, leadPanel, screenshots, switcher } from "./helpers";
+import {
+  CLIENT_IDS,
+  FLYING_COW_CALLSLING,
+  fakeDelivery,
+  seededClients,
+  signedInWith,
+} from "./fake-backend";
+import {
+  leadRows,
+  leadPanel,
+  screenshots,
+  switcher,
+  switcherOption,
+  switcherOptions,
+} from "./helpers";
 
 // The real `user.call` delivery of 2026-10-17 as stored, with the other party's number replaced.
 const realCall = {
@@ -120,7 +133,9 @@ test("the old messages address lands on the agency Clients list", async ({ page 
   await expect(page.locator("h1")).toHaveText("Clients");
 });
 
-test("the switcher lists Agency, then every Client alphabetically, and opens a Client's view", async ({
+// #174: a combobox listing Agency, then every Client with a connection alphabetically; one with
+// none (SVI and the Facade email Clients here) is left out.
+test("the switcher lists Agency, then every connected Client alphabetically, and opens a Client's view", async ({
   page,
 }) => {
   await signedInWith(page, mixed);
@@ -128,9 +143,8 @@ test("the switcher lists Agency, then every Client alphabetically, and opens a C
   await expect(page.locator("tbody tr")).toHaveCount(15);
 
   await switcher(page).click();
-  await expect(page.getByRole("menuitem")).toHaveText([
+  await expect(switcherOptions(page)).toHaveText([
     /^Agency/,
-    /Adventure Rhyme$/,
     /Anderson Plumbing$/,
     /Art Electric & HVAC$/,
     /Drainiacz$/,
@@ -139,16 +153,22 @@ test("the switcher lists Agency, then every Client alphabetically, and opens a C
     /Mobile Monkeys Garage$/,
     /North Dallas Roofing$/,
     /Nu Sunn$/,
-    /Omerta Tattoo$/,
     /RoyalBully Agency$/,
-    /SVI Insurance Group$/,
-    /The Wedge$/,
     /Trake Construction$/,
-    /Trinity Hearing$/,
   ]);
+  // No Inactive group while every Client is active (#109).
+  await expect(page.getByText("Inactive", { exact: true })).toHaveCount(0);
   await shot(page, "2-switcher");
 
-  await page.getByRole("menuitem", { name: /Flying Cow Roofing/ }).click();
+  // Typing a few letters narrows it.
+  await page.getByPlaceholder("Type a Client's name…").fill("roof");
+  await expect(switcherOptions(page)).toHaveText([
+    /Flying Cow Roofing$/,
+    /Johns Roofing$/,
+    /North Dallas Roofing$/,
+  ]);
+  await screenshots(174)(page, "1-switcher-typed");
+  await switcherOption(page, /Flying Cow Roofing/).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${CLIENT_IDS.flyingCow}$`));
   await expect(page.locator("h1")).toHaveText("Flying Cow Roofing");
   await expect(switcher(page)).toContainText("Flying Cow Roofing");
@@ -160,10 +180,41 @@ test("the switcher lists Agency, then every Client alphabetically, and opens a C
   await shot(page, "3-client-view");
 
   await switcher(page).click();
-  await page.getByRole("menuitem", { name: /^Agency/ }).click();
+  await switcherOption(page, /^Agency/).click();
   await expect(page).toHaveURL(/\/clients$/);
   await page.goBack();
   await expect(page.locator("h1")).toHaveText("Flying Cow Roofing");
+});
+
+// #174 stories 10–12, over #109's flag: a connected Client marked inactive goes in the Inactive
+// group at the bottom, still filtered by typing and still opens its view. One with no connection
+// (SVI) stays out, inactive or not.
+test("the switcher lists connected inactive Clients in their own group at the bottom", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 }); // the whole Inactive group in the shot
+  const inactive = new Set<string>([CLIENT_IDS.johns, CLIENT_IDS.drainiacz, CLIENT_IDS.svi]);
+  await signedInWith(page, mixed, {
+    clients: seededClients().map((c) => (inactive.has(c.id) ? { ...c, active: false } : c)),
+  });
+  await page.goto("/clients");
+
+  await switcher(page).click();
+  const inactiveGroup = page.getByRole("dialog").getByRole("group", { name: "Inactive" });
+  await expect(inactiveGroup.getByRole("option")).toHaveText([/Drainiacz$/, /Johns Roofing$/]);
+  await expect(switcherOptions(page).last()).toHaveText(/Johns Roofing$/);
+  await expect(switcherOption(page, /SVI/)).toHaveCount(0);
+  await screenshots(174)(page, "5-switcher-inactive");
+
+  await page.getByPlaceholder("Type a Client's name…").fill("roof");
+  await expect(switcherOptions(page)).toHaveText([
+    /Flying Cow Roofing$/,
+    /North Dallas Roofing$/,
+    /Johns Roofing$/,
+  ]);
+  await switcherOption(page, /Johns Roofing/).click();
+  await expect(page).toHaveURL(new RegExp(`/clients/${CLIENT_IDS.johns}$`));
+  await expect(page.locator("h1")).toHaveText("Johns Roofing");
 });
 
 test("a Client's view shows the real call once, with everything CallSling sent", async ({
@@ -227,7 +278,7 @@ test("on a phone, the switcher still opens a Client's view", async ({ page }) =>
   await shot(page, "6-phone-agency");
 
   await switcher(page).click();
-  await page.getByRole("menuitem", { name: /Flying Cow Roofing/ }).click();
+  await switcherOption(page, /Flying Cow Roofing/).click();
   await expect(page.locator("h1")).toHaveText("Flying Cow Roofing");
   await expect(leadRows(page)).toHaveCount(1);
   await shot(page, "7-phone-client-view");
@@ -242,7 +293,7 @@ test("more than one page of deliveries all show", async ({ page }) => {
     ),
   );
   await signedInWith(page, many);
-  await page.goto(`/clients/${CLIENT_IDS.royalBully}`);
+  await page.goto(`/clients/${CLIENT_IDS.royalBully}/callsling`);
 
   await expect(page.getByText("1001 calls came in through CallSling's webhook.")).toBeVisible();
 });

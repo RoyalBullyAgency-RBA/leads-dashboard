@@ -131,7 +131,13 @@ function jobs({ mainPhoneOnly }) {
 }
 
 function run(label, calls, jobRows, expected) {
-  const leads = everyLead({ messages: calls, sourceOf: () => "CallSling", now: new Date() });
+  // Every audit call is inbound, so no number needs telling apart as ours.
+  const leads = everyLead({
+    messages: calls,
+    sourceOf: () => "CallSling",
+    isOurs: () => false,
+    now: new Date(),
+  });
   const { overall, byStatus } = reconcile({ leads, jobs: jobRows }).totals;
   const result = `${overall.jobs} Jobs, ${formatDollars(overall.amountCents)}`;
   const ok = expected === undefined ? "" : result === expected ? "  ok" : `  EXPECTED ${expected}`;

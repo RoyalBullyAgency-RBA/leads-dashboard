@@ -40,7 +40,8 @@ const SOURCES: Record<string, string> = {
   "+15550000901": "Google Business Profile",
 };
 const sourceOf = (m: Message) => SOURCES[m.trackingNumber ?? ""] ?? "None";
-const leadsOf = (messages: Message[]) => everyLead({ messages, sourceOf, now: NOW });
+const isOurs = (n: string) => n in SOURCES;
+const leadsOf = (messages: Message[]) => everyLead({ messages, sourceOf, isOurs, now: NOW });
 
 function phone(kind: JobPhone["kind"], given: string): JobPhone {
   return { kind, given, tenDigits: phoneMatchDigits(given) };

@@ -3,11 +3,14 @@
 // .scratch/leads-dashboard/screens/29/ for the ticket.
 import { expect, test } from "@playwright/test";
 import { CLIENT_IDS, seededClients, signedInWith } from "./fake-backend";
-import { screenshots, switcher } from "./helpers";
+import { screenshots, switcher, switcherOption } from "./helpers";
 
 const shot = screenshots(29);
 
-test("adding a Client puts it in the list and the switcher", async ({ page }) => {
+// A Client with no connection is left out of the switcher (#174, story 5).
+test("adding a Client puts it in the list, and not in the switcher until it is connected", async ({
+  page,
+}) => {
   const backend = await signedInWith(page, []);
   await page.goto("/clients");
   await expect(page.locator("tbody tr")).toHaveCount(15);
@@ -27,13 +30,13 @@ test("adding a Client puts it in the list and the switcher", async ({ page }) =>
     ]);
 
   await switcher(page).click();
-  await expect(page.getByRole("menuitem", { name: /Lone Star Gutters$/ })).toBeVisible();
-  await shot(page, "2-added-in-switcher");
+  await expect(switcherOption(page, /Flying Cow Roofing/)).toBeVisible();
+  await expect(switcherOption(page, /Lone Star Gutters/)).toHaveCount(0);
 });
 
 // #54: the Clients with Facade email work that CallSling's seed left out. Home Base Roofing is
 // North Dallas Roofing (checked on #54), so it isn't one of them.
-test("the Clients with Facade email work are in the list and the switcher, each with a config page", async ({
+test("the Clients with Facade email work are in the list, each with a config page, but not yet in the switcher", async ({
   page,
 }) => {
   await signedInWith(page, []);
@@ -47,7 +50,8 @@ test("the Clients with Facade email work are in the list and the switcher, each 
       "None connected",
     );
     await switcher(page).click();
-    await expect(page.getByRole("menuitem", { name: new RegExp(`${name}$`) })).toBeVisible();
+    await expect(switcherOption(page, /Flying Cow Roofing/)).toBeVisible();
+    await expect(switcherOption(page, new RegExp(name))).toHaveCount(0);
     await page.keyboard.press("Escape");
 
     await page.getByRole("link", { name: `Config of ${name}` }).click();
@@ -128,7 +132,7 @@ test("renaming a Client on the list updates the list, the switcher and its view"
     ]);
 
   await switcher(page).click();
-  await page.getByRole("menuitem", { name: /John's Roofing$/ }).click();
+  await switcherOption(page, /John's Roofing/).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${CLIENT_IDS.johns}$`));
   await expect(page.locator("h1")).toHaveText("John's Roofing");
   await expect(switcher(page)).toContainText("John's Roofing");
