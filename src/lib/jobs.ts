@@ -94,8 +94,11 @@ export function readJobs(stored: StoredJob[]): ClientJob[] {
     const key = JSON.stringify([row.client_id, row.jobs_crm, row.crm_job_id]);
     byJob.set(key, [...(byJob.get(key) ?? []), row]);
   }
+  // To the microsecond the database keeps, which a Date would cut to the millisecond (review 1 of
+  // #242, F3).
   const newestFirst = (a: StoredJob, b: StoredJob) =>
-    Date.parse(b.read_at) - Date.parse(a.read_at) || b.stored_at.localeCompare(a.stored_at);
+    compare(exactInstant(b.read_at), exactInstant(a.read_at)) ||
+    compare(exactInstant(b.stored_at), exactInstant(a.stored_at));
   return [...byJob.values()]
     .map((versions) => {
       const reads = versions.sort(newestFirst).map(readJob);
@@ -106,6 +109,39 @@ export function readJobs(stored: StoredJob[]): ClientJob[] {
         (b.job.createdAt?.getTime() ?? -Infinity) - (a.job.createdAt?.getTime() ?? -Infinity) ||
         a.job.crmJobId.localeCompare(b.job.crmJobId),
     );
+}
+
+const compare = (a: bigint, b: bigint) => (a > b ? 1 : a < b ? -1 : 0);
+
+const TIMESTAMP =
+  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(?:(Z)|([+-])(\d{2})(?::?(\d{2}))?)$/i;
+
+// A timestamp with its zone, as the database or a CRM writes it, as nanoseconds since 1970 UTC,
+// with every digit given kept. Read from its digits, never through a Date, so two reads in the
+// same millisecond still compare.
+export function exactInstant(timestamp: string): bigint {
+  const parts = TIMESTAMP.exec(timestamp);
+  if (!parts) throw new Error(`Not a timestamp with its zone: ${timestamp}`);
+  const [, y, mo, d, h, mi, sec, fraction = "", , sign, zoneHours = "0", zoneMinutes = "0"] = parts;
+  const offsetMinutes = (sign === "-" ? -1 : 1) * (Number(zoneHours) * 60 + Number(zoneMinutes));
+  const seconds =
+    daysSince1970(Number(y), Number(mo), Number(d)) * 86400 +
+    Number(h) * 3600 +
+    Number(mi) * 60 +
+    Number(sec) -
+    offsetMinutes * 60;
+  return BigInt(seconds) * 1_000_000_000n + BigInt(fraction.padEnd(9, "0"));
+}
+
+// Days from 1970-01-01 to a day of the Gregorian calendar (Howard Hinnant's days_from_civil).
+function daysSince1970(year: number, month: number, day: number): number {
+  const y = month <= 2 ? year - 1 : year;
+  const era = Math.floor(y / 400);
+  const yearOfEra = y - era * 400;
+  const dayOfYear = Math.floor((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) + day - 1;
+  const dayOfEra =
+    yearOfEra * 365 + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100) + dayOfYear;
+  return era * 146097 + dayOfEra - 719468;
 }
 
 // A Housecall Pro API job: `customer` holds the name, numbers and email, amounts are cents.
