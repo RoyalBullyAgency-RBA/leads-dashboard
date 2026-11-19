@@ -2,7 +2,7 @@
 // were reached, and what happened, worked out from the Client's Messages so the page only lays it
 // out. A Lead is one phone number, whether it called or texted (#39; #64, story 45):
 // Messages merge only when that is certain, so a call with no caller number is a Lead of its own.
-import { formatDuration, type Message } from "@/lib/messages";
+import { formatDuration, type Message } from "./messages.ts";
 
 // CallSling's own statuses, read as three kinds. Its values are mixed in case, and an empty or
 // unrecognised one is "unknown": counted as a call, but neither answered nor missed.
@@ -101,26 +101,8 @@ export function clientLeads({
   now: Date;
   source?: string | undefined;
 }): ClientLeads {
-  const byCaller = new Map<string, Message[]>();
-  for (const message of messages) {
-    const key = message.callerNumber ?? message.key;
-    const theirs = byCaller.get(key) ?? [];
-    theirs.push(message);
-    byCaller.set(key, theirs);
-  }
   const since = now.getTime() - PERIOD_DAYS * DAY_MS;
-  const everyone = [...byCaller.entries()].map(([key, theirs]): Lead => {
-    const sorted = theirs.sort((a, b) => b.at.getTime() - a.at.getTime());
-    return {
-      key,
-      callerNumber: sorted[0]!.callerNumber,
-      messages: sorted,
-      state: stateOf(sorted),
-      isNew: sorted.at(-1)!.at.getTime() >= since,
-      sentence: sentenceOf(sorted),
-      source: sourceOf(sorted[0]!),
-    };
-  });
+  const everyone = everyLead({ messages, sourceOf, now });
   const theirs = (lead: Lead) => source === undefined || lead.source === source;
   const inPeriod = everyone
     .filter((lead) => lead.messages[0]!.at.getTime() >= since)
@@ -172,6 +154,39 @@ export function clientLeads({
     bySource,
     weeks,
   };
+}
+
+// Every Lead the Client's Messages make, whenever they called or texted, in no particular order:
+// the period's are clientLeads', and matching Jobs to Leads (src/lib/reconciliation.ts) takes all.
+export function everyLead({
+  messages,
+  sourceOf,
+  now,
+}: {
+  messages: Message[];
+  sourceOf: (message: Message) => string;
+  now: Date;
+}): Lead[] {
+  const byCaller = new Map<string, Message[]>();
+  for (const message of messages) {
+    const key = message.callerNumber ?? message.key;
+    const theirs = byCaller.get(key) ?? [];
+    theirs.push(message);
+    byCaller.set(key, theirs);
+  }
+  const since = now.getTime() - PERIOD_DAYS * DAY_MS;
+  return [...byCaller.entries()].map(([key, theirs]): Lead => {
+    const sorted = theirs.sort((a, b) => b.at.getTime() - a.at.getTime());
+    return {
+      key,
+      callerNumber: sorted[0]!.callerNumber,
+      messages: sorted,
+      state: stateOf(sorted),
+      isNew: sorted.at(-1)!.at.getTime() >= since,
+      sentence: sentenceOf(sorted),
+      source: sourceOf(sorted[0]!),
+    };
+  });
 }
 
 // `messages` newest first.
