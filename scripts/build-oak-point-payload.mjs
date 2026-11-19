@@ -24,7 +24,9 @@ if ("problems" in result) {
 
 const out = join(folder, "oak-point-payload.json");
 writeFileSync(out, JSON.stringify(result.rows), "utf8");
-console.log(`${copy.rows.length} rows in the copy, ${result.rows.length} distinct calls, written to ${out}.`);
+console.log(
+  `${copy.rows.length} rows in the copy, ${result.rows.length} distinct calls, written to ${out}.`,
+);
 console.log(`Calls from ${result.first} to ${result.last} (CallSling's wall time).`);
 for (const [number, calls] of Object.entries(result.byNumber).sort())
   console.log(`  tracking number ${number}: ${calls} calls`);

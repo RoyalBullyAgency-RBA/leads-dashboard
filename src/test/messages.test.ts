@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { FEED_LABEL, feedCounts, feedsOf, formatCentral, toMessages, wallTimeIn } from "@/lib/messages";
+import {
+  FEED_LABEL,
+  feedCounts,
+  feedsOf,
+  formatCentral,
+  toMessages,
+  wallTimeIn,
+} from "@/lib/messages";
 import {
   apiCallPayload,
   apiTextPayload,
@@ -420,7 +427,10 @@ describe("toMessages from deliveries and API rows together (#68)", () => {
       [],
       [
         apiRow("h1", "call", call),
-        apiRow("o1", "call", jsonbOrder, { feed: "oak-point-copy", readAt: "2025-12-02T13:28:39Z" }),
+        apiRow("o1", "call", jsonbOrder, {
+          feed: "oak-point-copy",
+          readAt: "2025-12-02T13:28:39Z",
+        }),
       ],
     );
 
@@ -438,7 +448,9 @@ describe("toMessages from deliveries and API rows together (#68)", () => {
       history: { calls: 1, texts: 0 },
       "oak-point-copy": { calls: 1, texts: 0 },
     });
-    expect(FEED_LABEL["oak-point-copy"]).toBe("CallSling's API, Oak Point copy from reports.royalbully.com");
+    expect(FEED_LABEL["oak-point-copy"]).toBe(
+      "CallSling's API, Oak Point copy from reports.royalbully.com",
+    );
   });
 });
 

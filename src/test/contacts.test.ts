@@ -395,10 +395,19 @@ describe("configHistory", () => {
 
   // #225: a number given a company linked to this Client, or taken off it.
   it("says when a CallSling number came to the Client or left it", () => {
-    const number = { table_name: "callsling_numbers", row_id: "20170334", field: "callsling_number" };
+    const number = {
+      table_name: "callsling_numbers",
+      row_id: "20170334",
+      field: "callsling_number",
+    };
     const history = configHistory(
       [
-        entry(1, { ...number, change: "added", after: "+15550000601 (Number 20170334)", changed_by: null }),
+        entry(1, {
+          ...number,
+          change: "added",
+          after: "+15550000601 (Number 20170334)",
+          changed_by: null,
+        }),
         entry(2, { ...number, change: "removed", before: "+15550000601 (Number 20170334)" }),
       ],
       FLYING_COW,

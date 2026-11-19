@@ -3427,15 +3427,18 @@ if (failures.length === 0) {
     ];
     const first = await storeCopied(load.slice(0, 2));
     const second = await storeCopied(load.slice(2));
-    if (first + second !== 2) fail(`loading a copy in two chunks stored ${first + second} of 2 new calls`);
-    if ((await callVersions("9922501")) !== 1) fail("a copied call the app already held was stored again");
+    if (first + second !== 2)
+      fail(`loading a copy in two chunks stored ${first + second} of 2 new calls`);
+    if ((await callVersions("9922501")) !== 1)
+      fail("a copied call the app already held was stored again");
     if ((await callVersions("9922502")) !== 1) fail("a call repeated in a copy was stored twice");
     const again = await storeCopied(load);
     if (again !== 0) fail(`loading the same copy again stored ${again}`);
     const feed = await db.query(
       `select feed from public.callsling_api_rows where kind = 'call' and callsling_id = '9922503'`,
     );
-    if (feed.rows[0]?.feed !== "oak-point-copy") fail(`a copied call was stored as ${JSON.stringify(feed.rows)}`);
+    if (feed.rows[0]?.feed !== "oak-point-copy")
+      fail(`a copied call was stored as ${JSON.stringify(feed.rows)}`);
   } catch (error) {
     fail(`loading a copy of calls failed: ${error.message}`);
   }
@@ -3478,7 +3481,9 @@ if (failures.length === 0) {
       )
     ).rows.map((e) => [e.change, e.field, e.before, e.after, e.changed_by].join(" | "));
   try {
-    await db.query(`insert into public.clients (id, name) values ($1, 'Numbers N')`, [numberClient]);
+    await db.query(`insert into public.clients (id, name) values ($1, 'Numbers N')`, [
+      numberClient,
+    ]);
     await db.query(
       `insert into public.callsling_companies (company_id, company_name, client_id)
        values ('9922600', 'Made-up HVAC', $1), ('9922699', 'Unlinked Co', null)`,
@@ -3488,9 +3493,15 @@ if (failures.length === 0) {
       `insert into public.callsling_numbers (tracking_number_id, phone_number, company_id) values
          ('9922601', '+15550000601', null), ('9922602', '+15550000602', '9922600')`,
     );
-    await db.query(`update public.callsling_numbers set company_id = '9922600' where tracking_number_id = '9922601'`);
-    await db.query(`update public.callsling_numbers set source = 'Google Organic' where tracking_number_id = '9922601'`);
-    await db.query(`update public.callsling_numbers set company_id = '9922699' where tracking_number_id = '9922602'`);
+    await db.query(
+      `update public.callsling_numbers set company_id = '9922600' where tracking_number_id = '9922601'`,
+    );
+    await db.query(
+      `update public.callsling_numbers set source = 'Google Organic' where tracking_number_id = '9922601'`,
+    );
+    await db.query(
+      `update public.callsling_numbers set company_id = '9922699' where tracking_number_id = '9922602'`,
+    );
     const got = JSON.stringify(await numberHistory());
     const want = JSON.stringify([
       "added | callsling_number |  | +15550000602 (Number 9922602) | ",

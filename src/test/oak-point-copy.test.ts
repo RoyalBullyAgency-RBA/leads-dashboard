@@ -1,6 +1,10 @@
 // #225: Oak Point's calls as reports.royalbully.com kept them, turned into rows for
 // store_new_callsling_calls. Every row here is made up.
-import { OAK_POINT_FEED, OAK_POINT_NUMBERS, oakPointPayload } from "../../scripts/oak-point-copy.ts";
+import {
+  OAK_POINT_FEED,
+  OAK_POINT_NUMBERS,
+  oakPointPayload,
+} from "../../scripts/oak-point-copy.ts";
 
 function copyRow(callId: number, extra: Record<string, unknown> = {}) {
   // As jsonb keeps it: shortest key first.
