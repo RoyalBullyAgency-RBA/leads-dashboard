@@ -25,8 +25,8 @@ merge:
   Check a new or changed function with the method and response its handler defines: for example,
   `callsling-webhook` answers GET with 200 `CallSling webhook receiver`, while `callsling-sync` and
   `callsling-recordings` reject a POST without a ticket with their own 401, and
-  `transcribe-recording` answers a POST carrying only the publishable key with 401 `Sign in first`. A gateway's 401 alone
-  doesn't prove deployment; a missing function answers 404 `NOT_FOUND`.
+  `transcribe-recording` answers a POST carrying only the publishable key with 401 `Sign in first`.
+  A gateway's 401 alone doesn't prove deployment; a missing function answers 404 `NOT_FOUND`.
 - **The published app** doesn't update on merge. The connector's `deploy_project`, with `name:
 "royal-bully-lead-hub"` so the address stays, publishes the latest build (no credits). The
   response's `x-deployment-id` header names the deployment serving.
