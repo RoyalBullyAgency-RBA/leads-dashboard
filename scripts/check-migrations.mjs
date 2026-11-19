@@ -44,8 +44,8 @@
 //   functions, which give back when and by whom, and logged as "set" or "removed", never the key,
 //   however it was written (#118);
 // - a Client's Jobs are read-only from the browser and kept as received: the same records again
-//   store nothing, a Job read again with something new is a new version beside the one before it,
-//   a stored one is never changed or removed, and only the service role stores them (#226);
+//   store nothing, every read of a Job is kept with when it was read, so the newest read is its
+//   current version whatever order they were loaded in, a stored one is never changed or removed, and only the service role stores them (#226);
 // - a signed-in user adds and changes the Global recipients, and no Client's, and removes none; an
 //   address or number is checked for shape; each change to a recipient, and every kind of write
 //   outside the app, is logged under its Client, or under no Client for Global; Michael is seeded
@@ -3256,13 +3256,45 @@ if (failures.length === 0) {
       jobRow("job_1", "complete rated", "2026-11-02T12:00:00Z"),
       jobRow("job_2", "scheduled", "2026-11-02T12:00:00Z"),
     ]);
-    if (later !== 1) fail(`a Job read again with a new status stored ${later} of 1`);
+    // Every read is kept with its time, the unchanged one too: it is the source saying so then.
+    if (later !== 2) fail(`two Jobs read again, one with a new status, stored ${later} of 2`);
     const { rows } = await db.query(
       `select payload ->> 'work_status' as status from public.jobs
        where crm_job_id = 'job_1' order by read_at`,
     );
     if (JSON.stringify(rows.map((r) => r.status)) !== '["scheduled","complete rated"]')
       fail(`a Job read again lost what it said before: ${JSON.stringify(rows)}`);
+    // An older export loaded after newer reads (review 1 of #242, F2): job_3 read scheduled on
+    // the 1st and again, unchanged, on the 3rd, then a copy from the 2nd saying complete. The
+    // newest read still says scheduled, so the Job's current version is scheduled.
+    await storeJobs([jobRow("job_3", "scheduled", "2026-11-01T12:00:00Z")]);
+    await storeJobs([jobRow("job_3", "scheduled", "2026-11-03T12:00:00Z")]);
+    const backfill = await storeJobs([jobRow("job_3", "complete", "2026-11-02T12:00:00Z")]);
+    if (backfill !== 1) fail(`an older export of a changed Job stored ${backfill} of 1`);
+    const current = async (id) =>
+      (
+        await db.query(
+          `select payload ->> 'work_status' as status from public.jobs where crm_job_id = $1
+           order by read_at desc, stored_at desc limit 1`,
+          [id],
+        )
+      ).rows[0]?.status;
+    if ((await current("job_3")) !== "scheduled")
+      fail(`an older export loaded late became job_3's current version: ${await current("job_3")}`);
+    // And the same reads, microseconds apart, loaded newest first: the order follows read_at to
+    // the microsecond, not the order stored.
+    await storeJobs([jobRow("job_4", "complete", "2026-11-04T12:00:00.123456Z")]);
+    await storeJobs([jobRow("job_4", "scheduled", "2026-11-04T12:00:00.123123Z")]);
+    if ((await current("job_4")) !== "complete")
+      fail(`a read a few microseconds older became job_4's current version`);
+    const reload = await storeJobs([
+      jobRow("job_3", "scheduled", "2026-11-01T12:00:00Z"),
+      jobRow("job_3", "scheduled", "2026-11-03T12:00:00Z"),
+      jobRow("job_3", "complete", "2026-11-02T12:00:00Z"),
+      jobRow("job_4", "complete", "2026-11-04T12:00:00.123456Z"),
+      jobRow("job_4", "scheduled", "2026-11-04T12:00:00.123123Z"),
+    ]);
+    if (reload !== 0) fail(`loading job_3's and job_4's reads again stored ${reload}`);
   } catch (error) {
     fail(`a Job was refused: ${error.message}`);
   }
