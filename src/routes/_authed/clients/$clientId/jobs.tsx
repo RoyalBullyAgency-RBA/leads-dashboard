@@ -127,7 +127,7 @@ function JobsView() {
         <Headline totals={view.result.totals} />
         <Matched clientId={clientId} matched={view.result.matched} />
         <Own result={view.result} bySource={view.source !== undefined} />
-        <NoJobYet clientId={clientId} leads={view.result.leadsWithNoJob} />
+        <NoJobYet clientId={clientId} leads={view.result.leadsWithNoJob} source={view.source} />
       </div>
     );
 
@@ -443,15 +443,29 @@ function Own({ result, bySource }: { result: Reconciliation; bySource: boolean }
   );
 }
 
-function NoJobYet({ clientId, leads }: { clientId: string; leads: Lead[] }) {
+// The list is the chosen Source's Leads when one is chosen, so its words say so: an empty list
+// for one Source says nothing of the Client's other Leads (review 1 of #246, F2).
+function NoJobYet({
+  clientId,
+  leads,
+  source,
+}: {
+  clientId: string;
+  leads: Lead[];
+  source: string | undefined;
+}) {
   return (
     <Section
       title="Leads with no Job yet"
-      note="Every Lead the Client has"
+      note={source === undefined ? "Every Lead the Client has" : `Leads from ${source}`}
       className="print:hidden"
     >
       {leads.length === 0 ? (
-        <p className="text-sm text-zinc-500">Every Lead has a Job.</p>
+        <p className="text-sm text-zinc-500">
+          {source === undefined
+            ? "Every Lead has a Job."
+            : `No Lead from ${source} is without a Job.`}
+        </p>
       ) : (
         <ul className="divide-y divide-zinc-100">
           {leads.map((lead) => (

@@ -277,6 +277,21 @@ test("a date in the address that isn't a calendar day leaves the range open", as
   await expect(page.getByText("Jobs created from Aug 7, 2026, from every Source")).toBeVisible();
 });
 
+test("with a Source chosen, the no-Job list speaks for that Source, not the whole Client", async ({
+  page,
+}) => {
+  // Every Google Ads Lead has a Job, but a Google Business Profile Lead has none (review 1 of
+  // #246, F2).
+  await open(page, "?source=Google+Ads");
+  await expect(noJob(page)).toContainText("Leads from Google Ads");
+  await expect(noJob(page)).toContainText("No Lead from Google Ads is without a Job.");
+  await expect(noJob(page)).not.toContainText("Every Lead");
+
+  await open(page);
+  await expect(noJob(page)).toContainText("Every Lead the Client has");
+  await expect(noJob(page).getByRole("listitem")).toHaveCount(1);
+});
+
 test("the print layout is the report: headline, matched Jobs with reasons, own total, filters", async ({
   page,
 }) => {
