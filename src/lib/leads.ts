@@ -122,10 +122,13 @@ function nextDay(date: string): string {
 
 // A range from the address, or undefined unless both are real dates and `from` isn't after `to`.
 export function periodOf(from: string | undefined, to: string | undefined): Period | undefined {
-  const real = (date: string | undefined): date is string =>
-    !!date &&
-    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
-    new Date(`${date}T00:00:00Z`).toISOString().startsWith(date);
+  // A day of the calendar is one that parses and names itself back: 2025-02-30 parses as March 2,
+  // and 2025-13-01 doesn't parse, so it's never formatted (review 2 of #239, F5).
+  const real = (date: string | undefined): date is string => {
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    const t = Date.parse(`${date}T00:00:00Z`);
+    return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === date;
+  };
   return real(from) && real(to) && from <= to ? { from, to } : undefined;
 }
 

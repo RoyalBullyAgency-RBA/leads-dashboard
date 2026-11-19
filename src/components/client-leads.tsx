@@ -16,6 +16,7 @@ import { CallRecording } from "@/components/call-recording";
 import { TextBody, VersionList } from "@/components/message-list";
 import {
   kindOf,
+  periodOf,
   type CallKind,
   type ClientLeads,
   type Lead,
@@ -250,8 +251,9 @@ function PeriodPicker({
   onPeriod: (period: Period | undefined) => void;
 }) {
   const pick = (change: Partial<Period>) => {
-    const next = { from: period.from, to: period.to, ...change };
-    if (next.from && next.to && next.from <= next.to) onPeriod(next);
+    // Only a range the address would take: the same check, so the two can't disagree.
+    const next = periodOf(change.from ?? period.from, change.to ?? period.to);
+    if (next) onPeriod(next);
   };
   const input =
     "rounded-md bg-zinc-800 px-2 py-1 text-sm tabular-nums text-white ring-1 ring-inset ring-zinc-700 [color-scheme:dark]";
