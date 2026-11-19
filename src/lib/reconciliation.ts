@@ -41,6 +41,8 @@ export type Reconciliation = {
   leadsWithNoJob: Lead[];
   // The matched Jobs': per status, as the CRM words it, the most Jobs first, and overall.
   totals: { byStatus: StatusTotals[]; overall: Totals };
+  // The Client's own Jobs', as shown: the report's "and the Client's own" line.
+  ownTotals: Totals;
 };
 
 // The words for a Job with no status, as a status heading.
@@ -120,11 +122,13 @@ export function reconcile({
     (to === undefined || (job.createdDay !== null && job.createdDay <= to));
   const ofSource = (lead: Lead) => source === undefined || lead.source === source;
   const shown = matched.filter((m) => inRange(m.job) && m.leads.some(ofSource));
+  const ownShown = source === undefined ? own.filter(inRange) : [];
   return {
     matched: shown,
-    own: source === undefined ? own.filter(inRange) : [],
+    own: ownShown,
     leadsWithNoJob: leads.filter((lead) => !withJob.has(lead) && ofSource(lead)),
     totals: totalsOf(shown.map((m) => m.job)),
+    ownTotals: totalsOf(ownShown).overall,
   };
 }
 

@@ -206,6 +206,19 @@ describe("reconcile", () => {
     expect(result.leadsWithNoJob.map((l) => l.key)).toEqual(["+15550000101"]);
   });
 
+  it("totals the Client's own Jobs, which the matched totals leave out", () => {
+    const result = reconcile({
+      leads: leadsOf([message("+15550000101", "2026-10-05T15:00:00Z")]),
+      jobs: [
+        job("mine", { phones: [phone("mobile", "5550000101")], amountCents: 50_000 }),
+        job("own1", { amountCents: 12_345, owedCents: 2_345 }),
+        job("own2", { amountCents: null, owedCents: null }),
+      ],
+    });
+    expect(result.ownTotals).toEqual({ jobs: 2, amountCents: 12_345, owedCents: 2_345 });
+    expect(result.totals.overall.amountCents).toBe(50_000);
+  });
+
   it("slices by the Job's created date, inclusive, and by the matched Lead's Source", () => {
     const leads = leadsOf([
       message("+15550000101", "2026-09-01T15:00:00Z", "+15550000900"),
