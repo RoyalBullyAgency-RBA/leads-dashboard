@@ -1,7 +1,7 @@
-// #70: texts in a Client's view. Texts are read from CallSling's API only (the webhook has never
-// sent one). A person's texts and calls make one Lead; a text's body shows in the Lead, with no
-// reply action; the headline counts someone who only texted as Never reached (#77); and
-// "Where this comes from" counts texts per feed. Screenshots go to
+// #70: texts in a Client's view, here read from CallSling's API (the webhook's are #174's). A
+// person's texts and calls make one Lead; a text's body shows in the Lead's thread, with no reply
+// action; the headline counts someone who only texted as Never reached (#77); and "Where
+// this comes from", on the Client's CallSling page since #174, counts texts per feed. Screenshots go to
 // .scratch/leads-dashboard/screens/70/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
 import {
@@ -85,7 +85,7 @@ const CALLER = "+15550100601";
 const TEXTER = "+15550100602";
 const apiRows = [
   ...reference,
-  // CALLER was answered on Oct 15, then texted on Oct 19: a Follow-up.
+  // CALLER was answered on Oct 15, then texted on Oct 19: Needs follow-up (#174).
   apiCall(601, CALLER, "2026-10-15 10:00:00", "completed", 165),
   apiText(701, CALLER, "2026-10-19 09:00:00", "Following up on the quote for the water heater."),
   // TEXTER only texted, twice: Never reached.
@@ -118,16 +118,17 @@ test("a Client's view lists texts with calls, and counts someone who only texted
   await expect(rows.nth(0)).toContainText("Never reached");
   await expect(rows.nth(0)).toContainText("Texted 2 times since Oct 19");
   await expect(rows.nth(1)).toContainText("(555) 010-0601");
-  await expect(rows.nth(1)).toContainText("Follow-up");
+  await expect(rows.nth(1)).toContainText("Needs follow-up");
   await expect(rows.nth(1)).toContainText(
     "Called once · texted once · last talked Oct 15 for 2:45",
   );
 
   const band = page.getByRole("region", { name: "Last 30 days" });
-  await expect(band.getByRole("group", { name: "People who called or texted" })).toContainText("2");
-  await expect(band.getByRole("group", { name: "Never reached" })).toContainText("1");
+  await expect(band.getByRole("button", { name: "People: 2, show them" })).toBeVisible();
+  await expect(band.getByRole("button", { name: "Never reached: 1, show them" })).toBeVisible();
 
-  // Texts per feed, apart from calls.
+  // Texts per feed, apart from calls, on the Client's CallSling page.
+  await page.getByRole("navigation").getByRole("link", { name: "CallSling" }).click();
   await expect(page.getByText("0 calls came in through CallSling's webhook.")).toBeVisible();
   await expect(
     page.getByText("1 call and 2 texts were read from CallSling's API for the history copy."),
@@ -144,22 +145,22 @@ test("a Lead shows each text's body, with no way to reply", async ({ page }) => 
 
   await leadRows(page).filter({ hasText: "(555) 010-0601" }).click();
   const panel = leadPanel(page);
+  // One thread, oldest first (#174): the call, then the text.
   const items = panel.getByRole("listitem");
   await expect(items).toHaveCount(2);
-  await expect(items.nth(0)).toContainText("Text");
-  await expect(items.nth(0)).toContainText("Following up on the quote for the water heater.");
-  await expect(items.nth(0)).toContainText("Oct 19, 9:00 AM");
-  await expect(items.nth(1)).toContainText("Answered");
-  await expect(panel.getByRole("button", { name: "Hide the call and the text" })).toBeVisible();
+  await expect(items.nth(0)).toContainText("Answered");
+  await expect(items.nth(1)).toContainText("Text");
+  await expect(items.nth(1)).toContainText("Following up on the quote for the water heater.");
+  await expect(items.nth(1)).toContainText("Oct 19, 9:00 AM");
   await expect(panel.getByRole("button", { name: /reply/i })).toHaveCount(0);
   await expect(panel.getByRole("link", { name: /reply/i })).toHaveCount(0);
 
-  await items.nth(0).getByText("Everything CallSling sent").click();
-  await expect(items.nth(0)).toContainText("text_type");
+  await items.nth(1).getByText("Everything CallSling sent").click();
+  await expect(items.nth(1)).toContainText("text_type");
   await shot(page, "2-text-in-lead", panel);
 
   await leadRows(page).filter({ hasText: "(555) 010-0602" }).click();
-  await expect(panel.getByRole("button", { name: "Hide both texts" })).toBeVisible();
+  await expect(panel.getByRole("listitem", { name: "Them, text" })).toHaveCount(2);
 });
 
 test("a text on no company's number waits in Unassigned", async ({ page }) => {

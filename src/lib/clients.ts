@@ -216,3 +216,36 @@ export async function setSourceLabel({
     );
   if (error) throw error;
 }
+
+// Whether a Client has a connection: today, at least one CallSling company linked to it (#174,
+// story 6). A later connection (Facade email, forms) joins here, so the switcher lists a Client
+// fed only by it.
+export function connectedClientIds(companies: Pick<CallSlingCompany, "client_id">[]): Set<string> {
+  return new Set(companies.flatMap((c) => (c.client_id ? [c.client_id] : [])));
+}
+
+// The switcher's Clients (#174): every Client with a connection, alphabetically, the ones #109
+// marks inactive in their own group. A Client with no connection is left out; the agency Clients
+// page still lists it.
+export function switcherClients<T extends Pick<Client, "id" | "name" | "active">>(
+  clients: T[],
+  companies: Pick<CallSlingCompany, "client_id">[],
+): { active: T[]; inactive: T[] } {
+  const connected = connectedClientIds(companies);
+  const listed = clients
+    .filter((c) => connected.has(c.id))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return {
+    active: listed.filter((c) => c.active),
+    inactive: listed.filter((c) => !c.active),
+  };
+}
+
+// What typing in the switcher keeps (#174): a name holding every typed word, in any case. The
+// switcher filters with this instead of the combobox's own fuzzy ranking, which reorders the
+// options it keeps and so shifts the alphabetical order (review 3 of #181, F3).
+export function switcherMatches(name: string, query: string): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const lower = name.toLowerCase();
+  return words.every((w) => lower.includes(w));
+}

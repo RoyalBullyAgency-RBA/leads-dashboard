@@ -142,3 +142,26 @@ export function apiTextPayload(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+
+// A `user.text` delivery, in the shape of the webhook's of 2026-10-30 (#174): `sms_id` is the API's
+// `text_id`, its own `text_id` is null, and it names no company or campaign.
+export function textPayload(overrides: Record<string, unknown> = {}, timestamp = 1793406235) {
+  return {
+    event: "user.text",
+    timestamp,
+    text: {
+      direction: "Incoming",
+      sender_city: null,
+      sender_country: null,
+      sender_phone_number: "+15550000001",
+      sender_state: null,
+      sms_id: 4727866,
+      text_body: "Can you come look at my roof?",
+      text_date: "2026-10-30 20:23:55",
+      text_id: null,
+      tracking_number_id: "222",
+      tracking_phone_number: "+15550000002",
+      ...overrides,
+    },
+  };
+}

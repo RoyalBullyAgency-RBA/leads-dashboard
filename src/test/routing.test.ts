@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
+import { clientLeads } from "@/lib/leads";
 import { routeMessages } from "@/lib/routing";
 import type { Message } from "@/lib/messages";
 import {
@@ -481,5 +482,127 @@ describe("routeMessages with API calls (#68)", () => {
       expect(routed.numbers.map((n) => [n.trackingNumberId, n.callCount])).toEqual([["601", 1]]);
       expect(routed.unknownCompanies).toEqual([]);
     });
+  });
+});
+
+describe("our tracking numbers (#174)", () => {
+  it("knows a number from the numbers table, a delivery or CallSling's list, in any spelling", () => {
+    const routed = routeMessages({
+      deliveries: [call(1, 20)],
+      apiRows: [
+        apiRow("tn", "tracking_number", {
+          tracking_number_id: 333,
+          tracking_phone_number: "+15550000003",
+          company_id: "20",
+          campaign_id: "0",
+        }),
+      ],
+      companies: [company("20", FLYING_COW)],
+      numbers: [
+        { tracking_number_id: "444", phone_number: "+15550000004", company_id: null, source: null },
+      ],
+    });
+
+    // The delivery's tracking number, CallSling's list and the table.
+    expect(routed.isOurs("+15550000002")).toBe(true);
+    expect(routed.isOurs("5550000003")).toBe(true);
+    expect(routed.isOurs("+1 (555) 000-0004")).toBe(true);
+    // The caller.
+    expect(routed.isOurs("+15550000001")).toBe(false);
+  });
+});
+
+// Review 1 of #181, F2: an outbound call may name the person as its tracking number and our number
+// as its caller. Discovery must not take the person's number for ours.
+describe("our tracking numbers on an outbound call that names the person as its tracking number", () => {
+  const N = "+15550000010";
+  const A = "+15550000020";
+  const T = 777;
+  const at = 1792254678;
+  const missed = delivery(
+    "in",
+    callPayload(
+      {
+        call_id: 1,
+        direction: "Incoming",
+        call_status: "no-answer",
+        caller_phone_number: A,
+        tracking_phone_number: N,
+        tracking_number_id: T,
+      },
+      at - 600,
+    ),
+  );
+  const reply = delivery(
+    "out",
+    callPayload(
+      {
+        call_id: 2,
+        direction: "Outbound",
+        call_status: "completed",
+        call_duration: 60,
+        caller_phone_number: N,
+        tracking_phone_number: A,
+        tracking_number_id: T,
+      },
+      at,
+    ),
+  );
+  const companies = [company("1", FLYING_COW)];
+  const leadsOf = (routed: ReturnType<typeof routeMessages>) =>
+    clientLeads({
+      messages: routed.messagesFor(FLYING_COW),
+      sourceOf: routed.sourceOf,
+      isOurs: routed.isOurs,
+      now: new Date((at + 3600) * 1000),
+    });
+
+  it("files the reply under the person when the numbers table names our number", () => {
+    const routed = routeMessages({
+      deliveries: [reply, missed],
+      companies,
+      numbers: [{ tracking_number_id: `${T}`, phone_number: N, company_id: "1", source: null }],
+    });
+
+    expect(routed.isOurs(A)).toBe(false);
+    const view = leadsOf(routed);
+    expect(view.leads.map((l) => [l.phoneNumber, l.state, l.messages.length])).toEqual([
+      [A, "reached", 2],
+    ]);
+    expect(routed.numbers.map((n) => n.phoneNumber)).toEqual([N]);
+  });
+
+  it("files the reply under the person when only an inbound call names our number", () => {
+    const routed = routeMessages({ deliveries: [reply, missed], companies });
+
+    expect(routed.isOurs(A)).toBe(false);
+    expect(leadsOf(routed).leads.map((l) => [l.phoneNumber, l.state])).toEqual([[A, "reached"]]);
+    expect(routed.numbers.map((n) => n.phoneNumber)).toEqual([N]);
+  });
+
+  it("names an unlabelled reply's Source by our number, not the person's", () => {
+    const routed = routeMessages({ deliveries: [reply, missed], companies });
+
+    expect(routed.messagesFor(FLYING_COW).map(routed.sourceOf)).toEqual([N, N]);
+    expect(routed.sourcesFor(FLYING_COW)).toEqual([{ name: N, labelled: false, count: 2 }]);
+    expect(keys(routed.messagesFor(FLYING_COW, N))).toEqual(["out", "in"]);
+  });
+
+  it("files the reply under the person when CallSling's list names our number", () => {
+    const routed = routeMessages({
+      deliveries: [reply],
+      apiRows: [
+        apiRow("tn", "tracking_number", {
+          tracking_number_id: T,
+          tracking_phone_number: N,
+          company_id: "1",
+          campaign_id: "0",
+        }),
+      ],
+      companies,
+    });
+
+    expect(routed.isOurs(A)).toBe(false);
+    expect(leadsOf(routed).leads.map((l) => l.phoneNumber)).toEqual([A]);
   });
 });
