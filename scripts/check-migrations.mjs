@@ -3387,9 +3387,9 @@ if (failures.length === 0) {
   }
 
   // A copy of a Client's calls read from CallSling's API by another app (#225: Oak Point's 2025
-  // calls, from reports.royalbully.com) is loaded under its own feed, a call at a time, and only a
-  // call the app doesn't hold under any feed is stored: the held ones would otherwise come in as
-  // new versions, their JSON re-serialised. Loading again, or in chunks, stores nothing twice; a
+  // calls, from reports.royalbully.com) is loaded under its own feed, and only a call the app
+  // doesn't hold in any form (an API row, a webhook delivery) is stored: the held ones would
+  // otherwise come in as new versions, their JSON re-serialised. Loading again, or in chunks, stores nothing twice; a
   // row that isn't a call with an ID refuses the whole load. Only the service role may run it.
   const copiedCall = (id, extra = {}) => {
     const payload = { call_id: Number(id), call_status: "Missed", ...extra };
@@ -3434,6 +3434,19 @@ if (failures.length === 0) {
     if ((await callVersions("9922502")) !== 1) fail("a call repeated in a copy was stored twice");
     const again = await storeCopied(load);
     if (again !== 0) fail(`loading the same copy again stored ${again}`);
+    // A call the app holds only from CallSling's webhook (review 1 of #239, F2), its ID a number
+    // there and with spaces around it in a second delivery, is held too: nothing is stored.
+    for (const callId of [9922508, " 9922509 "]) {
+      const json = JSON.stringify({ event: "user.call", call: { call_id: callId } });
+      await db.query(
+        `insert into public.callsling_deliveries (headers, body, payload) values ('{}', $1, $2::jsonb)`,
+        [json, json],
+      );
+    }
+    const webhookHeld = await storeCopied([copiedCall("9922508"), copiedCall("9922509")]);
+    if (webhookHeld !== 0) fail(`a copied call held from the webhook was stored (${webhookHeld})`);
+    if ((await callVersions("9922508")) + (await callVersions("9922509")) !== 0)
+      fail("a copied call held from the webhook was stored as an API row");
     const feed = await db.query(
       `select feed from public.callsling_api_rows where kind = 'call' and callsling_id = '9922503'`,
     );

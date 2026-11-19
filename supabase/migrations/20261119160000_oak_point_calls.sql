@@ -6,8 +6,9 @@
 --
 -- 1. callsling_api_rows takes the new feed.
 -- 2. store_new_callsling_calls stores a copy's calls, skipping every call whose CallSling ID the
---    app already holds under any feed. store_callsling_api_rows would keep a held call again as a
---    new version, its body differing only in key order. Loading again, or in chunks, stores 0.
+--    app already holds in any form: an API row under any feed, or a webhook delivery.
+--    store_callsling_api_rows would keep a held call again as a new version, its body differing
+--    only in key order. Loading again, or in chunks, stores 0.
 --    It is the service role's alone; the load is a one-off step after the merge.
 -- 3. A tracking number's company decides which Client its calls go to, so a number given a
 --    company, or taken off one, is logged in the History of the Client that company is linked to,
@@ -19,37 +20,48 @@ alter table public.callsling_api_rows add constraint callsling_api_rows_feed_che
   check (feed in ('history', 'sync', 'oak-point-copy'));
 
 -- Stores each row of `rows` (a JSON array of {kind, callsling_id, feed, read_at, body, payload},
--- as store_callsling_api_rows takes) unless a call with its CallSling ID is already held, in this
--- load or before it. Every row must be a call with an ID, or nothing is stored. Writers take turns
--- with store_callsling_api_rows, so a sync storing the same call meanwhile can't make two. Returns
--- how many were stored.
+-- as store_callsling_api_rows takes) unless the app already holds a call with its CallSling ID, in
+-- any form, as the app reads it (`call:<id>`): an API row under any feed, a webhook delivery whose
+-- call has that call_id, or a row earlier in this load. Every row must be a call with an ID, or
+-- nothing is stored. Writers take turns with store_callsling_api_rows, so a sync storing the same
+-- call meanwhile can't make two. Returns how many were stored.
 create function public.store_new_callsling_calls(rows jsonb)
 returns integer
 language plpgsql volatile security definer
 set search_path = ''
 as $$
 declare
-  r record;
-  stored integer := 0;
+  stored integer;
 begin
   perform pg_advisory_xact_lock(hashtext('public.callsling_api_rows'));
-  for r in
-    select * from jsonb_to_recordset(rows) as x(
-      kind text, callsling_id text, feed text, read_at timestamptz, body text, payload jsonb
-    )
-  loop
-    if r.kind is distinct from 'call' or nullif(btrim(r.callsling_id), '') is null then
-      raise exception 'Only calls with a CallSling ID are loaded this way: nothing was stored';
-    end if;
-    if not exists (
-      select 1 from public.callsling_api_rows v
-      where v.kind = 'call' and v.callsling_id = btrim(r.callsling_id)
-    ) then
-      insert into public.callsling_api_rows (kind, callsling_id, feed, read_at, body, payload)
-        values ('call', btrim(r.callsling_id), r.feed, r.read_at, r.body, r.payload);
-      stored := stored + 1;
-    end if;
-  end loop;
+  if exists (
+    select 1 from jsonb_to_recordset(rows) as x(kind text, callsling_id text)
+    where x.kind is distinct from 'call' or nullif(btrim(x.callsling_id), '') is null
+  ) then
+    raise exception 'Only calls with a CallSling ID are loaded this way: nothing was stored';
+  end if;
+  with incoming as (
+    select distinct on (btrim(e.r ->> 'callsling_id'))
+        btrim(e.r ->> 'callsling_id') as callsling_id, e.r ->> 'feed' as feed,
+        (e.r ->> 'read_at')::timestamptz as read_at, e.r ->> 'body' as body,
+        e.r -> 'payload' as payload
+      from jsonb_array_elements(rows) with ordinality as e(r, n)
+      order by btrim(e.r ->> 'callsling_id'), e.n
+  ), stored_rows as (
+    insert into public.callsling_api_rows (kind, callsling_id, feed, read_at, body, payload)
+      select 'call', i.callsling_id, i.feed, i.read_at, i.body, i.payload
+        from incoming i
+        where not exists (
+            select 1 from public.callsling_api_rows v
+            where v.kind = 'call' and v.callsling_id = i.callsling_id
+          )
+          and not exists (
+            select 1 from public.callsling_deliveries d
+            where btrim(d.payload #>> '{call,call_id}') = i.callsling_id
+          )
+      returning 1
+  )
+  select count(*)::integer into stored from stored_rows;
   return stored;
 end;
 $$;
