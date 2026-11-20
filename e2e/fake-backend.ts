@@ -918,23 +918,20 @@ export async function signedInWith(
   return backend;
 }
 
-// Enough of Supabase Storage for playing a kept recording (#71): a signed address for a copy the
-// recordings table says is kept, and the copy itself at that address. A copy that isn't kept is
-// "not found", as the private bucket would answer.
-const RECORDING_SIGN = /^\/storage\/v1\/object\/sign\/callsling-recordings\/([^/]+)$/;
+// Enough of Supabase Storage for playing a kept recording (#71): the copy itself, read as the
+// signed-in user, for a copy the recordings table says is kept while they're on the staff list
+// (#241). Anything else is "not found", as the private bucket's policy answers; signed addresses
+// aren't offered, since the app makes none (review 1 F2 of #241).
+const RECORDING_READ = /^\/storage\/v1\/object\/callsling-recordings\/([^/]+)$/;
 
 function answerStorage(route: Route, backend: FakeBackend, url: URL) {
-  const callId = RECORDING_SIGN.exec(url.pathname)?.[1];
+  const callId = RECORDING_READ.exec(url.pathname)?.[1];
   const kept = backend.tables.callsling_recordings.some((r) => r.call_id === callId && r.stored_at);
-  if (!callId || !kept) {
+  const staff = backend.tables.staff.some((s) => s.user_id === SIGNED_IN_USER_ID);
+  if (!callId || !kept || !staff || route.request().method() !== "GET") {
     return route.fulfill({
       status: 400,
       json: { statusCode: "404", error: "not_found", message: "Object not found" },
-    });
-  }
-  if (route.request().method() === "POST") {
-    return route.fulfill({
-      json: { signedURL: `/object/sign/callsling-recordings/${callId}?token=fake-${callId}` },
     });
   }
   return route.fulfill({ status: 200, contentType: "audio/x-wav", body: silentWav() });

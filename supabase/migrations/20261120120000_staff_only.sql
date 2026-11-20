@@ -46,19 +46,22 @@ create policy "Staff read the staff list" on public.staff
 create policy "Staff remove others from the staff list" on public.staff
   for delete to authenticated using (user_id <> auth.uid());
 
--- Adds an existing account to the staff list by its email and says which account and whether it
--- was new to the list; no row when no account has that email. The staff-add function calls it
--- after checking that the caller is staff, and creates or invites the account first when needed.
+-- Adds an existing account to the staff list by its email and says which account, whether it was
+-- new to the list, and whether its email is confirmed: an invite that was never accepted leaves it
+-- unconfirmed, and staff-add sends the invite again. No row when no account has that email. The
+-- staff-add function calls it after checking that the caller is staff, and creates or invites the
+-- account first when needed.
 create function public.add_staff(person_email text, added_by text)
-returns table (staff_user uuid, added boolean)
+returns table (staff_user uuid, added boolean, confirmed boolean)
 language plpgsql volatile security definer
 set search_path = ''
 as $$
 declare
   found uuid;
+  is_confirmed boolean;
   inserted integer;
 begin
-  select u.id into found from auth.users u
+  select u.id, u.email_confirmed_at is not null into found, is_confirmed from auth.users u
     where lower(u.email) = lower(btrim(person_email))
     limit 1;
   if found is null then
@@ -68,7 +71,7 @@ begin
     select u.id, u.email, add_staff.added_by from auth.users u where u.id = found
     on conflict on constraint staff_pkey do nothing;
   get diagnostics inserted = row_count;
-  return query select found, inserted > 0;
+  return query select found, inserted > 0, is_confirmed;
 end;
 $$;
 revoke all on function public.add_staff(text, text) from public, anon, authenticated;

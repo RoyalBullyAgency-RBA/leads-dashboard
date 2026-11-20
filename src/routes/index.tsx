@@ -189,9 +189,12 @@ function authErrorMessage(error: { code?: string | undefined; message: string })
       return "That email and password don't match an account.";
     // An email with no account, when a link is asked for: no account is made.
     case "otp_disabled":
-    case "signup_disabled":
     case "user_not_found":
       return "There's no account with that email. Ask a Royal Bully staff member to add you.";
+    // An account whose invite was never accepted: with sign-up closed, Auth sends such an account
+    // through sign-up when a link is asked for, and refuses it (#241).
+    case "signup_disabled":
+      return "That email has an invite that hasn't been accepted yet. Open the link in your invite email, or ask a Royal Bully staff member to send it again from the Staff page.";
     case "over_email_send_rate_limit":
       return "Too many links asked for just now. Wait a minute and try again.";
     default:

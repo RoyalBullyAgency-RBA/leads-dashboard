@@ -37,7 +37,7 @@ export async function removeStaff(userId: string): Promise<void> {
   if (!data?.length) throw new Error("Nobody was removed. You can't remove yourself.");
 }
 
-export type StaffAddOutcome = "added" | "already" | "created" | "invited";
+export type StaffAddOutcome = "added" | "already" | "created" | "invited" | "reinvited";
 
 // Adds someone by email: an existing account as it is, otherwise a new one with the password
 // given, or an emailed invite when there's none.
@@ -61,5 +61,7 @@ export function addedMessage(email: string, outcome: StaffAddOutcome): string {
       return `${email} is added. Give them the password to sign in with.`;
     case "invited":
       return `${email} is added and has an invite in their email.`;
+    case "reinvited":
+      return `${email} is on the staff list and hadn't accepted their invite, so it's sent again.`;
   }
 }

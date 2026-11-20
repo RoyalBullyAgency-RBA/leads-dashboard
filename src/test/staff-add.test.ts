@@ -1,18 +1,20 @@
 // Adding someone to the staff list (#241, supabase/functions/_shared/staff-add.ts): only staff may,
-// an existing account is added as it is, and a new one is created with the password given or
-// invited by email.
+// an existing account is added as it is, a new one is created with the password given or invited
+// by email, and one whose invite was never accepted is invited again.
 import { describe, expect, it } from "vitest";
 import { handleStaffAdd, type StaffAddDeps } from "../../supabase/functions/_shared/staff-add";
 
 const APP = "https://royal-bully-lead-hub.lovable.app";
 
-function fake(accounts: string[] = [], onList: string[] = []) {
+// `unaccepted` are accounts whose invite was never accepted, their email unconfirmed.
+function fake(accounts: string[] = [], onList: string[] = [], unaccepted: string[] = []) {
   const seen = {
     created: [] as [string, string][],
     invited: [] as [string, string | null][],
     added: [] as [string, string | null][],
   };
   const list = new Set(onList);
+  const unconfirmed = new Set(unaccepted);
   const deps: StaffAddDeps = {
     whoIs: async (token) =>
       token === "staff-token"
@@ -23,17 +25,19 @@ function fake(accounts: string[] = [], onList: string[] = []) {
     addExisting: async (email, addedBy) => {
       const account = accounts.find((a) => a.toLowerCase() === email.toLowerCase());
       if (!account) return null;
-      if (list.has(account)) return { added: false };
+      const confirmed = !unconfirmed.has(account);
+      if (list.has(account)) return { added: false, confirmed };
       list.add(account);
       seen.added.push([account, addedBy]);
-      return { added: true };
+      return { added: true, confirmed };
     },
     create: async (email, password) => {
       accounts.push(email);
       seen.created.push([email, password]);
     },
     invite: async (email, redirectTo) => {
-      accounts.push(email);
+      if (!accounts.includes(email)) accounts.push(email);
+      unconfirmed.add(email);
       seen.invited.push([email, redirectTo]);
     },
   };
@@ -89,6 +93,47 @@ describe("staff-add", () => {
 
     expect(await response.json()).toEqual({ outcome: "already" });
     expect(seen.added).toEqual([]);
+  });
+
+  // Review 1 F3: with sign-up closed, an invite that was never accepted is the only way in, so Add
+  // sends it again rather than answering "already".
+  it("sends the invite again to someone on the list who never accepted it", async () => {
+    const { deps, seen } = fake(
+      ["jamie@example.com"],
+      ["jamie@example.com"],
+      ["jamie@example.com"],
+    );
+
+    const response = await handleStaffAdd(post({ email: "jamie@example.com" }), deps);
+
+    expect(await response.json()).toEqual({ outcome: "reinvited" });
+    expect(seen.invited).toEqual([["jamie@example.com", APP]]);
+    expect(seen.added).toEqual([]);
+  });
+
+  it("invites an account never accepted and not on the list, adding it", async () => {
+    const { deps, seen } = fake(["jamie@example.com"], [], ["jamie@example.com"]);
+
+    const response = await handleStaffAdd(post({ email: "jamie@example.com" }), deps);
+
+    expect(await response.json()).toEqual({ outcome: "invited" });
+    expect(seen.invited).toEqual([["jamie@example.com", APP]]);
+    expect(seen.added).toEqual([["jamie@example.com", "stefan@example.com"]]);
+  });
+
+  it("says the invite wasn't sent again when Auth refuses it", async () => {
+    const { deps } = fake(["jamie@example.com"], ["jamie@example.com"], ["jamie@example.com"]);
+    deps.invite = async () => {
+      throw new Error("Email rate limit exceeded");
+    };
+
+    const response = await handleStaffAdd(post({ email: "jamie@example.com" }), deps);
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error:
+        "jamie@example.com is on the staff list, but the invite wasn't sent: Email rate limit exceeded",
+    });
   });
 
   it("invites a new email to the app that asked, then adds it", async () => {

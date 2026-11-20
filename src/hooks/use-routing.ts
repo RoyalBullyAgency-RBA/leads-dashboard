@@ -3,14 +3,7 @@
 // Clients and links reload when a change made in the app invalidates their key (#27, "Refresh").
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import {
-  RECORDING_ADDRESS_SECONDS,
-  allApiRows,
-  allDeliveries,
-  allRecordings,
-  recordingAddress,
-  type StoredApiRow,
-} from "@/lib/callsling";
+import { allApiRows, allDeliveries, allRecordings, type StoredApiRow } from "@/lib/callsling";
 import {
   listCallSlingCompanies,
   listCallSlingNumbers,
@@ -189,20 +182,6 @@ export function useHealthChanges(limit: number) {
     queryFn: () => healthChanges(limit),
     refetchInterval: REFRESH_MS,
     placeholderData: (previous) => previous,
-    retry: false,
-  });
-}
-
-// Where a kept recording plays from. A new address would restart a recording mid-listen, so one
-// is fetched only when the Lead is opened after the last has nearly run out, never while it shows.
-export function useRecordingAddress(callId: string | null) {
-  return useQuery({
-    queryKey: [...queryKeys.recordings, "address", callId],
-    queryFn: () => recordingAddress(callId!),
-    enabled: callId !== null,
-    staleTime: (RECORDING_ADDRESS_SECONDS - 3600) * 1000,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
     retry: false,
   });
 }

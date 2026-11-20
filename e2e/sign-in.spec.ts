@@ -72,6 +72,27 @@ test("a link asked for an email with no account says to ask staff", async ({ pag
   );
 });
 
+// Review 1 F3: with sign-up closed, Auth sends an account whose invite was never accepted through
+// sign-up and refuses it, so the page points to the invite rather than saying there's no account.
+test("a link asked for an invite never accepted points to the invite", async ({ page }) => {
+  await signedOut(page, {
+    status: 422,
+    json: {
+      code: 422,
+      error_code: "signup_disabled",
+      msg: "Signups not allowed for this instance",
+    },
+  });
+  await page.goto("/");
+
+  await page.getByLabel("Email").fill("new@example.com");
+  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+
+  await expect(page.getByRole("alert")).toHaveText(
+    "That email has an invite that hasn't been accepted yet. Open the link in your invite email, or ask a Royal Bully staff member to send it again from the Staff page.",
+  );
+});
+
 test("a link needs an email typed first", async ({ page }) => {
   const asked = await signedOut(page, { status: 200, json: {} });
   await page.goto("/");

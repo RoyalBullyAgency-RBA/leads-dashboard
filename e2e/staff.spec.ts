@@ -78,6 +78,22 @@ test("adding someone with no password invites them by email", async ({ page }) =
   await shot(page, "4-staff-added");
 });
 
+// Review 1 F3: Add on someone listed whose invite was never accepted sends it again.
+test("adding someone listed who never accepted their invite sends it again", async ({ page }) => {
+  const backend = await signedInWith(page, [], { staff: staffList() });
+  backend.functions["staff-add"] = () => ({ status: 200, json: { outcome: "reinvited" } });
+  await page.goto("/staff");
+
+  await page.getByLabel("Email").fill("jamie@example.com");
+  const sent = page.waitForRequest(/\/functions\/v1\/staff-add$/);
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+
+  expect((await sent).postDataJSON()).toEqual({ email: "jamie@example.com" });
+  await expect(page.getByRole("status")).toHaveText(
+    "jamie@example.com is on the staff list and hadn't accepted their invite, so it's sent again.",
+  );
+});
+
 test("adding someone with a password sends it, and the function's refusal is shown", async ({
   page,
 }) => {

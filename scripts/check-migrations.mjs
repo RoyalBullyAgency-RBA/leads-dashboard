@@ -60,7 +60,8 @@
 //   account not on the staff list reads, changes and removes nothing on any table or view, and is
 //   refused by every function that runs as its owner and that the browser may call; staff read the
 //   staff list and remove others but never themselves, nobody adds to it from the browser, and
-//   add_staff() adds an existing account by its email, whatever its case, once;
+//   add_staff() adds an existing account by its email, whatever its case, once, saying whether
+//   its email is confirmed;
 // - the Global settings hold one row at most (#56), and a contact read from our servers is
 //   confirmed (#122);
 // - the sync's state is read-only from the browser, and its tickets aren't readable at all; a
@@ -104,7 +105,7 @@ await db.exec(`
   create function auth.uid() returns uuid language sql stable as $$
     select nullif(auth.jwt() ->> 'sub', '')::uuid $$;
   -- The accounts, as much of Supabase's table as the staff list refers to (#241).
-  create table auth.users (id uuid primary key, email text);
+  create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
   grant usage on schema auth to anon, authenticated, service_role;
   alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 `);
@@ -3645,10 +3646,20 @@ if (failures.length === 0) {
     const add = (email) =>
       db.query(`select * from public.add_staff($1, 'stefan@example.com')`, [email]);
     const first = await add("  other@example.com ");
-    if (JSON.stringify(first.rows) !== JSON.stringify([{ staff_user: OTHER, added: true }]))
+    if (
+      JSON.stringify(first.rows) !==
+      JSON.stringify([{ staff_user: OTHER, added: true, confirmed: false }])
+    )
       fail(`add_staff() by a differently cased email answered ${JSON.stringify(first.rows)}`);
     const again = await add("other@example.com");
     if (again.rows[0]?.added !== false) fail("add_staff() added someone already on the list again");
+    // An invite never accepted leaves the email unconfirmed, and staff-add sends it again (#241).
+    if (again.rows[0]?.confirmed !== false)
+      fail("add_staff() says an account whose invite was never accepted is confirmed");
+    await db.exec(`update auth.users set email_confirmed_at = now() where id = '${OTHER}'`);
+    const accepted = await add("other@example.com");
+    if (accepted.rows[0]?.confirmed !== true)
+      fail("add_staff() says an account that accepted its invite is unconfirmed");
     const nobody = await add("nobody@example.com");
     if (nobody.rows.length) fail("add_staff() added an email no account has");
     const added = await db.query(`select email, added_by from public.staff where user_id = $1`, [
