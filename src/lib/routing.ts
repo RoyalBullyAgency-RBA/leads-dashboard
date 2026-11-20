@@ -4,6 +4,7 @@
 // Message no link claims waits in Unassigned (2026-10-18, #26).
 import type { StoredApiRow, StoredDelivery } from "@/lib/callsling";
 import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
+import { phoneMatchDigits } from "@/lib/phone-match";
 import {
   directionOf,
   newerFirst,
@@ -293,8 +294,9 @@ function discover(
   };
 }
 
-// A US number's ten digits, so "+19725550100" and "9725550100" match; anything else as its digits.
+// How routing compares phone numbers: phoneMatchDigits, the reading the Leads module tells people
+// apart by and Jobs are matched by, so an outbound Message's person is found however our number is
+// written (review 4 of #243, F9); a number too short to read, as its digits.
 function digitsOf(phoneNumber: string): string {
-  const digits = phoneNumber.replace(/\D/g, "");
-  return digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
+  return phoneMatchDigits(phoneNumber) ?? phoneNumber.replace(/\D/g, "");
 }

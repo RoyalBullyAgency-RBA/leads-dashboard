@@ -2,8 +2,11 @@
 // whether there was two-way contact, and whose move it is now, worked out from the Client's
 // Messages so the page only lays it out. A Lead is one person's phone number, whether they called
 // or texted or the Client called or texted them (#39; #64, story 45): Messages merge only
-// when that is certain, so an inbound call with no caller number is a Lead of its own.
+// when that is certain, so an inbound call with no caller number is a Lead of its own. Two
+// Messages are the same person when their numbers read the same with phoneMatchDigits, however
+// each delivery writes it (GLOSSARY.md, Lead; review 4 of #243, F9), the reading Jobs are matched by.
 import { directionOf, formatDuration, type Message } from "./messages.ts";
+import { phoneMatchDigits } from "./phone-match.ts";
 
 // CallSling's own statuses, read as three kinds. Its values are mixed in case, and an empty or
 // unrecognised one is "unknown": counted as a call, but neither answered nor missed.
@@ -36,8 +39,8 @@ export type Side = "person" | "client";
 export type Turn = { message: Message; side: Side };
 
 export type Lead = {
-  // The person's phone number, or an inbound call's own key for a call with none. The address
-  // names it.
+  // The person's phone number as their first contact writes it, or an inbound call's own key for
+  // a call with none. The address names it.
   key: string;
   phoneNumber: string | null;
   // Every Message the app holds with this person, newest first, not only the period's.
@@ -143,6 +146,9 @@ export function clientLeads({
 }): ClientLeads {
   const since = now.getTime() - PERIOD_DAYS * DAY_MS;
   const everyone = everyLead({ messages, sourceOf, isOurs, now });
+  // Each person's Lead key, by who they are: a Message joins its person's Lead however it writes
+  // their number.
+  const keyOf = new Map(everyone.map((lead) => [personOf(lead.firstContact, isOurs)!, lead.key]));
   const theirs = (lead: Lead) => source === undefined || lead.source === source;
   const inPeriod = everyone
     .filter((lead) => lead.latestAt.getTime() >= since)
@@ -173,7 +179,7 @@ export function clientLeads({
     const item: ActivityItem = {
       message,
       side: sideOf(message),
-      leadKey: personOf(message, isOurs),
+      leadKey: keyOf.get(personOf(message, isOurs) ?? "") ?? null,
       source: itsSource,
     };
     const label = DAY.format(message.at);
@@ -254,7 +260,7 @@ export function everyLead({
     const state = stateOf(thread);
     const firstContact = firstContactOf(sorted);
     return {
-      key,
+      key: numberOf(firstContact, isOurs) ?? key,
       phoneNumber: numberOf(sorted[0]!, isOurs),
       messages: sorted,
       thread,
@@ -300,11 +306,14 @@ export function sideOf(message: Message): Side {
   return directionOf(message) === "outbound" ? "client" : "person";
 }
 
-// The Lead a Message joins. An inbound Message's person is who called or texted; one with no number
-// is a Lead of its own, as before. An outbound Message's is its person's number, or none.
+// Who a Message is with, the same for every Message with that person: their number read with
+// phoneMatchDigits, or as stored when it can't be read. An inbound Message's person is who called
+// or texted; one with no number is a Lead of its own, as before. An outbound Message's is its
+// person's number, or none.
 function personOf(message: Message, isOurs: (phoneNumber: string) => boolean): string | null {
-  if (directionOf(message) === "inbound") return message.callerNumber ?? message.key;
-  return numberOf(message, isOurs);
+  const number = numberOf(message, isOurs);
+  if (number === null) return directionOf(message) === "inbound" ? message.key : null;
+  return phoneMatchDigits(number) ?? number;
 }
 
 // The person's number. On an outbound Message it is whichever of its two numbers isn't one of our

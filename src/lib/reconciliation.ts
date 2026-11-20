@@ -4,9 +4,8 @@
 // happened. A Job whose phones are several people's is all of theirs, labelled, and counted once.
 // Flags are shown, never filtered on.
 //
-// A person is one number as phoneMatchDigits reads it. The Leads module keys a Lead by the number
-// as stored, so one caller written +1 and as ten digits is two Lead objects; here they are one
-// Lead: counted, labelled and given a reason once, from their first contact across them.
+// A Lead is one person, their number read with phoneMatchDigits however each delivery writes it
+// (src/lib/leads.ts), so a Job's phones find each person's one Lead (review 4 of #243, F9).
 //
 // Every person matches, whoever was in touch first (#224, amended 2026-11-20): someone the Client
 // only called or texted out to from a Royal Bully number is a Lead, and their Job is ours, labelled
@@ -33,8 +32,7 @@ export type JobFlags = {
 
 export type MatchedJob = {
   job: Job;
-  // Its Leads, the earliest first Message first: every Lead object, so one person written two ways
-  // is both of theirs.
+  // Its Leads, one per person, the earliest first contact first.
   leads: Lead[];
   // One line per person, joined: which phone on the Job, and its first contact, on which number.
   reason: string;
@@ -82,49 +80,37 @@ export function reconcile({
   // A Source: only its Leads' Jobs, and its Leads with no Job. The Client's own have none.
   source?: string | undefined;
 }): Reconciliation {
-  const people = new Map<string, Person>();
+  const byNumber = new Map<string, Lead>();
   for (const lead of leads) {
     const number = lead.phoneNumber && phoneMatchDigits(lead.phoneNumber);
-    if (!number) continue;
-    const person = people.get(number);
-    if (!person) {
-      people.set(number, { leads: [lead], first: lead });
-      continue;
-    }
-    person.leads.push(lead);
-    if (earlierContact(lead, person.first)) person.first = lead;
+    if (number) byNumber.set(number, lead);
   }
 
   const matched: MatchedJob[] = [];
   const own: Job[] = [];
   const withJob = new Set<Lead>();
-  // Each matched Job's people, by the Lead holding each one's first contact.
-  const theirFirsts = new Map<MatchedJob, Lead[]>();
   for (const job of jobs) {
-    const found = new Map<Person, JobPhone>();
+    const found = new Map<Lead, JobPhone>();
     for (const phone of job.phones) {
-      const person = phone.tenDigits ? people.get(phone.tenDigits) : undefined;
-      if (person && !found.has(person)) found.set(person, phone);
+      const lead = phone.tenDigits ? byNumber.get(phone.tenDigits) : undefined;
+      if (lead && !found.has(lead)) found.set(lead, phone);
     }
     if (found.size === 0) {
       own.push(job);
       continue;
     }
     const theirs = [...found.entries()].sort(
-      ([a], [b]) => a.first.firstContact.at.getTime() - b.first.firstContact.at.getTime(),
+      ([a], [b]) => a.firstContact.at.getTime() - b.firstContact.at.getTime(),
     );
-    const theirLeads = theirs.flatMap(([person]) =>
-      [...person.leads].sort((a, b) => firstOf(a).at.getTime() - firstOf(b).at.getTime()),
-    );
-    theirLeads.forEach((lead) => withJob.add(lead));
-    const firstMessageAt = theirs[0]![0].first.firstContact.at;
-    const one: MatchedJob = {
+    theirs.forEach(([lead]) => withJob.add(lead));
+    const firstMessageAt = theirs[0]![0].firstContact.at;
+    matched.push({
       job,
-      leads: theirLeads,
-      reason: theirs.map(([person, phone]) => reasonOf(person.first, phone)).join("; "),
+      leads: theirs.map(([lead]) => lead),
+      reason: theirs.map(([lead, phone]) => reasonOf(lead, phone)).join("; "),
       label:
         theirs.length > 1
-          ? `matches ${theirs.length} Leads: ${theirs.map(([person]) => formatPhone(person.first.phoneNumber)).join(", ")}`
+          ? `matches ${theirs.length} Leads: ${theirs.map(([lead]) => formatPhone(lead.phoneNumber)).join(", ")}`
           : null,
       firstMessageAt,
       flags: {
@@ -137,12 +123,7 @@ export function reconcile({
             before(other, firstMessageAt),
         ),
       },
-    };
-    matched.push(one);
-    theirFirsts.set(
-      one,
-      theirs.map(([person]) => person.first),
-    );
+    });
   }
 
   const inRange = (job: Job) =>
@@ -150,7 +131,7 @@ export function reconcile({
     (to === undefined || (job.createdDay !== null && job.createdDay <= to));
   const ofSource = (lead: Lead) => source === undefined || lead.source === source;
   // A Job is in a Source's slice when one of its people's first contact came through it.
-  const shown = matched.filter((m) => inRange(m.job) && theirFirsts.get(m)!.some(ofSource));
+  const shown = matched.filter((m) => inRange(m.job) && m.leads.some(ofSource));
   return {
     matched: shown,
     own: source === undefined ? own.filter(inRange) : [],
@@ -182,24 +163,6 @@ function totalsOf(jobs: Job[]): Reconciliation["totals"] {
   };
 }
 
-// One person, as phoneMatchDigits reads their number: every Lead object with it, and the one
-// holding their first contact.
-type Person = { leads: Lead[]; first: Lead };
-
-// Whether a Lead object's first contact is earlier than another's of the same person: an inbound
-// one is the person's own, and comes before any the Client made, as firstContactOf reads one Lead.
-function earlierContact(a: Lead, b: Lead): boolean {
-  const aIn = directionOf(a.firstContact) === "inbound";
-  const bIn = directionOf(b.firstContact) === "inbound";
-  if (aIn !== bIn) return aIn;
-  return a.firstContact.at.getTime() < b.firstContact.at.getTime();
-}
-
-// A Lead's Messages are newest first.
-function firstOf(lead: Lead) {
-  return lead.messages.at(-1)!;
-}
-
 function before(job: Job, at: Date): boolean {
   return job.createdAt !== null && job.createdAt.getTime() < at.getTime();
 }
@@ -213,9 +176,11 @@ function reasonOf(lead: Lead, phone: JobPhone): string {
   const verb = first.channel === "text" ? "texted" : "called";
   const given = `${KIND[phone.kind]} phone ${formatPhone(phone.given)}`;
   if (directionOf(first) === "outbound") {
-    // The Royal Bully number is whichever of the Message's two isn't the person's.
+    // The Royal Bully number is whichever of the Message's two isn't the person's, however each
+    // is written.
+    const theirs = lead.phoneNumber && phoneMatchDigits(lead.phoneNumber);
     const ours = [first.trackingNumber, first.callerNumber].find(
-      (n) => n !== null && n !== lead.phoneNumber,
+      (n): n is string => n !== null && phoneMatchDigits(n) !== theirs,
     );
     const from = ours ? ` from ${formatPhone(ours)}` : "";
     return `${given}: the Client ${verb} them${from} on ${DATE.format(first.at)}`;

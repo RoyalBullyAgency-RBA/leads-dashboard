@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { everyLead } from "@/lib/leads";
+import { clientLeads, everyLead } from "@/lib/leads";
 import { routeMessages } from "@/lib/routing";
 import type { CallSlingCompany } from "@/lib/clients";
 import { callPayload, delivery } from "./fixtures/deliveries";
@@ -118,12 +118,12 @@ describe("reconcile", () => {
   });
 
   it("counts a caller written two ways as one Lead for a Job", () => {
-    // The Leads module keys a Lead by the number as stored, so these are two Lead objects.
+    // The Leads module reads a number with phoneMatchDigits, so these are one Lead.
     const leads = leadsOf([
       message("5550000101", "2026-10-07T15:00:00Z"),
       message("+15550000101", "2026-10-05T15:00:00Z"),
     ]);
-    expect(leads).toHaveLength(2);
+    expect(leads.map((l) => [l.key, l.messages.length])).toEqual([["+15550000101", 2]]);
     const result = reconcile({
       leads,
       jobs: [job("j1", { phones: [phone("mobile", "5550000101")] })],
@@ -290,6 +290,151 @@ describe("reconcile", () => {
     });
   });
 
+  // Review 4 of #243, F9: a Lead is one person, their number read once with phoneMatchDigits, so
+  // the Client's callback with the number written another way joins the person's own Lead and its
+  // Source stays their first call's (#224, amended 2026-11-20, point 2), on the Leads page and here.
+  describe("one person whose number CallSling writes two ways", () => {
+    const CLIENT = "client-made-up";
+    const companies: CallSlingCompany[] = [
+      {
+        company_id: "1",
+        company_name: "Made-up company",
+        campaign_id: "10",
+        campaign_name: "Made-up campaign",
+        client_id: CLIENT,
+      },
+    ];
+    const ADS = "+15550000900";
+    const MAPS = "+15550000902";
+    const numbers = [
+      { tracking_number_id: "222", phone_number: ADS, company_id: "1", source: "Google Ads" },
+      { tracking_number_id: "333", phone_number: MAPS, company_id: "1", source: "Google Maps" },
+    ];
+    const at = Date.parse("2026-10-05T15:00:00Z") / 1000;
+    const callOf = (id: number, fields: Record<string, unknown>, seconds: number) =>
+      delivery(
+        `d${id}`,
+        callPayload(
+          {
+            call_id: id,
+            company: { company_name: "Made-up company", company_id: 1 },
+            campaign: { campaign_name: "Made-up campaign", campaign_id: 10 },
+            ...fields,
+          },
+          seconds,
+        ),
+      );
+    const routed = (deliveries: ReturnType<typeof delivery>[]) => {
+      const r = routeMessages({ deliveries, companies, numbers });
+      const args = { messages: r.messagesFor(CLIENT), sourceOf: r.sourceOf, isOurs: r.isOurs };
+      return {
+        leads: everyLead({ ...args, now: NOW }),
+        page: (source?: string) => clientLeads({ ...args, now: NOW, source }),
+      };
+    };
+    // Sol's case: the person calls the Ads number written +1; the Client calls back from the Maps
+    // number and the webhook writes the person's number as ten digits.
+    const adsThenMapsCallback = () =>
+      routed([
+        callOf(
+          1,
+          {
+            direction: "Incoming",
+            caller_phone_number: "+15550000101",
+            tracking_phone_number: ADS,
+            tracking_number_id: 222,
+          },
+          at,
+        ),
+        callOf(
+          2,
+          {
+            direction: "Outbound",
+            caller_phone_number: MAPS,
+            tracking_phone_number: "5550000101",
+            tracking_number_id: 333,
+          },
+          at + 86_400,
+        ),
+      ]);
+    const theJob = [job("j1", { phones: [phone("mobile", "5550000101")], amountCents: 40_000 })];
+
+    it("makes one Lead, Source Ads, on the Leads page and its Source picker", () => {
+      const { leads, page } = adsThenMapsCallback();
+      expect(leads.map((l) => [l.source, l.messages.length])).toEqual([["Google Ads", 2]]);
+      expect(page().bySource.map((s) => [s.source, s.people])).toEqual([["Google Ads", 1]]);
+      expect(page("Google Maps").leads).toEqual([]);
+      expect(page("Google Ads").headline.people).toBe(1);
+    });
+
+    it("links the callback in Activity to the person's one Lead", () => {
+      const view = adsThenMapsCallback().page();
+      const keys = view.activity.flatMap((d) => d.items.map((i) => i.leadKey));
+      expect(keys).toEqual([view.leads[0]!.key, view.leads[0]!.key]);
+      expect(view.byKey.get(keys[0]!)).toBe(view.leads[0]);
+    });
+
+    it("keeps the Job in Ads, and lists the person once under Ads with no Job otherwise", () => {
+      const { leads } = adsThenMapsCallback();
+      expect(reconcile({ leads, jobs: theJob, source: "Google Ads" }).totals.overall).toEqual({
+        jobs: 1,
+        amountCents: 40_000,
+        owedCents: 0,
+      });
+      expect(reconcile({ leads, jobs: theJob, source: "Google Maps" }).totals.overall.jobs).toBe(0);
+      expect(reconcile({ leads, jobs: [], source: "Google Maps" }).leadsWithNoJob).toEqual([]);
+      expect(
+        reconcile({ leads, jobs: [], source: "Google Ads" }).leadsWithNoJob.map((l) => l.source),
+      ).toEqual(["Google Ads"]);
+      expect(reconcile({ leads, jobs: theJob }).matched[0]!.leads).toHaveLength(1);
+    });
+
+    it("counts two inbound calls, written +1 and as eleven digits, as one person", () => {
+      const { page } = routed([
+        callOf(
+          1,
+          {
+            direction: "Incoming",
+            caller_phone_number: "+15550000101",
+            tracking_phone_number: ADS,
+            tracking_number_id: 222,
+          },
+          at,
+        ),
+        callOf(
+          2,
+          {
+            direction: "Incoming",
+            caller_phone_number: "15550000101",
+            tracking_phone_number: MAPS,
+            tracking_number_id: 333,
+          },
+          at + 86_400,
+        ),
+      ]);
+      expect(page().headline.people).toBe(1);
+      expect(page().leads.map((l) => [l.source, l.sentence])).toEqual([
+        ["Google Ads", expect.stringMatching(/^Called 2 times/)],
+      ]);
+    });
+
+    it("finds an outbound call's person when our number is written with a 001 prefix", () => {
+      const { leads } = routed([
+        callOf(
+          1,
+          {
+            direction: "Outbound",
+            caller_phone_number: "0015550000900",
+            tracking_phone_number: "+15550000101",
+            tracking_number_id: 222,
+          },
+          at,
+        ),
+      ]);
+      expect(leads.map((l) => l.phoneNumber)).toEqual(["+15550000101"]);
+    });
+  });
+
   const CLIENT_CALL = { direction: "Outbound" } as const;
   // A Message the Client sent from one of our numbers: the person's number is the other one.
   function fromClient(
@@ -340,13 +485,13 @@ describe("reconcile", () => {
     expect(reconcile({ leads, jobs, source: "Google Maps" }).totals.overall.jobs).toBe(0);
   });
 
-  it("takes a person written two ways's Source from their own first call, in either Lead object", () => {
+  it("takes a person written two ways's Source from their own first call, not the Client's earlier one", () => {
     const leads = leadsOf([
-      // The Client's call, earlier, to the number written as ten digits: a Lead object of its own.
+      // The Client's call, earlier, to the number written as ten digits: the same person's Lead.
       fromClient("5550000101", "2026-10-04T15:00:00Z", "+15550000902"),
       message("+15550000101", "2026-10-05T15:00:00Z", "+15550000900"),
     ]);
-    expect(leads).toHaveLength(2);
+    expect(leads.map((l) => l.source)).toEqual(["Google Ads"]);
     const jobs = [job("j1", { phones: [phone("mobile", "5550000101")] })];
     const ads = reconcile({ leads, jobs, source: "Google Ads" });
     expect(ads.matched.map((m) => m.reason)).toEqual([
