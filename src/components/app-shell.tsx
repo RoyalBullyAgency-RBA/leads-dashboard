@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 export type ShellView =
   { kind: "agency"; page: AgencyPage } | { kind: "client"; clientId: string; page: ClientPage };
 
-type AgencyPage = "clients" | "global" | "callsling" | "health" | "unassigned";
+type AgencyPage = "clients" | "global" | "staff" | "callsling" | "health" | "unassigned";
 export type ClientPage = "leads" | "activity" | "callsling";
 
 // The agency view's pages, in the sidebar's groups and order (#174, story 20). A new page is a new
@@ -29,7 +29,7 @@ const AGENCY_GROUPS: {
   heading: string;
   pages: {
     page: AgencyPage;
-    to: "/clients" | "/global" | "/callsling" | "/health" | "/unassigned";
+    to: "/clients" | "/global" | "/staff" | "/callsling" | "/health" | "/unassigned";
     label: string;
   }[];
 }[] = [
@@ -41,7 +41,13 @@ const AGENCY_GROUPS: {
     ],
   },
   { heading: "Connections", pages: [{ page: "callsling", to: "/callsling", label: "CallSling" }] },
-  { heading: "Settings", pages: [{ page: "global", to: "/global", label: "Global" }] },
+  {
+    heading: "Settings",
+    pages: [
+      { page: "global", to: "/global", label: "Global" },
+      { page: "staff", to: "/staff", label: "Staff" },
+    ],
+  },
   { heading: "System", pages: [{ page: "health", to: "/health", label: "Health" }] },
 ];
 

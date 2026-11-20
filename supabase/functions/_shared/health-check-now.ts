@@ -18,11 +18,11 @@ import {
 import { API_KEY_SECRET } from "./callsling-keys.ts";
 import { runRecordings, type RecordingDeps } from "./callsling-recordings.ts";
 import { RATE_LIMIT_PAUSE_MS, REQUEST_GAP_MS, type SyncDeps, type SyncState } from "./callsling-sync.ts";
+import { isRefusal, staffCaller, type WhoIs } from "./staff.ts";
 
 export type CheckNowDeps = {
-  // Whether the request's token is a signed-in user's: the gateway's JWT check also passes the
-  // project's public key, so the handler checks for a real user itself.
-  signedIn: (token: string) => Promise<boolean>;
+  // Who the request's token belongs to: only staff may check (staff.ts, #241).
+  whoIs: WhoIs;
   // The relay as set in Lovable, with the secrets its calls carry so none is ever recorded; `call`
   // is null without an API key. Or why there's no relay to call.
   connection: () =>
@@ -55,9 +55,9 @@ export type CheckNowDeps = {
 
 export async function handleCheckNowRequest(request: Request, deps: CheckNowDeps): Promise<Response> {
   if (request.method === "OPTIONS") return new Response(null, { headers: cors });
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  if (!token || !(await deps.signedIn(token))) return json(401, { error: "Sign in first" });
   try {
+    const caller = await staffCaller(request, deps.whoIs);
+    if (isRefusal(caller)) return json(caller.status, { error: caller.error });
     return await checkNow(deps);
   } catch (cause) {
     return json(500, { error: `Check now couldn't finish: ${reasonOf(cause)}` });

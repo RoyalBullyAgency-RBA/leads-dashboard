@@ -139,15 +139,19 @@ export async function allRecordings(): Promise<StoredRecording[]> {
   }
 }
 
-// An address the browser plays a kept recording from, good for 6 hours: the bucket is private.
-export const RECORDING_ADDRESS_SECONDS = 6 * 3600;
-
-export async function recordingAddress(callId: string): Promise<string> {
+// A kept recording's audio, read when Play is pressed through the private bucket's policy as the
+// signed-in user, so only staff get it (#241). No signed address is made: one would keep serving
+// the audio to whoever holds it after they're removed from the staff list (review 1 F2 of #241).
+// Never from the browser's cache, so every Play reaches the staff check, even for audio played
+// before removal (review 3 F8 of #241). Each Play also asks for its own address (the SDK's
+// cacheNonce query parameter), so Supabase's CDN can't answer it from an entry an earlier Play
+// filled, even for copies kept with an hour's cache-control (review 4 F8 of #241).
+export async function recordingAudio(callId: string): Promise<Blob> {
   const { data, error } = await db()
     .storage.from(RECORDINGS_BUCKET)
-    .createSignedUrl(callId, RECORDING_ADDRESS_SECONDS);
+    .download(callId, { cacheNonce: crypto.randomUUID() }, { cache: "no-store" });
   if (error) throw error;
-  return data.signedUrl;
+  return data;
 }
 
 export async function recentDeliveries(limit = 50): Promise<StoredDelivery[]> {

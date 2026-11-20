@@ -64,7 +64,14 @@ test("Health is in the agency menu, under System (#174)", async ({ page }) => {
 
   const links = page.getByRole("navigation").getByRole("link");
   // Clients and Unassigned carry their counts once loaded.
-  await expect(links).toHaveText([/^Clients/, /^Unassigned/, "CallSling", "Global", /^Health/]);
+  await expect(links).toHaveText([
+    /^Clients/,
+    /^Unassigned/,
+    "CallSling",
+    "Global",
+    "Staff",
+    /^Health/,
+  ]);
   await expect(page.getByRole("navigation").getByRole("group", { name: "System" })).toContainText(
     "Health",
   );

@@ -32,7 +32,8 @@ const GET_REFUSED: CallSlingAnswer = {
 };
 
 type Options = {
-  signedIn?: boolean;
+  // Whether the signed-in account is on the staff list (#241).
+  staff?: boolean;
   sync?: Partial<SyncState>;
   // A sync run holds the sync's lock.
   syncRunning?: boolean;
@@ -63,7 +64,10 @@ function fake(options: Options = {}) {
     databaseChecks: 0,
   };
   const deps: CheckNowDeps = {
-    signedIn: async (token) => (options.signedIn ?? true) && token === "signed-in-token",
+    whoIs: async (token) =>
+      token === "signed-in-token"
+        ? { email: "stefan@example.com", staff: options.staff ?? true }
+        : null,
     connection: () =>
       options.relay === false
         ? {
@@ -141,6 +145,19 @@ describe("Check now", () => {
 
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: "Sign in first" });
+    expect(seen.requests).toEqual([]);
+    expect(seen.probes).toEqual([]);
+    expect(seen.recorded).toEqual([]);
+    expect(seen.databaseChecks).toBe(0);
+  });
+
+  it("refuses an account not on the staff list, checking nothing", async () => {
+    const { deps, seen } = fake({ staff: false });
+
+    const response = await handleCheckNowRequest(post("signed-in-token"), deps);
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Only Royal Bully staff can do this." });
     expect(seen.requests).toEqual([]);
     expect(seen.probes).toEqual([]);
     expect(seen.recorded).toEqual([]);

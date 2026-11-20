@@ -53,8 +53,15 @@
 // - the CallSling connection row isn't readable at all (#84), and since Health took over its
 //   checks it holds only the last refused delivery, with no status function over it (#101);
 // - `authenticated` may TRUNCATE no public table, since row-level security doesn't cover it, and
-//   may DELETE none but the contacts, whose policy limits it to Own email and Own phone, and a
-//   Client's domains (#84, #108, #111);
+//   may DELETE none but the contacts, whose policy limits it to Own email and Own phone, a
+//   Client's domains, its recipients and the staff list (#84, #108, #111, #241);
+// - Royal Bully staff only (#241): every public table has a restrictive policy letting through
+//   only public.is_staff(), so a table that lets any signed-in account through fails; a signed-in
+//   account not on the staff list reads, changes and removes nothing on any table or view, and is
+//   refused by every function that runs as its owner and that the browser may call; staff read the
+//   staff list and remove others but never themselves, nobody adds to it from the browser, and
+//   add_staff() adds an existing account by its email, whatever its case, once, saying whether
+//   its email is confirmed;
 // - the Global settings hold one row at most (#56), and a contact read from our servers is
 //   confirmed (#122);
 // - the sync's state is read-only from the browser, and its tickets aren't readable at all; a
@@ -92,10 +99,14 @@ const db = new PGlite();
 await db.exec(`
   create role anon; create role authenticated; create role service_role;
   create schema auth;
-  create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
-  -- As Supabase defines it: the signed-in user's claims, none outside a request.
+  -- As Supabase defines them: the signed-in user's claims, none outside a request, and their id.
   create function auth.jwt() returns jsonb language sql stable as $$
     select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
+  create function auth.uid() returns uuid language sql stable as $$
+    select nullif(auth.jwt() ->> 'sub', '')::uuid $$;
+  -- The accounts, as much of Supabase's table as the staff list refers to (#241).
+  create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
+  grant usage on schema auth to anon, authenticated, service_role;
   alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 `);
 
@@ -115,8 +126,14 @@ const READ_ONLY = [
 ];
 // The browser removes rows from these alone, as their policies allow: an Own email or Own phone
 // (#108), a Client's domain (#111), a Client's own recipient, and a Global recipient's switch-off
-// for one Client (#116).
-const DELETABLE = ["client_contacts", "client_domains", "recipients", "global_recipients_off"];
+// for one Client (#116). A staff member removes another from the staff list (#241).
+const DELETABLE = [
+  "client_contacts",
+  "client_domains",
+  "recipients",
+  "global_recipients_off",
+  "staff",
+];
 // No browser reads these. client_recipient_added: the Clients already given their own recipient
 // (#116). A Client's Jobs CRM key is set and removed through the database's functions alone
 // (#118).
@@ -127,6 +144,16 @@ const HIDDEN = [
   "client_recipient_added",
   "jobs_crm_keys",
 ];
+
+// The check's own staff member (#241), whom every signed-in write below is made as.
+const STAFF_USER = "00000000-0000-4000-8000-0000000005af";
+// The functions that run as their owner and that the browser may call, each checked below to
+// refuse an account not on the staff list (#241). is_staff() itself only answers for the caller.
+const STAFF_FUNCTIONS = {
+  "jobs_crm_key_set(uuid)": `select * from public.jobs_crm_key_set('00000000-0000-0000-0000-000000000122')`,
+  "set_jobs_crm_key(uuid,text)": `select * from public.set_jobs_crm_key('00000000-0000-0000-0000-000000000122', 'k')`,
+  "remove_jobs_crm_key(uuid)": `select public.remove_jobs_crm_key('00000000-0000-0000-0000-000000000122')`,
+};
 
 // Rows a migration finds already there, put in just before it runs, as they were live (#99: the
 // recordings CallSling no longer has, marked gone by the migration itself). Each is checked below.
@@ -1000,15 +1027,22 @@ if (failures.length === 0) {
         [client],
       )
     ).rows.map((e) => [e.change, e.field, e.before, e.after, e.changed_by].join(" | "));
-  const signedIn = async (sql, params) => {
+  // A signed-in user is a staff member here (#241); signedInNotStaff below is an account that
+  // isn't.
+  await db.exec(`
+    insert into auth.users (id, email) values ('${STAFF_USER}', 'stefan@example.com');
+    insert into public.staff (user_id, email) values ('${STAFF_USER}', 'stefan@example.com');`);
+  const signedInAs = async (claims, sql, params) => {
     await db.exec(`set role authenticated;
-      select set_config('request.jwt.claims', '{"email": "stefan@example.com"}', false);`);
+      select set_config('request.jwt.claims', '${JSON.stringify(claims)}', false);`);
     try {
       return await db.query(sql, params);
     } finally {
       await db.exec(`reset role; select set_config('request.jwt.claims', '', false);`);
     }
   };
+  const signedIn = (sql, params) =>
+    signedInAs({ sub: STAFF_USER, email: "stefan@example.com" }, sql, params);
   const refusedFromBrowser = async (sql, what) => {
     try {
       const { affectedRows } = await signedIn(sql);
@@ -3492,6 +3526,178 @@ if (failures.length === 0) {
     if (rows[0].signed_in || rows[0].anon) fail("a browser role can run the fill-in");
   } catch (error) {
     fail(`the fill-in's grants couldn't be read: ${error.message}`);
+  }
+  // Royal Bully staff only (#241). Every public table has a restrictive policy that lets through
+  // staff alone, whatever its other policies allow; a table without one would let any signed-in
+  // account through.
+  const staffOnly = /^\(*\s*(select\s+)?(public\.)?is_staff\(\)(\s+as\s+is_staff)?\s*\)*$/i;
+  const restrictive = await db.query(
+    `select tablename, qual, with_check from pg_policies
+     where schemaname = 'public' and permissive = 'RESTRICTIVE' and cmd = 'ALL'
+       and (roles @> '{authenticated}' or roles @> '{public}')`,
+  );
+  const guarded = new Set(
+    restrictive.rows
+      .filter((p) => staffOnly.test(p.qual ?? "") && staffOnly.test(p.with_check ?? ""))
+      .map((p) => p.tablename),
+  );
+  for (const { name } of tables.rows)
+    if (!guarded.has(name))
+      fail(
+        `public.${name} lets any signed-in account through: it has no restrictive is_staff() policy`,
+      );
+
+  // The functions that skip row-level security and that the browser may call each check staff.
+  const definers = await db.query(
+    `select p.oid::regprocedure::text as signature from pg_proc p
+     join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.prosecdef
+       and has_function_privilege('authenticated', p.oid, 'EXECUTE')`,
+  );
+  for (const { signature } of definers.rows) {
+    const name = signature.replace(/^public\./, "").replace(/\s/g, "");
+    if (name !== "is_staff()" && !(name in STAFF_FUNCTIONS))
+      fail(
+        `public.${name} runs as its owner and the browser may call it, but isn't checked for staff`,
+      );
+  }
+
+  // A signed-in account not on the staff list reads nothing, writes nothing and calls nothing.
+  const OUTSIDER = "00000000-0000-4000-8000-00000000000f";
+  await db.exec(
+    `insert into auth.users (id, email) values ('${OUTSIDER}', 'stranger@example.com')`,
+  );
+  const outsiderClaims = JSON.stringify({ sub: OUTSIDER, email: "stranger@example.com" });
+  const signedInNotStaff = (sql, params) => signedInAs(JSON.parse(outsiderClaims), sql, params);
+  // Rolled back, role and claims included, so a write that got through changes nothing the later
+  // checks see.
+  const tried = async (sql) => {
+    await db.exec(`begin; set local role authenticated;
+      select set_config('request.jwt.claims', '${outsiderClaims}', true);`);
+    try {
+      return { result: await db.query(sql) };
+    } catch (error) {
+      return { error };
+    } finally {
+      await db.exec("rollback");
+    }
+  };
+  try {
+    const answer = await signedInNotStaff(`select public.is_staff() as staff`);
+    if (answer.rows[0].staff) fail("is_staff() says an account not on the staff list is staff");
+    const staffAnswer = await signedIn(`select public.is_staff() as staff`);
+    if (!staffAnswer.rows[0].staff) fail("is_staff() says a staff member isn't staff");
+  } catch (error) {
+    fail(`is_staff() couldn't be asked: ${error.message}`);
+  }
+  const relations = await db.query(
+    `select c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm')`,
+  );
+  for (const { name } of relations.rows) {
+    const has = async (privilege) =>
+      (
+        await db.query(`select has_table_privilege('authenticated', $1, $2) as allowed`, [
+          `public.${name}`,
+          privilege,
+        ])
+      ).rows[0].allowed;
+    const held = (await db.query(`select count(*)::int as n from public.${name}`)).rows[0].n;
+    if (await has("SELECT")) {
+      const read = await tried(`select count(*)::int as n from public.${name}`);
+      if (read.result && read.result.rows[0].n > 0)
+        fail(
+          `an account not on the staff list reads ${read.result.rows[0].n} of public.${name}'s ${held} rows`,
+        );
+    }
+    if (await has("DELETE")) {
+      const removed = await tried(`delete from public.${name}`);
+      if (removed.result?.affectedRows)
+        fail(`an account not on the staff list removes rows of public.${name}`);
+    }
+    const column = (
+      await db.query(
+        `select column_name from information_schema.column_privileges
+         where table_schema = 'public' and table_name = $1 and grantee = 'authenticated'
+           and privilege_type = 'UPDATE' limit 1`,
+        [name],
+      )
+    ).rows[0]?.column_name;
+    if (column) {
+      const changed = await tried(`update public.${name} set "${column}" = "${column}"`);
+      if (changed.result?.affectedRows)
+        fail(`an account not on the staff list changes rows of public.${name}`);
+    }
+  }
+  for (const [name, sql] of Object.entries(STAFF_FUNCTIONS)) {
+    const call = await tried(sql);
+    if (!call.error) fail(`an account not on the staff list can call public.${name}`);
+    else if (!/Only Royal Bully staff/.test(call.error.message))
+      fail(
+        `public.${name} refused an account not on the staff list for another reason: ${call.error.message}`,
+      );
+  }
+
+  // The staff list itself: staff read it and remove others, never themselves; nobody adds to it
+  // from the browser, only the staff-add function through add_staff(), as the service role.
+  try {
+    const OTHER = "00000000-0000-4000-8000-0000000005b0";
+    await db.exec(`insert into auth.users (id, email) values ('${OTHER}', 'Other@Example.com')`);
+    const add = (email) =>
+      db.query(`select * from public.add_staff($1, 'stefan@example.com')`, [email]);
+    const first = await add("  other@example.com ");
+    if (
+      JSON.stringify(first.rows) !==
+      JSON.stringify([{ staff_user: OTHER, added: true, confirmed: false }])
+    )
+      fail(`add_staff() by a differently cased email answered ${JSON.stringify(first.rows)}`);
+    const again = await add("other@example.com");
+    if (again.rows[0]?.added !== false) fail("add_staff() added someone already on the list again");
+    // An invite never accepted leaves the email unconfirmed, and staff-add sends it again (#241).
+    if (again.rows[0]?.confirmed !== false)
+      fail("add_staff() says an account whose invite was never accepted is confirmed");
+    await db.exec(`update auth.users set email_confirmed_at = now() where id = '${OTHER}'`);
+    const accepted = await add("other@example.com");
+    if (accepted.rows[0]?.confirmed !== true)
+      fail("add_staff() says an account that accepted its invite is unconfirmed");
+    const nobody = await add("nobody@example.com");
+    if (nobody.rows.length) fail("add_staff() added an email no account has");
+    const added = await db.query(`select email, added_by from public.staff where user_id = $1`, [
+      OTHER,
+    ]);
+    if (
+      added.rows[0]?.email !== "Other@Example.com" ||
+      added.rows[0]?.added_by !== "stefan@example.com"
+    )
+      fail(`add_staff() kept ${JSON.stringify(added.rows[0])}`);
+
+    const { rows } = await db.query(
+      `select has_function_privilege('authenticated', 'public.add_staff(text, text)', 'execute') as signed_in,
+              has_function_privilege('anon', 'public.add_staff(text, text)', 'execute') as anon,
+              has_table_privilege('authenticated', 'public.staff', 'INSERT') as inserts,
+              has_table_privilege('authenticated', 'public.staff', 'UPDATE') as updates`,
+    );
+    if (rows[0].signed_in || rows[0].anon) fail("a browser role can run add_staff()");
+    if (rows[0].inserts || rows[0].updates)
+      fail("a signed-in user can add to or change the staff list");
+
+    const listed = await signedIn(`select count(*)::int as n from public.staff`);
+    if (listed.rows[0].n !== 2) fail(`a staff member reads ${listed.rows[0].n} of the 2 staff`);
+    const outsider = await tried(`delete from public.staff where user_id = '${STAFF_USER}'`);
+    if (outsider.result?.affectedRows)
+      fail("an account not on the staff list removed a staff member");
+    const removeSelf = await signedIn(`delete from public.staff where user_id = '${STAFF_USER}'`);
+    if (removeSelf.affectedRows) fail("a staff member removed themselves from the staff list");
+    const removeOther = await signedIn(`delete from public.staff where user_id = '${OTHER}'`);
+    if (removeOther.affectedRows !== 1) fail("a staff member couldn't remove another");
+    const after = await signedInAs(
+      { sub: OTHER, email: "other@example.com" },
+      `select public.is_staff() as staff, (select count(*)::int from public.clients) as clients`,
+    );
+    if (after.rows[0].staff || after.rows[0].clients > 0)
+      fail("a removed staff member still reads the Clients");
+  } catch (error) {
+    fail(`the staff list's checks failed: ${error.message}`);
   }
 }
 

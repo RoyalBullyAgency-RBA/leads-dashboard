@@ -300,6 +300,16 @@ export type FakeTables = {
   // Empty unless a test gives them rows, as before anything is checked. Read-only (#96).
   health: FakeHealth[];
   health_changes: FakeHealthChange[];
+  // The signed-in user unless a test gives rows; `[]` is an account not on the staff list (#241).
+  // The browser reads it and removes anyone but the signed-in user; it adds through staff-add.
+  staff: FakeStaff[];
+};
+
+export type FakeStaff = {
+  user_id: string;
+  email: string;
+  added_at: string;
+  added_by: string | null;
 };
 
 export type FakeWrite = {
@@ -480,6 +490,7 @@ export const E2E_NOW = new Date("2026-10-20T17:00:00Z");
 
 // The signed-in user every test is, whose email the History names (#108).
 const SIGNED_IN_EMAIL = "stefan@example.com";
+export const SIGNED_IN_USER_ID = "00000000-0000-4000-8000-000000000001";
 
 // When the database stamps a change made in a test: its own clock, not the browser's fixed "now",
 // and after the server read the tests give (29 Oct). Noon Central on Wednesday 4 Nov 2026.
@@ -736,6 +747,8 @@ function domainText(r: Row): string {
 // is hidden from a change or removal, as Postgres hides it.
 const browserWrites = (table: string, row: Row, method: string) => {
   if (table === "recipients") return method !== "DELETE" || row["client_id"] != null;
+  // Nobody removes themselves from the staff list (#241).
+  if (table === "staff") return row["user_id"] !== SIGNED_IN_USER_ID;
   return (
     table !== "client_contacts" ||
     (["own_email", "own_phone"].includes(String(row["kind"])) && row["origin"] === "app")
@@ -770,11 +783,19 @@ const GRANTED_COLUMNS: Record<string, Record<string, string[]>> = {
     PATCH: ["tracking_number_id", "ring_to"],
   },
 };
-// Their policies let the browser remove rows (#108, #111, #116).
-const DELETABLE = ["client_contacts", "client_domains", "recipients", "global_recipients_off"];
+// Their policies let the browser remove rows (#108, #111, #116, #241).
+const DELETABLE = [
+  "client_contacts",
+  "client_domains",
+  "recipients",
+  "global_recipients_off",
+  "staff",
+];
 // A read never gets here.
 function refusedByGrant(table: string, method: string, body: unknown): boolean {
   if (table === "config_changes" || table === "jobs_crm_keys") return true;
+  // The staff list is added to through staff-add alone, and never changed (#241).
+  if (table === "staff") return method !== "DELETE";
   const granted = GRANTED_COLUMNS[table]?.[method];
   if (!granted) return false;
   const rows = (Array.isArray(body) ? body : [body ?? {}]) as Row[];
@@ -806,6 +827,14 @@ export async function signedInWith(
       global_recipients_off: [],
       facade_phone_ring_tos: [],
       client_domains: [],
+      staff: [
+        {
+          user_id: SIGNED_IN_USER_ID,
+          email: SIGNED_IN_EMAIL,
+          added_at: "2026-11-20T00:00:00Z",
+          added_by: null,
+        },
+      ],
       ...tables,
       client_contacts: contacts,
       recipients: tables.recipients ?? seeded,
@@ -840,7 +869,7 @@ export async function signedInWith(
     ),
   );
   const user = {
-    id: "00000000-0000-4000-8000-000000000001",
+    id: SIGNED_IN_USER_ID,
     aud: "authenticated",
     role: "authenticated",
     email: SIGNED_IN_EMAIL,
@@ -850,7 +879,9 @@ export async function signedInWith(
   await page.route(`https://${PROJECT_REF}.supabase.co/**`, async (route) => {
     const url = new URL(route.request().url());
     const table = /^\/rest\/v1\/([a-z_]+)$/.exec(url.pathname)?.[1];
-    if (held && !["GET", "HEAD"].includes(route.request().method())) await held;
+    // is_staff() is a read, though PostgREST calls it with a POST (#241).
+    const reading = url.pathname === "/rest/v1/rpc/is_staff";
+    if (held && !reading && !["GET", "HEAD"].includes(route.request().method())) await held;
     if (table === RING_TOS_BY_CLIENT) return answerView(route, backend, url);
     const rpc = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(url.pathname)?.[1];
     if (rpc) return answerRpc(route, backend, rpc);
@@ -887,23 +918,20 @@ export async function signedInWith(
   return backend;
 }
 
-// Enough of Supabase Storage for playing a kept recording (#71): a signed address for a copy the
-// recordings table says is kept, and the copy itself at that address. A copy that isn't kept is
-// "not found", as the private bucket would answer.
-const RECORDING_SIGN = /^\/storage\/v1\/object\/sign\/callsling-recordings\/([^/]+)$/;
+// Enough of Supabase Storage for playing a kept recording (#71): the copy itself, read as the
+// signed-in user, for a copy the recordings table says is kept while they're on the staff list
+// (#241). Anything else is "not found", as the private bucket's policy answers; signed addresses
+// aren't offered, since the app makes none (review 1 F2 of #241).
+const RECORDING_READ = /^\/storage\/v1\/object\/callsling-recordings\/([^/]+)$/;
 
 function answerStorage(route: Route, backend: FakeBackend, url: URL) {
-  const callId = RECORDING_SIGN.exec(url.pathname)?.[1];
+  const callId = RECORDING_READ.exec(url.pathname)?.[1];
   const kept = backend.tables.callsling_recordings.some((r) => r.call_id === callId && r.stored_at);
-  if (!callId || !kept) {
+  const staff = backend.tables.staff.some((s) => s.user_id === SIGNED_IN_USER_ID);
+  if (!callId || !kept || !staff || route.request().method() !== "GET") {
     return route.fulfill({
       status: 400,
       json: { statusCode: "404", error: "not_found", message: "Object not found" },
-    });
-  }
-  if (route.request().method() === "POST") {
-    return route.fulfill({
-      json: { signedURL: `/object/sign/callsling-recordings/${callId}?token=fake-${callId}` },
     });
   }
   return route.fulfill({ status: 200, contentType: "audio/x-wav", body: silentWav() });
@@ -1110,6 +1138,11 @@ function answerTable(
 // `rpc/<name>`. Setting or removing a key is recorded in `writes` as `rpc/<name>`; reading when it
 // was set isn't a write. The same key again changes nothing, as in the database.
 function answerRpc(route: Route, backend: FakeBackend, name: string) {
+  // Whether the signed-in user is on the staff list (#241).
+  if (name === "is_staff")
+    return route.fulfill({
+      json: backend.tables.staff.some((s) => s.user_id === SIGNED_IN_USER_ID),
+    });
   const args = (route.request().postDataJSON() ?? {}) as Row;
   const keys = backend.tables.jobs_crm_keys;
   const client = String(args["client"]);

@@ -31,6 +31,15 @@ merge:
   response's `x-deployment-id` header names the deployment serving.
 - **A fix to live rows** goes straight through `query_database`. Seed migrations stay as they are,
   since the browser tests build their database from them.
+- **Auth settings** don't ship with the code either. They live in Lovable Cloud's UI (Cloud tab,
+  Users, Auth settings), not in the repo: `supabase/config.toml` is Lovable's generated file, which
+  it reads only for function settings, and an `[auth]` block there reaches only a local Supabase
+  stack. Sign-up must be off there ("Disable sign-up"): the app has no sign-up and only staff make
+  accounts (#241), but while the setting is on anyone can still make one by calling Auth's sign-up
+  API directly. Staff-add's invites and `createUser` work with it off. The published address must
+  be in the allowed redirect URLs (Advanced), or the invite's link lands elsewhere. A merge that
+  changes how accounts are made or sign in isn't done until these are checked; changing one needs
+  the project owner's go-ahead.
 - **When Lovable applies a migration itself**, it copies the file into `drizzle/migrations/`, adds
   a snapshot and journal entry, regenerates `src/integrations/supabase/types.ts`, and pushes all of
   it to `main`. That folder is Lovable's record of what ran; write new migrations in
@@ -59,7 +68,12 @@ cron.job_run_details order by start_time desc limit 5`, and for a job that calls
   - `authenticated` may TRUNCATE no public table (#84), and may DELETE none but
     `client_contacts`, whose policy limits it to Own email and Own phone (#108), and
     `client_domains`, a Client's domains (#111);
-  - a CallSling delivery is always stored, whatever its payload.
+  - a CallSling delivery is always stored, whatever its payload;
+  - Royal Bully staff only (#241): every public table has a restrictive policy letting through
+    only `public.is_staff()`, and a signed-in account not on the staff list reads and writes
+    nothing. A new table's migration adds its own "Staff only" policy
+    (`*_staff_only.sql` shows it), and a function that runs as its owner and that the browser
+    may call checks `is_staff()` itself.
 
   CI runs it on pushes to `main` and on pull requests.
 

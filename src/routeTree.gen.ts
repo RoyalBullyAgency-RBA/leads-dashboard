@@ -15,6 +15,7 @@ import { Route as AuthedCallslingRouteImport } from './routes/_authed/callsling'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
 import { Route as AuthedGlobalRouteImport } from './routes/_authed/global'
 import { Route as AuthedHealthRouteImport } from './routes/_authed/health'
+import { Route as AuthedStaffRouteImport } from './routes/_authed/staff'
 import { Route as AuthedUnassignedRouteImport } from './routes/_authed/unassigned'
 import { Route as AuthedClientsIndexRouteImport } from './routes/_authed/clients/index'
 import { Route as AuthedClientsClientIdIndexRouteImport } from './routes/_authed/clients/$clientId/index'
@@ -49,6 +50,11 @@ const AuthedGlobalRoute = AuthedGlobalRouteImport.update({
 const AuthedHealthRoute = AuthedHealthRouteImport.update({
   id: '/health',
   path: '/health',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedStaffRoute = AuthedStaffRouteImport.update({
+  id: '/staff',
+  path: '/staff',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedUnassignedRoute = AuthedUnassignedRouteImport.update({
@@ -92,6 +98,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthedDashboardRoute
   '/global': typeof AuthedGlobalRoute
   '/health': typeof AuthedHealthRoute
+  '/staff': typeof AuthedStaffRoute
   '/unassigned': typeof AuthedUnassignedRoute
   '/clients/': typeof AuthedClientsIndexRoute
   '/clients/$clientId/activity': typeof AuthedClientsClientIdActivityRoute
@@ -105,6 +112,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthedDashboardRoute
   '/global': typeof AuthedGlobalRoute
   '/health': typeof AuthedHealthRoute
+  '/staff': typeof AuthedStaffRoute
   '/unassigned': typeof AuthedUnassignedRoute
   '/clients': typeof AuthedClientsIndexRoute
   '/clients/$clientId/activity': typeof AuthedClientsClientIdActivityRoute
@@ -120,6 +128,7 @@ export interface FileRoutesById {
   '/_authed/dashboard': typeof AuthedDashboardRoute
   '/_authed/global': typeof AuthedGlobalRoute
   '/_authed/health': typeof AuthedHealthRoute
+  '/_authed/staff': typeof AuthedStaffRoute
   '/_authed/unassigned': typeof AuthedUnassignedRoute
   '/_authed/clients/': typeof AuthedClientsIndexRoute
   '/_authed/clients/$clientId/activity': typeof AuthedClientsClientIdActivityRoute
@@ -135,6 +144,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/global'
     | '/health'
+    | '/staff'
     | '/unassigned'
     | '/clients/'
     | '/clients/$clientId/activity'
@@ -148,6 +158,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/global'
     | '/health'
+    | '/staff'
     | '/unassigned'
     | '/clients'
     | '/clients/$clientId/activity'
@@ -162,6 +173,7 @@ export interface FileRouteTypes {
     | '/_authed/dashboard'
     | '/_authed/global'
     | '/_authed/health'
+    | '/_authed/staff'
     | '/_authed/unassigned'
     | '/_authed/clients/'
     | '/_authed/clients/$clientId/activity'
@@ -219,6 +231,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedHealthRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/staff': {
+      id: '/_authed/staff'
+      path: '/staff'
+      fullPath: '/staff'
+      preLoaderRoute: typeof AuthedStaffRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/unassigned': {
       id: '/_authed/unassigned'
       path: '/unassigned'
@@ -269,6 +288,7 @@ interface AuthedRouteChildren {
   AuthedDashboardRoute: typeof AuthedDashboardRoute
   AuthedGlobalRoute: typeof AuthedGlobalRoute
   AuthedHealthRoute: typeof AuthedHealthRoute
+  AuthedStaffRoute: typeof AuthedStaffRoute
   AuthedUnassignedRoute: typeof AuthedUnassignedRoute
   AuthedClientsIndexRoute: typeof AuthedClientsIndexRoute
   AuthedClientsClientIdActivityRoute: typeof AuthedClientsClientIdActivityRoute
@@ -282,6 +302,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedDashboardRoute: AuthedDashboardRoute,
   AuthedGlobalRoute: AuthedGlobalRoute,
   AuthedHealthRoute: AuthedHealthRoute,
+  AuthedStaffRoute: AuthedStaffRoute,
   AuthedUnassignedRoute: AuthedUnassignedRoute,
   AuthedClientsIndexRoute: AuthedClientsIndexRoute,
   AuthedClientsClientIdActivityRoute: AuthedClientsClientIdActivityRoute,

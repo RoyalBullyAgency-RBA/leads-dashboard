@@ -213,4 +213,60 @@ describe("check-migrations", () => {
     expect(output).toContain("anon can SELECT a column of public.clients");
     expect(code).toBe(1);
   }, 60_000);
+
+  // Royal Bully staff only (#241): a table any signed-in account may use, a function that skips
+  // row-level security unchecked, a view that does, and a staff check that lets anyone through.
+  it("fails when a table lets any signed-in account through", async () => {
+    const { code, output } = await check(`
+      create table public.open_to_all (id int);
+      alter table public.open_to_all enable row level security;
+      revoke all on public.open_to_all from public, anon, authenticated;
+      grant select on public.open_to_all to authenticated;
+      create policy "Signed-in users read" on public.open_to_all
+        for select to authenticated using (true);
+      insert into public.open_to_all values (1);`);
+
+    expect(output).toContain(
+      "public.open_to_all lets any signed-in account through: it has no restrictive is_staff() policy",
+    );
+    expect(output).toContain(
+      "an account not on the staff list reads 1 of public.open_to_all's 1 rows",
+    );
+    expect(code).toBe(1);
+  }, 60_000);
+
+  it("fails when a function the browser may call skips row-level security unchecked", async () => {
+    const { code, output } = await check(`
+      create function public.client_names() returns setof text
+        language sql stable security definer set search_path = ''
+        as $$ select name from public.clients $$;
+      revoke all on function public.client_names() from public, anon;
+      grant execute on function public.client_names() to authenticated;`);
+
+    expect(output).toContain(
+      "public.client_names() runs as its owner and the browser may call it, but isn't checked for staff",
+    );
+    expect(code).toBe(1);
+  }, 60_000);
+
+  it("fails when a view the browser reads skips row-level security", async () => {
+    const { code, output } = await check(`
+      create view public.client_names as select name from public.clients;
+      revoke all on public.client_names from public, anon, authenticated;
+      grant select on public.client_names to authenticated;`);
+
+    expect(output).toMatch(/an account not on the staff list reads \d+ of public\.client_names'/);
+    expect(code).toBe(1);
+  }, 60_000);
+
+  it("fails when the staff check lets anyone through", async () => {
+    const { code, output } = await check(`
+      create or replace function public.is_staff() returns boolean
+        language sql stable security definer set search_path = '' as $$ select true $$;`);
+
+    expect(output).toContain("is_staff() says an account not on the staff list is staff");
+    expect(output).toMatch(/an account not on the staff list reads \d+ of public\.clients'/);
+    expect(output).toContain("an account not on the staff list can call public.jobs_crm_key_set");
+    expect(code).toBe(1);
+  }, 60_000);
 });
