@@ -339,24 +339,118 @@ export type Database = {
           },
         ]
       }
+      client_domains: {
+        Row: {
+          client_id: string
+          created_at: string
+          dns_company: string | null
+          dns_control: string | null
+          id: string
+          mail_company: string | null
+          mail_host: string | null
+          name: string
+          owner: string | null
+          owner_company: string | null
+          role: string
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          dns_company?: string | null
+          dns_control?: string | null
+          id?: string
+          mail_company?: string | null
+          mail_host?: string | null
+          name: string
+          owner?: string | null
+          owner_company?: string | null
+          role: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          dns_company?: string | null
+          dns_control?: string | null
+          id?: string
+          mail_company?: string | null
+          mail_host?: string | null
+          name?: string
+          owner?: string | null
+          owner_company?: string | null
+          role?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_domains_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_recipient_added: {
+        Row: {
+          client_id: string
+          created_at: string
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_recipient_added_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: true
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       clients: {
         Row: {
+          active: boolean
           created_at: string
           flag: string | null
           id: string
+          jobs_access: string
+          jobs_crm: string | null
+          jobs_intake: string
           name: string
+          owner_name: string | null
+          service_area: string | null
+          trade: string | null
         }
         Insert: {
+          active?: boolean
           created_at?: string
           flag?: string | null
           id?: string
+          jobs_access?: string
+          jobs_crm?: string | null
+          jobs_intake?: string
           name: string
+          owner_name?: string | null
+          service_area?: string | null
+          trade?: string | null
         }
         Update: {
+          active?: boolean
           created_at?: string
           flag?: string | null
           id?: string
+          jobs_access?: string
+          jobs_crm?: string | null
+          jobs_intake?: string
           name?: string
+          owner_name?: string | null
+          service_area?: string | null
+          trade?: string | null
         }
         Relationships: []
       }
@@ -367,7 +461,7 @@ export type Database = {
           change: string
           changed_at: string
           changed_by: string | null
-          client_id: string
+          client_id: string | null
           field: string | null
           id: number
           row_id: string | null
@@ -379,7 +473,7 @@ export type Database = {
           change: string
           changed_at?: string
           changed_by?: string | null
-          client_id: string
+          client_id?: string | null
           field?: string | null
           id?: never
           row_id?: string | null
@@ -391,7 +485,7 @@ export type Database = {
           change?: string
           changed_at?: string
           changed_by?: string | null
-          client_id?: string
+          client_id?: string | null
           field?: string | null
           id?: never
           row_id?: string | null
@@ -403,6 +497,72 @@ export type Database = {
             columns: ["client_id"]
             isOneToOne: false
             referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      facade_phone_ring_tos: {
+        Row: {
+          created_at: string
+          ring_to: string | null
+          tracking_number_id: string
+        }
+        Insert: {
+          created_at?: string
+          ring_to?: string | null
+          tracking_number_id: string
+        }
+        Update: {
+          created_at?: string
+          ring_to?: string | null
+          tracking_number_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "facade_phone_ring_tos_tracking_number_id_fkey"
+            columns: ["tracking_number_id"]
+            isOneToOne: true
+            referencedRelation: "callsling_numbers"
+            referencedColumns: ["tracking_number_id"]
+          },
+          {
+            foreignKeyName: "facade_phone_ring_tos_tracking_number_id_fkey"
+            columns: ["tracking_number_id"]
+            isOneToOne: true
+            referencedRelation: "facade_phone_ring_tos_by_client"
+            referencedColumns: ["tracking_number_id"]
+          },
+        ]
+      }
+      global_recipients_off: {
+        Row: {
+          client_id: string
+          created_at: string
+          recipient_id: string
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          recipient_id: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          recipient_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "global_recipients_off_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "global_recipients_off_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "recipients"
             referencedColumns: ["id"]
           },
         ]
@@ -491,11 +651,173 @@ export type Database = {
         }
         Relationships: []
       }
+      jobs: {
+        Row: {
+          body: string
+          client_id: string
+          crm_job_id: string
+          id: string
+          jobs_crm: string
+          payload: Json | null
+          read_at: string
+          source: string
+          source_name: string
+          stored_at: string
+        }
+        Insert: {
+          body: string
+          client_id: string
+          crm_job_id: string
+          id?: string
+          jobs_crm: string
+          payload?: Json | null
+          read_at: string
+          source: string
+          source_name: string
+          stored_at?: string
+        }
+        Update: {
+          body?: string
+          client_id?: string
+          crm_job_id?: string
+          id?: string
+          jobs_crm?: string
+          payload?: Json | null
+          read_at?: string
+          source?: string
+          source_name?: string
+          stored_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "jobs_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      jobs_crm_keys: {
+        Row: {
+          client_id: string
+          key: string
+          set_at: string
+          set_by: string | null
+        }
+        Insert: {
+          client_id: string
+          key: string
+          set_at?: string
+          set_by?: string | null
+        }
+        Update: {
+          client_id?: string
+          key?: string
+          set_at?: string
+          set_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "jobs_crm_keys_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: true
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      recipients: {
+        Row: {
+          address: string
+          channels: string[]
+          client_id: string | null
+          created_at: string
+          how: string
+          id: string
+          name: string
+          switched_on: boolean
+        }
+        Insert: {
+          address: string
+          channels?: string[]
+          client_id?: string | null
+          created_at?: string
+          how: string
+          id?: string
+          name: string
+          switched_on?: boolean
+        }
+        Update: {
+          address?: string
+          channels?: string[]
+          client_id?: string | null
+          created_at?: string
+          how?: string
+          id?: string
+          name?: string
+          switched_on?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recipients_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      staff: {
+        Row: {
+          added_at: string
+          added_by: string | null
+          email: string
+          user_id: string
+        }
+        Insert: {
+          added_at?: string
+          added_by?: string | null
+          email: string
+          user_id: string
+        }
+        Update: {
+          added_at?: string
+          added_by?: string | null
+          email?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
-      [_ in never]: never
+      facade_phone_ring_tos_by_client: {
+        Row: {
+          client_id: string | null
+          phone_number: string | null
+          ring_to: string | null
+          tracking_number_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "callsling_companies_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
+      add_staff: {
+        Args: { added_by: string; person_email: string }
+        Returns: {
+          added: boolean
+          confirmed: boolean
+          staff_user: string
+        }[]
+      }
       callsling_company_name: { Args: { company: string }; Returns: string }
       check_callsling_health: { Args: never; Returns: undefined }
       claim_callsling_recording: {
@@ -533,16 +855,50 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      domain_party_text: {
+        Args: { company: string; party: string }
+        Returns: string
+      }
+      domain_role_text: { Args: { role: string }; Returns: string }
       fill_in_callsling_numbers_and_companies: { Args: never; Returns: number }
       health_time: { Args: { at: string }; Returns: string }
+      is_email_address: { Args: { value: string }; Returns: boolean }
+      is_staff: { Args: never; Returns: boolean }
       issue_callsling_sync_ticket: { Args: never; Returns: string }
+      jobs_crm_key_set: {
+        Args: { client: string }
+        Returns: {
+          set_at: string
+          set_by: string
+        }[]
+      }
+      phone_digits: { Args: { value: string }; Returns: string }
+      recipient_text: {
+        Args: { r: Database["public"]["Tables"]["recipients"]["Row"] }
+        Returns: string
+      }
       record_callsling_recordings_health: { Args: never; Returns: undefined }
       record_health: { Args: { results: Json }; Returns: undefined }
+      record_ring_to_health: { Args: never; Returns: undefined }
       redeem_callsling_sync_ticket: {
         Args: { ticket: string }
         Returns: boolean
       }
+      remove_jobs_crm_key: { Args: { client: string }; Returns: undefined }
+      seed_client_recipient: {
+        Args: { for_client: string; own_email: string }
+        Returns: undefined
+      }
+      seed_global_recipients: { Args: never; Returns: undefined }
+      set_jobs_crm_key: {
+        Args: { client: string; jobs_crm_key: string }
+        Returns: {
+          set_at: string
+          set_by: string
+        }[]
+      }
       store_callsling_api_rows: { Args: { rows: Json }; Returns: number }
+      store_jobs: { Args: { rows: Json }; Returns: number }
     }
     Enums: {
       [_ in never]: never
