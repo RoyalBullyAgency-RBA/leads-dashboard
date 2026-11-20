@@ -267,6 +267,37 @@ test("picking a Source narrows the band and the list to its people", async ({ pa
   await expect(rows(page)).toHaveCount(3);
 });
 
+// Review 4 of #243, F8: a Lead's Source is its first Message's (#224, amended 2026-11-20, point 2),
+// so the Client's callback from another tracking number doesn't move the row or the Source picker.
+test("a Lead's Source is its first call's, not the Client's callback's", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1300 });
+  const F = "+15550100406";
+  const firstCall = call(F, 3, "missed");
+  const callBack = call(
+    "+15550100813",
+    1,
+    "completed",
+    { direction: "Outbound", tracking_phone_number: F },
+    13,
+  );
+  await signedInWith(page, [firstCall, callBack], {
+    callsling_numbers: [
+      ...labels,
+      { tracking_number_id: "70013", phone_number: "+15550100813", source: "Google Ads" },
+    ],
+  });
+  await page.goto(`/clients/${CLIENT_IDS.flyingCow}?lead=${encodeURIComponent(F)}`);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(lead(page)).toContainText("Google Ads");
+  await shot(page, "10-first-call-source");
+
+  await expect(rows(page).nth(0)).toContainText("Google Business Profile");
+  await expect(sources(page).getByRole("button")).toHaveText([
+    "All Sources1 person",
+    "Google Business Profile1 personeveryone reached",
+  ]);
+});
+
 test("a Source, Lead or tab the view doesn't know falls back to everyone", async ({ page }) => {
   // tab=follow-ups was the old Follow-ups tab (#51); its links open All (#174).
   await open(page, "?source=Nowhere&lead=%2B15559999999&tab=follow-ups");
