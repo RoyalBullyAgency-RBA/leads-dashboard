@@ -5,6 +5,7 @@
 // Plain Web APIs only, so the edge functions and the tests share it.
 
 import { parse } from "./callsling-api.ts";
+import { isRefusal, staffCaller, type WhoIs } from "./staff.ts";
 
 export type ApiRowKind = "call" | "text" | "tracking_number" | "company" | "campaign";
 export type Feed = "history" | "sync";
@@ -82,12 +83,12 @@ function withoutNul(value: unknown): unknown {
   return value;
 }
 
-// Loading the history copy (#68): a signed-in user posts the copy's pages, a few at a time, each
+// Loading the history copy (#68): a staff member posts the copy's pages, a few at a time, each
 // with its endpoint and when it was read. Every page is checked before any is stored. Loading the
 // same pages again stores nothing.
 export type HistoryLoadDeps = {
-  // Whether the request's sign-in token is a real user's.
-  signedIn: (token: string) => Promise<boolean>;
+  // Who the request's sign-in token belongs to: only staff may load (staff.ts, #241).
+  whoIs: WhoIs;
   // Stores one page's rows; how many were new.
   store: (rows: ApiRow[]) => Promise<number>;
 };
@@ -100,8 +101,8 @@ export async function handleHistoryLoad(request: Request, deps: HistoryLoadDeps)
   if (request.method === "OPTIONS") return new Response(null, { headers: cors });
   if (request.method !== "POST") return json(405, { error: "Only POST is accepted" });
 
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  if (!token || !(await deps.signedIn(token))) return json(401, { error: "Sign in first" });
+  const caller = await staffCaller(request, deps.whoIs);
+  if (isRefusal(caller)) return json(caller.status, { error: caller.error });
 
   let sent: unknown;
   try {
