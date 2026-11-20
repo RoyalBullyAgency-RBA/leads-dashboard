@@ -41,6 +41,7 @@ function message(
 const SOURCES: Record<string, string> = {
   "+15550000900": "Google Ads",
   "+15550000901": "Google Business Profile",
+  "+15550000902": "Google Maps",
 };
 const sourceOf = (m: Message) => SOURCES[m.trackingNumber ?? ""] ?? "None";
 const isOurs = (n: string) => n in SOURCES;
@@ -178,8 +179,10 @@ describe("reconcile", () => {
     expect(result.totals.overall.amountCents).toBe(40_000);
   });
 
-  // Review 2 of #243, F3; #224 story 12: a Match needs the person to have contacted us. CallSling
-  // delivers `user.call` for a call started in its app too, routed to the Client by company.
+  // #224, amended 2026-11-20 (replacing review 2 of #243's F3): someone the Client only called or
+  // texted out to from a Royal Bully number is a Lead, and their Job is ours, labelled. CallSling
+  // delivers `user.call` for a call started in its app too, routed to the Client by company, naming
+  // our number as the caller and the person as the tracking number.
   describe("a person the Client only called or texted out to", () => {
     const CLIENT = "client-made-up";
     const companies: CallSlingCompany[] = [
@@ -221,6 +224,8 @@ describe("reconcile", () => {
     const OURS = "+15550000900";
     const PERSON = "+15550000101";
 
+    // With one number missing nobody can be told apart (src/lib/leads.ts, numberOf), so there is no
+    // person to match.
     it("makes no Match from an outbound call with no tracking fields", () => {
       const result = reconciled([
         callOf(1, {
@@ -233,7 +238,7 @@ describe("reconcile", () => {
       expect(result.totals.overall).toEqual({ jobs: 0, amountCents: 0, owedCents: 0 });
     });
 
-    it("makes no Match from outbound calls that name the person and our number", () => {
+    it("matches them from the Client's call, saying the Client called them from our number", () => {
       const result = reconciled([
         callOf(1, {
           direction: "Outbound",
@@ -248,10 +253,17 @@ describe("reconcile", () => {
           tracking_number_id: 222,
         }),
       ]);
-      expect(result.totals.overall).toEqual({ jobs: 0, amountCents: 0, owedCents: 0 });
+      expect(result.totals.overall).toEqual({ jobs: 1, amountCents: 40_000, owedCents: 0 });
+      expect(result.own).toEqual([]);
+      expect(result.matched.map((m) => [m.reason, m.firstMessageAt])).toEqual([
+        [
+          "Mobile phone (555) 000-0101: the Client called them from (555) 000-0900 on Oct 5",
+          new Date(at * 1000),
+        ],
+      ]);
     });
 
-    it("still matches once the person called in, from their inbound call", () => {
+    it("takes the person's inbound call as first contact once they called in, after the Client's", () => {
       const result = reconciled([
         callOf(
           1,
@@ -272,10 +284,91 @@ describe("reconcile", () => {
       ]);
       expect(result.totals.overall.jobs).toBe(1);
       expect(result.totals.overall.amountCents).toBe(40_000);
-      expect(result.matched.map((m) => m.reason)).toEqual([
-        "Mobile phone (555) 000-0101 first called Oct 5 on (555) 000-0900",
+      expect(result.matched.map((m) => [m.reason, m.firstMessageAt])).toEqual([
+        ["Mobile phone (555) 000-0101 first called Oct 5 on (555) 000-0900", new Date(at * 1000)],
       ]);
     });
+  });
+
+  const CLIENT_CALL = { direction: "Outbound" } as const;
+  // A Message the Client sent from one of our numbers: the person's number is the other one.
+  function fromClient(
+    person: string,
+    at: string,
+    ours: string,
+    channel: Message["channel"] = "call",
+  ) {
+    return { ...message(ours, at, person, channel), ...CLIENT_CALL };
+  }
+
+  it("labels a Job of someone only the Client texted, and flags it from that text", () => {
+    const result = reconcile({
+      leads: leadsOf([fromClient("+15550000101", "2026-10-05T15:00:00Z", "+15550000902", "text")]),
+      jobs: [
+        job("j1", {
+          phones: [phone("home", "5550000101")],
+          createdAt: new Date("2026-10-01T17:00:00Z"),
+        }),
+      ],
+    });
+    expect(result.matched.map((m) => [m.reason, m.flags.createdBeforeFirstMessage])).toEqual([
+      ["Home phone (555) 000-0101: the Client texted them from (555) 000-0902 on Oct 5", true],
+    ]);
+  });
+
+  // Review 3 of #243, F6: a Lead's Source is its first Message's (#224, amended 2026-11-20), so the
+  // Client's callback on another tracking number doesn't move the Job's Source.
+  it("keeps a Job in its person's first call's Source when the Client called back on another", () => {
+    const leads = leadsOf([
+      message("+15550000101", "2026-10-05T15:00:00Z", "+15550000900"),
+      fromClient("+15550000101", "2026-10-06T15:00:00Z", "+15550000902"),
+    ]);
+    const jobs = [job("j1", { phones: [phone("mobile", "5550000101")], amountCents: 40_000 })];
+    expect(reconcile({ leads, jobs, source: "Google Ads" }).totals.overall.amountCents).toBe(
+      40_000,
+    );
+    expect(reconcile({ leads, jobs, source: "Google Maps" }).totals.overall.jobs).toBe(0);
+  });
+
+  it("takes a person's Source from their own first call, not the Client's earlier one", () => {
+    const leads = leadsOf([
+      fromClient("+15550000101", "2026-10-04T15:00:00Z", "+15550000902"),
+      message("+15550000101", "2026-10-05T15:00:00Z", "+15550000900"),
+    ]);
+    const jobs = [job("j1", { phones: [phone("mobile", "5550000101")] })];
+    expect(reconcile({ leads, jobs, source: "Google Ads" }).totals.overall.jobs).toBe(1);
+    expect(reconcile({ leads, jobs, source: "Google Maps" }).totals.overall.jobs).toBe(0);
+  });
+
+  it("takes a person written two ways's Source from their own first call, in either Lead object", () => {
+    const leads = leadsOf([
+      // The Client's call, earlier, to the number written as ten digits: a Lead object of its own.
+      fromClient("5550000101", "2026-10-04T15:00:00Z", "+15550000902"),
+      message("+15550000101", "2026-10-05T15:00:00Z", "+15550000900"),
+    ]);
+    expect(leads).toHaveLength(2);
+    const jobs = [job("j1", { phones: [phone("mobile", "5550000101")] })];
+    const ads = reconcile({ leads, jobs, source: "Google Ads" });
+    expect(ads.matched.map((m) => m.reason)).toEqual([
+      "Mobile phone (555) 000-0101 first called Oct 5 on (555) 000-0900",
+    ]);
+    expect(reconcile({ leads, jobs, source: "Google Maps" }).totals.overall.jobs).toBe(0);
+  });
+
+  // Review 3 of #243, F7, declined: someone only the Client called is a Lead (#224, amended
+  // 2026-11-20), so their Job is ours, and with no Job they are a Lead with no Job.
+  it("lists someone only the Client called under Leads with no Job, and matches them otherwise", () => {
+    const leads = leadsOf([
+      fromClient("+15550000101", "2026-10-05T15:00:00Z", "+15550000900"),
+      fromClient("+15550000102", "2026-10-05T15:00:00Z", "+15550000900"),
+    ]);
+    const result = reconcile({
+      leads,
+      jobs: [job("j1", { phones: [phone("mobile", "5550000102")] })],
+    });
+    expect(result.own).toEqual([]);
+    expect(result.matched.map((m) => m.job.crmJobId)).toEqual(["j1"]);
+    expect(result.leadsWithNoJob.map((l) => l.key)).toEqual(["+15550000101"]);
   });
 
   it("flags a Job created before the first call, and still counts it", () => {

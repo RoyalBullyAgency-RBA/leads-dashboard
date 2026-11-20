@@ -120,7 +120,9 @@ behind the Facade phones, not a Channel)
 **Source**:
 Where the person found the Facade phone, Facade email or contact point they used: search results
 for the Client site, its Google Business Profile, an ad, social media. One used in more than one
-place can't tell its Sources apart.
+place can't tell its Sources apart. A Lead's Source is its first Message's; Client replies never set
+it. A Lead with no Message takes the Source of the Facade phone the Client first contacted them
+from.
 _Avoid_: Campaign (CallSling's own grouping), lead source (a Jobs CRM field)
 
 **Message**:
@@ -134,9 +136,10 @@ _Avoid_: Contact, touch, submission (for anything but a form)
 
 **Lead**:
 A real person asking one Client for work, holding every Message they sent that Client and every
-Client reply to them. The same person reaching two Clients is two Leads. Two Messages are
-certainly the same person only when they share a phone number or an email; a shared name or
-address only suggests it, for staff to decide.
+Client reply to them. Someone the Client contacted first from a Facade phone is a Lead too, even if
+they never send a Message: they were in touch through Royal Bully. The same person reaching two
+Clients is two Leads. Two Messages are certainly the same person only when they share a phone
+number or an email; a shared name or address only suggests it, for staff to decide.
 _Avoid_: Prospect, enquiry, contact
 
 ## Whether a Lead was reached
@@ -145,12 +148,14 @@ Each is worked out from the Lead's Messages and the Client replies to them, as t
 A call the Client returns from its own phone can't be seen.
 
 **Client reply**:
-A call, text or email the Client sent the person after one of their Messages. It belongs to the
-Lead but isn't a Message: Messages only come from the person.
+A call, text or email the Client sent the person through something Royal Bully owns, whether or not
+it follows one of their Messages. It belongs to the Lead but isn't a Message: Messages only come
+from the person.
 _Avoid_: Outgoing message, response, call back
 
 **Reached**:
-A Lead who has had two-way contact with the Client: an answered call, or a Client reply.
+A Lead who has had two-way contact with the Client: an answered call, or a Client reply after one
+of their Messages.
 _Avoid_: Contacted, called back
 
 **Never reached**:
