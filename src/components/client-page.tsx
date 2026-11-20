@@ -70,7 +70,7 @@ export function ClientPage({
         source,
       });
     const everyone = work();
-    // Leads filters people by their latest Message's Source, Activity each Message by its own, so
+    // Leads filters people by their first Message's Source, Activity each Message by its own, so
     // each page knows the Sources it can filter by (review 1 of #181).
     const known =
       page === "activity"

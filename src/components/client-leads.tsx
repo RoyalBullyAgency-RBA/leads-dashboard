@@ -298,7 +298,7 @@ export function SourcePicker({
   view: ClientLeads;
   source: string | undefined;
   onSource: (source: string | undefined) => void;
-  // Leads lists people by their latest Message's Source; Activity, its calls and texts by each
+  // Leads lists people by their first Message's Source; Activity, its calls and texts by each
   // one's own Source (review 1 of #181).
   by?: "people" | "messages";
 }) {

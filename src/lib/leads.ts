@@ -52,7 +52,11 @@ export type Lead = {
   // What happened, in words, so the list reads without clicking (#39): "Called 3 times
   // since Oct 11 · texted once · missed twice, answered once · last talked Oct 17 for 2:45".
   sentence: string;
-  // The Source of its latest Message, as the CallSling page labels its tracking number.
+  // How the person and the Client were first in touch (firstContactOf): the person's own first
+  // call or text, or, for someone only the Client called or texted, the Client's first one.
+  firstContact: Message;
+  // The Source of firstContact, as the CallSling page labels its tracking number: the Client's
+  // replies never set it (#224, amended 2026-11-20).
   source: string;
 };
 
@@ -248,6 +252,7 @@ export function everyLead({
     const sorted = theirs.sort((a, b) => b.at.getTime() - a.at.getTime());
     const thread = [...sorted].reverse().map((message) => ({ message, side: sideOf(message) }));
     const state = stateOf(thread);
+    const firstContact = firstContactOf(sorted);
     return {
       key,
       phoneNumber: numberOf(sorted[0]!, isOurs),
@@ -258,9 +263,20 @@ export function everyLead({
       firstAt: sorted.at(-1)!.at,
       latestAt: sorted[0]!.at,
       sentence: sentenceOf(thread, state),
-      source: sourceOf(sorted[0]!),
+      firstContact,
+      source: sourceOf(firstContact),
     };
   });
+}
+
+// A person's first contact, from their Messages newest first: their first inbound Message, or the
+// Client's first outbound one when they never called or texted (#224, amended 2026-11-20: someone
+// the Client only called or texted from a Royal Bully number is a Lead too).
+export function firstContactOf(messages: Message[]): Message {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (directionOf(messages[i]!) === "inbound") return messages[i]!;
+  }
+  return messages.at(-1)!;
 }
 
 // Activity narrowed by Channel and by side (#174, stories 56 and 57); a day left empty drops.

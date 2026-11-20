@@ -374,11 +374,13 @@ describe("clientLeads", () => {
 
   const UNLABELLED = { tracking_phone_number: UNLABELLED_NUMBER };
 
-  it("counts people by the Source of their latest Message, the most first, with who was never reached", () => {
+  // A Lead's Source is its first Message's (#224, amended 2026-11-20).
+  it("counts people by the Source of their first Message, the most first, with who was never reached", () => {
     const view = leadsFrom([
-      // A's latest call came in on the unlabelled number, so A counts there only.
-      call(A, 1, "completed", UNLABELLED),
-      call(A, 2, "completed"),
+      // A's first call came in on the unlabelled number, so A counts there only, though A's
+      // latest came in on the labelled one.
+      call(A, 1, "completed"),
+      call(A, 2, "completed", UNLABELLED),
       call(B, 2, "missed"),
       call(C, 3, "completed"),
       call(D, 4, "missed", UNLABELLED),
@@ -417,10 +419,10 @@ describe("clientLeads", () => {
   // join no Lead too.
   it("gives Activity every Source of the period's Messages, the most first", () => {
     const messages = [
-      call(A, 1, "completed"),
-      // A's older call on the unlabelled number: A counts under Google only.
-      call(A, 2, "completed", UNLABELLED),
-      // A test call between our own numbers, on a number no Lead's latest Message came in on.
+      // A's later call on the unlabelled number: A counts under Google only, its first call's.
+      call(A, 1, "completed", UNLABELLED),
+      call(A, 2, "completed"),
+      // A test call between our own numbers, on a number no Lead's first Message came in on.
       call(OURS, 3, "completed", { direction: "Outbound", tracking_phone_number: SPARE_NUMBER }),
       call(B, 4, "missed"),
     ];
@@ -461,19 +463,51 @@ describe("clientLeads", () => {
   it("counts the calls of the picked Source's people per week, as the list counts them", () => {
     const view = leadsFrom(
       [
-        // A's latest call is on the labelled number, so A and both A's calls are its.
-        call(A, 0.1),
-        call(A, 0.2, "completed", UNLABELLED),
-        // B's latest call is on the unlabelled number, so B's earlier labelled calls aren't.
-        call(B, 0.1, "completed", UNLABELLED),
+        // A's first call is on the labelled number, so A and both A's calls are its.
+        call(A, 0.1, "completed", UNLABELLED),
+        call(A, 0.2),
+        // B's first call is on the unlabelled number, so B's later labelled calls aren't.
+        call(B, 0.1),
         call(B, 0.3),
-        call(B, 0.4),
+        call(B, 0.4, "completed", UNLABELLED),
       ],
       "Google Business Profile",
     );
 
     expect(view.leads.map((l) => l.phoneNumber)).toEqual([A]);
     expect(view.weeks.at(-1)).toEqual({ label: "Oct 19", calls: 2 });
+  });
+
+  // Review 3 of #243, F6: the Client's reply never sets a Lead's Source, even when it is the
+  // Lead's latest Message and on another tracking number.
+  it("takes a Lead's Source from the person's first Message, never the Client's reply", () => {
+    const view = leadsFrom([
+      call(A, 1, "completed", { direction: "Outbound", ...UNLABELLED }),
+      textBack(B, 1, UNLABELLED_NUMBER),
+      call(A, 2, "missed"),
+      text(B, 2),
+    ]);
+
+    expect(view.leads.map((l) => [l.phoneNumber, l.source])).toEqual([
+      [A, "Google Business Profile"],
+      [B, "Google Business Profile"],
+    ]);
+  });
+
+  // #224, amended 2026-11-20: someone the Client only called or texted is a Lead, with the Source of
+  // the Client's first call or text to them; once they call in, their own call's.
+  it("takes the Client's first call or text's Source for someone who never called or texted", () => {
+    const view = leadsFrom([
+      callBack(A, 1),
+      call(A, 2, "completed", { direction: "Outbound", ...UNLABELLED }),
+      call(B, 1, "missed", UNLABELLED),
+      callBack(B, 2),
+    ]);
+
+    expect(view.leads.map((l) => [l.phoneNumber, l.source, l.firstContact.direction])).toEqual([
+      [A, UNLABELLED_NUMBER, "Outbound"],
+      [B, UNLABELLED_NUMBER, "Incoming"],
+    ]);
   });
 
   describe("texts (#70)", () => {
