@@ -142,8 +142,12 @@ export async function allRecordings(): Promise<StoredRecording[]> {
 // A kept recording's audio, read when Play is pressed through the private bucket's policy as the
 // signed-in user, so only staff get it (#241). No signed address is made: one would keep serving
 // the audio to whoever holds it after they're removed from the staff list (review 1 F2 of #241).
+// Never from the browser's cache, so every Play reaches the staff check, even for audio played
+// before removal (review 3 F8 of #241).
 export async function recordingAudio(callId: string): Promise<Blob> {
-  const { data, error } = await db().storage.from(RECORDINGS_BUCKET).download(callId);
+  const { data, error } = await db()
+    .storage.from(RECORDINGS_BUCKET)
+    .download(callId, {}, { cache: "no-store" });
   if (error) throw error;
   return data;
 }

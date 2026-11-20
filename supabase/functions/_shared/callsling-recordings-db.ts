@@ -46,7 +46,11 @@ export function recordingsQueue(
     },
     fetch: (url) => fetch(url, { redirect: "follow", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
     keep: async (callId, audio, contentType) => {
-      const { error } = await db.storage.from(BUCKET).upload(callId, audio, { contentType, upsert: true });
+      // Served as "max-age=0, no-cache" (the SDK prefixes "max-age="), not its one-hour default, so
+      // no browser or CDN answers a Play without asking Storage's staff check (review 3 F8 of #241).
+      const { error } = await db.storage
+        .from(BUCKET)
+        .upload(callId, audio, { contentType, upsert: true, cacheControl: "0, no-cache" });
       if (error) throw error;
     },
     stored: (callId, { bytes, contentType }) =>
