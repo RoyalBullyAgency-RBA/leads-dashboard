@@ -1,6 +1,6 @@
-// The entry page: sign in or create an account. Layout is the accepted prototype, round 3 of
-// variant A (prototype/first-pages at 3058578). Anyone can create an account
-// (2026-10-17); new accounts go straight in, with no email confirmation.
+// The entry page: sign in with a password, or with a link emailed to you. Layout is the accepted
+// prototype, round 3 of variant A (prototype/first-pages at 3058578). There is no sign-up (#241):
+// staff add people on the Staff page, and only accounts on the staff list see anything.
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { CheckCircle2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -10,7 +10,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { currentSession } from "@/lib/auth";
-import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
   ssr: false,
@@ -21,10 +20,7 @@ export const Route = createFileRoute("/")({
   component: EntryPage,
 });
 
-type Mode = "signin" | "signup";
-
 function EntryPage() {
-  const [mode, setMode] = useState<Mode>("signin");
   return (
     <div className="grid min-h-screen bg-white text-zinc-900 lg:grid-cols-[1.1fr_1fr]">
       <aside className="relative hidden overflow-hidden bg-zinc-950 p-12 text-white xl:p-16 lg:flex lg:flex-col">
@@ -75,84 +71,57 @@ function EntryPage() {
             <BrandMark />
             <span className="text-lg font-semibold tracking-tight">Leads Dashboard</span>
           </div>
-          <div className="mb-8 flex rounded-lg bg-zinc-100 p-1 text-sm font-medium" role="tablist">
-            {(["signin", "signup"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                role="tab"
-                aria-selected={mode === m}
-                onClick={() => setMode(m)}
-                className={cn(
-                  "flex-1 rounded-md py-2 transition",
-                  mode === m
-                    ? "bg-white text-zinc-900 shadow-sm"
-                    : "text-zinc-500 hover:text-zinc-800",
-                )}
-              >
-                {m === "signin" ? "Sign in" : "Create account"}
-              </button>
-            ))}
-          </div>
-          <AuthForm key={mode} mode={mode} />
+          <SignInForm />
         </div>
       </main>
     </div>
   );
 }
 
-function AuthForm({ mode }: { mode: Mode }) {
+// One email box for both ways in: the password signs in on the spot, the link button emails a
+// link to an account that already exists, and never makes one.
+function SignInForm() {
   const navigate = useNavigate();
-  const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"password" | "link" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [linkSentTo, setLinkSentTo] = useState<string | null>(null);
 
-  async function submit(e: FormEvent) {
+  async function signIn(e: FormEvent) {
     e.preventDefault();
-    setBusy(true);
+    setBusy("password");
     setError(null);
-    const result =
-      mode === "signin"
-        ? await supabase.auth.signInWithPassword({ email, password })
-        : await supabase.auth.signUp({
-            email,
-            password,
-            options: { data: fullName.trim() ? { full_name: fullName.trim() } : {} },
-          });
-    setBusy(false);
+    setLinkSentTo(null);
+    const result = await supabase.auth.signInWithPassword({ email, password });
+    setBusy(null);
     if (result.error) return setError(authErrorMessage(result.error));
-    if (!result.data.session)
-      return setError("Your account was created but couldn't be signed in. Try signing in.");
     await navigate({ to: "/clients" });
   }
 
+  async function emailLink() {
+    setError(null);
+    setLinkSentTo(null);
+    const typed = email.trim();
+    if (!typed) return setError("Type your email first.");
+    setBusy("link");
+    const result = await supabase.auth.signInWithOtp({
+      email: typed,
+      options: { shouldCreateUser: false, emailRedirectTo: window.location.origin },
+    });
+    setBusy(null);
+    if (result.error) return setError(authErrorMessage(result.error));
+    setLinkSentTo(typed);
+  }
+
   return (
-    <form className="space-y-5" onSubmit={submit}>
+    <form className="space-y-5" onSubmit={signIn}>
       <div>
-        <h2 className="text-2xl font-semibold tracking-tight text-zinc-900">
-          {mode === "signin" ? "Welcome back" : "Create your account"}
-        </h2>
+        <h2 className="text-2xl font-semibold tracking-tight text-zinc-900">Sign in</h2>
         <p className="mt-1 text-sm text-zinc-500">
-          {mode === "signin"
-            ? "Sign in to see the calls and texts."
-            : "Takes a minute. You'll go straight in."}
+          For Royal Bully staff. A staff member adds you; there's no sign-up.
         </p>
       </div>
-      {mode === "signup" && (
-        <div className="space-y-2">
-          <Label htmlFor="full-name">Full name</Label>
-          <Input
-            id="full-name"
-            autoComplete="name"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            placeholder="Jamie Smith"
-            className="h-11"
-          />
-        </div>
-      )}
       <div className="space-y-2">
         <Label htmlFor="email">Email</Label>
         <Input
@@ -172,11 +141,10 @@ function AuthForm({ mode }: { mode: Mode }) {
           id="password"
           type="password"
           required
-          minLength={mode === "signup" ? 8 : undefined}
-          autoComplete={mode === "signin" ? "current-password" : "new-password"}
+          autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder={mode === "signup" ? "At least 8 characters" : "••••••••"}
+          placeholder="••••••••"
           className="h-11"
         />
       </div>
@@ -185,12 +153,31 @@ function AuthForm({ mode }: { mode: Mode }) {
           {error}
         </p>
       )}
+      {linkSentTo && (
+        <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+          A sign-in link is on its way to {linkSentTo}. Open it on this device.
+        </p>
+      )}
       <Button
         type="submit"
-        disabled={busy}
+        disabled={busy !== null}
         className="h-11 w-full bg-zinc-950 text-white hover:bg-zinc-800"
       >
-        {busy ? "One moment…" : mode === "signin" ? "Sign in" : "Create account"}
+        {busy === "password" ? "One moment…" : "Sign in"}
+      </Button>
+      <div className="flex items-center gap-3 text-xs text-zinc-400">
+        <span className="h-px flex-1 bg-zinc-200" />
+        or, without a password
+        <span className="h-px flex-1 bg-zinc-200" />
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={busy !== null}
+        onClick={() => void emailLink()}
+        className="h-11 w-full"
+      >
+        {busy === "link" ? "Sending…" : "Email me a sign-in link"}
       </Button>
     </form>
   );
@@ -200,11 +187,13 @@ function authErrorMessage(error: { code?: string | undefined; message: string })
   switch (error.code) {
     case "invalid_credentials":
       return "That email and password don't match an account.";
-    case "user_already_exists":
-    case "email_exists":
-      return "There's already an account with that email. Sign in instead.";
-    case "weak_password":
-      return "That password is too weak or has appeared in a data breach. Choose another.";
+    // An email with no account, when a link is asked for: no account is made.
+    case "otp_disabled":
+    case "signup_disabled":
+    case "user_not_found":
+      return "There's no account with that email. Ask a Royal Bully staff member to add you.";
+    case "over_email_send_rate_limit":
+      return "Too many links asked for just now. Wait a minute and try again.";
     default:
       return error.message;
   }

@@ -55,7 +55,12 @@ describe("staff-add", () => {
   it.each([
     ["no sign-in", null, 401, "Sign in first"],
     ["a token that isn't an account's", "publishable-key", 401, "Sign in first"],
-    ["an account not on the staff list", "outsider-token", 403, "Only Royal Bully staff can do this."],
+    [
+      "an account not on the staff list",
+      "outsider-token",
+      403,
+      "Only Royal Bully staff can do this.",
+    ],
   ])("refuses %s, adding nobody", async (_, token, status, error) => {
     const { deps, seen } = fake(["new@example.com"]);
 

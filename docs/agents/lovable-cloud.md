@@ -59,7 +59,12 @@ cron.job_run_details order by start_time desc limit 5`, and for a job that calls
   - `authenticated` may TRUNCATE no public table (#84), and may DELETE none but
     `client_contacts`, whose policy limits it to Own email and Own phone (#108), and
     `client_domains`, a Client's domains (#111);
-  - a CallSling delivery is always stored, whatever its payload.
+  - a CallSling delivery is always stored, whatever its payload;
+  - Royal Bully staff only (#241): every public table has a restrictive policy letting through
+    only `public.is_staff()`, and a signed-in account not on the staff list reads and writes
+    nothing. A new table's migration adds its own "Staff only" policy
+    (`*_staff_only.sql` shows it), and a function that runs as its owner and that the browser
+    may call checks `is_staff()` itself.
 
   CI runs it on pushes to `main` and on pull requests.
 

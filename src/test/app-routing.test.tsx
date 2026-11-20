@@ -4,13 +4,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { routeTree } from "@/routeTree.gen";
 
-const auth = vi.hoisted(() => ({ session: null as object | null }));
+// The signed-in user's session, and the accounts on the staff list by id (#241).
+const auth = vi.hoisted(() => ({ session: null as object | null, staff: ["staff-user"] }));
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     auth: {
       getSession: async () => ({ data: { session: auth.session } }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
+    },
+    rpc: async (name: string) => {
+      const user = (auth.session as { user?: { id?: string } } | null)?.user?.id ?? "";
+      return name === "is_staff"
+        ? { data: auth.staff.includes(user), error: null }
+        : { data: null, error: { message: `rpc/${name} isn't mocked` } };
     },
   },
 }));
@@ -52,7 +59,7 @@ describe("App routing", () => {
   });
 
   it("lets a signed-in visit to the Clients list through", async () => {
-    auth.session = { user: { email: "stefan@example.com", user_metadata: {} } };
+    auth.session = { user: { id: "staff-user", email: "stefan@example.com", user_metadata: {} } };
     const router = routerAt("/clients");
 
     await router.load();
@@ -61,11 +68,21 @@ describe("App routing", () => {
     const page = router.state.matches.at(-1);
     expect(page?.routeId).toBe("/_authed/clients/");
     expect(page?.status).toBe("success");
-    expect(page?.context).toMatchObject({ session: auth.session });
+    expect(page?.context).toMatchObject({ session: auth.session, staff: true });
+  });
+
+  it("lets an account not on the staff list in as not staff, so its page says so (#241)", async () => {
+    auth.session = { user: { id: "other-user", email: "stranger@example.com", user_metadata: {} } };
+    const router = routerAt("/clients");
+
+    await router.load();
+
+    expect(router.state.location.pathname).toBe("/clients");
+    expect(router.state.matches.at(-1)?.context).toMatchObject({ staff: false });
   });
 
   it("takes a signed-in visit to the entry page straight to the Clients list", async () => {
-    auth.session = { user: { email: "stefan@example.com", user_metadata: {} } };
+    auth.session = { user: { id: "staff-user", email: "stefan@example.com", user_metadata: {} } };
     const router = routerAt("/");
 
     await router.load();
@@ -74,7 +91,7 @@ describe("App routing", () => {
   });
 
   it("takes the old messages address to the Clients list", async () => {
-    auth.session = { user: { email: "stefan@example.com", user_metadata: {} } };
+    auth.session = { user: { id: "staff-user", email: "stefan@example.com", user_metadata: {} } };
     const router = routerAt("/dashboard");
 
     await router.load();

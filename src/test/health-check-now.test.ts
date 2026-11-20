@@ -65,7 +65,9 @@ function fake(options: Options = {}) {
   };
   const deps: CheckNowDeps = {
     whoIs: async (token) =>
-      token === "signed-in-token" ? { email: "stefan@example.com", staff: options.staff ?? true } : null,
+      token === "signed-in-token"
+        ? { email: "stefan@example.com", staff: options.staff ?? true }
+        : null,
     connection: () =>
       options.relay === false
         ? {
