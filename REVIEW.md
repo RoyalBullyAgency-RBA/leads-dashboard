@@ -7,7 +7,7 @@ What a review of a PR in this repo checks, on top of a general code review.
 - Anything CI already checks (`.github/workflows/check.yml`): types, lint, the unit and browser
   tests, and the migration rules listed at the top of `scripts/check-migrations.mjs`.
 - Lovable's generated files: `src/integrations/supabase/`, `supabase/config.toml` and
-  `drizzle/migrations/` (`AGENTS.md`, Lovable Cloud; `docs/agents/lovable-cloud.md`).
+  `drizzle/migrations/` (`docs/agents/lovable-cloud.md`).
 
 ## Always check
 
@@ -21,7 +21,7 @@ What a review of a PR in this repo checks, on top of a general code review.
   in `scripts/check-migrations.mjs`.
 - **No secrets in the diff.** The pre-commit hook (`scripts/hooks/pre-commit`) catches lines that
   look like keys; look for the rest, such as a token in a test, a log line or a doc. The URL and
-  publishable key in `.env` are public by design (`AGENTS.md`, Lovable Cloud).
+  publishable key in `.env` are public by design.
 - **A migration already on `main` is never edited** (`docs/agents/lovable-cloud.md`,
   Migrations). Any change to a file in `supabase/migrations/` that `main` already has is
   Important.
