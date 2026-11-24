@@ -1,7 +1,6 @@
 // #110: a Client's Facade phones on its config page: every number CallSling's API lists for its
 // CallSling companies, active or inactive, under campaign and company, plus any seen only in a
-// delivery so far (#55). Made-up calls and numbers. Screenshots go to
-// .scratch/leads-dashboard/screens/110/ for the ticket.
+// delivery so far (#55). Made-up calls and numbers.
 import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,

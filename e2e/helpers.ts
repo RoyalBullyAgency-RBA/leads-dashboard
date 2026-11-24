@@ -2,9 +2,8 @@
 // switcher.
 import type { Locator, Page } from "@playwright/test";
 
-// Screenshots for ticket N go to test-results/screens/N/, or to the committed
-// .scratch/leads-dashboard/screens/N/ only with SCREENS=1, so an ordinary run leaves the tree clean
-// (retro, 2026-10-18: every run rewrote other tickets' images). The page scrolls inside the shell,
+// Screenshots for ticket N go to test-results/screens/N/, or with SCREENS=1 to
+// .scratch/leads-dashboard/screens/N/; git ignores both. The page scrolls inside the shell,
 // not the window, so a full-page screenshot would stop at the fold: the shot is taken with
 // `scrollTo` scrolled into view instead.
 const SCREENS_DIR =

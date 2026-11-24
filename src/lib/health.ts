@@ -6,7 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { functionError } from "@/lib/callsling";
 
-// The generated Database types don't know these tables yet; Lovable regenerates them on sync.
+// Untyped: the generated Database types aren't kept in step with the migrations.
 const db = () => supabase as unknown as SupabaseClient;
 
 // Only `failed` makes the red mark (#95).

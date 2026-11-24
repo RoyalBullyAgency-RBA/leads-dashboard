@@ -1,7 +1,7 @@
 // #113: where each Facade phone rings, typed on its Client's config page, checked against the
 // Client's Own phone by digits only, and kept in History with who and when. The fake backend logs
 // each write as the database's trigger does (supabase/migrations/*_facade_phone_ring_to.sql). Made-up
-// numbers. Screenshots go to .scratch/leads-dashboard/screens/113/ for the ticket.
+// numbers.
 import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,

@@ -1,5 +1,5 @@
 // #28: Clients, the Client switcher and a Client's view, over stored CallSling calls (#23), with
-// the details alongside. Screenshots go to .scratch/leads-dashboard/screens/28/ for the ticket.
+// the details alongside.
 import { expect, test } from "@playwright/test";
 import {
   CLIENT_IDS,

@@ -1,7 +1,7 @@
 // The 15-minute CallSling sync (#69, spec #64): each run reads the recent calls and texts through
 // the relay (callsling-api.ts) and stores every row through the history load's path (callsling-rows.ts),
-// so a row already held isn't stored again and a changed one is stored as a new version. Texts,
-// busy and missed calls, which the webhook never sends, show up this way. Plain Web APIs only, with
+// so a row already held isn't stored again and a changed one is stored as a new version. Calls the
+// webhook never sends, such as busy ones, show up this way. Plain Web APIs only, with
 // the relay, storage and the clock passed in, so the edge function and the tests share it.
 import { parse, relayFailureOf, type CallSlingAnswer } from "./callsling-api.ts";
 import {
@@ -233,7 +233,7 @@ function describeRun({ requests, rows, stored }: { requests: number; rows: numbe
   return `${requests} ${requests === 1 ? "page" : "pages"}: ${rows} rows, ${stored} new or changed.`;
 }
 
-// What the CallSling page shows of the last run (public.callsling_sync).
+// What is kept of the last run (public.callsling_sync).
 export type SyncResult = Omit<SyncRun, "state" | "lastAnswer"> & { startedAt: string };
 
 // The sync function's side of the database and secrets.

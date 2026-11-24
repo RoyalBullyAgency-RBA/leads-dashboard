@@ -11,7 +11,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { digits, isEmailAddress } from "@/lib/contacts";
 
-// The generated Database types don't know this table yet; Lovable regenerates them on sync.
+// Untyped: the generated Database types aren't kept in step with the migrations.
 const db = () => supabase as unknown as SupabaseClient;
 
 // In the order the pages list them.

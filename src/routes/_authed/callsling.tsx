@@ -233,7 +233,7 @@ function Notice({ tone, children }: { tone: "good" | "bad" | "warn"; children: R
   );
 }
 
-// The payload's top-level field names, until a real sample says which ones matter.
+// The payload's top-level field names.
 function summarize(delivery: StoredDelivery): string {
   const { payload } = delivery;
   if (payload && typeof payload === "object" && !Array.isArray(payload)) {

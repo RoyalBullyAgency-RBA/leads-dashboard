@@ -1,7 +1,7 @@
 // #108: a Client's Own email and Own phone edited on its config page, and the History each change
 // shows in, with who and when. The fake backend logs each write as the database's trigger does
 // (supabase/migrations/*_config_history.sql). The values are made up: real ones live only in the
-// database (#52, story 27). Screenshots go to .scratch/leads-dashboard/screens/108/ for the ticket.
+// database (#52, story 27).
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT_IDS, signedInWith, type FakeContact } from "./fake-backend";
 import { screenshots } from "./helpers";

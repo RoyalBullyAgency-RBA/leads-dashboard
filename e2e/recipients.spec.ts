@@ -2,7 +2,7 @@
 // and every Global recipient "from Global", with one switch: off for this Client. The fake backend
 // adds the Client as its own recipient when its first Own email is added, and logs each change, as
 // the database's triggers do (*_client_recipients.sql). The values are made up: real ones live only
-// in the database (#52, story 27). Screenshots go to .scratch/leads-dashboard/screens/116/.
+// in the database (#52, story 27).
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT_IDS, signedInWith, type FakeGlobalSettings } from "./fake-backend";
 import { screenshots } from "./helpers";

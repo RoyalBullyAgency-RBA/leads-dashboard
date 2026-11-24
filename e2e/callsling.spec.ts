@@ -1,6 +1,5 @@
 // #30: the CallSling page links each CallSling company to a Client. #101: its checks are Health's;
-// it keeps one line saying whether anything there is failing. Screenshots go to
-// .scratch/leads-dashboard/screens/30/ and .../101/ for the tickets.
+// it keeps one line saying whether anything there is failing.
 import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,

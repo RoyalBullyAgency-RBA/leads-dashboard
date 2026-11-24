@@ -1,6 +1,5 @@
 // #31: Unassigned in the agency view. Messages from CallSling companies no Client is linked to, and
 // deliveries the app couldn't read, wait here with the same table and details as a Client's view.
-// Screenshots go to .scratch/leads-dashboard/screens/31/ for the ticket.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,

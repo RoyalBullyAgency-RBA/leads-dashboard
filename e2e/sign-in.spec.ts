@@ -1,6 +1,6 @@
 // #241: the entry page has no sign-up. Staff sign in with a password or a link emailed to an
 // account that already exists; asking for a link never makes an account. Signed out here, so only
-// the sign-in requests are answered. Screenshots go to .scratch/leads-dashboard/screens/241/.
+// the sign-in requests are answered.
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { screenshots } from "./helpers";
 

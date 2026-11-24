@@ -1,6 +1,5 @@
 // #71: a call's recording plays in the Lead from the app's own copy, with a seek bar. Until the copy
-// is kept, the Lead keeps CallSling's link and says why. Screenshots go to
-// .scratch/leads-dashboard/screens/71/ for the ticket.
+// is kept, the Lead keeps CallSling's link and says why.
 import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,

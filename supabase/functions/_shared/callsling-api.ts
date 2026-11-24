@@ -6,8 +6,7 @@
 // It keeps no data and makes no decisions: polling, merging and storage stay in the app, where
 // they're tested and versioned, which is why a poller on the server was rejected. Where the webhook
 // and the API disagree about a call, the API wins: it matches CallSling's portal, while the webhook
-// has sent `completed` for a call the portal records as missed, and has never sent texts or busy
-// calls. Plain Web APIs only, so the edge functions and the tests share it.
+// has sent `completed` for a call the portal records as missed, and has never sent busy calls. Plain Web APIs only, so the edge functions and the tests share it.
 
 export const RELAY_URL_SECRET = "CALLSLING_RELAY_URL";
 export const RELAY_SECRET_SECRET = "CALLSLING_RELAY_SECRET";

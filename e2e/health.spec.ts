@@ -1,6 +1,5 @@
 // #96: the Health page, in the agency view: one row per dependency with its latest result, and every
-// change of a row's status under "Recent changes". Screenshots go to
-// .scratch/leads-dashboard/screens/96/ for the ticket.
+// change of a row's status under "Recent changes".
 import { expect, test, type Page } from "@playwright/test";
 import { signedInWith, type FakeHealth, type FakeHealthChange } from "./fake-backend";
 import { screenshots } from "./helpers";
@@ -235,8 +234,7 @@ test("with nothing recorded yet, every row says so", async ({ page }) => {
   await expect(page.getByText("No changes yet.")).toBeVisible();
 });
 
-// #97: a red mark in the menus while a row has failed. Screenshots go to
-// .scratch/leads-dashboard/screens/97/.
+// #97: a red mark in the menus while a row has failed.
 const menuShot = screenshots(97);
 const menu = (page: Page) => page.getByRole("navigation");
 const FLYING_COW = "/clients/c0000000-0000-4000-8000-000000000004";

@@ -1,5 +1,5 @@
 // #32: Source labels typed in on the CallSling page, a Client's view filtered by Source (picked on
-// its People by Source panel since #51), and what feeds the Client. Screenshots go to .scratch/leads-dashboard/screens/32/ for the ticket.
+// its People by Source panel since #51), and what feeds the Client.
 import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,

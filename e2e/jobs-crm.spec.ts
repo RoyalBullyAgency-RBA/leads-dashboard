@@ -1,7 +1,7 @@
 // #118: a Client's Jobs CRM on its config page, and a key for it that is set but never shown
 // again, only when and by whom. The fake backend keeps the key where the browser can't read it, as
 // the database does (supabase/migrations/*_jobs_crm.sql), and logs each change as its triggers do.
-// The keys are made up. Screenshots go to .scratch/leads-dashboard/screens/118/ for the ticket.
+// The keys are made up.
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT_IDS, signedInWith } from "./fake-backend";
 import { screenshots } from "./helpers";

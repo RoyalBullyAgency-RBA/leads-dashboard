@@ -1,8 +1,7 @@
 // #68: CallSling's history in the app. Calls read from CallSling's API show in a Client's view
 // beside the webhook's, found through their tracking number's company; a call both feeds hold
 // shows once, as the API has it, with the webhook's version kept; "Where this comes from" counts
-// calls per feed; and a call on an Inactive number waits in Unassigned. Screenshots go to
-// .scratch/leads-dashboard/screens/68/ for the ticket.
+// calls per feed; and a call on an Inactive number waits in Unassigned.
 import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,

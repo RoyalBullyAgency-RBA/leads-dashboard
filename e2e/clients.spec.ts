@@ -1,6 +1,5 @@
 // #29: adding and renaming Clients on the agency Clients list, and each Client's config page.
-// Writes are checked against what the fake backend recorded. Screenshots go to
-// .scratch/leads-dashboard/screens/29/ for the ticket.
+// Writes are checked against what the fake backend recorded.
 import { expect, test } from "@playwright/test";
 import { CLIENT_IDS, seededClients, signedInWith } from "./fake-backend";
 import { screenshots, switcher, switcherOption } from "./helpers";

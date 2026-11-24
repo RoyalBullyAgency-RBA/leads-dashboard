@@ -19,7 +19,7 @@ import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
 import { trackingNumbersOf } from "@/lib/messages";
 import type { SeenNumber } from "@/lib/routing";
 
-// The generated Database types don't know this table yet; Lovable regenerates them on sync.
+// Untyped: the generated Database types aren't kept in step with the migrations.
 const db = () => supabase as unknown as SupabaseClient;
 
 export type ContactKind = "facade_email" | "own_email" | "facade_phone" | "own_phone";
@@ -343,7 +343,7 @@ export function ownContactProblem(
   if (!typed) return email ? "Type an email address." : "Type a phone number.";
   if (email && !isEmailAddress(typed)) return "That isn't an email address.";
   if (!email && digits(typed).length < 10) return "A phone number needs at least 10 digits.";
-  // Emails ignoring case, numbers by their digits, as the ring-to check will compare them (#102).
+  // Emails ignoring case, numbers by their digits, as the ring-to check compares them (#102).
   const key = (v: string) => (email ? v.trim().toLowerCase() : digits(v));
   const taken = others.some((c) => c.id !== changing && key(c.value) === key(typed));
   return taken ? `${email ? "Own email" : "Own phone"} already has ${typed}.` : null;

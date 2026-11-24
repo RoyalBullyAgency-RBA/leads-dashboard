@@ -1,7 +1,6 @@
 // #241: the Staff page, where a staff member adds someone by email and removes anyone but
 // themselves, and what an account not on the staff list sees. The staff-add function is stood in
-// for here (supabase/functions/_shared/staff-add.ts has its own tests). Screenshots go to
-// .scratch/leads-dashboard/screens/241/.
+// for here (supabase/functions/_shared/staff-add.ts has its own tests).
 import { expect, test } from "@playwright/test";
 import { SIGNED_IN_USER_ID, signedInWith, type FakeStaff } from "./fake-backend";
 import { screenshots } from "./helpers";

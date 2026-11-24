@@ -2,7 +2,7 @@
 // and where its mail is hosted, catch-all for a Facade domain, its Client sites in the business
 // details, and each change in History with who and when. The fake backend logs each write as the
 // database's trigger does (supabase/migrations/*_client_domains.sql). Made-up names: real ones
-// live only in the database. Screenshots go to .scratch/leads-dashboard/screens/111/.
+// live only in the database.
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT_IDS, signedInWith, type FakeDomain } from "./fake-backend";
 import { screenshots } from "./helpers";

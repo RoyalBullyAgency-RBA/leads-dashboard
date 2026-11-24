@@ -1,7 +1,7 @@
 // #53: a Client's contacts on its config page, as read from our servers (#122). Own email and Own
 // phone are edited there (#108, e2e/config-history.spec.ts); the rest is read-only. The
 // rows are made-up samples in the shape of the server read; the real ones live only in the
-// database (#52, story 27). Screenshots go to .scratch/leads-dashboard/screens/122/ for the ticket.
+// database (#52, story 27).
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT_IDS, signedInWith, type FakeContact } from "./fake-backend";
 import { screenshots } from "./helpers";

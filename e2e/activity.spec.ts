@@ -1,7 +1,6 @@
 // #174: a Client's Activity, beside Leads: every call and text by day, newest first, filtered by
 // Channel and side, a Message opening its Lead's thread; the Client's own calls and texts through
-// CallSling as its turns; and the Client's CallSling page. Screenshots go to
-// .scratch/leads-dashboard/screens/174/ for the ticket.
+// CallSling as its turns; and the Client's CallSling page.
 import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,

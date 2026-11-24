@@ -1,6 +1,6 @@
 // #51, reworked by #174: a Client's view opens on its Leads: the headline band, the analytics, one
 // row per person under the tabs All, Never reached, Needs follow-up and Reached, a Lead's thread,
-// and the Source filter. Screenshots go to .scratch/leads-dashboard/screens/51/ for the ticket.
+// and the Source filter.
 import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,

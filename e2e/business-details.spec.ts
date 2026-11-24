@@ -1,7 +1,7 @@
 // #109: a Client's business details on its config page (trade, service area, owner's name), and an
 // inactive Client marked on its config page and in the Clients list. The fake backend logs each
 // write as the database's trigger does (supabase/migrations/*_client_business_details.sql). The
-// values are made up. Screenshots go to .scratch/leads-dashboard/screens/109/ for the ticket.
+// values are made up.
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT_IDS, E2E_NOW, fakeCall, fakeDelivery, signedInWith } from "./fake-backend";
 import { leadRows, screenshots } from "./helpers";

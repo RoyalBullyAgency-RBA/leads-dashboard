@@ -2,7 +2,6 @@
 // page shows from it. The fake backend seeds Michael from the Global forward the server read found
 // (#122) and logs each change as the database's trigger does (*_global_recipients.sql). The
 // settings are made-up samples; the real ones live only in the database (#52, story 27).
-// Screenshots go to .scratch/leads-dashboard/screens/115/ for the ticket.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { CLIENT_IDS, signedInWith, type FakeGlobalSettings } from "./fake-backend";
 import { screenshots } from "./helpers";

@@ -83,7 +83,7 @@ async function checkNow(deps: CheckNowDeps): Promise<Response> {
   return json(200, { message: `${said} ${summaryOf(results)} Recordings: ${recordings}`, results });
 }
 
-// The one light request the API test has always sent, after the sync's last request plus its gap,
+// One light request, after the sync's last request plus its gap,
 // holding the sync's lock. While CallSling has paused us, or a sync run holds the lock, only the
 // GET to the relay, so checking never lengthens a lockout or trips the rate limit.
 async function askCallSling(

@@ -1,5 +1,5 @@
 // Health's "Check now" (#100, spec #95): the Health page's button calls this to run the checks on
-// the spot. It replaces callsling-api-check (removed with #101). Only staff can call it (#241): the
+// the spot. Only staff can call it (#241): the
 // gateway's JWT check also passes the project's public key, so the handler checks the caller
 // itself. No call data is kept.
 import { createClient } from "npm:@supabase/supabase-js@2";

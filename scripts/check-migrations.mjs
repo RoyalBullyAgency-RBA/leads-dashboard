@@ -46,15 +46,15 @@
 // - a Client's Jobs are read-only from the browser and kept as received: the same records again
 //   store nothing, every read of a Job is kept with when it was read, so the newest read is its
 //   current version whatever order they were loaded in, a stored one is never changed or removed, and only the service role stores them (#226);
-// - a signed-in user adds and changes the Global recipients, and no Client's, and removes none; an
+// - a signed-in user adds, changes and removes a Client's own recipients, and adds and changes the
+//   Global ones, removing none; an
 //   address or number is checked for shape; each change to a recipient, and every kind of write
 //   outside the app, is logged under its Client, or under no Client for Global; Michael is seeded
 //   from the Global forward the server read found, once (#115);
 // - the CallSling connection row isn't readable at all (#84), and since Health took over its
 //   checks it holds only the last refused delivery, with no status function over it (#101);
 // - `authenticated` may TRUNCATE no public table, since row-level security doesn't cover it, and
-//   may DELETE none but the contacts, whose policy limits it to Own email and Own phone, a
-//   Client's domains, its recipients and the staff list (#84, #108, #111, #241);
+//   may DELETE from the tables in DELETABLE alone, as their policies allow (#84);
 // - Royal Bully staff only (#241): every public table has a restrictive policy letting through
 //   only public.is_staff(), so a table that lets any signed-in account through fails; a signed-in
 //   account not on the staff list reads, changes and removes nothing on any table or view, and is
