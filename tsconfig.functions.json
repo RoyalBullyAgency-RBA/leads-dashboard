@@ -2,7 +2,7 @@
   "extends": "./tsconfig.json",
   "include": ["supabase/functions"],
   "compilerOptions": {
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "lib": ["ES2023", "WebWorker", "WebWorker.Iterable"],
     "types": ["deno"],
     "paths": {
       "npm:@supabase/supabase-js@2": ["./node_modules/@supabase/supabase-js"]

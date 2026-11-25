@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { builtinModules } from "node:module";
 import { join } from "node:path";
 import js from "@eslint/js";
 import eslintPluginPrettier from "eslint-plugin-prettier/recommended";
@@ -25,6 +26,60 @@ const typeEscapes = [
   {
     selector: ":matches(VariableDeclarator, PropertyDefinition, AccessorProperty)[definite=true]",
     message: "Assign the value instead of asserting with `!` that it is assigned.",
+  },
+  {
+    selector: ":matches(PropertyDefinition, AccessorProperty)[declare=true]",
+    message: "`declare` asserts that the property is assigned. Assign it.",
+  },
+  {
+    selector: ":matches(VariableDeclaration, ClassDeclaration)[declare=true]",
+    message: "`declare` invents a value that nothing checks.",
+  },
+  {
+    selector: "TSModuleDeclaration :matches(VariableDeclaration, ClassDeclaration)",
+    message: "An ambient declaration invents a value that nothing checks.",
+  },
+  {
+    selector: 'TSModuleDeclaration[id.type="Literal"]',
+    message: "A module declaration invents types that nothing checks.",
+  },
+  {
+    selector: "TSDeclareFunction, MethodDefinition > TSEmptyBodyFunctionExpression",
+    message: "TypeScript barely checks an overload or ambient function against what runs.",
+  },
+  // `consistent-type-assertions` looks only at a literal written directly before `as`.
+  {
+    selector:
+      "TSAsExpression > :matches(ConditionalExpression, LogicalExpression, SequenceExpression, AssignmentExpression, AwaitExpression[argument.type=/^(Object|Array)Expression$/]):has(ObjectExpression, ArrayExpression)",
+    message: "Asserting over a literal hides its misspelled properties. Annotate it.",
+  },
+  {
+    selector:
+      'TSAsExpression > :matches(TSSatisfiesExpression, TSAsExpression[typeAnnotation.typeName.name="const"])',
+    message: "Asserting over a literal hides its misspelled properties. Annotate it.",
+  },
+  // `no-restricted-globals` sees `self.name` and `globalThis.name`, but not a copy of either.
+  {
+    selector: "VariableDeclarator[init.name=/^(globalThis|self)$/]",
+    message: "Name each global where it is used, so that lint can check the runtime has it.",
+  },
+  {
+    selector: 'ImportExpression[source.value="vitest/globals"]',
+    message: "This gives every file in the project Vitest's globals.",
+  },
+];
+
+const declarationFiles = [
+  {
+    selector: "Program",
+    message: "`skipLibCheck` skips declaration files. Write the types in a `.ts` file.",
+  },
+];
+
+const nodeImports = [
+  {
+    selector: "ImportExpression[source.value=/^(node:|vitest)/]",
+    message: "A browser has neither Node's modules nor Vitest.",
   },
 ];
 
@@ -82,6 +137,81 @@ const unawaitedWrites = [
   },
 ];
 
+const restrictedPaths = [
+  {
+    name: "server-only",
+    message:
+      "TanStack Start does not use the Next.js `server-only` package. Rename the module to `*.server.ts` or mark it with `@tanstack/react-start/server-only`.",
+  },
+  {
+    name: "vitest/globals",
+    message: "This gives every file in the project Vitest's globals. Import from `vitest`.",
+  },
+];
+const restrictedPatterns = [
+  { regex: "(^|/)\\.scratch/", message: "Lint skips `.scratch`." },
+  {
+    regex: "\\.d\\.[cm]?[tj]s$",
+    message: "`skipLibCheck` skips declaration files. Write the types in a `.ts` file.",
+  },
+];
+
+const nodeOnlyGlobals = Object.keys(globals.node).filter((name) => !(name in globals.browser));
+const browserOnlyGlobals = Object.keys(globals.browser).filter((name) => !(name in globals.node));
+
+// What TypeScript's WebWorker library declares and Deno's main isolate lacks, found by looking up
+// every declared name in Deno. `location` exists but is undefined.
+const workerOnlyGlobals = `
+  AudioData AudioDecoder AudioEncoder cancelAnimationFrame CanvasGradient CanvasPattern Client
+  Clients CookieStore CookieStoreManager crossOriginIsolated CSSImageValue CSSKeywordValue
+  CSSMathClamp CSSMathInvert CSSMathMax CSSMathMin CSSMathNegate CSSMathProduct CSSMathSum
+  CSSMathValue CSSMatrixComponent CSSNumericArray CSSNumericValue CSSPerspective CSSRotate
+  CSSScale CSSSkew CSSSkewX CSSSkewY CSSStyleValue CSSTransformComponent CSSTransformValue
+  CSSTranslate CSSUnitValue CSSUnparsedValue CSSVariableReferenceValue
+  DedicatedWorkerGlobalScope DOMStringList EncodedAudioChunk EncodedVideoChunk
+  ExtendableCookieChangeEvent ExtendableEvent ExtendableMessageEvent FetchEvent FileList
+  FileReaderSync FileSystemDirectoryHandle FileSystemFileHandle FileSystemHandle
+  FileSystemSyncAccessHandle FileSystemWritableFileStream FontFace FontFaceSet
+  FontFaceSetLoadEvent fonts IDBCursor IDBCursorWithValue IDBDatabase IDBFactory IDBIndex
+  IDBKeyRange IDBObjectStore IDBOpenDBRequest IDBRequest IDBTransaction IDBVersionChangeEvent
+  ImageDecoder ImageTrack ImageTrackList importScripts indexedDB isSecureContext location
+  MediaCapabilities MediaSourceHandle MediaStreamTrackProcessor NavigationPreloadManager
+  Notification NotificationEvent OffscreenCanvasRenderingContext2D onlanguagechange onmessage
+  onmessageerror onoffline ononline onrejectionhandled onrtctransform origin Path2D
+  PerformanceResourceTiming PerformanceServerTiming Permissions PermissionStatus postMessage
+  PushEvent PushManager PushMessageData PushSubscription PushSubscriptionChangeEvent
+  PushSubscriptionOptions Report ReportBody ReportingObserver requestAnimationFrame
+  RTCDataChannel RTCEncodedAudioFrame RTCEncodedVideoFrame RTCRtpScriptTransformer
+  RTCTransformEvent SecurityPolicyViolationEvent ServiceWorker ServiceWorkerContainer
+  ServiceWorkerGlobalScope ServiceWorkerRegistration SharedWorkerGlobalScope StorageManager
+  StylePropertyMapReadOnly TextMetrics VideoColorSpace VideoDecoder VideoEncoder VideoFrame
+  WebGL2RenderingContext WebGLActiveInfo WebGLBuffer WebGLContextEvent WebGLFramebuffer
+  WebGLProgram WebGLQuery WebGLRenderbuffer WebGLRenderingContext WebGLSampler WebGLShader
+  WebGLShaderPrecisionFormat WebGLSync WebGLTexture WebGLTransformFeedback WebGLUniformLocation
+  WebGLVertexArrayObject WebTransport WebTransportBidirectionalStream
+  WebTransportDatagramDuplexStream WebTransportError WindowClient WorkerGlobalScope
+  WorkerLocation WorkerNavigator XMLHttpRequest XMLHttpRequestEventTarget XMLHttpRequestUpload
+`
+  .trim()
+  .split(/\s+/);
+
+// A rule option per runtime; `checkGlobalObject` covers `self.name` and `globalThis.name`.
+const notInDeno = {
+  globals: workerOnlyGlobals.map((name) => ({ name, message: "Deno doesn't have it." })),
+  checkGlobalObject: true,
+};
+const notInBrowsers = {
+  globals: nodeOnlyGlobals.map((name) => ({ name, message: "A browser doesn't have it." })),
+  checkGlobalObject: true,
+};
+const notOnServer = {
+  globals: browserOnlyGlobals.map((name) => ({ name, message: "The server doesn't have it." })),
+  checkGlobalObject: true,
+};
+
+const SERVER_ENTRIES = ["src/server.ts", "src/start.ts", "src/**/*.server.{ts,tsx}"];
+const TESTS = ["src/**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx,mjs,cjs}", "src/test/**/*"];
+
 export default defineConfig(
   globalIgnores([
     ".nitro",
@@ -93,7 +223,6 @@ export default defineConfig(
     ".wrangler",
     "dist",
     "dist-ssr",
-    "drizzle/migrations",
     "playwright-report",
     "src/integrations/supabase",
     "src/routeTree.gen.ts",
@@ -115,7 +244,14 @@ export default defineConfig(
         "error",
         { "ts-check": true, "ts-expect-error": true, "ts-ignore": true, "ts-nocheck": true },
       ],
-      "@typescript-eslint/consistent-type-assertions": ["error", { assertionStyle: "as" }],
+      "@typescript-eslint/consistent-type-assertions": [
+        "error",
+        {
+          arrayLiteralTypeAssertions: "never",
+          assertionStyle: "as",
+          objectLiteralTypeAssertions: "never",
+        },
+      ],
       "@typescript-eslint/consistent-type-definitions": ["error", "type"],
       "@typescript-eslint/consistent-type-imports": "error",
       "@typescript-eslint/no-shadow": ["error", { hoist: "all" }],
@@ -134,24 +270,18 @@ export default defineConfig(
           requireDefaultForNonUnion: true,
         },
       ],
+      // A `lib` or `types` reference adds globals to the whole project.
+      "@typescript-eslint/triple-slash-reference": [
+        "error",
+        { lib: "never", path: "never", types: "never" },
+      ],
       eqeqeq: "error",
       // typescript-eslint turns the next four on for TypeScript files only.
       "no-var": "error",
       "prefer-const": "error",
       "prefer-rest-params": "error",
       "prefer-spread": "error",
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: [
-            {
-              name: "server-only",
-              message:
-                "TanStack Start does not use the Next.js `server-only` package. Rename the module to `*.server.ts` or mark it with `@tanstack/react-start/server-only`.",
-            },
-          ],
-        },
-      ],
+      "no-restricted-imports": ["error", { paths: restrictedPaths, patterns: restrictedPatterns }],
       "no-restricted-syntax": ["error", ...typeEscapes],
       "no-warning-comments": ["error", { location: "anywhere", terms: ["prettier-ignore"] }],
     },
@@ -170,11 +300,17 @@ export default defineConfig(
   },
   {
     files: ["supabase/functions/**/*.ts"],
-    languageOptions: { parserOptions: { project: "./tsconfig.functions.json" } },
+    languageOptions: {
+      globals: { self: "readonly" },
+      parserOptions: { project: "./tsconfig.functions.json" },
+    },
+    rules: { "no-restricted-globals": ["error", notInDeno] },
   },
   {
-    // A smaller project than tsconfig.json, which checks these files too, so that
-    // src/test/e2e-backend-reads.test.ts doesn't wait for all of src.
+    files: ["scripts/**", "drizzle/**", "*"],
+    languageOptions: { parserOptions: { project: "./tsconfig.node.json" } },
+  },
+  {
     files: ["e2e/**/*.ts"],
     languageOptions: { parserOptions: { project: "./tsconfig.e2e.json" } },
   },
@@ -202,6 +338,33 @@ export default defineConfig(
     rules: { "react-refresh/only-export-components": ["error", { allowExportNames: ["Route"] }] },
   },
   {
+    // `src` is one project with both browser and Node types, because it holds the server entry.
+    files: ["src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
+    ignores: [...SERVER_ENTRIES, ...TESTS],
+    rules: {
+      "no-restricted-globals": ["error", notInBrowsers],
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            ...restrictedPaths,
+            ...builtinModules.map((name) => ({ name, message: "A browser has no Node modules." })),
+          ],
+          patterns: [
+            ...restrictedPatterns,
+            { regex: "^node:", message: "A browser has no Node modules." },
+            { regex: "^vitest(/|$)", message: "Only tests use Vitest." },
+          ],
+        },
+      ],
+      "no-restricted-syntax": ["error", ...typeEscapes, ...nodeImports],
+    },
+  },
+  {
+    files: SERVER_ENTRIES,
+    rules: { "no-restricted-globals": ["error", notOnServer] },
+  },
+  {
     files: [
       "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
       "src/test/**/*.{ts,tsx}",
@@ -227,6 +390,10 @@ export default defineConfig(
         ...unawaitedWrites,
       ],
     },
+  },
+  {
+    files: ["**/*.d.{ts,mts,cts}", "**/*.d.*.ts"],
+    rules: { "no-restricted-syntax": ["error", ...declarationFiles] },
   },
   eslintPluginPrettier,
   // eslint-config-prettier turns this off, but it catches bugs and code formatted by Prettier passes.

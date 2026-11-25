@@ -15,7 +15,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:e2e:check": "playwright test --forbid-only --reporter=list,./playwright.every-test-runs.ts",
-    "typecheck": "tsc -p . && tsc -p tsconfig.functions.json",
+    "typecheck": "tsc -p . && tsc -p tsconfig.e2e.json && tsc -p tsconfig.node.json && tsc -p tsconfig.functions.json",
     "check:migrations": "node scripts/check-migrations.mjs",
     "check:live-schema": "node scripts/check-live-schema.mjs"
   },
