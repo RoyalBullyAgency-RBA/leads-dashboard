@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["supabase/functions", "generated/deno-2.1.4.d.ts"],
+  "compilerOptions": {
+    "jsx": null,
+    "lib": ["ES2024"],
+    "types": [],
+    "paths": {
+      "npm:@supabase/supabase-js@2": ["./node_modules/@supabase/supabase-js"]
+    }
+  }
+}

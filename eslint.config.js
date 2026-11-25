@@ -7,7 +7,16 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   // .scratch holds one-off scripts and records, not app code.
-  { ignores: ["dist", ".output", ".vinxi", "src/integrations/supabase", ".scratch"] },
+  {
+    ignores: [
+      "dist",
+      ".output",
+      ".vinxi",
+      "generated/deno-2.1.4.d.ts",
+      "src/integrations/supabase",
+      ".scratch",
+    ],
+  },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ["**/*.{ts,tsx}"],
