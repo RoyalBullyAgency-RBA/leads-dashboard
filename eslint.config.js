@@ -148,16 +148,20 @@ export default defineConfig(
         },
       ],
       "no-restricted-syntax": ["error", ...typeEscapes],
-      // The last two are the JSDoc spellings of `any` in a JavaScript file.
-      "no-warning-comments": [
-        "error",
-        { location: "anywhere", terms: ["prettier-ignore", "{any}", "{*}"] },
-      ],
+      "no-warning-comments": ["error", { location: "anywhere", terms: ["prettier-ignore"] }],
     },
   },
   {
     files: ["**/*.{js,mjs,cjs}"],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // TypeScript reads JSDoc types in JavaScript, where a cast gets past the typed rules. Every JSDoc
+    // tag needs an at sign, so a JavaScript comment has none; write types in a TypeScript file.
+    files: ["**/*.{js,jsx,mjs,cjs}"],
+    rules: {
+      "no-warning-comments": ["error", { location: "anywhere", terms: ["prettier-ignore", "@"] }],
+    },
   },
   {
     files: ["supabase/functions/**/*.ts"],
