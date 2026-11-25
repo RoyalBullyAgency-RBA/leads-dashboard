@@ -1,7 +1,6 @@
 - Rewriting pushed commits (force-push, amend, rebase, squash) loses the project's Lovable history.
 - A push to `main` reaches Lovable even when CI fails.
 - A merge ships only code. Merging a migration, edge function or auth change, or calling a merge live: read `docs/agents/lovable-cloud.md` first.
-- CI doesn't typecheck `supabase/functions/*/index.ts` or `_shared/*-db.ts`.
 - A database read returns at most 1000 rows. Use `readAll` (`src/lib/read-all.ts`).
 - `npm run test:e2e` reuses any server on its port. Set `E2E_PORT` per checkout.
 - Ignored files in `.scratch/` are the only copies of client data. Never `git clean -x`.
