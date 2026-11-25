@@ -1,5 +1,3 @@
-// A Client's view or config page at an address that matches no Client, a mistyped link say (#28,
-// #29).
 import { Link } from "@tanstack/react-router";
 
 export function NotAClient() {

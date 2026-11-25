@@ -1,11 +1,4 @@
 // @vitest-environment node
-// Review 4 of #152, F5: the database answers a read with 1000 rows at most, so every read a
-// Facade phone's ring-to rests on is read a page at a time: the ring-to numbers by Client, the
-// numbers table and the companies (which Client a number is), and the contacts (the Own phones it
-// is checked against). Run through the real Supabase query builder against a local stand-in that
-// caps each answer at 1000 rows, as Lovable Cloud does; no request leaves this process. Each page
-// is the rows after the last one read, so a row removed between pages can't make the read skip
-// one it hasn't reached, as a page by position would (#111's review 2, F4).
 import { expect, it, vi } from "vitest";
 import { listCallSlingCompanies, listCallSlingNumbers } from "@/lib/clients";
 import { clientContacts, listClientContacts, listRingTos } from "@/lib/contacts";
@@ -13,14 +6,12 @@ import { apiRow } from "./fixtures/deliveries";
 
 const MORE_THAN_A_PAGE = 1001;
 
-// What happens elsewhere once a request is answered.
 const elsewhere = vi.hoisted(() => ({ afterRequest: () => {} }));
 
 const tables = vi.hoisted(() => {
   const n = 1001;
   const ids = Array.from({ length: n }, (_, i) => i);
   return {
-    // Only the last number has a ring-to number saved, at Client B.
     facade_phone_ring_tos_by_client: ids.map((i) => ({
       tracking_number_id: String(70000 + i),
       client_id: i === n - 1 ? "client-b" : "client-a",
@@ -63,7 +54,6 @@ vi.mock("@/integrations/supabase/client", async () => {
           const url = new URL(String(input));
           const stored = tables[url.pathname.split("/").at(-1)!];
           if (!stored) throw new Error(`Unexpected local test request: ${url.pathname}`);
-          // Ordered by the column asked for, as text, and after a `gt` value if one is given.
           const key = url.searchParams.get("order")?.split(".")[0];
           let rows = key
             ? [...stored].sort((a, b) => String(a[key]).localeCompare(String(b[key])))

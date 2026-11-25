@@ -1,12 +1,8 @@
-// Adding someone to the staff list (#241, supabase/functions/_shared/staff-add.ts): only staff may,
-// an existing account is added as it is, a new one is created with the password given or invited
-// by email, and one whose invite was never accepted is invited again.
 import { describe, expect, it } from "vitest";
 import { handleStaffAdd, type StaffAddDeps } from "../../supabase/functions/_shared/staff-add";
 
 const APP = "https://royal-bully-lead-hub.lovable.app";
 
-// `unaccepted` are accounts whose invite was never accepted, their email unconfirmed.
 function fake(accounts: string[] = [], onList: string[] = [], unaccepted: string[] = []) {
   const seen = {
     created: [] as [string, string][],
@@ -95,8 +91,6 @@ describe("staff-add", () => {
     expect(seen.added).toEqual([]);
   });
 
-  // Review 1 F3: with sign-up closed, an invite that was never accepted is the only way in, so Add
-  // sends it again rather than answering "already".
   it("sends the invite again to someone on the list who never accepted it", async () => {
     const { deps, seen } = fake(
       ["jamie@example.com"],

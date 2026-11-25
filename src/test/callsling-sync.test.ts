@@ -20,9 +20,6 @@ const START = Date.parse("2026-10-22T15:00:00Z");
 type Rows = Record<string, unknown>[];
 type Answer = CallSlingAnswer | "page";
 
-// A fake CallSling behind a fake relay: made-up rows per endpoint and date range, served a page at
-// a time as CallSling pages them. Each request is recorded with the fake clock's time. `answer`
-// can stand in for CallSling on a given request (1-based).
 function fakeCallSling(data: Record<string, Rows>, answer: (n: number) => Answer = () => "page") {
   const requests: { at: number; endpoint: string; body: Record<string, unknown> }[] = [];
   let clock = START;
@@ -70,15 +67,12 @@ function fakeCallSling(data: Record<string, Rows>, answer: (n: number) => Answer
         clock += ms;
       },
     }),
-    // Lets time pass between runs.
     wait: (ms: number) => {
       clock += ms;
     },
   };
 }
 
-// Stores as store_callsling_api_rows does: a row is kept unless the version of the same kind and
-// ID read before it has the same body.
 function fakeStore() {
   const stored: ApiRow[] = [];
   return {
@@ -104,7 +98,6 @@ const texts = (ids: number[]) =>
   ids.map((id) => ({ text_id: id, text_body: "Hi", text_type: "Incoming" }));
 const range = (from: number, count: number) => Array.from({ length: count }, (_, i) => from + i);
 
-// A state whose daily read is done, so a run reads only today and yesterday.
 const dailyDone = (): SyncState => ({
   ...emptySyncState(),
   dailyReadAt: new Date(START - 3_600_000).toISOString(),
@@ -184,7 +177,6 @@ describe("a sync run", () => {
     const again = await runSync(first.state, callsling.deps(store));
     expect(again).toMatchObject({ rows: 3, stored: 0 });
 
-    // CallSling finishes call 2's recording, and drops call 3.
     data["all-calls today"] = [...calls([1], "Recording"), ...calls([2], "completed")];
     callsling.wait(15 * 60_000);
     const changed = await runSync(again.state, callsling.deps(store));
@@ -231,7 +223,6 @@ describe("a sync run", () => {
       "all-companies",
       "all-campaigns",
     ]);
-    // The same day's next run reads only today and yesterday.
     expect(read(9)).toEqual([
       "all-calls today",
       "all-calls yesterday",
@@ -247,14 +238,12 @@ describe("a sync run", () => {
     ]);
     expect(later.state.dailyReadAt).toBe(first.state.dailyReadAt);
 
-    // The next UTC day's first run reads them again.
     callsling.wait(24 * 3_600_000);
     await runSync(later.state, callsling.deps(store));
     expect(read(13)).toContain("all-calls last_30_days");
   });
 });
 
-// A daily read with three pages of the last 30 days' calls.
 const DAILY_DATA = (): Record<string, Rows> => ({
   "all-calls last_30_days": calls(range(1, PER_PAGE * 3)),
   "all-companies": [{ company_id: "43639", company_name: "Drainiacz" }],
@@ -279,7 +268,6 @@ describe("a run's time limit", () => {
       budgetMs: 55_000,
     });
     expect(first).toMatchObject({ outcome: "out-of-time", requests: 6, stored: PER_PAGE * 2 });
-    // Kept after each page, so a run the platform cuts off resumes from its last page too.
     expect(saved.at(-1)).toEqual(first.state);
 
     callsling.wait(15 * 60_000);
@@ -289,7 +277,6 @@ describe("a run's time limit", () => {
       ...RECENT_READS,
       "all-calls last_30_days 1",
       "all-calls last_30_days 2",
-      // The second run: today and yesterday first, then the rest of the daily read.
       ...RECENT_READS,
       "all-calls last_30_days 3",
       "all-text last_30_days 1",
@@ -325,9 +312,7 @@ describe("a run's time limit", () => {
     const todays = (from: number, to: number) =>
       range(from, to - from + 1).map((page) => `all-calls today ${page}`);
     expect(callsling.requests.map(readOf)).toEqual([
-      // The first run: nine of today's pages, then out of time.
       ...todays(1, 9),
-      // The second: the daily read, which the first run left no time for, then today's last page.
       "all-calls last_30_days 1",
       "all-calls last_30_days 2",
       "all-calls last_30_days 3",
@@ -337,7 +322,6 @@ describe("a run's time limit", () => {
       "all-campaigns 1",
       "all-calls today 10",
       "all-calls yesterday 1",
-      // The third: the texts, where the second stopped.
       "all-text today 1",
       "all-text yesterday 1",
     ]);
@@ -387,7 +371,6 @@ describe("a run's time limit", () => {
   });
 
   it("misses nothing when the daily read resumes after CallSling's newest calls have pushed the pages down", async () => {
-    // Newest first, as CallSling pages them (#24).
     const data = DAILY_DATA();
     data["all-calls last_30_days"] = calls(range(1, PER_PAGE * 2)).reverse();
     const callsling = fakeCallSling(data);
@@ -395,7 +378,6 @@ describe("a run's time limit", () => {
     const first = await runSync(emptySyncState(), callsling.deps(store), { budgetMs: 45_000 });
     expect(first.state.daily?.next).toEqual({ read: 0, page: 2 });
 
-    // A day later 50 new calls come first, and the window has moved on.
     data["all-calls last_30_days"] = [
       ...calls(range(PER_PAGE * 2 + 1, 50)).reverse(),
       ...(data["all-calls last_30_days"] ?? []),
@@ -442,7 +424,6 @@ describe("when CallSling rate-limits the sync", () => {
         ...RECENT_READS,
         "all-calls last_30_days 2",
       ]);
-      // Nine of its ten requests fit in the run; the campaigns are left for the next.
       expect(resumed.outcome).toBe("out-of-time");
       expect(stored).toHaveLength(PER_PAGE * 3 + 1);
     },
@@ -547,7 +528,6 @@ describe("when a request fails", () => {
       callsling.wait(15 * 60_000);
     }
 
-    // Each run: today and yesterday, then the daily read's first page again.
     expect(callsling.requests.map(readOf)).toEqual(
       [1, 2, 3].flatMap(() => [...RECENT_READS, "all-calls last_30_days 1"]),
     );
@@ -586,14 +566,12 @@ describe("the sync function", () => {
       body: JSON.stringify(body),
     });
 
-  // The database's side: one-time tickets the timer issues, the state row and its lease.
   function fakeDatabase(
     call: SyncDeps["call"],
     { tickets = ["ticket-1"], held = false, state = dailyDone() } = {},
   ) {
     const open = new Set(tickets);
     const recorded: { state: SyncState; result: SyncResult }[] = [];
-    // Each batch of Health results the run recorded (#98).
     const health: HealthResult[][] = [];
     let clock = START;
     const deps: SyncRequestDeps = {
@@ -614,7 +592,6 @@ describe("the sync function", () => {
         clock += ms;
       },
     };
-    // The latest status of each Health row the run recorded, in the order recorded.
     const statuses = () => Object.fromEntries(health.flat().map((r) => [r.key, r.status] as const));
     return { deps, recorded, health, statuses };
   }
@@ -695,8 +672,6 @@ describe("the sync function", () => {
       fakeCallSling(DAILY_DATA()).deps(fakeStore().store).call,
       { state: emptySyncState() },
     );
-    // Kept after each of today's and yesterday's four pages and the daily read's first; the
-    // second isn't.
     let saves = 0;
     deps.save = async () => {
       if (++saves === 6) throw new Error("the database went away");
@@ -779,7 +754,7 @@ describe("the sync function", () => {
     expect(JSON.stringify(await response.json())).not.toContain(API_KEY);
   });
 
-  describe("records Health (#98)", () => {
+  describe("records Health", () => {
     it("marks the whole chain OK from a run's answers, and the signature key set", async () => {
       const { deps, health, statuses } = fakeDatabase(
         fakeCallSling({ "all-calls today": calls([1]) }).deps(fakeStore().store).call,

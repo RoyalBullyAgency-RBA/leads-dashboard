@@ -1,5 +1,3 @@
-// A Client's Jobs out of the database (supabase/migrations/*_jobs.sql), each by its newest
-// version with every earlier read (src/lib/jobs.ts), a page at a time.
 import { readAll } from "@/lib/read-all";
 import { readJobs, type ClientJob, type StoredJob } from "@/lib/jobs";
 

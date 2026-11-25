@@ -1,6 +1,3 @@
-// The staff list (#241, supabase/migrations/*_staff_only.sql): who may use the app. Staff read it
-// and remove others here; adding goes through the staff-add function, which invites or creates
-// the account.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { functionError } from "@/lib/callsling";
@@ -14,7 +11,6 @@ export type StaffMember = {
   added_by: string | null;
 };
 
-// Whether the signed-in account is on the staff list.
 export async function isStaff(): Promise<boolean> {
   const { data, error } = await db().rpc("is_staff");
   if (error) throw error;
@@ -39,8 +35,6 @@ export async function removeStaff(userId: string): Promise<void> {
 
 export type StaffAddOutcome = "added" | "already" | "created" | "invited" | "reinvited";
 
-// Adds someone by email: an existing account as it is, otherwise a new one with the password
-// given, or an emailed invite when there's none.
 export async function addStaff(email: string, password: string): Promise<StaffAddOutcome> {
   const { data, error } = await db().functions.invoke<{ outcome: StaffAddOutcome }>("staff-add", {
     method: "POST",

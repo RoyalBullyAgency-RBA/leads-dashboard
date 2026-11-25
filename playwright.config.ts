@@ -1,6 +1,3 @@
-// Browser tests of what a rep sees. They run against the local dev server with every Supabase
-// request answered in the test (see e2e/fake-backend.ts), so they need no account and never touch
-// the live backend.
 import { defineConfig, devices } from "@playwright/test";
 
 // E2E_PORT lets two checkouts run their tests at once without one reusing the other's server.

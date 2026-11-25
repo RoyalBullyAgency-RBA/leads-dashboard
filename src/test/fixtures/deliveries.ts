@@ -1,5 +1,3 @@
-// Stored CallSling deliveries for unit tests, in the shape of the real `user.call` delivery of
-// 2026-10-17, with made-up numbers and ids.
 import type { StoredApiRow, StoredDelivery } from "@/lib/callsling";
 
 export function callPayload(overrides: Record<string, unknown> = {}, timestamp = 1792254678) {
@@ -40,8 +38,6 @@ export function delivery(
   };
 }
 
-// Stored API rows (#68), in the shape of the history copy's pages of 2026-10-20 (#65), with made-up
-// numbers and ids.
 export function apiRow(
   id: string,
   kind: StoredApiRow["kind"],
@@ -79,7 +75,6 @@ export function apiRow(
   };
 }
 
-// A row of `all-calls`: no direction, company or campaign, and `call_date` with no time zone.
 export function apiCallPayload(overrides: Record<string, unknown> = {}) {
   return {
     call_id: 111,
@@ -97,8 +92,6 @@ export function apiCallPayload(overrides: Record<string, unknown> = {}) {
   };
 }
 
-// A tracking number on a campaign, and the campaign with its time zone, as `tracking-numbers` and
-// `all-campaigns` list them.
 export function numberAndCampaign(
   trackingNumberId: string,
   campaignId: string,
@@ -123,8 +116,6 @@ export function numberAndCampaign(
   ];
 }
 
-// A row of `all-text`: every one `Incoming`, its company and campaign by ID (0 for none), and
-// `text_date` with no time zone (#65).
 export function apiTextPayload(overrides: Record<string, unknown> = {}) {
   return {
     text_id: 4727866,
@@ -143,8 +134,6 @@ export function apiTextPayload(overrides: Record<string, unknown> = {}) {
   };
 }
 
-// A `user.text` delivery, in the shape of the webhook's of 2026-10-30 (#174): `sms_id` is the API's
-// `text_id`, its own `text_id` is null, and it names no company or campaign.
 export function textPayload(overrides: Record<string, unknown> = {}, timestamp = 1793406235) {
   return {
     event: "user.text",

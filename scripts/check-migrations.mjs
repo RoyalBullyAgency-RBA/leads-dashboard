@@ -1,92 +1,5 @@
-// Applies every migration in supabase/migrations, in order, to a throwaway Postgres (PGlite, in
-// memory) and checks the rules the app relies on. Run with `npm run check:migrations`; CI runs it
-// on pushes to main and on pull requests; `node scripts/check-migrations.mjs <dir>` checks another
-// folder's (the tests' probes).
-// Supabase's roles and auth.uid() are stubbed, so nothing here reaches Lovable Cloud.
-// Added after the #27 review (2026-10-18): its migrations could only be checked by reading them.
-//
-// Rules checked:
-// - every migration applies;
-// - every public table has row-level security, and the anon role can do nothing on it or its
-//   columns, through PUBLIC included, nor on any view, materialized view or foreign table (#146);
-// - a CallSling delivery is always stored, whatever its payload: triggers on that table may
-//   enrich other rows but must never refuse or drop the delivery (#30, #32, #146);
-// - a CallSling API row is always stored, whatever its payload, and storing the same rows again
-//   stores nothing; a stored one is never changed or removed (#68). Two different bodies are both
-//   kept, even when their payloads are the same (#147). Stored rows are counted in the table, not
-//   taken from the function's own count (#146);
-// - the Global settings, the API rows and the webhook deliveries are read-only from the browser:
-//   `authenticated` may read them and is granted no write (#52, #56, #68, #84). The Global row is
-//   written by Claude's data step only, API rows and deliveries by the edge functions;
-// - a signed-in user adds, changes and removes a Client's Own email and Own phone, and nothing else
-//   among its contacts: the Facade emails stay the server read's (#108);
-// - every change to a Client's config is logged in its History with who and when, a server read
-//   once per Client and run, and a later read's rows also as added; a Client's name, flag, whether
-//   it is active and its business details field by field (#109); a contact moved to another
-//   Client or kind is removed from one and added to the other; nobody changes or removes an entry,
-//   whoever asks; the browser only reads the log (#108);
-// - every kind of write outside the app to every logged column is logged as it happened: a row
-//   arriving at a Client with each value it has, one leaving with its forwarding, a change within
-//   one Client field by field; a truncate of a logged table, and a Client's removal or new id, are
-//   refused (#108);
-// - a signed-in user sets, changes and clears where a Facade phone rings, and removes none; each
-//   write to a ring-to number, in the app or outside it, is logged in its Client's History as the
-//   contacts' forwarding is, in the History of the Client the number's company is linked to at
-//   the time, and a truncate is refused; a ring-to number is kept only for a number the numbers
-//   table has; the browser reads each with its Client from one view, and the database's 5-minute
-//   check rates Health's ring-to row from the same view, by digits only against that Client's Own
-//   phones (#113, review of #152);
-// - a Client's domains are in its History the same way, each kind of write outside the app and
-//   signed in; a domain name is one Client's, and one another Client has is refused naming that
-//   Client; the browser doesn't move a domain to another Client (#111);
-// - a Client's Jobs CRM, how Jobs come in and our access are logged like its name; its Jobs CRM
-//   key is in a table no browser role may read or write, set and removed only through the
-//   functions, which give back when and by whom, and logged as "set" or "removed", never the key,
-//   however it was written (#118);
-// - a Client's Jobs are read-only from the browser and kept as received: the same records again
-//   store nothing, every read of a Job is kept with when it was read, so the newest read is its
-//   current version whatever order they were loaded in, a stored one is never changed or removed, and only the service role stores them (#226);
-// - a signed-in user adds, changes and removes a Client's own recipients, and adds and changes the
-//   Global ones, removing none; an
-//   address or number is checked for shape; each change to a recipient, and every kind of write
-//   outside the app, is logged under its Client, or under no Client for Global; Michael is seeded
-//   from the Global forward the server read found, once (#115);
-// - the CallSling connection row isn't readable at all (#84), and since Health took over its
-//   checks it holds only the last refused delivery, with no status function over it (#101);
-// - `authenticated` may TRUNCATE no public table, since row-level security doesn't cover it, and
-//   may DELETE from the tables in DELETABLE alone, as their policies allow (#84);
-// - Royal Bully staff only (#241): every public table has a restrictive policy letting through
-//   only public.is_staff(), so a table that lets any signed-in account through fails; a signed-in
-//   account not on the staff list reads, changes and removes nothing on any table or view, and is
-//   refused by every function that runs as its owner and that the browser may call; staff read the
-//   staff list and remove others but never themselves, nobody adds to it from the browser, and
-//   add_staff() adds an existing account by its email, whatever its case, once, saying whether
-//   its email is confirmed;
-// - the Global settings hold one row at most (#56), and a contact read from our servers is
-//   confirmed (#122);
-// - the sync's state is read-only from the browser, and its tickets aren't readable at all; a
-//   ticket is good once (#69); a run claims the whole state, its place in today's and yesterday's
-//   reads included, one run at a time (#156);
-// - a tracking number or company the sync reads that the app lacks is added, and one the app has
-//   keeps what it has, its Client above all (#69); a tracking number's company is added as Not
-//   assigned, and the fill-in finds a number or company the triggers missed in the stored
-//   deliveries and API rows, overwriting no company ID, Source label, name or Client (#157);
-// - a call whose API row names a recording is queued for download once, the row is stored
-//   whatever it says, and a queued recording goes to one download run at a time (#71). The
-//   recordings queue is read-only from the browser. A recording marked gone at CallSling is never
-//   handed out again, and Health's recordings row is rated from the queue and from the step's
-//   tries, logged as each try ends (#99); no browser reads that log. Health's "Check now" may be
-//   handed a recording still waiting out its retry delay, never a held or gone one (#100).
-// - Health and its change log are read-only from the browser; a change of a row's status is logged
-//   once, the same status again adds nothing, and a logged change is never altered; "failing
-//   since" is kept while a row stays failed; the database's own check rates the sync, webhook and
-//   refused-deliveries rows as spec #95 says (#96), and a failed sync run is "not reached" only when
-//   the chain's failure was recorded by that run or since (#98).
-//
-// Supabase grants every new public table to anon and authenticated by default, and the stub does
-// the same. So a table whose migration forgets to revoke anon's grants fails here, and a read-only
-// table whose migration forgets to revoke the writes fails as it would be writable live (#63: the
-// two 2026-10-17 CallSling tables had kept anon's grants until *_callsling_tables_revoke_anon.sql).
+// Supabase grants every new public table to anon and authenticated by default; the stub does the
+// same.
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -110,9 +23,6 @@ await db.exec(`
   alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 `);
 
-// The Global settings (#56), and CallSling's API rows (#68). The sync's state (#69) and the webhook
-// deliveries (#84) are written by the edge functions alone, and a config change's History entry by
-// the database's trigger alone (#108). A Client's Jobs are stored through store_jobs alone (#226).
 const READ_ONLY = [
   "global_settings",
   "config_changes",
@@ -124,9 +34,6 @@ const READ_ONLY = [
   "health_changes",
   "jobs",
 ];
-// The browser removes rows from these alone, as their policies allow: an Own email or Own phone
-// (#108), a Client's domain (#111), a Client's own recipient, and a Global recipient's switch-off
-// for one Client (#116). A staff member removes another from the staff list (#241).
 const DELETABLE = [
   "client_contacts",
   "client_domains",
@@ -134,9 +41,6 @@ const DELETABLE = [
   "global_recipients_off",
   "staff",
 ];
-// No browser reads these. client_recipient_added: the Clients already given their own recipient
-// (#116). A Client's Jobs CRM key is set and removed through the database's functions alone
-// (#118).
 const HIDDEN = [
   "callsling_sync_tickets",
   "callsling_connection",
@@ -145,18 +49,14 @@ const HIDDEN = [
   "jobs_crm_keys",
 ];
 
-// The check's own staff member (#241), whom every signed-in write below is made as.
 const STAFF_USER = "00000000-0000-4000-8000-0000000005af";
-// The functions that run as their owner and that the browser may call, each checked below to
-// refuse an account not on the staff list (#241). is_staff() itself only answers for the caller.
 const STAFF_FUNCTIONS = {
   "jobs_crm_key_set(uuid)": `select * from public.jobs_crm_key_set('00000000-0000-0000-0000-000000000122')`,
   "set_jobs_crm_key(uuid,text)": `select * from public.set_jobs_crm_key('00000000-0000-0000-0000-000000000122', 'k')`,
   "remove_jobs_crm_key(uuid)": `select public.remove_jobs_crm_key('00000000-0000-0000-0000-000000000122')`,
 };
 
-// Rows a migration finds already there, put in just before it runs, as they were live (#99: the
-// recordings CallSling no longer has, marked gone by the migration itself). Each is checked below.
+// Rows put in just before a migration runs, as they were live.
 const BEFORE = {
   "_callsling_recordings_gone.sql": `
     insert into public.callsling_recordings
@@ -170,11 +70,9 @@ const BEFORE = {
        'CallSling''s recording page answered HTTP 404.'),
       ('960004', 'https://callsling.com/recording-960004', now() - interval '2 days', 7, now(),
        'CallSling''s recording page has no audio player.')`,
-  // The Global forward the server read found, before the Global recipients start from it (#115).
   "_global_recipients.sql": `
     insert into public.global_settings (forward_to, origin, origin_date)
     values ('{michael@agency.example}', 'server read', '2026-10-29')`,
-  // A Client whose Own email was set before its recipient list existed (#116).
   "_client_recipients.sql": `
     insert into public.clients (id, name)
     values ('00000000-0000-0000-0000-00000000e116', 'Own email before the list');
@@ -204,7 +102,7 @@ for (const file of readdirSync(dir)
     await db.exec(readFileSync(join(dir, file), "utf8"));
   } catch (error) {
     fail(`${file} doesn't apply: ${error.message}`);
-    break; // later migrations build on this one
+    break;
   }
 }
 
@@ -217,9 +115,6 @@ if (failures.length === 0) {
   for (const { name, rls } of tables.rows)
     if (!rls) fail(`public.${name} has no row-level security`);
 
-  // What anon can actually do, whether granted to it, to PUBLIC or on a column (#146), on every
-  // kind of relation that takes these privileges: tables, partitioned tables, views, materialized
-  // views and foreign tables (review 1 of #149, F1).
   const anon = await db.query(
     `select c.relname as name, p as privilege,
        has_table_privilege('anon', c.oid, p) as on_table,
@@ -249,7 +144,6 @@ if (failures.length === 0) {
       fail(`public.${table} doesn't exist`);
       continue;
     }
-    // What authenticated can actually do, including through a grant to PUBLIC (review of #53).
     for (const privilege of ["SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"]) {
       const { rows } = await db.query(
         `select has_table_privilege('authenticated', $1, $2) as allowed`,
@@ -313,7 +207,7 @@ if (failures.length === 0) {
     },
     "no payload": null,
   };
-  // Counted, as a trigger returning null would drop the delivery without an error (#146).
+  // A trigger returning null drops the row without an error, so rows are counted.
   const deliveries = async () =>
     (await db.query(`select count(*)::int as n from public.callsling_deliveries`)).rows[0].n;
   for (const [name, payload] of Object.entries(payloads)) {
@@ -330,7 +224,6 @@ if (failures.length === 0) {
     }
   }
 
-  // Every API row is stored, however odd; the same rows a second time store nothing (#68).
   const apiRows = [
     ["call", "1", { call_id: 1, call_status: "completed" }],
     ["call", "1", { call_id: 1, call_status: "Missed" }],
@@ -346,7 +239,6 @@ if (failures.length === 0) {
     body: JSON.stringify(payload),
     payload,
   }));
-  // Counted, as a trigger returning null would drop a row the function still reports (#146).
   const apiRowCount = async () =>
     (await db.query(`select count(*)::int as n from public.callsling_api_rows`)).rows[0].n;
   const storeApiRows = async (rows) => {
@@ -371,9 +263,7 @@ if (failures.length === 0) {
     fail(`an API row was refused: ${error.message}`);
   }
 
-  // Deduplication is lossless (#147): a text holding a NUL and one holding a literal U+FFFD have
-  // different bodies but the same payload, since jsonb can't hold the NUL. Both are kept, whether
-  // read at once or one after the other; a body that really is the same is kept once.
+  // jsonb can't hold a NUL, so these differ in body but not in payload.
   const NUL = "\u0000";
   const REPLACEMENT = "\uFFFD";
   const textRow = (id, text, readAt) => ({
@@ -418,8 +308,6 @@ if (failures.length === 0) {
     }
   }
 
-  // The sync's daily read adds tracking numbers and companies the app lacks, and changes nothing
-  // the app already has (#69). Company 43639 (Drainiacz) is seeded and linked to its Client.
   const linked = async () =>
     (
       await db.query(
@@ -474,7 +362,6 @@ if (failures.length === 0) {
     fail(`the sync's tracking numbers and companies were refused: ${error.message}`);
   }
 
-  // A ticket the timer issues starts the sync once (#69).
   try {
     const ticket = (await db.query(`select public.issue_callsling_sync_ticket() as t`)).rows[0].t;
     const redeem = async (t) =>
@@ -486,8 +373,6 @@ if (failures.length === 0) {
     fail(`the sync's tickets failed: ${error.message}`);
   }
 
-  // A run claims the whole state, with where it stopped in today's and yesterday's reads and
-  // whether the daily read goes first; one run at a time (#156).
   try {
     const claim = async () =>
       (await db.query(`select * from public.claim_callsling_sync(300)`)).rows[0];
@@ -501,9 +386,6 @@ if (failures.length === 0) {
     fail(`claiming the sync's state failed: ${error.message}`);
   }
 
-  // A call the API names a recording for waits in the recordings queue once, whatever else its row
-  // says; a call with no recording doesn't (#71). A queued recording is handed to one download run
-  // at a time, and one that failed isn't handed out again until its wait is over.
   const callRow = (id, payload) => ({
     kind: "call",
     callsling_id: id,
@@ -552,13 +434,10 @@ if (failures.length === 0) {
     );
     if ((await claim()).includes("880001"))
       fail("a recording that just failed was handed out again at once");
-    // Health's "Check now" tries one waiting recording whatever its retry delay (review 1 of
-    // #120), still one run at a time.
     const claimNow = async () =>
       (await db.query(`select * from public.claim_callsling_recording(300, true)`)).rows.map(
         (r) => r.call_id,
       );
-    // Recordings never tried come first; take every one.
     const handedNow = [];
     for (let got = await claimNow(); got.length; got = await claimNow()) handedNow.push(...got);
     if (!handedNow.includes("880001"))
@@ -569,7 +448,6 @@ if (failures.length === 0) {
     fail(`the recordings queue failed: ${error.message}`);
   }
 
-  // Health keeps each row's latest result, and logs a change of status once (#96).
   try {
     const record = (results) =>
       db.query(`select public.record_health($1::jsonb)`, [JSON.stringify(results)]);
@@ -627,7 +505,6 @@ if (failures.length === 0) {
     fail(`Health's results failed: ${error.message}`);
   }
 
-  // The database's own check of the sync, the webhook and refused deliveries (#96, spec #95).
   try {
     const check = async () => {
       await db.query(`select public.check_callsling_health()`);
@@ -653,7 +530,6 @@ if (failures.length === 0) {
         );
     };
 
-    // Nothing has run or arrived yet; the migration check's deliveries above don't count here.
     await db.query(`delete from public.callsling_deliveries`);
     let rows = await check();
     expectRow(rows, "sync", "failed", "never run", "before any run");
@@ -670,7 +546,6 @@ if (failures.length === 0) {
     await lastRun(50, "done");
     expectRow(await check(), "sync", "failed", "timer may have stopped", "45 minutes after a run");
 
-    // A run that failed because the chain did is shown by the chain's row, not twice.
     await db.query(`select public.record_health($1::jsonb)`, [
       JSON.stringify([
         { system: "callsling", key: "server", status: "ok", message: "fine" },
@@ -690,7 +565,6 @@ if (failures.length === 0) {
       "Not reached: CallSling's allowlist failed first.",
       "after a failed run the chain shows",
     );
-    // An allowlist failure recorded before the run started didn't cause it (#98).
     await db.query(
       `update public.health set checked_at = now() - interval '1 hour'
        where system = 'callsling' and key = 'allowlist'`,
@@ -725,7 +599,6 @@ if (failures.length === 0) {
     fail(`Health's database check failed: ${error.message}`);
   }
 
-  // A gone recording isn't handed out again, and Health's recordings row follows the queue (#99).
   try {
     const recordingsRow = async () => {
       await db.query(`select public.record_callsling_recordings_health()`);
@@ -742,8 +615,6 @@ if (failures.length === 0) {
           `Health's recordings row ${when} is ${JSON.stringify(row)}, not ${status} with "${text}"`,
         );
     };
-    // The migration marked gone only the recording that had failed 3 tries or more with a 404, and
-    // was queued a day or more before (BEFORE, above).
     const backfilled = (
       await db.query(
         `select call_id from public.callsling_recordings
@@ -753,7 +624,6 @@ if (failures.length === 0) {
     if (JSON.stringify(backfilled) !== JSON.stringify(["960001"]))
       fail(`the migration marked gone ${JSON.stringify(backfilled)}, not ["960001"]`);
 
-    // Each try as the download step makes it: claimed, then kept or failed (callsling-recordings).
     await db.query(`delete from public.callsling_recordings`);
     const queue = (...ids) =>
       Promise.all(
@@ -816,12 +686,10 @@ if (failures.length === 0) {
       "The last 3 tries failed: Couldn't keep it",
       "after 3 failed tries",
     );
-    // A kept copy ends the run of failures.
     await queue("970007");
     await tryOnce("970007", "kept");
     await expectRecordings("ok", "3 waiting", "after a kept copy");
 
-    // Review 2 of #106: C kept, A failed, A failed again, B failed is 3 failed tries in a row.
     await db.query(`delete from public.callsling_recordings where call_id like '97%'`);
     await queue("970010", "970011", "970012");
     await tryOnce("970010", "kept");
@@ -835,7 +703,6 @@ if (failures.length === 0) {
       "after one recording failed twice and another once",
     );
 
-    // Review 1 of #106: one recording failing its own 3 tries, with kept copies in between.
     await queue("970013", "970014", "970015");
     await tryOnce("970013", "kept");
     await tryOnce("970011", broken);
@@ -854,13 +721,10 @@ if (failures.length === 0) {
     await tryOnce("970012", "kept");
     await expectRecordings("ok", "1 waiting", "once both are kept");
 
-    // 404s in their day of grace are amber when they are the only failures, and neither count as
-    // failed tries nor end a run of them.
     await queue("970020", "970021", "970022", "970023");
     await tryOnce("970020", notFound());
     await tryOnce("970021", notFound());
     await expectRecordings("warn", "2 answered 404", "with only 404s in their day of grace");
-    // Review 4 of #106: an ordinary failure beside them, fewer than 3, is OK, not amber.
     await tryOnce("970015", broken);
     await expectRecordings("ok", "5 waiting", "with a failure beside 404s in their day of grace");
     await tryOnce("970022", broken);
@@ -873,7 +737,6 @@ if (failures.length === 0) {
       "after 3 failed tries with 404s in grace between",
     );
 
-    // A 404's day of grace ends after a day, even before it is marked gone (review 1 of #106).
     await db.query(`delete from public.callsling_recordings where call_id like '97%'`);
     await queue("970030", "970031", "970032", "970033");
     await tryOnce("970030", "kept");
@@ -887,22 +750,18 @@ if (failures.length === 0) {
       "after 3 tries with 404s past their day",
     );
 
-    // Review 3 of #106: a recording that failed 3 times, then became gone, leaves nothing
-    // failing behind it.
     await db.query(`delete from public.callsling_recordings where call_id like '97%'`);
     await queue("970040");
     for (let i = 0; i < 3; i++) await tryOnce("970040", broken);
     await expectRecordings("failed", "The last 3 tries failed", "after 3 failed tries");
     await tryOnce("970040", notFound(hoursAgo(30), true));
     await expectRecordings("ok", "0 kept, 0 waiting, 1 gone at CallSling.", "once it is gone");
-    // ...while another recording's failures still count.
     await queue("970041", "970042");
     await tryOnce("970041", broken);
     await tryOnce("970041", broken);
     await tryOnce("970042", broken);
     await expectRecordings("failed", "The last 3 tries failed", "with others failing after it");
 
-    // Review 3 of #106: 404s in their day of grace don't count towards a recording's 3.
     await db.query(`delete from public.callsling_recordings where call_id like '97%'`);
     await queue("970050", "970051", "970052", "970053");
     await tryOnce("970051", "kept");
@@ -938,7 +797,6 @@ if (failures.length === 0) {
     fail(`gone recordings or Health's recordings row failed: ${error.message}`);
   }
 
-  // A contact read from our servers is what the server does today, so it is confirmed (#122).
   try {
     await db.query(`insert into public.clients (id, name)
       values ('00000000-0000-0000-0000-000000000122', 'Server read check')`);
@@ -959,9 +817,6 @@ if (failures.length === 0) {
     // refused, as it should be
   }
 
-  // The Global recipients start with Michael: email to the Global forward the server read found,
-  // every Channel, on, logged under no Client as added outside the app (#115). The row is then
-  // removed, so the checks below start Global again.
   try {
     const seeded = await db.query(
       `select name, how, address, channels, switched_on from public.recipients
@@ -997,7 +852,6 @@ if (failures.length === 0) {
     fail(`the Global recipients' seed failed: ${error.message}`);
   }
 
-  // "Global" is one set of settings, so a second row is refused, whatever its id.
   const globalRow = (id) =>
     `insert into public.global_settings (id, origin, origin_date)
      values (${id}, 'server read', '2026-10-29')`;
@@ -1015,9 +869,6 @@ if (failures.length === 0) {
     }
   }
 
-  // A Client's History (#108). The server read above, two addresses in one run, starts it with one
-  // entry; each Own email or Own phone a signed-in user adds, changes or removes adds one, with who
-  // and when.
   const client = "00000000-0000-0000-0000-000000000122";
   const history = async () =>
     (
@@ -1027,8 +878,6 @@ if (failures.length === 0) {
         [client],
       )
     ).rows.map((e) => [e.change, e.field, e.before, e.after, e.changed_by].join(" | "));
-  // A signed-in user is a staff member here (#241); signedInNotStaff below is an account that
-  // isn't.
   await db.exec(`
     insert into auth.users (id, email) values ('${STAFF_USER}', 'stefan@example.com');
     insert into public.staff (user_id, email) values ('${STAFF_USER}', 'stefan@example.com');`);
@@ -1098,7 +947,6 @@ if (failures.length === 0) {
     fail(`changing an Own email or Own phone failed: ${error.message}`);
   }
 
-  // A change outside the app to a row the server read is logged too, with no one named.
   try {
     const since = (await db.query(`select max(id) as id from public.config_changes`)).rows[0].id;
     await db.query(
@@ -1127,8 +975,6 @@ if (failures.length === 0) {
     fail(`changing the server read's rows failed: ${error.message}`);
   }
 
-  // A contact moved to another Client or kind outside the app is removed from the one and added to
-  // the other, and a change of its status is logged too, all with no one named.
   try {
     const other = "00000000-0000-0000-0000-000000000108";
     await db.query(`insert into public.clients (id, name) values ($1, 'Move check')`, [other]);
@@ -1147,7 +993,6 @@ if (failures.length === 0) {
        where client_id = $1 and value = 'office@cow.example'`,
       [client],
     );
-    // Moved and its status changed in one update: both are logged.
     await db.query(
       `update public.client_contacts set kind = 'own_phone', value = '(214) 555-0199',
          status = 'confirmed'
@@ -1189,7 +1034,6 @@ if (failures.length === 0) {
     fail(`moving a contact or changing its status failed: ${error.message}`);
   }
 
-  // A CallSling company moved to another Client is logged for both (#30): Drainiacz's company.
   try {
     const drainiacz = (
       await db.query(`select client_id from public.callsling_companies where company_id = '43639'`)
@@ -1229,7 +1073,6 @@ if (failures.length === 0) {
   if (facadeEmailColumn.rows.length)
     fail("public.clients still has the unused facade_email column");
 
-  // The Facade emails stay the server read's, and nothing but the trigger writes the History.
   await refusedFromBrowser(
     `insert into public.client_contacts (client_id, kind, value)
      values ('${client}', 'facade_email', 'new@cow.example')`,
@@ -1258,8 +1101,6 @@ if (failures.length === 0) {
     "write a History entry",
   );
 
-  // A later read, even on the same day, adds its own entry, and its rows as added: what it brought
-  // in stays in the History. Its rows add one read entry between them, as the first read's did.
   try {
     const since = (await db.query(`select max(id) as id from public.config_changes`)).rows[0].id;
     await db.query(
@@ -1289,22 +1130,6 @@ if (failures.length === 0) {
     fail(`a server read's History entry failed: ${error.message}`);
   }
 
-  // Every kind of write to every logged column, made outside the app, as Claude's data step may
-  // (#108, reviews 2 to 4). The logged tables and columns:
-  // - client_contacts: value (as its kind), forwards_to and status; where the row is, its Client,
-  //   kind and id; not origin, origin_date or created_at, which say where it came from;
-  // - clients: name, flag, active, trade, service_area and owner_name (#109); its id never changes
-  //   and it is never removed;
-  // - callsling_companies: client_id, the link, named by company_name and company_id, which also
-  //   say where it is; not the campaign or created_at, which are CallSling's;
-  // - facade_phone_ring_tos (#113): ring_to, named by the number's phone_number, in the History
-  //   of the Client its company is linked to at the time; a new tracking_number_id is a move; not
-  //   created_at. A number's phone number or company changing is CallSling's, and isn't.
-  // A row that arrives at a Client, added or moved from another, is logged with each of its values
-  // that isn't empty; one that leaves, removed or moved away, with its forwarding and its removal.
-  // Within one Client, a change is logged field by field, before and after. A truncate, which
-  // fires no row trigger, is refused. Each case makes its rows, then makes one write and compares
-  // what it logged; the rows' Clients are A and B.
   const A = "00000000-0000-0000-0000-00000000a108";
   const B = "00000000-0000-0000-0000-00000000b108";
   const K = "00000000-0000-0000-0000-00000000c108";
@@ -1317,7 +1142,6 @@ if (failures.length === 0) {
   const company = (id, client) =>
     `insert into public.callsling_companies (company_id, company_name, client_id)
      values ('${id}', 'H${id}', ${client ? `'${client}'` : "null"})`;
-  // A Facade phone: a number in the numbers table on a company of its own, linked to `client`.
   const facade = (id, client) => [
     company(`c${id}`, client),
     `insert into public.callsling_numbers (tracking_number_id, phone_number, company_id)
@@ -1446,7 +1270,6 @@ if (failures.length === 0) {
         "A | removed | own_email | c13@a.example | ",
         "B | added | own_email |  | c13@a.example",
         "B | changed | status |  | c13@a.example (unconfirmed)",
-        // B's first Own email gives it its own recipient (#116); c14's below then adds none.
         "B | added | recipient |  | the Client · email c13@a.example · form · on",
       ],
     ],
@@ -1697,8 +1520,6 @@ if (failures.length === 0) {
        where tracking_number_id = '920006'`,
       [],
     ],
-    // Review 3 of #152, F4: a number belongs to the Client its company is linked to now, so a
-    // ring-to number typed at A and changed after the company moved to B is B's History.
     [
       "a ring-to number cleared after its number's company was relinked to another Client",
       [...facade("920007", A), ringTo("920007", "(214) 555-0101"), relinked("920007", B)],
@@ -1725,8 +1546,6 @@ if (failures.length === 0) {
        where tracking_number_id = '920009'`,
       ["B | changed | ring_to | +1555920009 → (214) 555-0101 | +1555920009 → (214) 555-0102"],
     ],
-    // A number whose company is linked to no Client is no Client's Facade phone: there is no
-    // History to log it in, and no config page shows it.
     [
       "a ring-to number set for a number whose company is linked to no Client",
       facade("920010", null),
@@ -1794,8 +1613,6 @@ if (failures.length === 0) {
       fail(`${what} failed: ${error.message}`);
     }
   }
-  // Every Client the migrations seeded starts active, with no business details, and a blank detail
-  // is refused, so None yet has one spelling (#109).
   try {
     const { rows } = await db.query(
       `select count(*)::int as n from public.clients
@@ -1816,8 +1633,6 @@ if (failures.length === 0) {
       // refused, as it should be
     }
   }
-  // Each refused, so nothing goes unlogged. SVI Insurance Group, seeded with no contacts, links or
-  // History, is the Client nothing else would stop.
   for (const [what, write] of [
     ["a Client removed", `delete from public.clients where name = 'SVI Insurance Group'`],
     [
@@ -1837,9 +1652,6 @@ if (failures.length === 0) {
     }
   }
 
-  // A ring-to number typed on the config page (#113): the browser sets it as PostgREST upserts,
-  // every column it names updated on a conflict, then changes and clears it, each logged with who
-  // in the History of the Client the number's company is linked to then, and removes none.
   try {
     for (const sql of facade("930001", A)) await db.query(sql);
     const set = (id, ring) =>
@@ -1872,8 +1684,6 @@ if (failures.length === 0) {
     ]);
     if (got !== want) fail(`the browser's ring-to writes were logged as ${got}, not ${want}`);
 
-    // The page reads each recorded number with the Client its company is linked to now and where
-    // it rings; a number linked to no Client isn't any Client's.
     for (const sql of facade("930002", A)) await db.query(sql);
     for (const sql of facade("930003", null)) await db.query(sql);
     const read = JSON.stringify(
@@ -1908,9 +1718,6 @@ if (failures.length === 0) {
     fail(`setting a ring-to number in the app failed: ${error.message}`);
   }
 
-  // Review 3 of #152, F3: a ring-to number is kept only for a number the numbers table has, which
-  // says its company and so its Client. One the triggers missed gets its row from the fill-in
-  // (*_callsling_fill_in.sql); until then it has no ring-to, on the config page or on Health.
   try {
     await signedIn(
       `insert into public.facade_phone_ring_tos (tracking_number_id, ring_to)
@@ -1921,10 +1728,6 @@ if (failures.length === 0) {
     // refused, as it should be
   }
 
-  // Health's ring-to row (#113): the database's 5-minute check fails it when a ring-to number
-  // differs from every Own phone of its Client, by digits only; all matching or unset is OK. Its
-  // Client is the one the number's company is linked to now, read from the same view as the
-  // config page (review of #152, F1 and F3).
   try {
     const expectRingTo = async (status, text, when) => {
       await db.query(`select public.check_callsling_health()`);
@@ -1938,7 +1741,6 @@ if (failures.length === 0) {
           `Health's ring-to row ${when} is ${JSON.stringify(found)}, not ${status} with "${text}"`,
         );
     };
-    // A Facade phone on a company of its own, linked to `client`, with its ring-to typed.
     const typed = async (id, ring, client = A) => {
       for (const sql of facade(id, client)) await db.query(sql);
       await db.query(ringTo(id, ring));
@@ -1965,7 +1767,6 @@ if (failures.length === 0) {
       "1 of 3 set differs: History A, renamed's +1555940004 rings (214) 555-0199, not an Own phone.",
       "with one differing",
     );
-    // K has no Own phone, so its ring-to number matches none.
     await typed("940005", "(214) 555-0141", K);
     await expectRingTo(
       "failed",
@@ -1977,8 +1778,6 @@ if (failures.length === 0) {
     await db.query(`delete from public.facade_phone_ring_tos where ring_to is not null`);
     await expectRingTo("ok", "No ring-to number is set yet.", "once each is removed");
 
-    // Review of #152, F1: B's Own phone is (214) 555-0199. A number typed for A whose company is
-    // then relinked to B is checked against B's Own phones, with nothing retyped.
     await db.query(
       `insert into public.client_contacts (client_id, kind, value)
        values ('${B}', 'own_phone', '(214) 555-0199')`,
@@ -2003,11 +1802,9 @@ if (failures.length === 0) {
       "1 of 2 set differs: History B's +1555940007 rings (214) 555-0141, not an Own phone.",
       "once its company is relinked to B, whose Own phone it isn't",
     );
-    // A company linked to no Client: its numbers are no Client's Facade phones, so not checked.
     await db.query(relinked("940007", null));
     await expectRingTo("ok", "1 set, each matching", "once its company is linked to none");
 
-    // A number moved to another company in the numbers table is checked for that company's Client.
     await typed("940008", "(214) 555-0141");
     await expectRingTo("ok", "2 set, each matching", "with one matching A's Own phone again");
     await db.query(company("c940008b", B));
@@ -2023,10 +1820,6 @@ if (failures.length === 0) {
     fail(`Health's ring-to check failed: ${error.message}`);
   }
 
-  // A Client's domains (#111), in its History like the rest of its config: every kind of write,
-  // outside the app and signed in. A domain arriving at a Client, added or moved from another, is
-  // logged with each of its values in one entry, and one leaving with each of its values in its
-  // removal; within one Client, each field is logged before and after, under the domain's name.
   const domain = (name, more = {}) => {
     const row = { client_id: A, role: "client_site", ...more };
     const columns = ["name", ...Object.keys(row)];
@@ -2173,8 +1966,6 @@ if (failures.length === 0) {
     }
   }
 
-  // Signed in, a domain is added, changed and removed, each logged with who; its Client and when
-  // it was added aren't the browser's to write.
   try {
     const since = (await db.query(`select max(id) as id from public.config_changes`)).rows[0].id;
     await signedIn(
@@ -2218,8 +2009,6 @@ if (failures.length === 0) {
     "say when a domain was added",
   );
 
-  // A domain is one Client's (#102, story 43): a name another Client has is refused naming it,
-  // whoever writes it. A name is kept lowercase, and another company is always named.
   for (const [what, write, says] of [
     [
       "a domain another Client has",
@@ -2240,8 +2029,6 @@ if (failures.length === 0) {
       null,
     ],
     ["a role that isn't one", domain("role.example", { role: "landing" }), null],
-    // Review 1, F1: History says another company by its name, so a name that reads as one of the
-    // fixed choices would make two different values read the same; it is refused.
     [
       "another company named Royal Bully",
       domain("rb.example", { owner: "other", owner_company: "Royal Bully" }),
@@ -2286,10 +2073,6 @@ if (failures.length === 0) {
     }
   }
 
-  // A Client's Jobs CRM and its key (#118). The Jobs CRM, how Jobs come in and our access are
-  // Client columns, logged like its name; the key is set and removed through the database's
-  // functions, which give back only when and by whom, and History says "set" or "removed", never
-  // the key. Every kind of write to them is logged as it happened, in the app or outside it.
   const J = "00000000-0000-0000-0000-00000000a118";
   const N = "00000000-0000-0000-0000-00000000b118";
   const P = "00000000-0000-0000-0000-00000000c118";
@@ -2317,7 +2100,6 @@ if (failures.length === 0) {
     fail(`adding the Jobs CRM check's Clients failed: ${error.message}`);
   }
 
-  // The keys are no browser's to read or write: only the functions reach them.
   for (const [fn, browser] of [
     ["public.set_jobs_crm_key(uuid, text)", true],
     ["public.remove_jobs_crm_key(uuid)", true],
@@ -2336,7 +2118,6 @@ if (failures.length === 0) {
     }
   }
 
-  // Signed in: set, read back when and by whom, replace, set the same again, remove.
   try {
     const since = await lastId();
     const set = await signedIn(`select * from public.set_jobs_crm_key($1, '  sk-first  ')`, [J]);
@@ -2391,7 +2172,6 @@ if (failures.length === 0) {
     "write a key straight to the keys table",
   );
 
-  // Signed in: the Jobs CRM, how Jobs come in and our access, as the config page saves them.
   try {
     const since = await lastId();
     await signedIn(
@@ -2410,8 +2190,6 @@ if (failures.length === 0) {
     fail(`a signed-in user couldn't edit the Jobs CRM: ${error.message}`);
   }
 
-  // Every kind of write outside the app, as Claude's data step may make one. Each case makes its
-  // rows, then one write, and compares what it logged; the Clients are J and N, and P is added.
   const key = (client, value = "sk-1") =>
     `insert into public.jobs_crm_keys (client_id, key) values ('${client}', '${value}')`;
   const jobsWrites = [
@@ -2544,12 +2322,6 @@ if (failures.length === 0) {
     }
   }
 
-  // The recipients (#115): who gets a Client's Messages, or every Client's for a Global recipient
-  // (no Client). A signed-in user adds and changes the Global recipients, never removes one (a
-  // Global recipient is switched off instead), and never moves one to a Client; a Client's own are
-  // checked below (#116). An address or number is checked for shape, and a recipient has a name and
-  // at least one known Channel. Each change is logged under its Client, or under no Client for a
-  // Global recipient, with who and when.
   const recipientsLog = async (since) =>
     (
       await db.query(
@@ -2630,11 +2402,6 @@ if (failures.length === 0) {
     }
   }
 
-  // Every kind of write to every logged column, made outside the app. The logged columns are
-  // name, how, address, channels and switched_on; where a recipient is, its Client (none for
-  // Global) and id; not created_at. A recipient that arrives, added or moved from elsewhere, is
-  // logged as added with all it has; one that leaves, removed or moved away, as removed with all
-  // it had. Within one place, a change is logged column by column, before and after.
   const recipient = (name, client = null) =>
     `insert into public.recipients (client_id, name, how, address, channels)
      values (${client ? `'${client}'` : "null"}, '${name}', 'email', '${name}@r.example', '{form}')`;
@@ -2774,8 +2541,6 @@ if (failures.length === 0) {
     // refused, as it should be
   }
 
-  // Michael is seeded when the server read finds a Global forward while Global has no recipient:
-  // once, so a later read adds no one, and never over recipients already there.
   try {
     await db.query(`delete from public.recipients where client_id is null`);
     await db.query(`update public.global_settings set forward_to = '{}'`);
@@ -2802,11 +2567,6 @@ if (failures.length === 0) {
     fail(`the server read's Global forward didn't seed the recipients: ${error.message}`);
   }
 
-  // A Client's recipients (#116). A signed-in user adds, changes and removes a Client's own
-  // recipients, and switches a Global recipient off for one Client: a row per Client and Global
-  // recipient that is off. A Client's list gains the Client (email to its Own email, form only, on)
-  // once, when it first has an Own email that is an address. Each change is logged under the Client,
-  // with who and when.
   const C = "00000000-0000-0000-0000-00000000e116";
   const D = "00000000-0000-0000-0000-00000000f116";
   named[C] = "C";
@@ -2835,7 +2595,6 @@ if (failures.length === 0) {
     switched_on: true,
   });
 
-  // An Own email set before the list existed gives the Client its recipient, outside the app.
   try {
     const got = JSON.stringify(await ownRecipients(C));
     const want = JSON.stringify([theClient("owner@e116.example")]);
@@ -2852,7 +2611,6 @@ if (failures.length === 0) {
     fail(`a Client's recipient from its Own email failed: ${error.message}`);
   }
 
-  // An Own email added in the app gives the Client its recipient, once; an Own phone gives none.
   try {
     await db.query(`insert into public.clients (id, name) values ($1, 'Recipients D')`, [D]);
     const since = await lastEntry();
@@ -2881,9 +2639,6 @@ if (failures.length === 0) {
     fail(`an Own email added in the app didn't give the Client its recipient: ${error.message}`);
   }
 
-  // The Client's recipient is added whatever else the Client's list holds (review 1 of #163, F1):
-  // before the list existed, and in the app. Once added it is staff's: an Own email added after
-  // they remove it doesn't bring it back.
   const E = "00000000-0000-0000-0000-00000000d116";
   named[E] = "E";
   named["00000000-0000-0000-0000-00000000c116"] = "C2";
@@ -2906,7 +2661,6 @@ if (failures.length === 0) {
   } catch (error) {
     fail(`a Client with a recipient and an Own email before the list failed: ${error.message}`);
   }
-  // Its first Own email that is an address, when an earlier one isn't (review 2 of #163, F3).
   try {
     const got = JSON.stringify(await ownRecipients("00000000-0000-0000-0000-0000000bf116"));
     const want = JSON.stringify([theClient("owner@bf116.example")]);
@@ -2952,10 +2706,6 @@ if (failures.length === 0) {
     fail(`an Own email added beside another recipient failed: ${error.message}`);
   }
 
-  // The Client's recipient is added when its Own email first becomes an address, however that
-  // happens (review 2 of #163, F3): an Own email that isn't one, corrected by Change → Save; a
-  // contact turned into an Own email, or moved to the Client from one that has its recipient,
-  // outside the app. Still once: a later change, or one after staff remove it, adds nothing.
   const F = "00000000-0000-0000-0000-00000000a116";
   const G = "00000000-0000-0000-0000-00000000b116";
   const H = "00000000-0000-0000-0000-0000000ab116";
@@ -3038,7 +2788,6 @@ if (failures.length === 0) {
     fail(`an Own email turned or moved outside the app failed: ${error.message}`);
   }
 
-  // A signed-in user adds, changes and removes a Client's own recipient.
   try {
     const since = await lastEntry();
     const added = await signedIn(
@@ -3074,7 +2823,6 @@ if (failures.length === 0) {
     "make a Client's recipient Global",
   );
 
-  // A signed-in user switches a Global recipient off for one Client, and back on.
   try {
     const since = await lastEntry();
     await signedIn(
@@ -3111,9 +2859,6 @@ if (failures.length === 0) {
     "move a Global recipient's switch-off to another Client",
   );
 
-  // Every kind of write to the switch-offs, made outside the app. Each row is a Client and a Global
-  // recipient, named in History as the recipient is now; created_at isn't logged. A row that
-  // arrives is the recipient switched off for its Client; one that leaves, switched back on.
   const global = (name) =>
     `insert into public.recipients (name, how, address) values ('${name}', 'email', '${name}@g.example')`;
   const off = (client, name) =>
@@ -3194,8 +2939,6 @@ if (failures.length === 0) {
       fail(`${what} failed: ${error.message}`);
     }
   }
-  // Each refused: a switch-off is only ever for a Global recipient, once per Client, and the
-  // recipient it names stays Global and stays.
   for (const [what, write] of [
     ["a Client's own recipient switched off as if Global", off(A, "Owner A")],
     [
@@ -3214,8 +2957,7 @@ if (failures.length === 0) {
       `update public.recipients set client_id = '${B}' where name = 'g1'`,
     ],
     ["the switch-offs truncated", "truncate public.global_recipients_off"],
-    // In one statement, so no check before it can see the other half (review 1 of #163, F2): a
-    // switch-off's History names its recipient, so the recipient is there when it is logged.
+    // One statement, so no check before it sees the other half.
     [
       "a Global recipient removed with its switch-offs in one statement",
       `with removed as (
@@ -3247,9 +2989,6 @@ if (failures.length === 0) {
     }
   }
 
-  // A Client's Jobs, kept as received (#226): each record stored once, the same records again
-  // store nothing, and a Job read again with something new is stored as a new version beside the
-  // one before it. A stored Job is never changed or removed, and no browser role may store one.
   const jobsClient = "00000000-0000-0000-0000-00000000a226";
   await db.query(`insert into public.clients (id, name) values ($1, 'Jobs check')`, [jobsClient]);
   const jobRow = (id, status, readAt) => {
@@ -3290,7 +3029,6 @@ if (failures.length === 0) {
       jobRow("job_1", "complete rated", "2026-11-02T12:00:00Z"),
       jobRow("job_2", "scheduled", "2026-11-02T12:00:00Z"),
     ]);
-    // Every read is kept with its time, the unchanged one too: it is the source saying so then.
     if (later !== 2) fail(`two Jobs read again, one with a new status, stored ${later} of 2`);
     const { rows } = await db.query(
       `select payload ->> 'work_status' as status from public.jobs
@@ -3298,9 +3036,6 @@ if (failures.length === 0) {
     );
     if (JSON.stringify(rows.map((r) => r.status)) !== '["scheduled","complete rated"]')
       fail(`a Job read again lost what it said before: ${JSON.stringify(rows)}`);
-    // An older export loaded after newer reads (review 1 of #242, F2): job_3 read scheduled on
-    // the 1st and again, unchanged, on the 3rd, then a copy from the 2nd saying complete. The
-    // newest read still says scheduled, so the Job's current version is scheduled.
     await storeJobs([jobRow("job_3", "scheduled", "2026-11-01T12:00:00Z")]);
     await storeJobs([jobRow("job_3", "scheduled", "2026-11-03T12:00:00Z")]);
     const backfill = await storeJobs([jobRow("job_3", "complete", "2026-11-02T12:00:00Z")]);
@@ -3315,8 +3050,6 @@ if (failures.length === 0) {
       ).rows[0]?.status;
     if ((await current("job_3")) !== "scheduled")
       fail(`an older export loaded late became job_3's current version: ${await current("job_3")}`);
-    // And the same reads, microseconds apart, loaded newest first: the order follows read_at to
-    // the microsecond, not the order stored.
     await storeJobs([jobRow("job_4", "complete", "2026-11-04T12:00:00.123456Z")]);
     await storeJobs([jobRow("job_4", "scheduled", "2026-11-04T12:00:00.123123Z")]);
     if ((await current("job_4")) !== "complete")
@@ -3355,9 +3088,6 @@ if (failures.length === 0) {
     fail(`store_jobs's grants couldn't be read: ${error.message}`);
   }
 
-  // A tracking number's company is added as Not assigned, and the fill-in finds a number or
-  // company a trigger missed in the stored deliveries and API rows (#157). Nothing already
-  // recorded is overwritten: a number's company ID or Source label, a company's name or Client.
   const syncRow = (kind, id, payload, readAt = "2026-11-06T09:00:00Z") => ({
     kind,
     callsling_id: id,
@@ -3381,8 +3111,6 @@ if (failures.length === 0) {
         JSON.stringify(rows),
       ])
     ).rows[0].stored;
-  // A webhook call on the number, naming the company ("0" is CallSling's none). A delivery may
-  // leave out the phone number, and may be dated, so a test can say which is newest.
   const deliver = (number, company, companyName, { phone = true, receivedAt = null } = {}) => {
     const json = JSON.stringify({
       event: "user.call",
@@ -3417,8 +3145,6 @@ if (failures.length === 0) {
     (await db.query(`select public.fill_in_callsling_numbers_and_companies() as filled`)).rows[0]
       .filled;
 
-  // As it is stored: an unknown company named by a tracking number is added, by the name the
-  // newest delivery gives it, else as "Company <ID>" until CallSling's company list names it.
   try {
     await deliver("1570002", "157002", "Delivered Co");
     const stored = await storeSynced([
@@ -3450,18 +3176,12 @@ if (failures.length === 0) {
     fail(`a tracking number's company wasn't added: ${error.message}`);
   }
 
-  // A number or company the triggers missed is filled in later, from what was stored.
   try {
     await db.exec(`alter table public.callsling_deliveries disable trigger record_callsling_number;
       alter table public.callsling_api_rows disable trigger record_callsling_api_number_or_company;`);
     await deliver("1570010", "157010", "Missed Delivery Co");
     const missed = [numberRow("1570011", 157011), companyRow("157012", "Missed API Co")];
     await storeSynced(missed);
-    // Every write the triggers make is replayed, not only adding a number (review 1, F1):
-    // - a delivery with no phone number still gives a number with no company its company;
-    // - an older row naming the company counts when a newer one names none, for an API row and
-    //   for a delivery alike;
-    // - a delivery with no phone number adds no number, as the trigger wouldn't.
     await db.query(`insert into public.callsling_numbers (tracking_number_id, phone_number, source)
       values ('1570030', '+15550000030', 'Call tracking'), ('1570031', '+15550000031', null)`);
     await deliver("1570030", "157030", "No Phone Co", { phone: false });
@@ -3470,16 +3190,13 @@ if (failures.length === 0) {
     await deliver("1570033", "157033", "Nowhere Co", { phone: false });
     await db.exec(`alter table public.callsling_deliveries enable trigger record_callsling_number;
       alter table public.callsling_api_rows enable trigger record_callsling_api_number_or_company;`);
-    // Newer rows naming no company, recorded by the triggers as they came.
     await storeSynced([numberRow("1570031", 0, "2026-11-06T10:00:00Z")]);
     await deliver("1570032", "0", null, { receivedAt: "2026-11-06T10:00:00Z" });
     if ((await numberOf("1570032"))?.company_id !== null)
       fail("the check's newer delivery for 1570032 already gave it a company");
-    // Read again unchanged, the rows are skipped as duplicates, so their trigger doesn't run.
     if ((await storeSynced(missed)) !== 0) fail("the missed API rows were stored again");
     if (await numberOf("1570011")) fail("the check's missed number was there before the fill-in");
 
-    // Already recorded, so kept: a company ID, a Source label, a phone number.
     await db.query(`insert into public.callsling_numbers (tracking_number_id, phone_number,
         company_id, source) values ('1570020', '+15550000020', '157020', 'Google Organic'),
         ('1570021', '+15550000021', null, 'Yard sign')`);
@@ -3527,9 +3244,6 @@ if (failures.length === 0) {
   } catch (error) {
     fail(`the fill-in's grants couldn't be read: ${error.message}`);
   }
-  // Royal Bully staff only (#241). Every public table has a restrictive policy that lets through
-  // staff alone, whatever its other policies allow; a table without one would let any signed-in
-  // account through.
   const staffOnly = /^\(*\s*(select\s+)?(public\.)?is_staff\(\)(\s+as\s+is_staff)?\s*\)*$/i;
   const restrictive = await db.query(
     `select tablename, qual, with_check from pg_policies
@@ -3547,7 +3261,6 @@ if (failures.length === 0) {
         `public.${name} lets any signed-in account through: it has no restrictive is_staff() policy`,
       );
 
-  // The functions that skip row-level security and that the browser may call each check staff.
   const definers = await db.query(
     `select p.oid::regprocedure::text as signature from pg_proc p
      join pg_namespace n on n.oid = p.pronamespace
@@ -3562,7 +3275,6 @@ if (failures.length === 0) {
       );
   }
 
-  // A signed-in account not on the staff list reads nothing, writes nothing and calls nothing.
   const OUTSIDER = "00000000-0000-4000-8000-00000000000f";
   await db.exec(
     `insert into auth.users (id, email) values ('${OUTSIDER}', 'stranger@example.com')`,
@@ -3638,8 +3350,6 @@ if (failures.length === 0) {
       );
   }
 
-  // The staff list itself: staff read it and remove others, never themselves; nobody adds to it
-  // from the browser, only the staff-add function through add_staff(), as the service role.
   try {
     const OTHER = "00000000-0000-4000-8000-0000000005b0";
     await db.exec(`insert into auth.users (id, email) values ('${OTHER}', 'Other@Example.com')`);
@@ -3653,7 +3363,6 @@ if (failures.length === 0) {
       fail(`add_staff() by a differently cased email answered ${JSON.stringify(first.rows)}`);
     const again = await add("other@example.com");
     if (again.rows[0]?.added !== false) fail("add_staff() added someone already on the list again");
-    // An invite never accepted leaves the email unconfirmed, and staff-add sends it again (#241).
     if (again.rows[0]?.confirmed !== false)
       fail("add_staff() says an account whose invite was never accepted is confirmed");
     await db.exec(`update auth.users set email_confirmed_at = now() where id = '${OTHER}'`);

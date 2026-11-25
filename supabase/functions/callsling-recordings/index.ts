@@ -1,8 +1,4 @@
-// The recordings download step (#71): the database's timer (*_callsling_recordings_timer.sql) calls
-// this every 5 minutes with a one-time ticket, and a run copies the recordings waiting in the queue
-// (*_callsling_recordings.sql) into the private bucket `callsling-recordings`. Its credential is the
-// ticket, not a user sign-in, so JWT checking is off for it in supabase/config.toml. A recording
-// CallSling no longer has is marked gone, and each run records Health's recordings row (#99).
+// The one-time ticket is the credential, so JWT checking is off in supabase/config.toml.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { handleRecordingsRequest } from "../_shared/callsling-recordings.ts";
 import { recordRecordingsHealth, recordingsQueue } from "../_shared/callsling-recordings-db.ts";

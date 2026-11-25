@@ -1,5 +1,4 @@
-// Who a sign-in token belongs to, and whether they are on the staff list (#241), read with the
-// service role. Deno only: the tests fake WhoIs instead.
+// Deno only: the tests fake WhoIs.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import type { WhoIs } from "./staff.ts";
 

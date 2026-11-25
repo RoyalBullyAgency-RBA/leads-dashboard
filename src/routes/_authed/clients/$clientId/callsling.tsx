@@ -1,6 +1,3 @@
-// A Client's CallSling page (#174, stories 16 and 17): CallSling's own calls and texts for this
-// Client, every one as CallSling sent it, and what feeds it, so the data can be checked apart from
-// the story Leads tells. Shown in the Client's sidebar only while a CallSling company is linked.
 import { createFileRoute } from "@tanstack/react-router";
 import { ClientPage, WhereFrom } from "@/components/client-page";
 import { MessageList } from "@/components/message-list";

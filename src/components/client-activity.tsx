@@ -1,7 +1,3 @@
-// A Client's Activity (#174, stories 14, 15 and 55 to 59): every call and text of the last 30 days
-// across every connection it has (today CallSling's), by Central day, newest first. It narrows by
-// Channel, by side and by the Source shared with Leads, and a Message opens its Lead's thread. How
-// it looks is #174's starting point until its prototype pass settles it. Read-only.
 import { MessageSquareText, Phone } from "lucide-react";
 import { KindPill, Panel, SourcePicker } from "@/components/client-leads";
 import {

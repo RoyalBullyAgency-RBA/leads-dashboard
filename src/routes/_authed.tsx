@@ -1,6 +1,3 @@
-// Every page under this layout needs a signed-in user on the staff list (#241); anyone not signed
-// in goes to the entry page, and an account not on the list is told so. Row-level security enforces
-// the same thing on the data itself.
 import { Outlet, createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { BrandMark } from "@/components/brand-mark";

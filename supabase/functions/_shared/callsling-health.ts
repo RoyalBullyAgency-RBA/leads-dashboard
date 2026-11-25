@@ -1,15 +1,8 @@
-// Health's CallSling chain (#98, spec #95). A request to CallSling passes our server, then the
-// relay's secret, then CallSling's allowlist of our server's address, the API key and the rate
-// limit (callsling-api.ts). One answer tells how far it got: the parts before the one that failed are OK,
-// that one failed, and the ones after it weren't reached. Every writer turns its answer into
-// Health's results here: the sync, and "Check now". Plain Web APIs only, so the edge functions and
-// the tests share it.
 import { parse, relayFailureOf, type CallSlingAnswer } from "./callsling-api.ts";
 import { SIGNATURE_KEY_SECRET, redactKey } from "./callsling-keys.ts";
 
 export type HealthStatus = "ok" | "failed" | "warn" | "info" | "not-reached";
 
-// One row's result, as public.record_health() takes it (supabase/migrations/*_health.sql).
 export type HealthResult = {
   system: "callsling";
   key: string;
@@ -21,7 +14,6 @@ export type HealthResult = {
 export const CHAIN = ["server", "relay-secret", "allowlist", "api-key", "rate-limit"] as const;
 export type ChainLink = (typeof CHAIN)[number];
 
-// As the Health page names them (src/lib/health.ts), for "Not reached: <row> failed first."
 export const LABELS: Record<ChainLink, string> = {
   server: "Our server",
   "relay-secret": "Relay secret",
@@ -30,16 +22,14 @@ export const LABELS: Record<ChainLink, string> = {
   "rate-limit": "Rate limit",
 };
 
-// What a writer found: CallSling's or the relay's answer to one request (with, after a rate-limit
-// answer, when it will ask again), or why nothing was sent.
 export type ChainCheck =
   | { kind: "answer"; answer: CallSlingAnswer; retryAt?: string | null }
   | { kind: "relay-missing"; reason: string }
   | { kind: "no-api-key"; reason: string };
 
-// 1001 "HTTP Token: Access denied" (2026-10-20, #24).
+// "HTTP Token: Access denied".
 const API_KEY_CODES = [1001];
-// 1013 "Please try again later", then 1014 "Please try after 10 minutes" (2026-10-20, #24).
+// "Please try again later", then "Please try after 10 minutes".
 export const RATE_LIMIT_CODES = [1013, 1014];
 
 const OK: Record<ChainLink, string> = {
@@ -50,7 +40,6 @@ const OK: Record<ChainLink, string> = {
   "rate-limit": "Not limited.",
 };
 
-// The five rows' results; messages are masked of the API key and the relay secret.
 export function chainResults(check: ChainCheck, secrets: string[]): HealthResult[] {
   const results = resultsOf(check);
   return results.map((result) => ({
@@ -62,13 +51,11 @@ export function chainResults(check: ChainCheck, secrets: string[]): HealthResult
 function resultsOf(check: ChainCheck): HealthResult[] {
   switch (check.kind) {
     case "relay-missing":
-      // Nothing was sent, so our server wasn't reached either.
       return [
         result("server", "not-reached", "Not reached: nothing was sent, as the relay isn't set up in Lovable."),
         ...failAt("relay-secret", check.reason).slice(1),
       ];
     case "no-api-key":
-      // Nothing was sent, so the parts before the key keep their last result.
       return failAt("api-key", check.reason).slice(CHAIN.indexOf("api-key"));
     case "answer":
       break;
@@ -102,9 +89,6 @@ function resultsOf(check: ChainCheck): HealthResult[] {
   return CHAIN.map((link) => result(link, "ok", OK[link]));
 }
 
-// Our server's and the relay secret's rows from the relay's answer to a GET carrying its secret,
-// which "Check now" sends instead of asking CallSling: the relay refuses a GET with 405 "Only POST
-// is relayed" only after it has accepted the secret (relay/index.php).
 export function relayProbeResults(answer: CallSlingAnswer, secrets: string[]): HealthResult[] {
   const results =
     answer.kind === "no-relay"
@@ -118,7 +102,6 @@ export function relayProbeResults(answer: CallSlingAnswer, secrets: string[]): H
   }));
 }
 
-// The parts before `link` OK, `link` failed, and the ones after it not reached.
 function failAt(link: ChainLink, message: string): HealthResult[] {
   const at = CHAIN.indexOf(link);
   return CHAIN.map((each, i) =>
@@ -130,8 +113,6 @@ function failAt(link: ChainLink, message: string): HealthResult[] {
   );
 }
 
-// Health's signature-key row: whether the key the webhook checks deliveries with is set in Lovable.
-// Recorded by every sync run and by "Check now".
 export function signatureKeyResult(set: boolean): HealthResult {
   return set
     ? result("signature-key", "ok", "Set in Lovable.")
@@ -146,7 +127,6 @@ function result(key: string, status: HealthStatus, message: string): HealthResul
   return { system: "callsling", key, status, message };
 }
 
-// CallSling's error code, under `error` or at the top of its answer.
 export function codeIn(parsed: unknown): number | null {
   if (!isObject(parsed)) return null;
   const said = isObject(parsed["error"]) ? parsed["error"] : parsed;
@@ -154,7 +134,6 @@ export function codeIn(parsed: unknown): number | null {
   return said["code"] != null && Number.isFinite(code) ? code : null;
 }
 
-// CallSling's own message, as `message`, `error`, or `error.message`.
 export function messageIn(parsed: unknown): string | null {
   if (!isObject(parsed)) return null;
   const error = parsed["error"];

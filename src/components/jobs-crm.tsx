@@ -1,6 +1,3 @@
-// A Client's Jobs CRM on its config page (#118): which one, how its Jobs come in and our access,
-// saved together, and its key, which is set, replaced or removed but never shown again: the page
-// only says when it was set and by whom. The database logs each change in the Client's History.
 import { format } from "date-fns";
 import { useState, type FormEvent } from "react";
 import { FieldProblem } from "@/components/field-problem";
@@ -23,7 +20,6 @@ const LABEL = "grid gap-1 text-xs font-medium text-zinc-600";
 export function JobsCrmSettings({ client }: { client: Client }) {
   return (
     <div className="space-y-4">
-      {/* Saved values start the form again, so a change made elsewhere shows once it loads. */}
       <JobsCrmForm
         key={`${client.jobs_crm}|${client.jobs_intake}|${client.jobs_access}`}
         client={client}
@@ -103,7 +99,6 @@ function JobsCrmForm({ client }: { client: Client }) {
           </select>
         </label>
       </div>
-      {/* Named for what it saves: the Client's name has its own Save on the page. */}
       <button
         type="submit"
         aria-label="Save the Jobs CRM"
@@ -117,7 +112,6 @@ function JobsCrmForm({ client }: { client: Client }) {
   );
 }
 
-// The key itself never comes back from the database, so there is nothing of it to show.
 function JobsCrmKey({ clientId }: { clientId: string }) {
   const keySet = useJobsCrmKeySet(clientId);
   const [key, setKey] = useState("");

@@ -1,14 +1,9 @@
-// #118: a Client's Jobs CRM on its config page, and a key for it that is set but never shown
-// again, only when and by whom. The fake backend keeps the key where the browser can't read it, as
-// the database does (supabase/migrations/*_jobs_crm.sql), and logs each change as its triggers do.
-// The keys are made up.
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT_IDS, signedInWith } from "./fake-backend";
 import { screenshots } from "./helpers";
 
 const shot = screenshots(118);
 
-// The fake backend stamps each change at noon Central on 4 Nov (E2E_CHANGED_AT).
 test.use({ timezoneId: "America/Chicago" });
 
 const jobsCrm = (page: Page) => page.getByRole("region", { name: "Jobs CRM" });
@@ -47,7 +42,6 @@ test("editing the Jobs CRM, how Jobs come in and our access saves, and each show
     ]);
   await shot(page, "2-saved", field);
 
-  // Saved, not just shown; an empty box is "unknown" again.
   await page.reload();
   await expect(jobsCrm(page).getByLabel("Which Jobs CRM")).toHaveValue("AccuLynx");
   await expect(jobsCrm(page).getByLabel("How Jobs come in")).toHaveValue("API");
@@ -83,7 +77,6 @@ test("a key, once set, shows only when and by whom; it can be replaced and remov
   await expect(entries(page)).toHaveText([/^Jobs CRM key set/, /^Jobs CRM key set/]);
   await expect(key).toHaveValue("");
 
-  // Neither key is anywhere on the page, nor came back from the backend.
   await page.reload();
   await expect(jobsCrm(page)).toContainText("Key set on 4 Nov 2026 by stefan@example.com");
   await expect(page.locator("body")).not.toContainText("sk-");
@@ -123,14 +116,12 @@ test("a key set outside the app says so, and an empty key isn't sent", async ({ 
   await field.getByLabel("Jobs CRM key").fill("   ");
   await field.getByRole("button", { name: "Replace key" }).click();
   await expect(field).toContainText("Type the Jobs CRM key.");
-  // A Save of the Jobs CRM after it answers once its write has, so a key sent first would show.
   await field.getByLabel("Which Jobs CRM").fill("Jobber");
   await field.getByRole("button", { name: "Save the Jobs CRM" }).click();
   await expect(entries(page).first()).toContainText("Jobs CRM set to Jobber");
   await expect.poll(() => backend.writes.map((w) => w.table)).toEqual(["clients"]);
 });
 
-// The fake backend refuses what the database refuses: the keys table, read or written straight.
 test("the keys can't be read or written from the browser", async ({ page }) => {
   const backend = await signedInWith(page, [], {
     jobs_crm_keys: [

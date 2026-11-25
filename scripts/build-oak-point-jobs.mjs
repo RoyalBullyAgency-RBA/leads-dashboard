@@ -1,13 +1,4 @@
-// Reads the copy of Oak Point's Housecall Pro jobs from reports.royalbully.com (#226) into Jobs to
-// store, as one JSON array for public.store_jobs (supabase/migrations/*_jobs.sql), written next
-// to the copy. Run it once, by hand, from a checkout that holds the ignored copy:
-//
-//   node scripts/build-oak-point-jobs.mjs <Oak Point's Client id> [copy file]
-//
-// It prints counts and totals only, among them May 2025 as the Jobs module reads it, to check
-// before loading. Nothing is sent anywhere: the payload goes to store_jobs in chunks, and loading
-// it again stores nothing. The copy's own `revenue` column was never copied: two of that tool's
-// code paths stored it 100x apart, so only Housecall Pro's own amounts are read.
+// Run by hand: node scripts/build-oak-point-jobs.mjs <Client id> [copy file]
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { jobsOfReportsCopy, monthTotals, readJob, formatDollars } from "../src/lib/jobs.ts";

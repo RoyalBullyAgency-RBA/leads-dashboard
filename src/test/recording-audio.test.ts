@@ -1,9 +1,4 @@
 // @vitest-environment node
-// A kept recording is read on every Play past the browser's cache and under an address no earlier
-// Play used, so neither the browser nor Supabase's CDN can answer it from a cached copy and
-// Storage's staff check runs each time, even for audio played before the person was removed
-// (review 3 and 4 F8 of #241). Run through the real Supabase Storage client against a local
-// stand-in that stands for Storage; no request leaves this process.
 import { expect, it, vi } from "vitest";
 import { recordingAudio } from "@/lib/callsling";
 

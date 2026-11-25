@@ -1,38 +1,24 @@
-// The recipients (#115, #116, spec #102 stories 46-52, 57): who gets a Client's Messages, and the
-// Global recipients, who get every Client's. Each has a name, how they are reached (email or text)
-// with the address or number, the Channels they get, and on or off. The Global page adds and
-// changes the Global recipients; a Client's config page adds, changes and removes its own, and
-// switches a Global one off for that Client alone. Nothing is sent by these settings yet (#10):
-// today's forward is still set on each Facade on our server. The database seeds Michael from the
-// Global forward the server read found (#122), and a Client's own recipient from its first Own
-// email, and logs every change in History, a Global recipient's under no Client. See
-// supabase/migrations/*_global_recipients.sql and *_client_recipients.sql.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { CHANNELS, type Channel } from "@/lib/channels";
 import { digits, isEmailAddress } from "@/lib/contacts";
 
-// Untyped: the generated Database types aren't kept in step with the migrations.
+// The generated Database types aren't kept in step with the migrations.
 const db = () => supabase as unknown as SupabaseClient;
 
 export type RecipientRow = {
   id: string;
-  // null is a Global recipient.
   client_id: string | null;
   name: string;
   how: "email" | "text";
-  // An email address, or a phone number for a text, as typed.
   address: string;
   channels: Channel[];
   switched_on: boolean;
   created_at: string;
 };
 
-// What a page saves for a recipient.
 export type RecipientInput = Pick<RecipientRow, "name" | "how" | "address" | "channels">;
 
-// The Global recipients, oldest first, so Michael stays at the top; each one's Channels in the
-// usual order.
 export function globalRecipients(rows: RecipientRow[]): RecipientRow[] {
   return oldestFirst(rows.filter((r) => r.client_id === null));
 }
@@ -43,13 +29,10 @@ function oldestFirst(rows: RecipientRow[]): RecipientRow[] {
     .map((r) => ({ ...r, channels: inOrder(r.channels) }));
 }
 
-// A Global recipient switched off for one Client (#116).
 export type GlobalRecipientOffRow = { client_id: string; recipient_id: string };
 
 export type ClientRecipients = {
-  // The Client's own, oldest first.
   own: RecipientRow[];
-  // Every Global recipient, as globalRecipients lists them, and whether it is off for this Client.
   fromGlobal: { recipient: RecipientRow; offHere: boolean }[];
 };
 
@@ -72,13 +55,11 @@ function inOrder(channels: readonly Channel[]): Channel[] {
   return CHANNELS.filter((c) => channels.includes(c));
 }
 
-// "every Channel", or the Channels named: "call, form".
 export function channelsText(channels: readonly Channel[]): string {
   const named = inOrder(channels);
   return named.length === CHANNELS.length ? "every Channel" : named.join(", ");
 }
 
-// Why a recipient can't be saved as typed, or null if it can. The database checks the same shape.
 export function recipientProblem({ name, how, address, channels }: RecipientInput): string | null {
   if (!name.trim()) return "Type a name.";
   const typed = address.trim();
@@ -106,7 +87,6 @@ function saved({ name, how, address, channels }: RecipientInput): RecipientInput
   return { name: name.trim(), how, address: address.trim(), channels };
 }
 
-// A Client's, or Global's for no Client; the database switches it on.
 export async function addRecipient({
   clientId,
   ...input
@@ -126,7 +106,7 @@ export async function switchRecipient({ id, on }: { id: string; on: boolean }) {
   if (error) throw error;
 }
 
-// A Client's own; the database refuses to remove a Global one, which is switched off instead.
+// The database refuses to remove a Global one.
 export async function removeRecipient(id: string) {
   const { error } = await db().from("recipients").delete().eq("id", id);
   if (error) throw error;
@@ -140,7 +120,6 @@ export async function listGlobalRecipientsOff(): Promise<GlobalRecipientOffRow[]
   return (data as GlobalRecipientOffRow[] | null) ?? [];
 }
 
-// A Global recipient off for one Client, or back on, leaving every other Client as it was.
 export async function switchGlobalRecipientForClient({
   clientId,
   recipientId,

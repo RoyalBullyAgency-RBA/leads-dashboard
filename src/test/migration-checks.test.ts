@@ -1,7 +1,4 @@
 // @vitest-environment node
-// The repo's own checks fail on what they guard (#146, from the review of #35): the live-schema
-// check against a fake REST API, and the migration check with a probe migration added after the
-// real ones. Each is run as CI runs it, as a script, and judged by its exit code and output.
 import { spawn } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -35,7 +32,6 @@ function run(script: string, args: string[], cwd: string) {
 
 describe("check-live-schema", () => {
   type Answer = { status: number; contentType: string; body: string };
-  // What the fake REST API answers for each table; a table not listed is missing.
   let answers: Record<string, Answer> = {};
   let api: Server;
   let url: string;
@@ -69,7 +65,6 @@ describe("check-live-schema", () => {
     await new Promise((resolve) => api?.close(resolve));
   });
 
-  // A project of two tables, alpha and beta, pointed at the fake API.
   function project() {
     const dir = temp();
     writeFileSync(
@@ -138,7 +133,6 @@ describe("check-live-schema", () => {
 });
 
 describe("check-migrations", () => {
-  // The repo's migrations, with the probe (if any) applied after them all.
   async function check(probe?: string) {
     const dir = temp();
     cpSync(path.join(ROOT, "supabase/migrations"), dir, { recursive: true });
@@ -183,7 +177,6 @@ describe("check-migrations", () => {
     expect(code).toBe(1);
   }, 60_000);
 
-  // Every kind of relation anon could be granted, not only ordinary tables (review 1, F1).
   it.each([
     ["a view", "create view public.exposed as select name from public.clients"],
     ["a materialized view", "create materialized view public.exposed as select 1 as id"],
@@ -214,8 +207,6 @@ describe("check-migrations", () => {
     expect(code).toBe(1);
   }, 60_000);
 
-  // Royal Bully staff only (#241): a table any signed-in account may use, a function that skips
-  // row-level security unchecked, a view that does, and a staff check that lets anyone through.
   it("fails when a table lets any signed-in account through", async () => {
     const { code, output } = await check(`
       create table public.open_to_all (id int);

@@ -1,10 +1,4 @@
-// A call's recording in the Lead (#71): the app's own copy, played with a seek bar, once the
-// download step has kept it. Until then the slot keeps CallSling's link, and says why the copy
-// isn't there yet, or that CallSling no longer has it (#99).
-//
-// The copy is read only when Play is pressed, as the signed-in user, and played from the browser's
-// memory: no address that plays it is ever handed out, so removing someone from the staff list
-// ends their access to recordings at once (#241, review 1 F2).
+// No address that plays the copy is handed out, so removing someone from staff ends their access.
 import { useMutation } from "@tanstack/react-query";
 import { ExternalLink, Play } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -21,14 +15,12 @@ export function CallRecording({ call }: { call: Message }) {
   const audio = useMutation({ mutationFn: (id: string) => recordingAudio(id) });
   const source = useObjectUrl(audio.data ?? null);
 
-  // Another call shown in the same slot starts again from its Play button.
   const { reset } = audio;
   useEffect(() => reset(), [kept, reset]);
 
   if (kept && !audio.error) {
     if (source) {
       return (
-        // The app's copy, unchanged from CallSling's. No captions: there's no transcript yet (#73).
         <audio
           controls
           autoPlay
@@ -87,7 +79,6 @@ export function CallRecording({ call }: { call: Message }) {
   );
 }
 
-// An address in this page's memory for `blob`, let go when the blob changes or the slot goes.
 function useObjectUrl(blob: Blob | null): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {

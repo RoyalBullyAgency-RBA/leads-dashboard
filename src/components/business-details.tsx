@@ -1,8 +1,3 @@
-// A Client's business details on its config page (#109, spec #102 stories 6–9, 11, 15): whether
-// Royal Bully still works for it, its trade, its service area and its owner's name, each "None yet"
-// until typed. A Client with no Client site and no CallSling company has them all the same. The
-// database logs each change in the Client's History. Its Client sites are a line here too, shown
-// only, since they are its domains with a Client-site role and changed under Domains (#111).
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { useSetBusinessDetail, useSetClientActive } from "@/hooks/use-client-writes";
@@ -52,8 +47,6 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-// Inactive is a Client we no longer work for. Its Messages are still captured and kept (#102,
-// story 13); forwarding to nobody waits on sending (#10).
 function ActiveLine({ client }: { client: Client }) {
   const [problem, setProblem] = useState<string | null>(null);
   const setActive = useSetClientActive();
@@ -145,7 +138,7 @@ function DetailLine({ client, detail }: { client: Client; detail: BusinessDetail
           <button
             type="button"
             aria-label={`Change ${detail.label}`}
-            // From the value shown now: the Clients may have reloaded since the line was drawn.
+            // The Clients may have reloaded since the line was drawn.
             onClick={() => {
               setValue(detail.value ?? "");
               setEditing(true);
@@ -162,7 +155,6 @@ function DetailLine({ client, detail }: { client: Client; detail: BusinessDetail
   );
 }
 
-// Wherever an inactive Client is listed, so it is never mistaken for a live one (#102, story 15).
 export function InactiveBadge() {
   return (
     <span className="w-fit rounded-full bg-zinc-200 px-2 py-0.5 text-xs font-medium text-zinc-700">

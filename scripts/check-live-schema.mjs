@@ -1,9 +1,4 @@
-// Checks that every table the migrations create exists on the live Lovable Cloud database. Reads
-// each one through the public REST API with the publishable key from .env: a missing table answers
-// PGRST205, while one the key isn't allowed to read answers a list or the permission error for that
-// table, which proves it exists. Any other answer, such as an invalid key or a gateway's HTML page,
-// proves nothing, so the check fails and shows it (#146). Read-only. Run with
-// `npm run check:live-schema` after a merge that adds a migration (docs/agents/lovable-cloud.md).
+// A missing table answers PGRST205; a permission error proves the table exists.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 

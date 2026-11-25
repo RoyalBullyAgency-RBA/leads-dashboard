@@ -15,7 +15,6 @@ import {
 import { routeMessages } from "@/lib/routing";
 import { apiRow, callPayload, delivery } from "./fixtures/deliveries";
 
-// Made-up addresses and numbers: real ones live only in the database (#52, story 27).
 const FLYING_COW = "client-flying-cow";
 const NU_SUNN = "client-nu-sunn";
 const ART = "client-art";
@@ -39,7 +38,6 @@ function row(
   };
 }
 
-// A Client with no CallSling, for the tests about the server read.
 const NO_CALLSLING = { companies: [], seenNumbers: [], apiRows: [], numbers: [], ringTos: [] };
 
 function globalRow(more: Partial<GlobalRow> = {}): GlobalRow {
@@ -128,7 +126,6 @@ describe("clientContacts", () => {
       ["Facade phone", "CallSling", []],
       ["Own phone", "Edited here", []],
     ]);
-    // The read still has a date, so the page can say when it was read.
     expect(view.asOf).toEqual({ date: "2026-10-29", label: "29 Oct" });
   });
 
@@ -198,8 +195,6 @@ describe("clientContacts", () => {
   });
 });
 
-// Own email and Own phone are edited on the config page (#108): they start "none yet", and a
-// value typed there can be changed or removed.
 describe("clientContacts' Own email and Own phone", () => {
   it("list what was typed in the app, each with what changing or removing it needs, under the read's date", () => {
     const view = clientContacts({
@@ -238,7 +233,6 @@ describe("clientContacts' Own email and Own phone", () => {
         [{ id: "contact-2", value: "(214) 555-0100", forwardsTo: [], unconfirmed: false }],
       ],
     ]);
-    // What was typed in the app isn't a read of our servers.
     expect(view.asOf).toEqual({ date: "2026-10-29", label: "29 Oct" });
   });
 
@@ -290,7 +284,6 @@ describe("ownContactProblem", () => {
   });
 });
 
-// A Client's History (#108): every change to its config, newest first, with who and when.
 describe("configHistory", () => {
   function entry(id: number, more: Partial<ConfigChangeRow>): ConfigChangeRow {
     return {
@@ -543,9 +536,6 @@ describe("configHistory", () => {
   });
 });
 
-// Facade phones (#110) are every tracking number CallSling's API lists for the CallSling companies
-// linked to the Client, plus any routing has seen only in deliveries so far. Made-up companies,
-// campaigns, numbers and ids.
 function company(companyId: string, clientId: string | null): CallSlingCompany {
   return {
     company_id: companyId,
@@ -568,7 +558,6 @@ function call(id: number, companyId: number, trackingNumberId: number, phone: st
   );
 }
 
-// A tracking number as `tracking-numbers` lists it, and a campaign as `all-campaigns` does.
 function trackingNumber(
   id: number,
   companyId: number,
@@ -594,8 +583,6 @@ function campaign(id: number, name: string) {
   });
 }
 
-// The contact view as the config page builds it: the stored API rows, the numbers table, routing's
-// seen numbers and the links.
 function contactViewFor(
   clientId: string,
   companies: CallSlingCompany[],
@@ -617,7 +604,6 @@ function contactViewFor(
   });
 }
 
-// A number's row in the numbers table, which gives routing its company.
 function numberRow(id: number, phone: string, companyId: string): CallSlingNumber {
   return {
     tracking_number_id: String(id),
@@ -683,7 +669,6 @@ describe("clientContacts' Facade phones", () => {
 
   it("still list a number seen only in a delivery, under the campaign it named, with no status until CallSling lists it", () => {
     const companies = [company("100", FLYING_COW), company("200", NU_SUNN)];
-    // 501 is in CallSling's list; 502 has had a call but isn't listed yet.
     const apiRows = [trackingNumber(501, 100, 10, "+15550100001"), campaign(10, "WB Roofing")];
 
     expect(facadePhone(contactViewFor(FLYING_COW, companies, CALLS, apiRows))).toEqual({
@@ -700,7 +685,6 @@ describe("clientContacts' Facade phones", () => {
           unconfirmed: false,
           callsling: {
             trackingNumberId: "502",
-            // The link names no campaign, so the delivery's is shown.
             campaign: { id: "10", name: "RoyalBully Agency" },
             company: COMPANY_100,
             listed: false,
@@ -787,7 +771,6 @@ describe("clientContacts' Facade phones", () => {
 
   it("follow a listed number to the company the numbers table gives it, so it counts for one Client only", () => {
     const companies = [company("100", FLYING_COW), company("200", NU_SUNN)];
-    // CallSling now lists 501 under Nu Sunn's company; the numbers table still has Flying Cow's.
     const apiRows = [trackingNumber(501, 200, 20, "+15550100001")];
     const numbers = [numberRow(501, "+15550100001", "100")];
     const phonesOf = (clientId: string) =>
@@ -801,7 +784,6 @@ describe("clientContacts' Facade phones", () => {
 
   it("follow a number seen only in deliveries to the numbers table's company too, not its calls'", () => {
     const companies = [company("100", FLYING_COW), company("200", NU_SUNN)];
-    // 502's calls name Flying Cow's company; the numbers table has it under Nu Sunn's.
     const numbers = [numberRow(502, "+15550100002", "200")];
     const phonesOf = (clientId: string) =>
       facadePhone(contactViewFor(clientId, companies, CALLS, [], numbers))?.contacts.map(
@@ -864,7 +846,6 @@ describe("ringToCheck", () => {
   it("matches the Own phone by digits only, however either is written", () => {
     expect(ringToCheck("(214) 555-0100", ["2145550100"])).toBe("matches");
     expect(ringToCheck("214.555.0100", ["(214) 555-0100"])).toBe("matches");
-    // CallSling writes numbers with the country code; staff often don't.
     expect(ringToCheck("+1 214 555 0100", ["(214) 555-0100"])).toBe("matches");
   });
 
@@ -890,8 +871,6 @@ describe("clientContacts' ring-to numbers", () => {
     trackingNumber(503, 100, 10, "+15550100003"),
     trackingNumber(504, 100, 10, "+15550100004"),
   ];
-  // A number's row in the database's facade_phone_ring_tos_by_client: the Client its company is
-  // linked to now, and where it rings.
   const ringTo = (id: number, value: string | null, clientId = FLYING_COW): RingToRow => ({
     tracking_number_id: String(id),
     client_id: clientId,
@@ -925,10 +904,6 @@ describe("clientContacts' ring-to numbers", () => {
     ).toEqual(["+15550100001", { value: "(214) 555-0100", check: "differs" }]);
   });
 
-  // Review 3 of #152, F3: which Client a ring-to is decided once, in the database, for the page,
-  // History and Health alike. A number the database doesn't have under this Client gets no
-  // ring-to here, however the page found it, so the page never shows or takes one Health and
-  // History would put elsewhere.
   it("give no ring-to to a number the database doesn't have as this Client's", () => {
     expect(
       ringTosOf(
@@ -938,7 +913,6 @@ describe("clientContacts' ring-to numbers", () => {
     ).toEqual([
       ["+15550100001", undefined],
       ["+15550100003", { value: "(214) 555-0100", check: "matches" }],
-      // Not in the numbers table yet: it gets its row from the fill-in, and a ring-to then.
       ["+15550100004", undefined],
     ]);
   });

@@ -1,6 +1,3 @@
-// #241: the Staff page, where a staff member adds someone by email and removes anyone but
-// themselves, and what an account not on the staff list sees. The staff-add function is stood in
-// for here (supabase/functions/_shared/staff-add.ts has its own tests).
 import { expect, test } from "@playwright/test";
 import { SIGNED_IN_USER_ID, signedInWith, type FakeStaff } from "./fake-backend";
 import { screenshots } from "./helpers";
@@ -77,7 +74,6 @@ test("adding someone with no password invites them by email", async ({ page }) =
   await shot(page, "4-staff-added");
 });
 
-// Review 1 F3: Add on someone listed whose invite was never accepted sends it again.
 test("adding someone listed who never accepted their invite sends it again", async ({ page }) => {
   const backend = await signedInWith(page, [], { staff: staffList() });
   backend.functions["staff-add"] = () => ({ status: 200, json: { outcome: "reinvited" } });

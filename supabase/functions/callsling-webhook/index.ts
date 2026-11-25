@@ -1,5 +1,4 @@
-// Public webhook address for CallSling. Its credential is CallSling's signature, not a user
-// sign-in, so JWT checking is off for it in supabase/config.toml.
+// The signature is the credential, so JWT checking is off in supabase/config.toml.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { SIGNATURE_KEY_SECRET, readSecret } from "../_shared/callsling-keys.ts";
 import { handleCallSlingWebhook } from "../_shared/callsling-webhook.ts";

@@ -1,6 +1,3 @@
-// Staff (#241), in the agency view: who may use the app. A staff member adds someone by email,
-// with a password to hand them or an emailed invite, and removes anyone but themselves; a removed
-// account sees nothing from then on, as the database checks the list on every request.
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent, type ReactNode } from "react";

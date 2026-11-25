@@ -37,8 +37,7 @@ export default tseslint.config(
       "@typescript-eslint/no-unused-vars": "off",
     },
   },
-  // #133: a browser test reads what the fake backend recorded only by waiting for it, as a write
-  // arrives some time after the click that sent it. Read straight after, it raced on main.
+  // A write arrives after the click that sent it, so a spec must wait for it.
   {
     files: ["e2e/**/*.spec.ts"],
     rules: {
@@ -49,20 +48,20 @@ export default tseslint.config(
           selector:
             'MemberExpression:matches([property.name=/^(writes|functionCalls)$/], [property.value=/^(writes|functionCalls)$/]):not(CallExpression[callee.property.name="poll"] *)',
           message:
-            "Wait for the fake backend: `await expect.poll(() => backend.writes)…`, after a UI state that only appears once a write would have answered (#133).",
+            "Wait for the fake backend: `await expect.poll(() => backend.writes)…`, after a UI state that only appears once a write would have answered.",
         },
         // `tables` is also how a test sets rows up, so only in an expect or kept in a variable.
         {
           selector:
             ':matches(CallExpression[callee.name="expect"], CallExpression[callee.property.name="soft"], VariableDeclarator, AssignmentExpression[left.type="Identifier"]) MemberExpression:matches([property.name="tables"], [property.value="tables"]):not(CallExpression[callee.property.name="poll"] *)',
           message:
-            "Wait for the fake backend: `await expect.poll(() => backend.tables.…)…`, not `expect(backend.tables.…)` or a copy kept to assert on (#133).",
+            "Wait for the fake backend: `await expect.poll(() => backend.tables.…)…`, not `expect(backend.tables.…)` or a copy kept to assert on.",
         },
         {
           selector:
             "ObjectPattern > Property:matches([key.name=/^(writes|functionCalls|tables)$/], [key.value=/^(writes|functionCalls|tables)$/])",
           message:
-            "Wait for the fake backend: `await expect.poll(() => backend.writes)…`, not a destructured copy (#133).",
+            "Wait for the fake backend: `await expect.poll(() => backend.writes)…`, not a destructured copy.",
         },
       ],
     },

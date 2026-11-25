@@ -1,12 +1,4 @@
-// Loads the CallSling history copy (#65) into the app (#68): every page of calls, texts, tracking
-// numbers, companies and campaigns in the copy's manifest, checked against its sha256, posted a few
-// at a time to the callsling-history-load edge function. Run it once, by hand:
-//
-//   node scripts/load-callsling-history.mjs [copy folder]
-//
-// The folder defaults to the copy brought home in #65. It asks for the app's sign-in (the password
-// at a hidden prompt) and keeps neither. Loading again stores nothing: each row is kept only when it
-// says something new (supabase/migrations/*_callsling_api_rows.sql).
+// Run by hand: node scripts/load-callsling-history.mjs [copy folder]
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,7 +8,6 @@ import { MAX_PAGES, isEndpoint } from "../supabase/functions/_shared/callsling-r
 
 const folder = process.argv[2] ?? ".scratch/leads-dashboard/callsling-history-2026-10-21/server";
 
-// Pages, in the manifest's order, each checked against it before anything is sent.
 const pages = [];
 const problems = [];
 for (const line of readFileSync(join(folder, "manifest.jsonl"), "utf8").split(/\r?\n/)) {
@@ -112,7 +103,6 @@ function readEnv(file) {
   }
 }
 
-// A prompt whose answer isn't echoed when `hidden`.
 function ask(question, { hidden = false } = {}) {
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
   if (hidden) {

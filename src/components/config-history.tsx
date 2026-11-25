@@ -1,6 +1,3 @@
-// Every change to a Client's config, or to Global's for no Client, newest first, with who and when
-// (#108, #115). The database writes each entry, so a change made outside the app is here too, with
-// no one named. A Client's config page and the Global page each show their own.
 import { format } from "date-fns";
 import type { ReactNode } from "react";
 import { LoadError } from "@/components/message-list";

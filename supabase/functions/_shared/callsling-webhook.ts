@@ -1,8 +1,4 @@
-// CallSling webhook intake. CallSling signs each delivery with HMAC-SHA256 over the raw body,
-// hex in the X-Signature header, keyed with the signature key from Account → API Integration
-// (https://callsling.com/webhook-document), set as a Lovable Cloud secret. A signed delivery is
-// kept exactly as received; any other request stores nothing. Plain Web APIs only, so the edge
-// function and the tests share it.
+// CallSling signs the raw body: https://callsling.com/webhook-document
 
 export type Delivery = {
   contentType: string | null;
@@ -73,7 +69,6 @@ function decodeBody(raw: Uint8Array): { body: string; bodyBase64: string | null 
   }
 }
 
-// JSON as an object; a form post as its fields; anything else only as the raw body.
 function parsePayload(body: string, contentType: string | null): unknown {
   if (contentType?.includes("application/x-www-form-urlencoded")) {
     return Object.fromEntries(new URLSearchParams(body));

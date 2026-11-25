@@ -1,8 +1,3 @@
-// Health (#96, spec #95), in the agency view: one row per dependency calls and texts rely on, grouped
-// by system, each with its latest result, so a break says which part broke. Below them, every change
-// of a row's status, so a failure that healed before anyone looked is still on record. The page only
-// reads; the results are recorded by the database's own check every 5 minutes, the sync, the
-// recordings step and "Check now".
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { format } from "date-fns";
@@ -28,7 +23,6 @@ export const Route = createFileRoute("/_authed/health")({
   component: HealthPage,
 });
 
-// "Recent changes" shows this many at first, and this many more each time.
 const CHANGES_PAGE = 50;
 
 function HealthPage() {
@@ -78,7 +72,6 @@ function SystemSection({ section }: { section: HealthSection }) {
   );
 }
 
-// Runs the checks on the spot, says what it did, and re-reads Health (#100).
 function CheckNow() {
   const queryClient = useQueryClient();
   const check = useMutation({

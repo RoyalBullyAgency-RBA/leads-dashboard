@@ -1,6 +1,3 @@
-// A Client's Activity (#174): every call and text of the last 30 days by day, beside Leads. The
-// Source (shared with Leads, story 58), Channel and side are kept in the address; a Message opens
-// its Lead on Leads, keeping the Source.
 import { createFileRoute } from "@tanstack/react-router";
 import { ClientActivityView, type ActivityFilters } from "@/components/client-activity";
 import { ClientPage } from "@/components/client-page";
@@ -49,7 +46,7 @@ function ActivityPage() {
         <ClientActivityView
           view={view}
           source={source}
-          // Checked again here: the router can hand back a value the search check dropped.
+          // The router can hand back a value the search check dropped.
           filters={{
             channel: CAPTURED_CHANNELS.find((c) => c === search.channel),
             from: SIDES.find((s) => s === search.from),

@@ -1,5 +1,3 @@
-// #28: Clients, the Client switcher and a Client's view, over stored CallSling calls (#23), with
-// the details alongside.
 import { expect, test } from "@playwright/test";
 import {
   CLIENT_IDS,
@@ -17,7 +15,6 @@ import {
   switcherOptions,
 } from "./helpers";
 
-// The real `user.call` delivery of 2026-10-17 as stored, with the other party's number replaced.
 const realCall = {
   event: "user.call",
   timestamp: 1792254678,
@@ -58,8 +55,6 @@ function madeUpCall(id: number, company: [string, number], campaign: [string, nu
   };
 }
 
-// CallSling companies by their company and campaign IDs (supabase/migrations/*_clients.sql and
-// *_by_company_id.sql).
 const ART_ELECTRIC: [[string, number], [string, number]] = [
   ["Art Electric & HVAC", 43545],
   ["Art Electric & HVAC", 13082737],
@@ -69,7 +64,6 @@ const ART_HVAC: [[string, number], [string, number]] = [
   ["Art HVAC", 13082801],
 ];
 
-// Calls from three Clients, one company no link claims, and a delivery the app can't read.
 const mixed = [
   realDelivery,
   fakeDelivery(
@@ -133,8 +127,6 @@ test("the old messages address lands on the agency Clients list", async ({ page 
   await expect(page.locator("h1")).toHaveText("Clients");
 });
 
-// #174: a combobox listing Agency, then every Client with a connection alphabetically; one with
-// none (SVI and the Facade email Clients here) is left out.
 test("the switcher lists Agency, then every connected Client alphabetically, and opens a Client's view", async ({
   page,
 }) => {
@@ -156,11 +148,9 @@ test("the switcher lists Agency, then every connected Client alphabetically, and
     /RoyalBully Agency$/,
     /Trake Construction$/,
   ]);
-  // No Inactive group while every Client is active (#109).
   await expect(page.getByText("Inactive", { exact: true })).toHaveCount(0);
   await shot(page, "2-switcher");
 
-  // Typing a few letters narrows it.
   await page.getByPlaceholder("Type a Client's name…").fill("roof");
   await expect(switcherOptions(page)).toHaveText([
     /Flying Cow Roofing$/,
@@ -172,7 +162,6 @@ test("the switcher lists Agency, then every connected Client alphabetically, and
   await expect(page).toHaveURL(new RegExp(`/clients/${CLIENT_IDS.flyingCow}$`));
   await expect(page.locator("h1")).toHaveText("Flying Cow Roofing");
   await expect(switcher(page)).toContainText("Flying Cow Roofing");
-  // Only its own Messages: not other Clients', the unlinked company's or the unread delivery.
   const rows = leadRows(page);
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("(555) 010-0201");
@@ -186,9 +175,6 @@ test("the switcher lists Agency, then every connected Client alphabetically, and
   await expect(page.locator("h1")).toHaveText("Flying Cow Roofing");
 });
 
-// #174 stories 10–12, over #109's flag: a connected Client marked inactive goes in the Inactive
-// group at the bottom, still filtered by typing and still opens its view. One with no connection
-// (SVI) stays out, inactive or not.
 test("the switcher lists connected inactive Clients in their own group at the bottom", async ({
   page,
 }) => {
@@ -220,7 +206,6 @@ test("the switcher lists connected inactive Clients in their own group at the bo
 test("a Client's view shows the real call once, with everything CallSling sent", async ({
   page,
 }) => {
-  // CallSling sending the same call twice still shows it once.
   await signedInWith(page, [realDelivery, { ...realDelivery, id: "again" }, ...mixed.slice(1)]);
   await page.goto(`/clients/${CLIENT_IDS.royalBully}`);
 
@@ -228,7 +213,6 @@ test("a Client's view shows the real call once, with everything CallSling sent",
   const rows = leadRows(page);
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("(555) 010-0148");
-  // Its Source is the tracking number until that number is labelled.
   await expect(rows.first()).toContainText("+19728469992");
   await expect(rows.first()).toContainText("11:31 AM");
 
@@ -239,7 +223,6 @@ test("a Client's view shows the real call once, with everything CallSling sent",
   await expect(call).toContainText("Oct 17, 11:31 AM");
   await call.getByText("Everything CallSling sent").click();
   await expect(call).toContainText("call.tracking_number_id");
-  // The second copy isn't a second call, but it isn't hidden either.
   await expect(call.getByText(/^CallSling's webhook · received/)).toHaveCount(1);
   await expect(call.getByRole("link", { name: /Open recording/ })).toHaveAttribute(
     "href",
@@ -256,7 +239,6 @@ test("Art Electric & HVAC's two companies show as one Client, with its flag", as
   await expect(page.locator("header").first()).toContainText(
     "Needs your answer: Two CallSling companies with this name ring different phones. One Client or two?",
   );
-  // Both companies' calls, and the company named once.
   await expect(page.locator("header").first()).toContainText("CallSling: Art Electric & HVAC");
   await expect(leadRows(page)).toHaveCount(2);
   await shot(page, "5-art-flag");

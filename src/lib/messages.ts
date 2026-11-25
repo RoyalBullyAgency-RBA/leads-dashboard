@@ -1,55 +1,33 @@
-// CallSling calls read as Messages (#23), worked out when the page reads them: the stored webhook
-// deliveries and the rows read from CallSling's API (#68) stay the record, exactly as received.
-// Webhook deliveries are read against the real `user.call` delivery of 2026-10-17, API rows against
-// the history copy's pages (#65). Anything else a delivery sends is listed as unread rather than
-// dropped. Texts are read from the API (#70) and, since the webhook began sending `user.text`
-// deliveries, from those too (#174): the API doesn't return a text the Client sends.
+// The API doesn't return texts the Client sends; only the webhook has them.
 import type { StoredApiRow, StoredDelivery } from "@/lib/callsling";
 import type { CapturedChannel } from "@/lib/channels";
 
 export type Field = [path: string, value: unknown];
 
-// Which feed a version of a call came through: the webhook, or CallSling's API, read for the
-// history copy or by the 15-minute sync (#69).
 export type Feed = "webhook" | "history" | "sync";
 
 export const FEEDS: Feed[] = ["webhook", "history", "sync"];
 
-// One version of a call or text as one feed had it: a webhook delivery, or an API row. `at` is
-// when it was received or read.
 export type Version = { recordId: string; feed: Feed; at: Date; fields: Field[] };
 
 export type Message = {
-  // One per CallSling call or text: CallSling may send the same call more than once, and through
-  // both feeds. Calls and texts are numbered apart, so the key names which.
   key: string;
   channel: CapturedChannel;
-  // As CallSling wrote it ("Incoming", "Outbound", "outbound"); `directionOf` reads it. An API
-  // call row names none; an API text's is its text type, always `Incoming` (#65).
+  // CallSling's API names no direction for a call, and Incoming for every text.
   direction: string | null;
-  // Who called, or who sent the text, as CallSling names it. On an outbound Message it may be
-  // either end, so `personOf` in the Leads module works out the person (#174).
   callerNumber: string | null;
   trackingNumber: string | null;
-  // CallSling's ID for the tracking number, which a Source label is given to (#27).
   trackingNumberId: string | null;
-  // The webhook's Unix `timestamp` where there is one; otherwise the API's `call_date` or
-  // `text_date`, written with no time zone, read in its campaign's (#65).
+  // API times carry no zone and are read in their campaign's.
   at: Date;
-  // A call's; null for a text.
   status: string | null;
   durationSec: number | null;
   recordingUrl: string | null;
-  // What a text said; null for a call.
   body: string | null;
-  // As the webhook names it, or else through its tracking number; null when neither knows, and
-  // then the call waits in Unassigned.
   company: { id: string; name: string } | null;
   campaign: { id: string; name: string } | null;
-  // The version shown: the newest API read if there is one, else the newest delivery (the API
-  // wins, as it matches CallSling's portal).
+  // The API wins: it matches CallSling's portal.
   shown: Version;
-  // Every other version, newest first, so none is hidden by showing the call once.
   others: Version[];
 };
 
@@ -61,8 +39,6 @@ export type UnreadDelivery = {
   fields: Field[];
 };
 
-// What the API rows don't say themselves: the company a tracking number belongs to, and a
-// company's name, as the app's own CallSling tables have them (#67).
 export type CallLookups = {
   companyOfNumber: (trackingNumberId: string) => { id: string; name: string } | null;
   company: (companyId: string) => { id: string; name: string };
@@ -73,7 +49,6 @@ const NO_LOOKUPS: CallLookups = {
   company: (id) => ({ id, name: `Company ${id}` }),
 };
 
-// The time zone of a call whose campaign the app doesn't know: the account's own, Central (#65).
 export const DEFAULT_ZONE = "US/Central";
 
 export function toMessages(
@@ -118,9 +93,7 @@ export function toMessages(
       const reads = (api.get(key) ?? []).sort((a, b) => newerRead(a.row, b.row));
       const [shown, ...rest] = [...reads.map((r) => r.read), ...sent.map((s) => s.read)];
       const delivered = sent[0]?.read;
-      // What the shown version lacks (an API row names no direction or company) comes from the
-      // newest delivery, and its time too: the webhook's timestamp is exact. Otherwise the company
-      // is its tracking number's, as for calls, or else the one a text names itself.
+      // The webhook's timestamp is exact.
       const trackingNumberId = shown!.trackingNumberId ?? delivered?.trackingNumberId ?? null;
       const company =
         delivered?.message.company ??
@@ -144,15 +117,12 @@ export function toMessages(
   return { messages, unread };
 }
 
-// Which way a Message went, read case-blind (#174): CallSling writes "Outbound" for a call and
-// "outbound" for a text. One with no direction (an API call row, #65) is inbound, as it always was.
 export type Direction = "inbound" | "outbound";
 
 export function directionOf(message: Pick<Message, "direction">): Direction {
   return message.direction?.toLowerCase() === "outbound" ? "outbound" : "inbound";
 }
 
-// The feeds a call or text came through, in FEEDS' order.
 export function feedsOf(message: Message): Feed[] {
   const feeds = new Set([message.shown.feed, ...message.others.map((v) => v.feed)]);
   return FEEDS.filter((feed) => feeds.has(feed));
@@ -160,8 +130,6 @@ export function feedsOf(message: Message): Feed[] {
 
 export type FeedCount = { calls: number; texts: number };
 
-// How many of the calls and texts came through each feed; one in two feeds counts in both (#64,
-// story 42).
 export function feedCounts(messages: Message[]): Record<Feed, FeedCount> {
   const counts: Record<Feed, FeedCount> = {
     webhook: { calls: 0, texts: 0 },
@@ -181,24 +149,17 @@ export function newerFirst(a: string, b: string): number {
   return byTime !== 0 ? byTime : b.localeCompare(a);
 }
 
-// The newest read first; of two in the same read, the one stored last.
 function newerRead(a: StoredApiRow, b: StoredApiRow): number {
   return newerFirst(a.read_at, b.read_at) || newerFirst(a.stored_at, b.stored_at);
 }
 
-// What a call delivery names, read as far as it goes. A delivery that can't be read as a Message
-// may still name its company, campaign and tracking number, and the CallSling page finds them
-// there too (review of #27, 2026-10-18). null for a delivery that isn't a call.
 export type CallFields = {
-  // null when the delivery has no call ID.
   callKey: string | null;
   at: Date;
   company: { id: string; name: string } | null;
   campaign: { id: string; name: string } | null;
   trackingNumberId: string | null;
   trackingNumber: string | null;
-  // As CallSling wrote them; `directionOf` reads the direction. On an outbound call either number
-  // may be ours (#174, review 1 of #181).
   direction: string | null;
   callerNumber: string | null;
 };
@@ -210,7 +171,6 @@ export function readCallFields(delivery: StoredDelivery): CallFields | null {
   if (!isObject(call)) return null;
 
   const callId = idOf(call["call_id"]);
-  // A timestamp a Date can't hold falls back to when the delivery arrived.
   const sent = new Date(Number(payload["timestamp"]) * 1000);
   return {
     callKey: callId ? `call:${callId}` : null,
@@ -224,8 +184,6 @@ export function readCallFields(delivery: StoredDelivery): CallFields | null {
   };
 }
 
-// One version of a call or text, read, with what the Message takes from it. `companyId` is the
-// company a text names itself; null for a call.
 type Read = {
   key: string;
   trackingNumberId: string | null;
@@ -282,10 +240,7 @@ function readDelivery(delivery: StoredDelivery): Read | UnreadDelivery {
   };
 }
 
-// A `user.text` delivery, as the webhook sent them from late October (read 2026-11-10): direction,
-// sender and tracking numbers, `sms_id` (the API's `text_id`; the delivery's own `text_id` is null),
-// the body and a Unix `timestamp`, but no company or campaign, so its company is its tracking
-// number's, as for an API row.
+// `sms_id` is the API's `text_id`; the delivery's own `text_id` is null, and it names no company.
 function readDeliveredText(delivery: StoredDelivery): Read | UnreadDelivery {
   const payload = delivery.payload as Record<string, unknown>;
   const sms = payload["text"] as Record<string, unknown>;
@@ -327,9 +282,6 @@ function readDeliveredText(delivery: StoredDelivery): Read | UnreadDelivery {
   };
 }
 
-// A row of `all-calls`: call_id, caller and tracking numbers, `call_date`, status, duration and
-// recording, but no direction, company or campaign (#65). A row that can't be read is listed with
-// the unread deliveries.
 function readApiCall(row: StoredApiRow, campaigns: Campaigns): Read | UnreadDelivery {
   const call = row.payload;
   const readAt = new Date(row.read_at);
@@ -359,7 +311,6 @@ function readApiCall(row: StoredApiRow, campaigns: Campaigns): Read | UnreadDeli
       callerNumber: text(call["caller_phone_number"]),
       trackingNumber: text(call["tracking_phone_number"]),
       at: (callDate && wallTimeIn(callDate, campaign?.timeZone ?? DEFAULT_ZONE)) || readAt,
-      // CallSling leaves some calls' status empty; it reads as unknown.
       status: text(call["call_status"]),
       durationSec: seconds(call["call_duration"]),
       recordingUrl: text(call["recording_url"]),
@@ -370,9 +321,6 @@ function readApiCall(row: StoredApiRow, campaigns: Campaigns): Read | UnreadDeli
   };
 }
 
-// A row of `all-text`: text_id, sender and tracking numbers, `text_date`, the text type and body,
-// and the company and campaign by ID, 0 meaning none (#65). Read like an API call: in its
-// campaign's time zone, and listed with the unread deliveries if it can't be read.
 function readApiText(row: StoredApiRow, campaigns: Campaigns): Read | UnreadDelivery {
   const sms = row.payload;
   const readAt = new Date(row.read_at);
@@ -418,7 +366,6 @@ function readApiText(row: StoredApiRow, campaigns: Campaigns): Read | UnreadDeli
 type Campaign = { id: string; name: string; timeZone: string | null };
 type Campaigns = { byId: Map<string, Campaign>; byNumber: Map<string, Campaign> };
 
-// Each row of one kind as CallSling's newest read gave it, by CallSling's ID.
 function newestOf(apiRows: StoredApiRow[], kind: StoredApiRow["kind"]) {
   const rows = new Map<string, Record<string, unknown>>();
   const held = new Map<string, StoredApiRow>();
@@ -432,13 +379,9 @@ function newestOf(apiRows: StoredApiRow[], kind: StoredApiRow["kind"]) {
   return rows;
 }
 
-// A tracking number as CallSling's newest read of `tracking-numbers` lists it, with its campaign's
-// name from `all-campaigns`. The 15-minute sync's daily read keeps them (#69), so a number nobody
-// has called yet is here too (#110).
 export type TrackingNumber = {
   trackingNumberId: string;
   phoneNumber: string;
-  // null for CallSling's 0, "none".
   companyId: string | null;
   campaign: { id: string; name: string } | null;
   status: "active" | "inactive" | null;
@@ -466,8 +409,6 @@ export function trackingNumbersOf(apiRows: StoredApiRow[]): TrackingNumber[] {
   });
 }
 
-// Each campaign, and each tracking number's, from the newest read of `all-campaigns` and
-// `tracking-numbers`.
 function campaignsOf(apiRows: StoredApiRow[]): Campaigns {
   const byId = new Map<string, Campaign>();
   for (const [campaignId, campaign] of newestOf(apiRows, "campaign")) {
@@ -486,8 +427,6 @@ function campaignsOf(apiRows: StoredApiRow[]): Campaigns {
   return { byId, byNumber };
 }
 
-// A wall time with no zone, "2026-01-19 12:57:24", as the moment it was in `zone`. null for a time
-// that doesn't read; a zone the browser doesn't know is read as Central.
 export function wallTimeIn(wall: string, zone: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/.exec(wall.trim());
   if (!m) return null;
@@ -509,7 +448,6 @@ export function wallTimeIn(wall: string, zone: string): Date | null {
 
 const zoneFormats = new Map<string, Intl.DateTimeFormat>();
 
-// How far `zone`'s clocks are ahead of UTC at `at`, in milliseconds.
 function offsetOf(zone: string, at: number): number {
   let format = zoneFormats.get(zone);
   if (!format) {
@@ -542,14 +480,12 @@ function offsetOf(zone: string, at: number): number {
   return wall - Math.floor(at / 1000) * 1000;
 }
 
-// Each feed as the app names it to people.
 export const FEED_LABEL: Record<Feed, string> = {
   webhook: "CallSling's webhook",
   history: "CallSling's API, history copy",
   sync: "CallSling's API, 15-minute sync",
 };
 
-// Central, matching the Clients' Texas hours (#14, story 21).
 const central = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Chicago",
   month: "short",
@@ -562,12 +498,10 @@ export function formatCentral(date: Date): string {
   return Number.isNaN(date.getTime()) ? "" : central.format(date);
 }
 
-// CallSling's own word, as a sentence: "no-answer" reads "No-answer".
 export function statusLabel(status: string | null): string {
   return status ? status.charAt(0).toUpperCase() + status.slice(1) : "";
 }
 
-// A US number as people write it, (972) 555-0100; anything else as stored.
 export function formatPhone(e164: string | null): string {
   if (!e164) return "No number";
   const digits = e164.replace(/\D/g, "");
@@ -606,7 +540,7 @@ function idOf(value: unknown): string | null {
     : null;
 }
 
-// An ID, where CallSling's 0 means none.
+// CallSling's 0 means none.
 function someId(value: unknown): string | null {
   const id = idOf(value);
   return id && id !== "0" ? id : null;

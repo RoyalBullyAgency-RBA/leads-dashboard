@@ -1,6 +1,4 @@
-// Adds someone to the staff list from the Staff page (#241; _shared/staff-add.ts). Only staff can
-// call it: the gateway's JWT check also passes the project's public key, so the handler checks the
-// caller itself. It creates or invites accounts with the service role, which the browser never has.
+// The gateway's JWT check also passes the project's public key, so the handler checks the caller.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { handleStaffAdd } from "../_shared/staff-add.ts";
 import { whoIs } from "../_shared/staff-db.ts";

@@ -1,6 +1,3 @@
-// #111: a Client's domains in the Client config module (src/lib/contacts.ts): each one's role, who
-// owns it, who controls its DNS and where its mail is hosted, catch-all for a Facade domain, and
-// its Client sites for the business details. Made-up names: real ones live only in the database.
 import { describe, expect, it } from "vitest";
 import {
   clientDomains,
@@ -141,7 +138,6 @@ describe("domainProblem", () => {
     );
   });
 
-  // Review 1, F1: History says another company by its name, so it can't read as a fixed choice.
   it("refuses another company named as one of the choices, whatever its case or spacing", () => {
     expect(
       domainProblem(

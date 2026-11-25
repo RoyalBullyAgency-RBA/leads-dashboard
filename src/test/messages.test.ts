@@ -138,7 +138,7 @@ describe("formatCentral", () => {
   });
 });
 
-describe("toMessages from deliveries and API rows together (#68)", () => {
+describe("toMessages from deliveries and API rows together", () => {
   it("reads an API call into a Message, at its call_date in its campaign's time zone", () => {
     const { messages, unread } = toMessages(
       [],
@@ -186,7 +186,7 @@ describe("toMessages from deliveries and API rows together (#68)", () => {
   });
 
   it("shows a call once, as the API has it, with the webhook's delivery kept and labelled", () => {
-    // CallSling's webhook said completed, 25 s; its API and portal say Missed, 0 s (#24).
+    // CallSling's webhook and its API disagree; the API matches the portal.
     const { messages } = toMessages(
       [delivery("d1", callPayload({ call_status: "completed", call_duration: 25 }))],
       [
@@ -203,7 +203,6 @@ describe("toMessages from deliveries and API rows together (#68)", () => {
     expect(messages[0]!).toMatchObject({
       status: "Missed",
       durationSec: 0,
-      // What the API row doesn't name comes from the delivery.
       direction: "Outbound",
       company: { id: "1", name: "RoyalBully Agency" },
       shown: { recordId: "a1", feed: "history" },
@@ -267,7 +266,7 @@ describe("toMessages from deliveries and API rows together (#68)", () => {
     expect(unread).toEqual([]);
   });
 
-  it("reads an API text into a text Message, at its text_date in its campaign's time zone (#70)", () => {
+  it("reads an API text into a text Message, at its text_date in its campaign's time zone", () => {
     const { messages, unread } = toMessages(
       [],
       [
@@ -353,7 +352,6 @@ describe("toMessages from deliveries and API rows together (#68)", () => {
 
     expect(companyOf("text:1")).toEqual({ id: "42140", name: "Anderson Plumbing" });
     expect(companyOf("text:2")).toEqual({ id: "99", name: "Company 99" });
-    // CallSling's company 0 is none: the text waits in Unassigned.
     expect(companyOf("text:3")).toBeNull();
   });
 
@@ -397,7 +395,7 @@ describe("toMessages from deliveries and API rows together (#68)", () => {
     });
   });
 
-  it("counts texts per feed apart from calls (#70)", () => {
+  it("counts texts per feed apart from calls", () => {
     const { messages } = toMessages(
       [],
       [
@@ -416,7 +414,7 @@ describe("toMessages from deliveries and API rows together (#68)", () => {
   });
 });
 
-describe("direction and the webhook's texts (#174)", () => {
+describe("direction and the webhook's texts", () => {
   it.each([
     ["Outbound", "outbound"],
     ["outbound", "outbound"],

@@ -1,7 +1,3 @@
-// Which Client each Message belongs to (#27, "Routing"). A pure function over what is stored: the
-// deliveries and API rows, read into Messages (#68), the CallSling companies with their links, and
-// the tracking numbers with their companies and Source labels. Nothing is routed by names in code, and nothing is dropped: a
-// Message no link claims waits in Unassigned (2026-10-18, #26).
 import type { StoredApiRow, StoredDelivery } from "@/lib/callsling";
 import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
 import {
@@ -14,24 +10,16 @@ import {
   type UnreadDelivery,
 } from "@/lib/messages";
 
-// A company seen in a delivery that the companies table doesn't have yet, named as CallSling named
-// it in its newest call. The CallSling page lists it as not assigned.
 export type UnknownCompany = {
   companyId: string;
   companyName: string;
   campaignId: string | null;
   campaignName: string | null;
-  // The calls whose deliveries name it, each once however often CallSling sent it.
   callCount: number;
 };
 
-// Where a Client's calls come from (#32): a tracking number's Source label, shared by every number
-// with that label, or the phone number itself while it has none (#27, story 27).
 export type Source = { name: string; labelled: boolean; count: number };
 
-// A tracking number seen in a delivery, with its saved Source label if it has one. Its phone
-// number and company are from its newest call, named as the companies table names them, or as
-// CallSling did for a company the table doesn't have yet.
 export type SeenNumber = {
   trackingNumberId: string;
   phoneNumber: string;
@@ -44,29 +32,15 @@ export type SeenNumber = {
 };
 
 export type Routing = {
-  // A Client's Messages, newest first, from one Source if `source` is given; none for a Client
-  // nothing is linked to.
   messagesFor: (clientId: string, source?: string) => Message[];
-  // The Sources of a Client's Messages, the most Messages first.
   sourcesFor: (clientId: string) => Source[];
-  // The name of a Message's Source, as `sourcesFor` gives it.
   sourceOf: (message: Message) => string;
-  // Messages from a company not linked to a Client, and deliveries the app couldn't read.
   unassigned: { messages: Message[]; unread: UnreadDelivery[] };
-  // Found in every delivery that names them, not only in the Messages: a delivery that can't be
-  // read as a Message, or an earlier delivery of a call, may name one no Message does (review of
-  // #27, 2026-10-18).
   unknownCompanies: UnknownCompany[];
-  // Every number seen in a delivery, linked or not, by company name and then phone number. The
-  // CallSling page labels them.
   numbers: SeenNumber[];
-  // Whether a phone number is one of our tracking numbers: one the numbers table, a delivery or
-  // CallSling's list of tracking numbers names. An outbound Message's person is its other number
-  // (#174).
   isOurs: (phoneNumber: string) => boolean;
 };
 
-// The rare call with no tracking number at all still gets a Source, so it can be filtered too.
 const NO_NUMBER = "No tracking number";
 
 export function routeMessages({
@@ -80,8 +54,7 @@ export function routeMessages({
   companies: CallSlingCompany[];
   numbers?: CallSlingNumber[];
 }): Routing {
-  // By company, not campaign (#67): API calls name neither, so theirs is their tracking number's.
-  // A number with no company (an Inactive one, say) leaves its calls in Unassigned.
+  // API calls name no company, so theirs is their tracking number's.
   const linkOf = new Map(companies.map((c) => [c.company_id, c]));
   const companyOfNumber = new Map(
     numbers.flatMap((n) => (n.company_id ? [[n.tracking_number_id, n.company_id] as const] : [])),
@@ -115,8 +88,7 @@ export function routeMessages({
     }
   }
 
-  // Each tracking number's phone number, as the numbers table and CallSling's list name it. An
-  // outbound call is read against these, as either of its numbers may be ours (review 1 of #181).
+  // Either number of an outbound call may be ours.
   const listed = trackingNumbersOf(apiRows);
   const listedPhoneOf = new Map<string, string>();
   for (const n of listed) listedPhoneOf.set(n.trackingNumberId, n.phoneNumber);
@@ -140,8 +112,7 @@ export function routeMessages({
 
   const labelFor = (message: Message) =>
     message.trackingNumberId ? labelOf.get(message.trackingNumberId) : undefined;
-  // An outbound call may name the person as its tracking number, so an unlabelled one is named by
-  // our number for its tracking number ID, as discovery found it (review 1 of #181).
+  // An outbound call may name the person as its tracking number.
   const ourPhoneOf = new Map(seenNumbers.map((n) => [n.trackingNumberId, n.phoneNumber]));
   const ourNumberOf = (message: Message) =>
     directionOf(message) === "outbound" && message.trackingNumberId
@@ -182,14 +153,6 @@ export function routeMessages({
   };
 }
 
-// Unknown companies and tracking numbers, from every call delivery that names them, and every
-// call only the API has, through its tracking number's company. A number's phone number is ours
-// end of the call: an inbound call's tracking number, and on an outbound call, whichever of its two
-// numbers is the one the numbers table, CallSling's list or an inbound call names for its tracking
-// number ID, else its tracking number, as CallSling usually writes it (review 1 of #181). Texts aren't counted: the
-// CallSling page counts calls. A call is counted once however
-// many versions CallSling sent of it; a delivery with no call ID counts as a call of its own. Each
-// is named from its newest call.
 function discover(
   deliveries: StoredDelivery[],
   messages: Message[],
@@ -222,7 +185,6 @@ function discover(
   const unknown = new Map<string, { found: UnknownCompany; calls: Set<string> }>();
   const numbers = new Map<string, { found: SeenNumber; calls: Set<string> }>();
 
-  // Ours for each tracking number ID: as listed, else as its newest inbound call names it.
   const knownPhoneOf = new Map(listedPhoneOf);
   for (const call of calls) {
     const { trackingNumberId, trackingNumber } = call;
@@ -256,9 +218,6 @@ function discover(
       seen.calls.add(callKey);
       unknown.set(company.id, seen);
     }
-    // A number is listed under its company, as the companies table names it, or as CallSling did
-    // for a company the table doesn't have yet. So is its campaign, unless the table names none:
-    // a company the daily read added has none until a call names it (#110).
     const { trackingNumberId } = call;
     const trackingNumber = oursOf(call);
     if (trackingNumberId && trackingNumber) {
@@ -293,7 +252,6 @@ function discover(
   };
 }
 
-// A US number's ten digits, so "+19725550100" and "9725550100" match; anything else as its digits.
 function digitsOf(phoneNumber: string): string {
   const digits = phoneNumber.replace(/\D/g, "");
   return digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;

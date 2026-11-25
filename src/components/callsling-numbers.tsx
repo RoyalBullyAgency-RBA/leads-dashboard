@@ -1,7 +1,3 @@
-// The CallSling page's numbers section (#32): every tracking number seen in a delivery, grouped by
-// company, with its Source label typed in here while CallSling's API is closed to us (#24). A
-// number is listed from the deliveries themselves, so it shows here even before the database has
-// its row.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { LoadError } from "@/components/message-list";
@@ -28,7 +24,6 @@ export function CallSlingNumbers() {
     );
   }
 
-  // Already sorted by company, so each company's numbers are together.
   const groups = new Map<string, SeenNumber[]>();
   for (const number of routing.numbers) {
     const key = number.companyId;
@@ -79,7 +74,7 @@ function NumberRow({ number }: { number: SeenNumber }) {
         source,
       }),
     onSuccess: (_, source) => setDraft(tidyName(source)),
-    // Saving a label can add a number's row, which gives it a ring-to (#113), so those reload too.
+    // Saving a label can add a number's row, which gives it a ring-to.
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.callslingNumbers }),

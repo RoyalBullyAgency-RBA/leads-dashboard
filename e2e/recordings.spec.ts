@@ -1,5 +1,3 @@
-// #71: a call's recording plays in the Lead from the app's own copy, with a seek bar. Until the copy
-// is kept, the Lead keeps CallSling's link and says why.
 import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,
@@ -15,7 +13,6 @@ import { leadPanel as lead, screenshots } from "./helpers";
 
 const shot = screenshots(71);
 
-// A made-up Flying Cow call, answered with a recording, `hoursAgo` before the tests' now.
 function answered(id: number, caller: string, hoursAgo: number) {
   const payload = fakeCall(id, ...FLYING_COW_CALLSLING, {
     caller_phone_number: caller,
@@ -74,7 +71,6 @@ async function openLeadWith(page: Page, caller: string) {
   return { panel: lead(page), backend };
 }
 
-// Every request the page makes to the project's Storage, from now on.
 function storageRequests(page: Page): string[] {
   const seen: string[] = [];
   page.on("request", (request) => {
@@ -90,7 +86,6 @@ test("a kept recording plays in the Lead from the app's copy, with a seek bar", 
   const storage = storageRequests(page);
   const panel = await openLead(page, KEPT);
 
-  // Nothing is read until Play is pressed (#241, review 1 F2).
   const play = panel.getByRole("button", { name: "Play recording" });
   await expect(play).toBeVisible();
   await expect(panel.getByLabel("Recording of the call")).toHaveCount(0);
@@ -100,11 +95,8 @@ test("a kept recording plays in the Lead from the app's copy, with a seek bar", 
   const player = panel.getByLabel("Recording of the call");
   await expect(player).toBeVisible();
   await expect(player).toHaveAttribute("controls", "");
-  // Played from the page's memory, read once as the signed-in user: no signed address that would
-  // outlive a removal from the staff list is ever asked for or handed to the player.
   await expect(player).toHaveAttribute("src", /^blob:/);
   expect(storage).toEqual(["GET /storage/v1/object/callsling-recordings/501"]);
-  // The browser reads the copy: one second of audio, which the seek bar spans.
   await expect
     .poll(() => player.evaluate((audio: HTMLAudioElement) => Math.round(audio.duration)))
     .toBe(1);
@@ -112,7 +104,6 @@ test("a kept recording plays in the Lead from the app's copy, with a seek bar", 
   await shot(page, "1-kept", panel);
 });
 
-// #241 review 1 F2: someone removed from the staff list with the Lead open gets nothing on Play.
 test("a kept recording isn't played to someone removed from the staff list", async ({ page }) => {
   const { panel, backend } = await openLeadWith(page, KEPT);
   backend.tables.staff.length = 0;
@@ -139,13 +130,11 @@ test("a recording not kept yet keeps CallSling's link and says why", async ({ pa
   panel = await openLead(page, WAITING);
   await expect(panel).toContainText("Being copied into the app.");
 
-  // A call the API hasn't named yet (only its webhook delivery is in): the link alone.
   panel = await openLead(page, NOT_QUEUED);
   await expect(panel.getByRole("link", { name: /Open recording in CallSling/ })).toBeVisible();
   await expect(panel).not.toContainText("copied into the app");
 });
 
-// #99: a recording CallSling no longer has isn't tried again, and the Lead says so.
 test("a recording CallSling no longer has says so, beside CallSling's link", async ({ page }) => {
   const panel = await openLead(page, GONE);
 

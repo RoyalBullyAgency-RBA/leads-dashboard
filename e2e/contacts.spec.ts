@@ -1,7 +1,3 @@
-// #53: a Client's contacts on its config page, as read from our servers (#122). Own email and Own
-// phone are edited there (#108, e2e/config-history.spec.ts); the rest is read-only. The
-// rows are made-up samples in the shape of the server read; the real ones live only in the
-// database (#52, story 27).
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT_IDS, signedInWith, type FakeContact } from "./fake-backend";
 import { screenshots } from "./helpers";
@@ -57,7 +53,6 @@ test("Flying Cow's config page shows its Facade emails with today's forwards, da
   await expect(facade).toContainText("Forwards to owner@flyingcow.example, copies@agency.example");
   await expect(facade).toContainText("lsa@flyingcow.example");
 
-  // Own email and Own phone start empty (#122): where they come from is still to be decided.
   for (const label of ["Own email", "Own phone"]) {
     await expect(field(page, label)).toContainText("theirs");
     await expect(field(page, label)).toContainText("None yet");
@@ -99,9 +94,6 @@ test("nothing on the page can change a Facade email or Facade phone, and browsin
     await expect(field(page, label).getByRole("textbox")).toHaveCount(0);
     await expect(field(page, label).getByRole("button")).toHaveCount(0);
   }
-  // Only Own email and Own phone are edited among the contacts (#108), besides the name
-  // (renaming stays, #52 story 24), a new recipient's name and address (#116), a new domain's name
-  // (#111) and the Jobs CRM with its key (#118).
   const contacts = page.getByRole("region", { name: "Contacts" });
   await expect(contacts.getByRole("textbox")).toHaveCount(2);
   await expect(page.getByRole("region", { name: "Recipients" }).getByRole("textbox")).toHaveCount(
@@ -115,7 +107,6 @@ test("nothing on the page can change a Facade email or Facade phone, and browsin
 
   await page.goto(`/clients/${CLIENT_IDS.nuSunn}/config`);
   await expect(field(page, "Facade email")).toContainText("info@nusunn.example");
-  // A Facade email that forwards nowhere says so (review of #53).
   await expect(field(page, "Facade email")).toContainText("Forwards to none yet");
   await page.goto(`/clients/${CLIENT_IDS.trake}/config`);
   await expect(field(page, "Own phone")).toContainText("None yet");

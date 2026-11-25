@@ -1,5 +1,3 @@
-// #31: Unassigned in the agency view. Messages from CallSling companies no Client is linked to, and
-// deliveries the app couldn't read, wait here with the same table and details as a Client's view.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,
@@ -11,12 +9,11 @@ import {
 } from "./fake-backend";
 import { leadRows, screenshots } from "./helpers";
 
-// Calls with a recording, as most real ones have.
 const call = (id: number, company: [string, number], campaign: [string, number]) =>
   fakeCall(id, company, campaign, { recording_url: `https://callsling.com/recording-${id}` });
 
 // Flying Cow is linked; Drainiacz is in the table but its link is taken off below; "Someone new"
-// isn't in the table at all; and a text the app can't read yet (#25).
+// isn't in the table at all; and a text the app can't read yet.
 const linked = fakeDelivery("cow", call(1, ...FLYING_COW_CALLSLING), "2026-10-17T15:31:20Z");
 const unlinked = fakeDelivery(
   "drainiacz",
@@ -42,8 +39,6 @@ const shot = screenshots(31);
 const navLink = (page: Page, name: string) =>
   page.locator("nav").getByRole("link", { name: new RegExp(`^${name}`) });
 
-// The count beside a page's link in the agency navigation, and how it is coloured. A plain count
-// on a page that isn't open looks like any other; Clients' count is the plain one to compare with.
 const badge = (link: Locator) => link.locator("span").last();
 const background = (badge: Locator) =>
   badge.evaluate((element) => getComputedStyle(element).backgroundColor);
@@ -72,7 +67,6 @@ test("Unassigned lists unlinked and unknown companies' Messages and unread deliv
   await expect(rows.nth(1)).toContainText("New campaign");
   await expect(rows.nth(2)).toContainText("Couldn't read: Not a call");
   await expect(page.locator("tbody")).not.toContainText("+15550100301");
-  // Highlighted, on the Clients list and on its own page alike.
   expect(highlighted).not.toBe(await background(badge(navLink(page, "Clients"))));
   await expect(badge(unassigned)).toHaveText("3");
   expect(await background(badge(unassigned))).toBe(highlighted);
@@ -85,7 +79,6 @@ test("Unassigned lists unlinked and unknown companies' Messages and unread deliv
   await rows.nth(2).click();
   await expect(page.locator("aside")).toContainText("Couldn't read this delivery");
   await expect(page.locator("aside")).toContainText("sms.body");
-  // The unread row spans the same columns as the header, so its time sits under "When".
   const widths = await page.locator("table").evaluate((table) => ({
     header: table.querySelectorAll("thead th").length,
     row: [...table.querySelectorAll("tbody tr:last-child td")].reduce(

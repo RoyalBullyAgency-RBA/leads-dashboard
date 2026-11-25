@@ -1,14 +1,9 @@
-// #56, #115: the Global page, where the Global recipients are set, and what each Client's config
-// page shows from it. The fake backend seeds Michael from the Global forward the server read found
-// (#122) and logs each change as the database's trigger does (*_global_recipients.sql). The
-// settings are made-up samples; the real ones live only in the database (#52, story 27).
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { CLIENT_IDS, signedInWith, type FakeGlobalSettings } from "./fake-backend";
 import { screenshots } from "./helpers";
 
 const shot = screenshots(115);
 
-// The fake backend stamps each change at noon Central on 4 Nov (E2E_CHANGED_AT).
 test.use({ timezoneId: "America/Chicago" });
 
 const GLOBAL: FakeGlobalSettings = {
@@ -24,7 +19,6 @@ const recipient = (page: Page, name: string) =>
   recipients(page).getByRole("listitem", { name, exact: true });
 const entries = (page: Page) => page.getByRole("region", { name: "History" }).getByRole("listitem");
 const addForm = (page: Page) => page.getByRole("form", { name: "Add a Global recipient" });
-// A Client's config page lists the Global recipients under its Recipients (#116).
 const clientFromGlobal = (page: Page) =>
   page.getByRole("region", { name: "Recipients" }).getByRole("list", { name: "From Global" });
 
@@ -97,7 +91,6 @@ test("adding a Global recipient, changing one's Channels and switching one off s
   await shot(page, "2-edited", recipients(page));
   await shot(page, "3-history", page.getByRole("region", { name: "History" }));
 
-  // Still the Global recipients' on every Client's page.
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
   const fromGlobal = clientFromGlobal(page);
   await expect(fromGlobal.getByRole("listitem", { name: "Sam" })).toContainText("call, text");
@@ -141,7 +134,6 @@ test("Flying Cow's config page shows the Global recipients from Global, changed 
   const backend = await signedInWith(page, [], { global_settings: [GLOBAL] });
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
 
-  // Only whether one is off for this Client is set on the Client's page (#116).
   const michael = clientFromGlobal(page).getByRole("listitem", { name: "Michael" });
   await expect(michael).toContainText("email copies@agency.example");
   await expect(michael).toContainText("every Channel");

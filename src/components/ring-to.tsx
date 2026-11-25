@@ -1,8 +1,3 @@
-// Where a Facade phone rings, typed on its Client's config page (#113, spec #102 stories 29-31),
-// since CallSling's API can't tell us. Beside it, how it compares with the Client's Own phones:
-// it matches one, it is marked when it differs, or it is "not set". Saving it empty clears it. The
-// database logs each change in the Client's History, and its 5-minute check puts a ring-to that
-// differs on Health.
 import { useState, type FormEvent } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { useSetRingTo } from "@/hooks/use-client-writes";
@@ -20,9 +15,7 @@ const SECONDARY =
 export function RingToNumber({ phone }: { phone: Contact }) {
   const ringTo = phone.ringTo!;
   const [editing, setEditing] = useState(false);
-  // What the editor opened with, the number saved then, and what is typed. A refresh may bring
-  // another session's change while the editor is closed or open, so both are taken when it opens
-  // (review of #152, F2).
+  // Taken when the editor opens: a refresh may bring another session's change.
   const [opened, setOpened] = useState("");
   const [value, setValue] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
@@ -30,8 +23,7 @@ export function RingToNumber({ phone }: { phone: Contact }) {
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    // Nothing typed over what it opened with, or the number saved now: nothing to write, so a
-    // refresh that came while it was open isn't overwritten with the older number.
+    // Unedited, so a newer number isn't overwritten with the older one.
     if (value.trim() === opened.trim() || value.trim() === (ringTo.value ?? ""))
       return setEditing(false);
     const refused = ringToProblem(value);
@@ -110,8 +102,6 @@ export function RingToNumber({ phone }: { phone: Contact }) {
   );
 }
 
-// A ring-to that differs is marked, so a wrong forward is caught without opening CallSling (#102,
-// story 30).
 function RingToCheck({ check }: { check: RingTo["check"] }) {
   return (
     <span

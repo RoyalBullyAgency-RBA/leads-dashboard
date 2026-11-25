@@ -1,7 +1,4 @@
-// Health's "Check now" (#100, spec #95): the Health page's button calls this to run the checks on
-// the spot. Only staff can call it (#241): the
-// gateway's JWT check also passes the project's public key, so the handler checks the caller
-// itself. No call data is kept.
+// The gateway's JWT check also passes the project's public key, so the handler checks the caller.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { callCallSling, probeRelay, readRelay } from "../_shared/callsling-api.ts";
 import { API_KEY_SECRET, SIGNATURE_KEY_SECRET, readSecret } from "../_shared/callsling-keys.ts";
@@ -42,7 +39,6 @@ Deno.serve((request) =>
       const relay = readRelay(read);
       if ("missing" in relay) return { missing: relay.missing };
       const apiKey = readSecret(read, API_KEY_SECRET);
-      // A request that hangs ends as our server not answering.
       const fetch: typeof globalThis.fetch = (url, init) =>
         globalThis.fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
       return {

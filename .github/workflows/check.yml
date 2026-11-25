@@ -1,6 +1,3 @@
-# Every push to main (ours and Lovable's) and every pull request runs the repo's own checks: the
-# typecheck, lint, unit tests, the migrations on a throwaway Postgres, and the browser tests against
-# the fake backend. Added after the #27 retro (2026-10-18), when nothing ran them automatically.
 name: Check
 
 on:

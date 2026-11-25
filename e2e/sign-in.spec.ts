@@ -1,6 +1,3 @@
-// #241: the entry page has no sign-up. Staff sign in with a password or a link emailed to an
-// account that already exists; asking for a link never makes an account. Signed out here, so only
-// the sign-in requests are answered.
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { screenshots } from "./helpers";
 
@@ -72,8 +69,6 @@ test("a link asked for an email with no account says to ask staff", async ({ pag
   );
 });
 
-// Review 1 F3: with sign-up closed, Auth sends an account whose invite was never accepted through
-// sign-up and refuses it, so the page points to the invite rather than saying there's no account.
 test("a link asked for an invite never accepted points to the invite", async ({ page }) => {
   await signedOut(page, {
     status: 422,

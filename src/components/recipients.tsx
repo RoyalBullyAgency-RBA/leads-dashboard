@@ -1,8 +1,3 @@
-// The recipients (#115, #116): who gets a Client's Messages, and the Global recipients, who get
-// every Client's. The Global page adds the Global recipients, changes them and switches them on or
-// off; none is removed, since switching one off keeps their settings. A Client's config page adds,
-// changes, switches and removes the Client's own, and lists every Global recipient "from Global"
-// with one switch: off for this Client. The database logs each change in History.
 import { useState, type FormEvent } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import {
@@ -32,7 +27,6 @@ const SECONDARY =
 const LINK =
   "text-xs font-medium text-zinc-700 underline-offset-2 hover:underline disabled:opacity-40";
 
-// As the Global page shows them: each one changed or switched in place, and another added.
 export function GlobalRecipients({ recipients }: { recipients: RecipientRow[] }) {
   return (
     <div className="space-y-3">
@@ -50,8 +44,6 @@ export function GlobalRecipients({ recipients }: { recipients: RecipientRow[] })
   );
 }
 
-// As a Client's config page shows them: its own, changed in place and removable, another added,
-// then every Global recipient with its switch for this Client.
 export function ClientRecipients({
   clientId,
   view,
@@ -95,7 +87,6 @@ export function ClientRecipients({
   );
 }
 
-// `offLabel` shows the recipient off for another reason, such as off for this Client alone.
 function Summary({
   recipient: r,
   offLabel,
@@ -149,7 +140,6 @@ function FromGlobal({
   return (
     <li aria-label={r.name}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {/* Off here wins over Global's own switch, so one state shows. */}
         <Summary recipient={r} offLabel={offHere ? "Off for this Client" : undefined} />
         <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-600">from Global</span>
         <button
@@ -268,8 +258,6 @@ function AddRecipient({ clientId, label }: { clientId: string | null; label: str
   );
 }
 
-// A recipient's name, how they are reached with the address or number, and Channels, checked for
-// shape before it is saved. A refused save says why under the form.
 function RecipientForm({
   label,
   initial,

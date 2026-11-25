@@ -24,7 +24,6 @@ function setup(key: string | null = KEY) {
   return { stored, refusals, send: (request: Request) => handleCallSlingWebhook(request, deps) };
 }
 
-// Signed the way CallSling's guide shows: HMAC-SHA256 of the raw body, hex.
 function post(
   body: string,
   {

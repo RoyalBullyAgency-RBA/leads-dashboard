@@ -1,16 +1,3 @@
-// A Client's contacts (#52, #53): its Facade emails with where each forwards today, its Own email,
-// its Facade phones and its Own phone, each marked ours or theirs and tagged with where it came
-// from, and what it gets from Global (#56): the settings that apply to every Client. The Facade
-// emails and their forwards, and the Global forward, are read from cPanel on our servers by
-// Claude's data step (#122), which writes them straight to the database. Own email and Own phone
-// start empty and are edited on the config page (#108); where they are first filled from is to be
-// discussed (2026-10-29). Every change to a Client's config is in its History, which the
-// database writes (#108). The Client's config in the app takes over from here (#102). See
-// supabase/migrations/*_client_contacts.sql, *_global_settings.sql, *_contacts_from_server_read.sql
-// and *_config_history.sql. Facade phones aren't read from our servers (#110): they are every
-// tracking number CallSling's API lists for the Client's CallSling companies, active or inactive,
-// so they mirror CallSling. Where each one rings is typed on the config page (#113), since
-// CallSling's API can't tell us, and checked against the Client's Own phones.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { readAll } from "@/lib/read-all";
@@ -19,7 +6,7 @@ import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
 import { trackingNumbersOf } from "@/lib/messages";
 import type { SeenNumber } from "@/lib/routing";
 
-// Untyped: the generated Database types aren't kept in step with the migrations.
+// The generated Database types aren't kept in step with the migrations.
 const db = () => supabase as unknown as SupabaseClient;
 
 export type ContactKind = "facade_email" | "own_email" | "facade_phone" | "own_phone";
@@ -27,37 +14,28 @@ export type ContactKind = "facade_email" | "own_email" | "facade_phone" | "own_p
 export type ContactRow = {
   id: string;
   client_id: string;
-  // Facade phones come from CallSling, never from the server read.
   kind: Exclude<ContactKind, "facade_phone">;
   value: string;
   forwards_to: string[];
   status: "confirmed" | "unconfirmed";
-  // Where the row came from and the day: the server read, or typed in the app.
   origin: "server read" | "app";
   origin_date: string;
 };
 
-// The fields the config page edits (#108); the others are read from our servers or CallSling.
 export type OwnKind = "own_email" | "own_phone";
 const OWN_KINDS: ContactKind[] = ["own_email", "own_phone"];
 
 export type Contact = {
-  // A contact in a field edited here, which changing or removing it needs.
   id?: string;
   value: string;
   forwardsTo: string[];
   unconfirmed: boolean;
-  // A Facade phone's place in CallSling; only Facade phones have one.
   callsling?: CallSlingPlace;
-  // Where a Facade phone rings; only Facade phones the database has as this Client's have one.
   ringTo?: RingTo;
 };
 
-// A Facade phone with where it rings, typed on the config page (#113), as the database's
-// facade_phone_ring_tos_by_client gives it (supabase/migrations/*_facade_phone_ring_to.sql): each
-// number the numbers table has, with the Client its company is linked to now. That view is the
-// one place a ring-to's Client is decided; History and Health read it too (review of #152). Null
-// is not set, a cleared one included.
+// The database's view decides which Client a ring-to belongs to; History and Health read the same
+// view.
 export type RingToRow = {
   tracking_number_id: string;
   client_id: string;
@@ -65,14 +43,9 @@ export type RingToRow = {
   ring_to: string | null;
 };
 
-// Where a Facade phone rings, and how that compares with the Client's Own phones (#102, story 30).
 export type RingTo = { value: string | null; check: "matches" | "differs" | "not set" };
 
-// Where a Facade phone sits in CallSling (#110): its campaign and company, and whether it still
-// rings. A number seen only in a delivery isn't listed, and has no status until CallSling's daily
-// read lists it; a listed one has none only if CallSling gave none.
-// Campaign and company are kept by ID, since two of them can share a name (Art Electric & HVAC's
-// companies do).
+// By ID: two campaigns or companies can share a name.
 type Named = { id: string; name: string };
 
 export type CallSlingPlace = {
@@ -86,43 +59,28 @@ export type CallSlingPlace = {
 export type ContactField = {
   kind: ContactKind;
   label: string;
-  // Royal Bully's (a Facade) or the Client's own.
   ownership: "ours" | "theirs";
-  // Added, changed and removed on the config page: Own email and Own phone (#108).
   editable: boolean;
-  // Where the values came from: "Server read, 29 Oct", "CallSling" for the phones, or "Edited
-  // here" for a field the page edits. null is nothing read for the field yet.
   origin: string | null;
-  // What the field says with no contacts: "No CallSling" for the phones of a Client with no
-  // CallSling company, else "None yet".
   empty: "None yet" | "No CallSling";
   contacts: Contact[];
 };
 
-// The day of the server read: "29 Oct". null is nothing read yet, for any Client.
 export type AsOf = { date: string; label: string };
 
-// The one row of Global settings, read from our servers with the contacts.
 export type GlobalRow = {
   forward_to: string[];
   origin: "server read";
   origin_date: string;
 };
 
-// What applies to every Client. The global forward is set on each Facade on our server today, so
-// the app shows it but doesn't send it. There is no spam check yet: no Message is filtered.
 export type GlobalSettings = {
-  // null is Global not read yet.
   asOf: AsOf | null;
-  // "Server read, 29 Oct", or null before the read.
   origin: string | null;
-  // Empty is "none yet".
   forwardTo: string[];
   spamCheck: "not yet";
 };
 
-// What a page says about the read it shows: "Read from our servers on 29 Oct.", or "None yet."
-// before any row is filled in, since filling each Client's facts is its own effort (#130).
 export function readFrom(asOf: AsOf | null): string {
   return asOf ? `Read from our servers on ${asOf.label}.` : "None yet.";
 }
@@ -130,7 +88,6 @@ export function readFrom(asOf: AsOf | null): string {
 export type ClientContactView = {
   asOf: AsOf | null;
   fields: ContactField[];
-  // The same for every Client until per-Client exceptions exist (#52).
   fromGlobal: GlobalSettings;
 };
 
@@ -164,27 +121,21 @@ export function clientContacts({
   rows: ContactRow[];
   clientId: string;
   global: GlobalRow | null;
-  // Every CallSling company with its link; the stored API rows, whose tracking numbers and
-  // campaigns are read; the numbers table, which gives routing each number's company; and every
-  // number routing has seen in a delivery.
   companies: CallSlingCompany[];
   apiRows: StoredApiRow[];
   numbers: CallSlingNumber[];
   seenNumbers: SeenNumber[];
-  // Every Facade phone the database gives a Client, with where it rings.
   ringTos: RingToRow[];
 }): ClientContactView {
   const clientRows = rows.filter((r) => r.client_id === clientId);
   const linked = new Map(
     companies.filter((c) => c.client_id === clientId).map((c) => [c.company_id, c]),
   );
-  // A field's values and where they came from, taken from the same place.
   const valuesOf = (kind: ContactKind): Pick<ContactField, "contacts" | "origin"> => {
     if (kind === "facade_phone") {
       const ownPhones = clientRows.filter((r) => r.kind === "own_phone").map((r) => r.value);
-      // Where a number rings is shown, and can be typed, only where the database has it as this
-      // Client's, so the page, History and Health never put it at different Clients (review of
-      // #152, F1, F3 and F4). A number the numbers table doesn't have yet has none until it does.
+      // Only where the database has the number as this Client's, so the page, History and Health
+      // agree.
       const ringToOf = new Map(
         ringTos.filter((r) => r.client_id === clientId).map((r) => [r.tracking_number_id, r]),
       );
@@ -217,8 +168,6 @@ export function clientContacts({
     };
   };
   return {
-    // A read replaces every row at once, so the newest date is the read the page shows. What was
-    // typed in the app isn't a read.
     asOf: newestDate(rows.filter((r) => r.origin === "server read")),
     fields: FIELDS.map((field) => {
       const { contacts, origin } = valuesOf(field.kind);
@@ -227,8 +176,6 @@ export function clientContacts({
         editable: OWN_KINDS.includes(field.kind),
         origin,
         empty: field.kind === "facade_phone" && linked.size === 0 ? "No CallSling" : "None yet",
-        // The table keeps no order, so they're listed by value, and phones under their campaign
-        // and company first.
         contacts: contacts.sort(
           (a, b) =>
             byName(a.callsling?.campaign, b.callsling?.campaign) ||
@@ -241,17 +188,11 @@ export function clientContacts({
   };
 }
 
-// By name, then ID, so two of one name stay apart; none first.
 function byName(a: Named | null | undefined, b: Named | null | undefined): number {
   return (a?.name ?? "").localeCompare(b?.name ?? "") || (a?.id ?? "").localeCompare(b?.id ?? "");
 }
 
-// The Client's Facade phones: each tracking number CallSling's API lists, whose company is one of
-// the Client's, so a number belongs to one Client at most. Its company is followed as routing
-// follows an API call's (src/lib/routing.ts): the numbers table's, else the one CallSling lists.
-// A number seen in a delivery but not yet in the API rows is listed too, by the numbers table's
-// company if it has one, else its newest call's. A webhook call is routed by the company its own
-// delivery names, so if CallSling moves a number, its earlier calls stay with their Client.
+// A number's company is the numbers table's, else the one CallSling lists, as routing follows it.
 function facadePhones(
   linked: Map<string, CallSlingCompany>,
   apiRows: StoredApiRow[],
@@ -280,8 +221,6 @@ function facadePhones(
     const companyId = companyOfNumber.get(n.trackingNumberId) ?? n.companyId;
     const company = linked.get(companyId);
     if (!company) return [];
-    // The campaign routing found with the calls, unless the numbers table moved it to another
-    // company, whose own campaign is shown then.
     const campaign =
       companyId === n.companyId
         ? n.campaignId && n.campaignName && { id: n.campaignId, name: n.campaignName }
@@ -304,7 +243,7 @@ function phone(value: string, callsling: CallSlingPlace): Contact {
   return { value, forwardsTo: [], unconfirmed: false, callsling };
 }
 
-// The newest day among the rows, or null for none. ISO dates sort as text.
+// ISO dates sort as text.
 function newestDate(rows: ContactRow[]): AsOf | null {
   const newest = rows.reduce<string | null>(
     (best, r) => (!best || r.origin_date > best ? r.origin_date : best),
@@ -317,21 +256,17 @@ function asOf(date: string): AsOf {
   return { date, label: dayMonth(date) };
 }
 
-// The tag beside a value read from our servers: "Server read, 29 Oct".
 function serverRead(read: AsOf): string {
   return `Server read, ${read.label}`;
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-// "2026-10-29" reads "29 Oct". A calendar date, so no time zone.
 function dayMonth(date: string): string {
   const [, month, day] = date.split("-").map(Number);
   return `${day} ${MONTHS[(month ?? 1) - 1]}`;
 }
 
-// Why an Own email or Own phone can't be saved as typed, or null if it can. `others` is the
-// field's contacts; `changing` is the one being changed, which may keep its value.
 export function ownContactProblem(
   kind: OwnKind,
   value: string,
@@ -343,7 +278,6 @@ export function ownContactProblem(
   if (!typed) return email ? "Type an email address." : "Type a phone number.";
   if (email && !isEmailAddress(typed)) return "That isn't an email address.";
   if (!email && digits(typed).length < 10) return "A phone number needs at least 10 digits.";
-  // Emails ignoring case, numbers by their digits, as the ring-to check compares them (#102).
   const key = (v: string) => (email ? v.trim().toLowerCase() : digits(v));
   const taken = others.some((c) => c.id !== changing && key(c.value) === key(typed));
   return taken ? `${email ? "Own email" : "Own phone"} already has ${typed}.` : null;
@@ -353,39 +287,28 @@ export function digits(value: string): string {
   return value.replace(/\D/g, "");
 }
 
-// A phone number's digits without the US country code, so "+1 214 555 0100", as CallSling writes
-// numbers, is "(214) 555-0100" as staff type it. The database's check compares the same way
-// (public.phone_digits, *_facade_phone_ring_to.sql).
+// The database's public.phone_digits compares the same way.
 function nationalDigits(value: string): string {
   return digits(value).replace(/^1(\d{10})$/, "$1");
 }
 
-// A ring-to number against the Client's Own phones, by digits only (#102): it matches one of
-// them, differs from every one (a Client with no Own phone yet has none to match), or isn't set.
 export function ringToCheck(ringTo: string | null, ownPhones: string[]): RingTo["check"] {
   if (ringTo === null) return "not set";
   const ringing = nationalDigits(ringTo);
   return ownPhones.some((p) => nationalDigits(p) === ringing) ? "matches" : "differs";
 }
 
-// Why a ring-to number can't be saved as typed, or null if it can: a phone number, as an Own phone
-// is. Empty clears it.
 export function ringToProblem(value: string): string | null {
   const typed = value.trim();
   return typed && digits(typed).length < 10 ? "A phone number needs at least 10 digits." : null;
 }
 
-// A Client's domains (#111, spec #102 stories 8, 40-43), edited on its config page: each one's
-// role, who owns it, who controls its DNS and where its mail is hosted, so staff know who to ask
-// before changing one. A domain belongs to one Client. See *_client_domains.sql.
 export type DomainRole = "client_site" | "facade_domain" | "both";
-// Royal Bully, the Client, or another company, named; null is not known yet.
 export type DomainParty = "royal_bully" | "client" | "other";
 
 export type DomainRow = {
   id: string;
   client_id: string;
-  // Lowercase, as the database keeps it: "flyingcow.example".
   name: string;
   role: DomainRole;
   owner: DomainParty | null;
@@ -399,12 +322,8 @@ export type DomainRow = {
 export type DomainView = {
   row: DomainRow;
   name: string;
-  // "Client site", "Facade domain" or "Client site and Facade domain".
   role: string;
-  // Mail to any address at a Facade domain is kept (#102, story 37), so it is always on for one,
-  // and a domain that is only a Client site has none.
   catchAll: "on" | null;
-  // "Royal Bully", "the Client", the company named, or "None yet".
   owner: string;
   dnsControl: string;
   mailHost: string;
@@ -416,7 +335,6 @@ export const DOMAIN_ROLES: Record<DomainRole, string> = {
   both: "Client site and Facade domain",
 };
 
-// The Client's domains by name, and its Client sites: the domains with a Client-site role.
 export function clientDomains(
   rows: DomainRow[],
   clientId: string,
@@ -439,8 +357,7 @@ export function clientDomains(
   };
 }
 
-// "Royal Bully", "the Client" and "none yet", whatever the case or spacing, as the database
-// refuses them for another company.
+// As the database refuses them.
 function isFixedChoice(company: string): boolean {
   return ["royal bully", "the client", "none yet"].includes(
     company.trim().replace(/\s+/g, " ").toLowerCase(),
@@ -454,10 +371,8 @@ function partyLabel(party: DomainParty | null, company: string | null): string {
   return "None yet";
 }
 
-// What the config page writes for a domain: everything but its Client and id.
 export type DomainInput = Omit<DomainRow, "id" | "client_id">;
 
-// A new domain: a Client site, with nobody known yet.
 export const EMPTY_DOMAIN: DomainInput = {
   name: "",
   role: "client_site",
@@ -469,8 +384,6 @@ export const EMPTY_DOMAIN: DomainInput = {
   mail_company: null,
 };
 
-// The name as the database keeps it: lowercase, with no scheme, path or trailing dot, so
-// "https://FlyingCow.example/" is "flyingcow.example".
 export function domainName(typed: string): string {
   return typed
     .trim()
@@ -483,8 +396,6 @@ export function domainName(typed: string): string {
 // The same pattern the database checks.
 const DOMAIN = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]([a-z0-9-]*[a-z0-9])?$/;
 
-// Each "who" of a domain: its column, the column naming another company, what the page asks, and
-// what that company does.
 export const DOMAIN_PARTIES = [
   { party: "owner", company: "owner_company", question: "Who owns it", what: "owns it" },
   {
@@ -501,9 +412,6 @@ export const DOMAIN_PARTIES = [
   },
 ] as const;
 
-// Why a domain can't be saved as typed, or null if it can. A name is the Client's alone (#102,
-// story 43), so one another Client has is refused naming it. `rows` is every Client's domains;
-// `changing` is the one being changed, which may keep its name.
 export function domainProblem(
   input: DomainInput,
   rows: DomainRow[],
@@ -523,33 +431,27 @@ export function domainProblem(
     ({ party, company }) => input[party] === "other" && !input[company]?.trim(),
   );
   if (unnamed) return `Name the company that ${unnamed.what}.`;
-  // History says another company by its name, so it can't read as a fixed choice (review 1, F1).
+  // History names another company, so it mustn't read as a fixed choice.
   const fixed = DOMAIN_PARTIES.map(({ party, company }) =>
     input[party] === "other" ? input[company]!.trim() : "",
   ).find((company) => isFixedChoice(company));
   return fixed ? `${fixed} is one of the choices: pick it instead of Another company.` : null;
 }
 
-// One @ with a dot after it, and no spaces, as the database checks a recipient's (#115).
+// As the database checks it.
 export function isEmailAddress(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
-// One entry of a Client's History, or Global's, as the database's triggers write it
-// (supabase/migrations/*_config_history.sql, *_global_recipients.sql).
 export type ConfigChangeRow = {
   id: number;
-  // null is Global's (#115).
   client_id: string | null;
   table_name: string;
   row_id: string | null;
-  // A column, or a contact's kind; none for a server read.
   field: string | null;
   change: "added" | "changed" | "removed" | "server read";
   before: string | null;
-  // A server read's is the day it read.
   after: string | null;
-  // The signed-in user's email; null for a change made outside the app.
   changed_by: string | null;
   changed_at: string;
 };
@@ -558,11 +460,9 @@ export type HistoryEntry = {
   id: number;
   at: string;
   who: string | null;
-  // "Own email changed from a to b".
   what: string;
 };
 
-// What each logged field is called: a contact's kind as its field is, and the rest.
 const FIELD_LABELS: Record<string, string> = {
   ...Object.fromEntries(FIELDS.map((f) => [f.kind, f.label])),
   forwards_to: "Facade email forwarding",
@@ -583,7 +483,6 @@ const FIELD_LABELS: Record<string, string> = {
   jobs_intake: "How Jobs come in",
   jobs_access: "Our access to the Jobs CRM",
 };
-// A field another table logs under a name already taken above, by table and field.
 const TABLE_FIELD_LABELS: Record<string, string> = {
   "recipients.recipient": "Recipient",
   "recipients.name": "Recipient name",
@@ -594,8 +493,6 @@ const TABLE_FIELD_LABELS: Record<string, string> = {
   "global_recipients_off.from_global": "From Global",
 };
 
-// A Client's History, or Global's for null, newest first; two entries of one moment in the order
-// they were written.
 export function configHistory(rows: ConfigChangeRow[], clientId: string | null): HistoryEntry[] {
   return rows
     .filter((r) => r.client_id === clientId)
@@ -607,9 +504,8 @@ function changeText({ table_name, field, change, before, after }: ConfigChangeRo
   if (change === "server read") return `Read from our servers, ${dayMonth(after ?? "")}`;
   if (table_name === "clients" && field === "name" && change === "added")
     return `Added as a Client named ${after}`;
-  // The database logs a key as "set" or "removed", never the key itself (#118).
+  // The database logs a key as set or removed, never the key.
   if (field === "jobs_crm_key") return `Jobs CRM key ${change === "removed" ? "removed" : "set"}`;
-  // The database logs whether a Client is active as "active" or "inactive" (#109).
   if (table_name === "clients" && field === "active")
     return after === "inactive" ? "Marked inactive" : "Marked active";
   const label =
@@ -621,8 +517,6 @@ function changeText({ table_name, field, change, before, after }: ConfigChangeRo
   return `${label} changed from ${before} to ${after}`;
 }
 
-// Every Client's contacts, a page at a time: a Facade phone's ring-to is checked against its
-// Client's Own phones among them (#113).
 export function listClientContacts(): Promise<ContactRow[]> {
   return readAll<ContactRow>(
     "client_contacts",
@@ -631,8 +525,6 @@ export function listClientContacts(): Promise<ContactRow[]> {
   );
 }
 
-// The database fills in the rest: typed in the app, today, confirmed. Its trigger logs each
-// change in the Client's History.
 export async function addOwnContact(input: { clientId: string; kind: OwnKind; value: string }) {
   const { error } = await db()
     .from("client_contacts")
@@ -653,10 +545,6 @@ export async function removeOwnContact(id: string) {
   if (error) throw error;
 }
 
-// Every Client's domains, since a name is checked against all of them (#111). The database returns
-// at most 1000 rows per request (review 1, F2), so they're read a page at a time, each page the
-// domains after the last id read: a domain removed meanwhile can't make the read skip one it
-// hasn't reached, as a page by position would (review 2, F4).
 export async function listClientDomains(): Promise<DomainRow[]> {
   const page = 1000;
   const all: DomainRow[] = [];
@@ -678,8 +566,6 @@ export async function listClientDomains(): Promise<DomainRow[]> {
   }
 }
 
-// The name as the database keeps it, and no company for a "who" that isn't another company. Its
-// trigger logs each change in the Client's History.
 function domainColumns(input: DomainInput): DomainInput {
   const columns: DomainInput = { ...EMPTY_DOMAIN, name: domainName(input.name), role: input.role };
   for (const { party, company } of DOMAIN_PARTIES) {
@@ -709,9 +595,7 @@ export async function removeDomain(id: string) {
   if (error) throw error;
 }
 
-// A Client's History, or Global's for null (#115), newest first (#108), a page at a time like the
-// deliveries: the database returns at most 1000 rows per request. An entry logged mid-read shifts
-// the pages down, so a row can come back twice; keyed by id, it is kept once.
+// An entry logged mid-read shifts the pages, so a row can come back twice.
 export async function listConfigChanges(clientId: string | null): Promise<ConfigChangeRow[]> {
   const page = 1000;
   const all = new Map<number, ConfigChangeRow>();
@@ -734,8 +618,6 @@ export async function listConfigChanges(clientId: string | null): Promise<Config
   }
 }
 
-// Every Facade phone the database gives a Client, a page at a time: the view lists each one,
-// with a ring-to or not, so it passes the database's 1000 rows long before the ring-to numbers do.
 export function listRingTos(): Promise<RingToRow[]> {
   return readAll<RingToRow>(
     "facade_phone_ring_tos_by_client",
@@ -744,8 +626,6 @@ export function listRingTos(): Promise<RingToRow[]> {
   );
 }
 
-// Sets or clears where a Facade phone rings. The row names only the number: the database's
-// trigger logs each change in the History of the Client the number is at then.
 export async function setRingTo(input: { trackingNumberId: string; ringTo: string }) {
   const { error } = await db()
     .from("facade_phone_ring_tos")
@@ -756,7 +636,6 @@ export async function setRingTo(input: { trackingNumberId: string; ringTo: strin
   if (error) throw error;
 }
 
-// The one row, or null before Global is read.
 export async function getGlobalSettings(): Promise<GlobalRow | null> {
   const { data, error } = await db()
     .from("global_settings")

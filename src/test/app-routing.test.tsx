@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { routeTree } from "@/routeTree.gen";
 
-// The signed-in user's session, and the accounts on the staff list by id (#241).
 const auth = vi.hoisted(() => ({ session: null as object | null, staff: ["staff-user"] }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -71,7 +70,7 @@ describe("App routing", () => {
     expect(page?.context).toMatchObject({ session: auth.session, staff: true });
   });
 
-  it("lets an account not on the staff list in as not staff, so its page says so (#241)", async () => {
+  it("lets an account not on the staff list in as not staff, so its page says so", async () => {
     auth.session = { user: { id: "other-user", email: "stranger@example.com", user_metadata: {} } };
     const router = routerAt("/clients");
 

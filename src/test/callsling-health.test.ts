@@ -12,7 +12,6 @@ const KEY = "CS-ABCDEFGHIJKLMNOP12";
 const SECRET = "relay-secret-0123456789abcdef";
 const secrets = [KEY, SECRET];
 
-// Each chain row's status, in chain order.
 function statuses(check: ChainCheck) {
   return Object.fromEntries(chainResults(check, secrets).map((r) => [r.key, r.status]));
 }
@@ -150,7 +149,6 @@ describe("the chain from the app to CallSling", () => {
       { kind: "no-api-key", reason: "No API key set in Lovable yet (secret CALLSLING_API_KEY)" },
       secrets,
     );
-    // Nothing was sent, so our server, the relay secret and the allowlist keep their last result.
     expect(results.map((r) => [r.key, r.status])).toEqual([
       ["api-key", "failed"],
       ["rate-limit", "not-reached"],
@@ -198,7 +196,6 @@ describe("the chain from the app to CallSling", () => {
 });
 
 describe("Check now's relay probe", () => {
-  // One formatter for a relay failure (#159): the probe's failed row reads as the full chain's.
   it.each([
     { kind: "refused", status: 401, reason: "Wrong relay secret" },
     { kind: "no-relay", reason: "Our server didn't answer: timed out" },

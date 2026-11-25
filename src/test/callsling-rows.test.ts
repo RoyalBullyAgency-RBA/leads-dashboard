@@ -9,7 +9,6 @@ import {
 } from "../../supabase/functions/_shared/callsling-rows";
 import { parse } from "../../supabase/functions/_shared/callsling-api";
 
-// Pages in the shape of the history copy's (#65), with made-up rows.
 function page(list: string, rows: unknown[]) {
   return JSON.stringify({
     status: "success",
@@ -75,7 +74,7 @@ describe("rowsOfPage", () => {
   });
 
   it("keeps a NUL character in the body, and puts U+FFFD in its place in the payload", () => {
-    // Postgres's jsonb can't hold a NUL; one text of the history copy has one.
+    // Postgres's jsonb can't hold a NUL.
     const read = rowsOfPage({
       endpoint: "all-text",
       page: parse(page("text", [{ text_id: "9", text_body: "Sandman\u0000" }])),
@@ -120,8 +119,6 @@ describe("rowsOfPage", () => {
 });
 
 describe("loading the history copy", () => {
-  // Stores as store_callsling_api_rows does, for one feed: a row the same read already holds isn't
-  // stored again.
   function fakeStore() {
     const stored: ApiRow[] = [];
     const same = (a: ApiRow, b: ApiRow) =>
@@ -148,7 +145,6 @@ describe("loading the history copy", () => {
       },
       body: JSON.stringify(body),
     });
-  // "user-token" is a staff member's; "outsider-token" an account not on the staff list (#241).
   const whoIs = async (token: string) =>
     token === "user-token"
       ? { email: "stefan@example.com", staff: true }

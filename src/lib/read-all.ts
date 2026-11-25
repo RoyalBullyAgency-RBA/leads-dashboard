@@ -1,8 +1,5 @@
-// Every row of a table or view, a page at a time: the database answers a read with 1000 rows at
-// most, however many it asks for (review 4 of #152, F5). Each page is the rows after the last one
-// read, by a unique column, so a row removed between two pages can't make the read skip one it
-// hasn't reached, as a page by position would (#111's review 2, F4). `where` keeps only the rows
-// whose columns equal the values given, such as one Client's.
+// The database answers at most 1000 rows a request. Paged by key, not offset: a row removed
+// mid-read would make an offset skip one.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 

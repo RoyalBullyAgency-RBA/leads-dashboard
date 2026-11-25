@@ -1,30 +1,15 @@
-// Adding someone to the staff list from the Staff page (#241). A staff member gives an email, and
-// optionally a password to hand the person. An account that already has the email is added as it
-// is. Otherwise the account is created with that password, or, with none, invited by email: the
-// invite's link signs them in, and later they sign in with an emailed link. An account whose
-// invite was never accepted (its email unconfirmed) is invited again, since with sign-up closed it
-// has no other way in. Nobody else may add.
-// Plain Web APIs only, so the edge function and the tests share it.
 import { isRefusal, staffCaller, type WhoIs } from "./staff.ts";
 
 export type StaffAddDeps = {
   whoIs: WhoIs;
-  // Puts an existing account on the list by its email (public.add_staff()): whether it was new to
-  // the list and whether its email is confirmed, or null when no account has the email.
   addExisting: (
     email: string,
     addedBy: string | null,
   ) => Promise<{ added: boolean; confirmed: boolean } | null>;
-  // Creates the account, its email confirmed, with the password given.
   create: (email: string, password: string) => Promise<void>;
-  // Emails an invite whose link signs them in and lands at `redirectTo`, the app that sent it; for
-  // an account whose invite was never accepted, the same invite again.
   invite: (email: string, redirectTo: string | null) => Promise<void>;
 };
 
-// What happened: added (an existing account), already (on the list before), created (with the
-// password given), invited (by email) or reinvited (on the list, its invite never accepted, so
-// sent again).
 export type StaffAddOutcome = "added" | "already" | "created" | "invited" | "reinvited";
 
 export const MIN_PASSWORD = 8;

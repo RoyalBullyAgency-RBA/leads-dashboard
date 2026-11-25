@@ -1,7 +1,3 @@
-// Messages newest first, with the chosen one's details alongside (#23): everything CallSling sent,
-// in every version of the same call or text, labelled by feed (#68). A text shows what it said
-// (#70). Layout from the accepted prototype (round 3 of A).
-// A delivery the app couldn't read is listed and marked, never dropped.
 import {
   ExternalLink,
   FileQuestion,
@@ -27,7 +23,6 @@ type Row =
   | { kind: "message"; id: string; at: Date; message: Message }
   | { kind: "unread"; id: string; at: Date; delivery: UnreadDelivery };
 
-// Messages and unread deliveries as one list, newest first.
 function rowsFor(messages: Message[], unread: UnreadDelivery[]): Row[] {
   const rows: Row[] = [
     ...messages.map((message): Row => ({
@@ -48,12 +43,6 @@ function rowsFor(messages: Message[], unread: UnreadDelivery[]): Row[] {
 
 const NO_UNREAD: UnreadDelivery[] = [];
 
-// Give it a `key` per view, so a choice made in one view doesn't carry into the next. With
-// `sourceOf`, each Message's Source takes the tracking number's column (#32): a number with no
-// Source label shows as itself, and the details still give the number. `aside` sits where the
-// details go, below the list on a small screen, and gives way while a Message is open, so the
-// list keeps its width. `campaigns` false drops the Campaign column where the page names the one
-// campaign already.
 export function MessageList({
   messages,
   unread = NO_UNREAD,
@@ -75,7 +64,6 @@ export function MessageList({
       <div className="w-full min-w-0 flex-1">
         <MessageTable
           rows={rows}
-          // With the details open, the columns the details repeat make way for it.
           showCampaign={campaigns && !selected}
           showTracking={!selected && !sourceOf}
           sourceOf={sourceOf}
@@ -219,7 +207,6 @@ function UnreadCells({ delivery, span }: { delivery: UnreadDelivery; span: numbe
   );
 }
 
-// "Call · Outbound", "Text · Incoming".
 function whatOf(message: Message): string {
   const channel = message.channel === "text" ? "Text" : "Call";
   return message.direction ? `${channel} · ${message.direction}` : channel;
@@ -322,7 +309,6 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-// What a text said, as received; the dashboard has no way to answer it (#64, story 46).
 export function TextBody({ body, className }: { body: string | null; className?: string }) {
   return (
     <p
@@ -337,8 +323,6 @@ export function TextBody({ body, className }: { body: string | null; className?:
   );
 }
 
-// Every version of a call or text, the shown one first and then the rest, newest first, each named by its
-// feed and when it came (#68). The Client's view shows them under each call too (#51).
 export function VersionList({ message }: { message: Message }) {
   return (
     <div className="space-y-4">
@@ -360,8 +344,6 @@ export function versionLabel(version: Version): string {
   return `${FEED_LABEL[version.feed]} · ${how} ${formatCentral(version.at)}`;
 }
 
-// Everything CallSling sent, path by path, exactly as it came. The Client's view shows it under
-// each call too (#51).
 export function FieldList({ fields }: { fields: Field[] }) {
   return (
     <dl className="mt-2 divide-y divide-zinc-100 text-xs">

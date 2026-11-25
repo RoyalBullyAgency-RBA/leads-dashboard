@@ -1,6 +1,3 @@
-// The entry page: sign in with a password, or with a link emailed to you. Layout is the accepted
-// prototype, round 3 of variant A (prototype/first-pages at 3058578). There is no sign-up (#241):
-// staff add people on the Staff page, and only accounts on the staff list see anything.
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { CheckCircle2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -78,8 +75,6 @@ function EntryPage() {
   );
 }
 
-// One email box for both ways in: the password signs in on the spot, the link button emails a
-// link to an account that already exists, and never makes one.
 function SignInForm() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
@@ -187,12 +182,11 @@ function authErrorMessage(error: { code?: string | undefined; message: string })
   switch (error.code) {
     case "invalid_credentials":
       return "That email and password don't match an account.";
-    // An email with no account, when a link is asked for: no account is made.
+    // No account has this email.
     case "otp_disabled":
     case "user_not_found":
       return "There's no account with that email. Ask a Royal Bully staff member to add you.";
-    // An account whose invite was never accepted: with sign-up closed, Auth sends such an account
-    // through sign-up when a link is asked for, and refuses it (#241).
+    // With sign-up closed, Auth sends an unaccepted invite through sign-up and refuses it.
     case "signup_disabled":
       return "That email has an invite that hasn't been accepted yet. Open the link in your invite email, or ask a Royal Bully staff member to send it again from the Staff page.";
     case "over_email_send_rate_limit":

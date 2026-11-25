@@ -1,7 +1,3 @@
-// A Client's domains, edited on its config page (#111): each one's role, who owns it, who controls
-// its DNS and where its mail is hosted, so staff know who to ask before changing one, and catch-all
-// on for a Facade domain. Each can be changed or removed, and another added. A name another Client
-// has is refused naming that Client. The database logs each change in the Client's History.
 import { useState, type FormEvent } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { useAddDomain, useChangeDomain, useRemoveDomain } from "@/hooks/use-client-writes";
@@ -35,7 +31,6 @@ const PARTY_OPTIONS: [DomainParty | "", string][] = [
   ["other", "Another company"],
 ];
 
-// `rows` is every Client's domains, which a new name is checked against.
 export function ClientDomains({
   clientId,
   rows,
@@ -153,8 +148,6 @@ function Domain({
   );
 }
 
-// Adding a domain, or changing one: its name, role and each "who", with the company named when it
-// is another company's.
 function DomainForm({
   label,
   initial,

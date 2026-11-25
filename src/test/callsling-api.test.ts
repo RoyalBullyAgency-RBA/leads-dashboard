@@ -12,7 +12,6 @@ const apiKey = "CS-ABCDEFGHIJKLMNOP12";
 
 type Sent = { url: string; init: RequestInit };
 
-// A fake relay: records what the app sent, answers as told.
 function fakeRelay(answer: () => Response | Promise<Response>) {
   const sent: Sent[] = [];
   const fetch = async (url: string | URL | Request, init?: RequestInit) => {
@@ -42,7 +41,6 @@ describe("calling CallSling through the relay", () => {
     expect(headers.get("x-callsling-relay-secret")).toBe(relay.secret);
     expect(headers.get("authorizationtoken")).toBe(`Token api_key=${apiKey}`);
     expect(headers.get("content-type")).toBe("application/json");
-    // A redirect would carry the key and the secret to wherever it points.
     expect(sent[0]?.init.redirect).toBe("manual");
   });
 

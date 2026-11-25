@@ -1,12 +1,9 @@
-// #29: adding and renaming Clients on the agency Clients list, and each Client's config page.
-// Writes are checked against what the fake backend recorded.
 import { expect, test } from "@playwright/test";
 import { CLIENT_IDS, seededClients, signedInWith } from "./fake-backend";
 import { screenshots, switcher, switcherOption } from "./helpers";
 
 const shot = screenshots(29);
 
-// A Client with no connection is left out of the switcher (#174, story 5).
 test("adding a Client puts it in the list, and not in the switcher until it is connected", async ({
   page,
 }) => {
@@ -33,8 +30,6 @@ test("adding a Client puts it in the list, and not in the switcher until it is c
   await expect(switcherOption(page, /Lone Star Gutters/)).toHaveCount(0);
 });
 
-// #54: the Clients with Facade email work that CallSling's seed left out. Home Base Roofing is
-// North Dallas Roofing (checked on #54), so it isn't one of them.
 test("the Clients with Facade email work are in the list, each with a config page, but not yet in the switcher", async ({
   page,
 }) => {
@@ -73,7 +68,6 @@ test("a blank or duplicate name is refused with a message", async ({ page }) => 
   await add.click();
   await expect(page.getByRole("alert")).toHaveText("Type the Client's name.");
 
-  // The same name in another case is the same Client.
   await name.fill("flying cow roofing");
   await add.click();
   await expect(page.getByRole("alert")).toHaveText(
@@ -81,13 +75,10 @@ test("a blank or duplicate name is refused with a message", async ({ page }) => 
   );
   await shot(page, "3-duplicate-refused");
 
-  // Added elsewhere since the list loaded, in another case and spacing: the database's unique
-  // name refuses it, as the app's check would have.
   backend.tables.clients.push({ ...seededClients()[0]!, id: "elsewhere", name: "GUTTER  co" });
   await name.fill("Gutter Co");
   await add.click();
   await expect(page.getByRole("alert")).toHaveText("There's already a Client named Gutter Co.");
-  // and the list catches up with the Client that was added.
   await expect(page.locator("tbody tr").filter({ hasText: "GUTTER co" })).toHaveCount(1);
   // None of the three was saved. The last was refused by the backend, so a write sent by any of
   // them would have arrived by the time its message showed.
@@ -107,7 +98,6 @@ test("renaming a Client on the list updates the list, the switcher and its view"
   await row.getByRole("button", { name: "Rename Johns Roofing" }).click();
   const name = editing.getByLabel("Name of Johns Roofing");
   await expect(name).toHaveValue("Johns Roofing");
-  // Another Client's name is refused, and nothing is saved.
   await name.fill("Nu Sunn");
   await editing.getByRole("button", { name: "Save" }).click();
   await expect(editing.getByRole("alert")).toHaveText("There's already a Client named Nu Sunn.");
@@ -116,7 +106,6 @@ test("renaming a Client on the list updates the list, the switcher and its view"
   await editing.getByRole("button", { name: "Save" }).click();
 
   await expect(page.locator("tbody tr").filter({ hasText: "John's Roofing" })).toHaveCount(1);
-  // Its CallSling campaign keeps CallSling's name.
   await expect(page.getByRole("link", { name: "Johns Roofing", exact: true })).toHaveCount(0);
   await expect(page.locator("tbody")).toContainText("CallSling · Johns Roofing");
   await expect
@@ -137,8 +126,6 @@ test("renaming a Client on the list updates the list, the switcher and its view"
   await expect(switcher(page)).toContainText("John's Roofing");
 });
 
-// Its Facade email was saved here until #53, which made the contacts read-only
-// (e2e/contacts.spec.ts).
 test("a Client's config page shows its CallSling company", async ({ page }) => {
   const backend = await signedInWith(page, []);
   await page.goto("/clients");
@@ -182,14 +169,11 @@ test("renaming a Client on its config page", async ({ page }) => {
     ]);
 });
 
-// Review of #27, 2026-10-18: text typed while a save is pending was lost when the save landed, so
-// the fields can't be changed until it has.
 test("nothing can be typed over a pending save", async ({ page }) => {
   const backend = await signedInWith(page, []);
   await page.goto("/clients");
   await expect(page.locator("tbody tr")).toHaveCount(15);
 
-  // Adding a Client.
   let release = backend.holdWrites();
   const newName = page.getByLabel("New Client's name");
   await newName.fill("Lone Star Gutters");
@@ -200,7 +184,6 @@ test("nothing can be typed over a pending save", async ({ page }) => {
   await expect(newName).toBeEnabled();
   await expect(newName).toHaveValue("");
 
-  // Renaming one on the list.
   await page.getByRole("button", { name: "Rename Johns Roofing" }).click();
   const editing = page
     .locator("tbody tr")
@@ -214,7 +197,6 @@ test("nothing can be typed over a pending save", async ({ page }) => {
   release();
   await expect(page.locator("tbody tr").filter({ hasText: "John's Roofing" })).toHaveCount(1);
 
-  // The name on a config page.
   await page.goto(`/clients/${CLIENT_IDS.northDallas}/config`);
   release = backend.holdWrites();
   const name = page.getByLabel("Name of North Dallas Roofing");

@@ -1,15 +1,9 @@
-// #111: a Client's domains on its config page: each one's role, who owns it, who controls its DNS
-// and where its mail is hosted, catch-all for a Facade domain, its Client sites in the business
-// details, and each change in History with who and when. The fake backend logs each write as the
-// database's trigger does (supabase/migrations/*_client_domains.sql). Made-up names: real ones
-// live only in the database.
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT_IDS, signedInWith, type FakeDomain } from "./fake-backend";
 import { screenshots } from "./helpers";
 
 const shot = screenshots(111);
 
-// The fake backend stamps each change at noon Central on 4 Nov (E2E_CHANGED_AT).
 test.use({ timezoneId: "America/Chicago" });
 
 const domains = (page: Page) => page.getByRole("region", { name: "Domains" });
@@ -79,7 +73,6 @@ test("adding and changing a domain saves, and each change shows in History with 
       ["client_domains", "POST"],
       ["client_domains", "PATCH"],
     ]);
-  // Saved, not just shown.
   await page.reload();
   await expect(domain(page, "flyingcow.example")).toContainText("catch-all on");
   await expect(entries(page)).toHaveCount(3);
@@ -133,8 +126,6 @@ test("a domain name another Client already has is refused, naming that Client", 
     .toEqual([["client_domains", "POST", expect.objectContaining({ name: "flyingcow.example" })]]);
 });
 
-// The fake backend refuses what the database refuses, so a test can't pass on a write the live
-// database would turn down: a name another Client has, and a domain moved to another Client.
 test("a taken name and a move to another Client are refused from the browser too", async ({
   page,
 }) => {
@@ -172,8 +163,6 @@ test("a taken name and a move to another Client are refused from the browser too
   await expect.poll(() => backend.writes).toEqual([]);
 });
 
-// Review 1, F2: the database answers 1000 rows a request, so a Client whose domain comes after the
-// first 1000 still sees it, in Domains and in its Client sites.
 test("a Client's domain past the first 1000 stored still shows and can be changed", async ({
   page,
 }) => {

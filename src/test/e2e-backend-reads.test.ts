@@ -1,7 +1,4 @@
 // @vitest-environment node
-// #133: a browser test reads the fake backend only by waiting for it. The lint check in
-// eslint.config.js refuses a synchronous read in a spec, which raced the write it asserted on
-// main (e2e/callsling.spec.ts, 2026-11-04).
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
@@ -41,7 +38,6 @@ describe("the lint check on reads of the fake backend", () => {
     expect(await refusals(code)).toEqual([6, 7]);
   }, 30_000);
 
-  // Review of #133: each of these slipped past the first version of the check.
   it("refuses a read kept in a variable, by a quoted key, or destructured", async () => {
     const code = spec(`  const saved = backend.tables.callsling_numbers;
   let rows;

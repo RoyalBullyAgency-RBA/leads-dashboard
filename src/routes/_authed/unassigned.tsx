@@ -1,7 +1,3 @@
-// Unassigned (#31), in the agency view: Messages from CallSling companies no Client is linked to,
-// and the deliveries the app couldn't read, with the same table and details as a Client's view.
-// Nothing is dropped while it waits, and linking its company on the CallSling page is the whole
-// fix: its Messages move to that Client at once (#27, stories 19 to 22).
 import { Link, createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
