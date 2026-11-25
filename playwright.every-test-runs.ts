@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import type { FullResult, Reporter, Suite, TestCase } from "@playwright/test/reporter";
+import type { FullResult, Reporter, Suite, TestCase, TestResult } from "@playwright/test/reporter";
 
 type LoadedSuite = Suite & {
   _staticAnnotations: { type: string }[];
@@ -55,6 +55,13 @@ export default class EveryTestRuns implements Reporter {
     }
   }
 
+  // A retry overwrites the test's expected status, so each attempt is judged as it ends.
+  onTestEnd(test: TestCase, result: TestResult) {
+    if (result.status === "skipped" || test.expectedStatus !== "passed") {
+      this.unrun.add(nameOf(test));
+    }
+  }
+
   onEnd(result: FullResult): ReturnType<NonNullable<Reporter["onEnd"]>> {
     // An interrupted or timed-out run leaves tests unrun and already fails.
     if (result.status === "interrupted" || result.status === "timedout") return Promise.resolve();
@@ -63,8 +70,7 @@ export default class EveryTestRuns implements Reporter {
       return Promise.resolve({ status: "failed" });
     }
     for (const test of this.root?.allTests() ?? []) {
-      const ran = test.results.length > 0 && test.results.every((r) => r.status !== "skipped");
-      if (!ran || test.expectedStatus !== "passed") this.unrun.add(nameOf(test));
+      if (test.results.length === 0) this.unrun.add(nameOf(test));
     }
     if (this.unrun.size === 0) return Promise.resolve();
     console.error(["Every test must run and pass, but these did not:", ...this.unrun].join("\n  "));
