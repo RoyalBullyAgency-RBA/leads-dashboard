@@ -1,9 +1,10 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["supabase/functions"],
+  "include": ["supabase/functions", "generated/deno-2.1.4.d.ts"],
   "compilerOptions": {
-    "lib": ["ES2023", "WebWorker", "WebWorker.Iterable"],
-    "types": ["deno"],
+    "jsx": null,
+    "lib": ["ES2024"],
+    "types": [],
     "paths": {
       "npm:@supabase/supabase-js@2": ["./node_modules/@supabase/supabase-js"]
     }

@@ -36,27 +36,12 @@ const typeEscapes = [
     message: "`declare` invents a value that nothing checks.",
   },
   {
-    selector: "TSModuleDeclaration :matches(VariableDeclaration, ClassDeclaration)",
-    message: "An ambient declaration invents a value that nothing checks.",
-  },
-  {
-    selector: 'TSModuleDeclaration[id.type="Literal"]',
-    message: "A module declaration invents types that nothing checks.",
+    selector: "TSModuleDeclaration",
+    message: "An ambient declaration invents what nothing checks.",
   },
   {
     selector: "TSDeclareFunction, MethodDefinition > TSEmptyBodyFunctionExpression",
     message: "TypeScript barely checks an overload or ambient function against what runs.",
-  },
-  // `consistent-type-assertions` looks only at a literal written directly before `as`.
-  {
-    selector:
-      "TSAsExpression > :matches(ConditionalExpression, LogicalExpression, SequenceExpression, AssignmentExpression, AwaitExpression[argument.type=/^(Object|Array)Expression$/]):has(ObjectExpression, ArrayExpression)",
-    message: "Asserting over a literal hides its misspelled properties. Annotate it.",
-  },
-  {
-    selector:
-      'TSAsExpression > :matches(TSSatisfiesExpression, TSAsExpression[typeAnnotation.typeName.name="const"])',
-    message: "Asserting over a literal hides its misspelled properties. Annotate it.",
   },
   // `no-restricted-globals` sees `self.name` and `globalThis.name`, but not a copy of either.
   {
@@ -156,50 +141,18 @@ const restrictedPatterns = [
   },
 ];
 
+// Any other import could bring in types for another runtime, or a module Deno can't resolve.
+const edgeImports = [
+  {
+    regex: "^(?!npm:@supabase/supabase-js@2$|([.]/|[.][.]/_shared/)[a-z-]+[.]ts$)",
+    message: "An edge function imports supabase-js or a `.ts` file beside it or in `_shared`.",
+  },
+];
+
 const nodeOnlyGlobals = Object.keys(globals.node).filter((name) => !(name in globals.browser));
 const browserOnlyGlobals = Object.keys(globals.browser).filter((name) => !(name in globals.node));
 
-// What TypeScript's WebWorker library declares and Deno's main isolate lacks, found by looking up
-// every declared name in Deno. `location` exists but is undefined.
-const workerOnlyGlobals = `
-  AudioData AudioDecoder AudioEncoder cancelAnimationFrame CanvasGradient CanvasPattern Client
-  Clients CookieStore CookieStoreManager crossOriginIsolated CSSImageValue CSSKeywordValue
-  CSSMathClamp CSSMathInvert CSSMathMax CSSMathMin CSSMathNegate CSSMathProduct CSSMathSum
-  CSSMathValue CSSMatrixComponent CSSNumericArray CSSNumericValue CSSPerspective CSSRotate
-  CSSScale CSSSkew CSSSkewX CSSSkewY CSSStyleValue CSSTransformComponent CSSTransformValue
-  CSSTranslate CSSUnitValue CSSUnparsedValue CSSVariableReferenceValue
-  DedicatedWorkerGlobalScope DOMStringList EncodedAudioChunk EncodedVideoChunk
-  ExtendableCookieChangeEvent ExtendableEvent ExtendableMessageEvent FetchEvent FileList
-  FileReaderSync FileSystemDirectoryHandle FileSystemFileHandle FileSystemHandle
-  FileSystemSyncAccessHandle FileSystemWritableFileStream FontFace FontFaceSet
-  FontFaceSetLoadEvent fonts IDBCursor IDBCursorWithValue IDBDatabase IDBFactory IDBIndex
-  IDBKeyRange IDBObjectStore IDBOpenDBRequest IDBRequest IDBTransaction IDBVersionChangeEvent
-  ImageDecoder ImageTrack ImageTrackList importScripts indexedDB isSecureContext location
-  MediaCapabilities MediaSourceHandle MediaStreamTrackProcessor NavigationPreloadManager
-  Notification NotificationEvent OffscreenCanvasRenderingContext2D onlanguagechange onmessage
-  onmessageerror onoffline ononline onrejectionhandled onrtctransform origin Path2D
-  PerformanceResourceTiming PerformanceServerTiming Permissions PermissionStatus postMessage
-  PushEvent PushManager PushMessageData PushSubscription PushSubscriptionChangeEvent
-  PushSubscriptionOptions Report ReportBody ReportingObserver requestAnimationFrame
-  RTCDataChannel RTCEncodedAudioFrame RTCEncodedVideoFrame RTCRtpScriptTransformer
-  RTCTransformEvent SecurityPolicyViolationEvent ServiceWorker ServiceWorkerContainer
-  ServiceWorkerGlobalScope ServiceWorkerRegistration SharedWorkerGlobalScope StorageManager
-  StylePropertyMapReadOnly TextMetrics VideoColorSpace VideoDecoder VideoEncoder VideoFrame
-  WebGL2RenderingContext WebGLActiveInfo WebGLBuffer WebGLContextEvent WebGLFramebuffer
-  WebGLProgram WebGLQuery WebGLRenderbuffer WebGLRenderingContext WebGLSampler WebGLShader
-  WebGLShaderPrecisionFormat WebGLSync WebGLTexture WebGLTransformFeedback WebGLUniformLocation
-  WebGLVertexArrayObject WebTransport WebTransportBidirectionalStream
-  WebTransportDatagramDuplexStream WebTransportError WindowClient WorkerGlobalScope
-  WorkerLocation WorkerNavigator XMLHttpRequest XMLHttpRequestEventTarget XMLHttpRequestUpload
-`
-  .trim()
-  .split(/\s+/);
-
 // A rule option per runtime; `checkGlobalObject` covers `self.name` and `globalThis.name`.
-const notInDeno = {
-  globals: workerOnlyGlobals.map((name) => ({ name, message: "Deno doesn't have it." })),
-  checkGlobalObject: true,
-};
 const notInBrowsers = {
   globals: nodeOnlyGlobals.map((name) => ({ name, message: "A browser doesn't have it." })),
   checkGlobalObject: true,
@@ -223,6 +176,7 @@ export default defineConfig(
     ".wrangler",
     "dist",
     "dist-ssr",
+    "generated/deno-2.1.4.d.ts",
     "playwright-report",
     "src/integrations/supabase",
     "src/routeTree.gen.ts",
@@ -244,18 +198,11 @@ export default defineConfig(
         "error",
         { "ts-check": true, "ts-expect-error": true, "ts-ignore": true, "ts-nocheck": true },
       ],
-      "@typescript-eslint/consistent-type-assertions": [
-        "error",
-        {
-          arrayLiteralTypeAssertions: "never",
-          assertionStyle: "as",
-          objectLiteralTypeAssertions: "never",
-        },
-      ],
+      // An assertion can hide an error, so only `as const` is left.
+      "@typescript-eslint/consistent-type-assertions": ["error", { assertionStyle: "never" }],
       "@typescript-eslint/consistent-type-definitions": ["error", "type"],
       "@typescript-eslint/consistent-type-imports": "error",
       "@typescript-eslint/no-shadow": ["error", { hoist: "all" }],
-      "@typescript-eslint/no-unsafe-type-assertion": "error",
       "@typescript-eslint/no-unused-vars": "error",
       "@typescript-eslint/prefer-readonly": "error",
       "@typescript-eslint/strict-boolean-expressions": [
@@ -300,11 +247,18 @@ export default defineConfig(
   },
   {
     files: ["supabase/functions/**/*.ts"],
-    languageOptions: {
-      globals: { self: "readonly" },
-      parserOptions: { project: "./tsconfig.functions.json" },
+    languageOptions: { parserOptions: { project: "./tsconfig.functions.json" } },
+    rules: {
+      "no-restricted-imports": ["error", { paths: restrictedPaths, patterns: edgeImports }],
+      "no-restricted-syntax": [
+        "error",
+        ...typeEscapes,
+        {
+          selector: "ImportExpression",
+          message: "Import at the top, where lint checks that Deno resolves it.",
+        },
+      ],
     },
-    rules: { "no-restricted-globals": ["error", notInDeno] },
   },
   {
     files: ["scripts/**", "drizzle/**", "*"],
