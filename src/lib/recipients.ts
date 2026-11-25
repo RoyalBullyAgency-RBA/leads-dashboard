@@ -9,14 +9,11 @@
 // supabase/migrations/*_global_recipients.sql and *_client_recipients.sql.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { CHANNELS, type Channel } from "@/lib/channels";
 import { digits, isEmailAddress } from "@/lib/contacts";
 
 // Untyped: the generated Database types aren't kept in step with the migrations.
 const db = () => supabase as unknown as SupabaseClient;
-
-// In the order the pages list them.
-export const CHANNELS = ["call", "text", "email", "form", "chat"] as const;
-export type Channel = (typeof CHANNELS)[number];
 
 export type RecipientRow = {
   id: string;

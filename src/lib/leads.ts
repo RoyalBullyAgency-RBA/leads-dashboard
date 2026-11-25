@@ -291,17 +291,22 @@ function answered(message: Message): boolean {
   return message.channel === "call" && kindOf(message) === "answered";
 }
 
-// `thread` oldest first.
-function stateOf(thread: Turn[]): LeadState {
-  let heard = false;
-  let reached = false;
-  for (const { message, side } of thread) {
-    if (answered(message) || (side === "client" && heard)) reached = true;
-    if (side === "person") heard = true;
-  }
-  if (!reached) return "never-reached";
-  const latest = thread.at(-1)!;
-  return latest.side === "person" && !answered(latest.message) ? "needs-follow-up" : "reached";
+function hasTwoWayContact(oldestFirst: Turn[]): boolean {
+  const firstFromPerson = oldestFirst.findIndex((turn) => turn.side === "person");
+  const clientReplied =
+    firstFromPerson !== -1 &&
+    oldestFirst.slice(firstFromPerson).some((turn) => turn.side === "client");
+  return clientReplied || oldestFirst.some((turn) => answered(turn.message));
+}
+
+function nextMoveIsTheClients(oldestFirst: Turn[]): boolean {
+  const latest = oldestFirst.at(-1)!;
+  return latest.side === "person" && !answered(latest.message);
+}
+
+function stateOf(oldestFirst: Turn[]): LeadState {
+  if (!hasTwoWayContact(oldestFirst)) return "never-reached";
+  return nextMoveIsTheClients(oldestFirst) ? "needs-follow-up" : "reached";
 }
 
 // `thread` oldest first. The person's calls come first, then their texts, then the Client's;

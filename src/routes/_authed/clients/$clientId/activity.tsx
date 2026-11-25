@@ -4,12 +4,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ClientActivityView, type ActivityFilters } from "@/components/client-activity";
 import { ClientPage } from "@/components/client-page";
+import { CAPTURED_CHANNELS } from "@/lib/channels";
 import { searchText, withoutDefaults } from "@/lib/search";
 import { PERIOD_DAYS } from "@/lib/leads";
 
 type ActivitySearch = { source?: string } & ActivityFilters;
 
-const CHANNELS = ["call", "text"] as const;
 const SIDES = ["person", "client"] as const;
 
 export const Route = createFileRoute("/_authed/clients/$clientId/activity")({
@@ -18,7 +18,7 @@ export const Route = createFileRoute("/_authed/clients/$clientId/activity")({
     const out: ActivitySearch = {};
     const source = searchText(search["source"]);
     if (source) out.source = source;
-    const channel = CHANNELS.find((c) => c === search["channel"]);
+    const channel = CAPTURED_CHANNELS.find((c) => c === search["channel"]);
     if (channel) out.channel = channel;
     const from = SIDES.find((s) => s === search["from"]);
     if (from) out.from = from;
@@ -51,7 +51,7 @@ function ActivityPage() {
           source={source}
           // Checked again here: the router can hand back a value the search check dropped.
           filters={{
-            channel: CHANNELS.find((c) => c === search.channel),
+            channel: CAPTURED_CHANNELS.find((c) => c === search.channel),
             from: SIDES.find((s) => s === search.from),
           }}
           onSource={(source) => set({ source })}

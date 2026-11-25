@@ -5,6 +5,7 @@
 // dropped. Texts are read from the API (#70) and, since the webhook began sending `user.text`
 // deliveries, from those too (#174): the API doesn't return a text the Client sends.
 import type { StoredApiRow, StoredDelivery } from "@/lib/callsling";
+import type { CapturedChannel } from "@/lib/channels";
 
 export type Field = [path: string, value: unknown];
 
@@ -22,7 +23,7 @@ export type Message = {
   // One per CallSling call or text: CallSling may send the same call more than once, and through
   // both feeds. Calls and texts are numbered apart, so the key names which.
   key: string;
-  channel: "call" | "text";
+  channel: CapturedChannel;
   // As CallSling wrote it ("Incoming", "Outbound", "outbound"); `directionOf` reads it. An API
   // call row names none; an API text's is its text type, always `Incoming` (#65).
   direction: string | null;

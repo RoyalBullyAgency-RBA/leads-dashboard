@@ -13,11 +13,10 @@ import {
   useSwitchRecipient,
 } from "@/hooks/use-client-writes";
 import { errorMessage } from "@/hooks/use-routing";
+import { CHANNELS, type Channel } from "@/lib/channels";
 import {
-  CHANNELS,
   channelsText,
   recipientProblem,
-  type Channel,
   type ClientRecipients as ClientRecipientsView,
   type RecipientInput,
   type RecipientRow,

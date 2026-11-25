@@ -30,7 +30,12 @@ function company(
   };
 }
 
-function call(id: number, companyId: number, campaignId = companyId + 1000) {
+function call(
+  id: number,
+  companyId: number,
+  campaignId = companyId + 1000,
+  extra: Record<string, unknown> = {},
+) {
   return delivery(
     `d${id}`,
     callPayload(
@@ -38,6 +43,7 @@ function call(id: number, companyId: number, campaignId = companyId + 1000) {
         call_id: id,
         company: { company_name: `CallSling company ${companyId}`, company_id: companyId },
         campaign: { campaign_name: `CallSling campaign ${campaignId}`, campaign_id: campaignId },
+        ...extra,
       },
       1792254678 - id * 60,
     ),
@@ -184,6 +190,27 @@ function callTo(id: number, companyId: number, numberId: number, phone = `+15550
 function number(id: number, source: string | null, phone = `+1555019${id}`): CallSlingNumber {
   return { tracking_number_id: String(id), phone_number: phone, company_id: null, source };
 }
+
+describe("Leads of a person who reaches two Clients", () => {
+  it("makes the same person reaching two Clients two Leads", () => {
+    const person = "+15550000001";
+    const fromPerson = { direction: "Incoming", caller_phone_number: person };
+    const routed = routeMessages({
+      deliveries: [call(1, 20, 1020, fromPerson), call(2, 30, 1030, fromPerson)],
+      companies: [company("20", FLYING_COW), company("30", ART)],
+    });
+    const leadsOf = (clientId: string) =>
+      clientLeads({
+        messages: routed.messagesFor(clientId),
+        sourceOf: routed.sourceOf,
+        isOurs: routed.isOurs,
+        now: new Date("2026-10-18T12:00:00Z"),
+      }).leads.map((lead) => [lead.phoneNumber, keys(lead.messages)]);
+
+    expect(leadsOf(FLYING_COW)).toEqual([[person, ["d1"]]]);
+    expect(leadsOf(ART)).toEqual([[person, ["d2"]]]);
+  });
+});
 
 describe("a Client's Sources", () => {
   it("groups its Messages by their numbers' Source labels, with counts, most first", () => {
