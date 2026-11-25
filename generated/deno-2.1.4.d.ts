@@ -1,8 +1,14 @@
 /*
-Generated: the stable part of Deno 2.1.4's own library, which Supabase's edge runtime implements,
-less what it declares but that Deno doesn't have. The command that prints everything below:
+Generated: the stable part of Deno 2.1.4's own library, minus
+- what it declares but Deno 2.1.4 lacks or leaves undefined;
+- the Web Worker API, the one API it declares that Supabase documents as missing from hosted Edge
+  Functions (https://supabase.com/docs/guides/functions/limits);
+plus TypeScript's disposal interfaces and symbols. Deno 2.1.4 has no DisposableStack,
+AsyncDisposableStack or SuppressedError, and its iterators aren't disposable, so lib
+ESNext.Disposable declares too much. Supabase's runtime differs in ways its docs don't list; those
+aren't removed. After `bun install`, the command that prints everything below:
 
-npx deno@2.1.4 types | sed -E '12254,$d; /^\/\/\/ <reference/d; /^declare var (window|location):/d; /^declare var (BroadcastChannel|CryptoKeyPair|Location):/,/^};/d; /^  readonly window:/d; /^  (L|l)ocation: /d; /^  initEvent\(/d; /^  initMessageEvent\(/,/^  \): void;/d; /^  readonly (webkitRelativePath|cache|credentials|destination|integrity|isHistoryNavigation|isReloadNavigation|keepalive|mode|referrer|referrerPolicy):/d'
+{ npx deno@2.1.4 types | sed -E '12254,$d; /^\/\/\/ <reference/d; /^declare var (window|location):/d; /^declare var (BroadcastChannel|CryptoKeyPair|Location):/,/^};/d; /^  readonly window:/d; /^  (L|l)ocation: /d; /^  initEvent\(/d; /^  initMessageEvent\(/,/^  \): void;/d; /^  readonly (webkitRelativePath|cache|credentials|destination|integrity|isHistoryNavigation|isReloadNavigation|keepalive|mode|referrer|referrerPolicy):/d; /^\/.. @category Workers/d; /^(interface|declare var) (AbstractWorkerEventMap|WorkerEventMap|WorkerOptions|Worker)\b/,/^}/d'; sed -nE '/^interface SymbolConstructor /,/^}/p; /^interface (Async)?Disposable /,/^}/p' node_modules/typescript/lib/lib.esnext.disposable.d.ts; }
 */
 // Copyright 2018-2024 the Deno authors. All rights reserved. MIT license.
 
@@ -11563,58 +11569,10 @@ declare var PromiseRejectionEvent: {
   ): PromiseRejectionEvent;
 };
 
-/** @category Workers */
-interface AbstractWorkerEventMap {
-  "error": ErrorEvent;
-}
 
-/** @category Workers */
-interface WorkerEventMap extends AbstractWorkerEventMap {
-  "message": MessageEvent;
-  "messageerror": MessageEvent;
-}
 
-/** @category Workers */
-interface WorkerOptions {
-  type?: "classic" | "module";
-  name?: string;
-}
 
-/** @category Workers */
-interface Worker extends EventTarget {
-  onerror: (this: Worker, e: ErrorEvent) => any | null;
-  onmessage: (this: Worker, e: MessageEvent) => any | null;
-  onmessageerror: (this: Worker, e: MessageEvent) => any | null;
-  postMessage(message: any, transfer: Transferable[]): void;
-  postMessage(message: any, options?: StructuredSerializeOptions): void;
-  addEventListener<K extends keyof WorkerEventMap>(
-    type: K,
-    listener: (this: Worker, ev: WorkerEventMap[K]) => any,
-    options?: boolean | AddEventListenerOptions,
-  ): void;
-  addEventListener(
-    type: string,
-    listener: EventListenerOrEventListenerObject,
-    options?: boolean | AddEventListenerOptions,
-  ): void;
-  removeEventListener<K extends keyof WorkerEventMap>(
-    type: K,
-    listener: (this: Worker, ev: WorkerEventMap[K]) => any,
-    options?: boolean | EventListenerOptions,
-  ): void;
-  removeEventListener(
-    type: string,
-    listener: EventListenerOrEventListenerObject,
-    options?: boolean | EventListenerOptions,
-  ): void;
-  terminate(): void;
-}
 
-/** @category Workers */
-declare var Worker: {
-  readonly prototype: Worker;
-  new (specifier: string | URL, options?: WorkerOptions): Worker;
-};
 
 /** @category Performance */
 type PerformanceEntryList = PerformanceEntry[];
@@ -12173,3 +12131,20 @@ interface Location {
 /** @category Platform */
 declare var name: string;
 
+interface SymbolConstructor {
+    /**
+     * A method that is used to release resources held by an object. Called by the semantics of the `using` statement.
+     */
+    readonly dispose: unique symbol;
+
+    /**
+     * A method that is used to asynchronously release resources held by an object. Called by the semantics of the `await using` statement.
+     */
+    readonly asyncDispose: unique symbol;
+}
+interface Disposable {
+    [Symbol.dispose](): void;
+}
+interface AsyncDisposable {
+    [Symbol.asyncDispose](): PromiseLike<void>;
+}
