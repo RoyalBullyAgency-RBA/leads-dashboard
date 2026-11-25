@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { ESLint } from "eslint";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 const eslint = new ESLint();
 
@@ -19,6 +19,11 @@ test("example", async ({ page }) => {
 ${body}
 });
 `;
+
+// The first lint loads every plugin, which a busy machine can take over 30 seconds to do.
+beforeAll(async () => {
+  await refusals(spec(""));
+}, 120_000);
 
 describe("the lint check on reads of the fake backend", () => {
   it("refuses a synchronous expect of its writes, tables or function calls", async () => {

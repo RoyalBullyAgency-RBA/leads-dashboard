@@ -2,6 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { signedInWith, type FakeHealth, type FakeHealthChange } from "./fake-backend";
 import { screenshots } from "./helpers";
 
+// The dates asserted below are the fixtures' dates in UTC.
+test.use({ timezoneId: "UTC" });
+
 const shot = screenshots(96);
 
 const result = (

@@ -4,8 +4,11 @@
     "src/**/*.tsx",
     "vite.config.ts",
     "vitest.config.ts",
+    "vitest.every-test-runs.ts",
+    "vitest.every-test-runs.runner.ts",
     "eslint.config.js",
     "playwright.config.ts",
+    "playwright.every-test-runs.ts",
     "e2e/**/*.ts"
   ],
   "compilerOptions": {

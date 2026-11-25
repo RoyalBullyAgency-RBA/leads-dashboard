@@ -11,8 +11,10 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
+    "test:check": "vitest run --allowOnly=false --reporter=default --reporter=./vitest.every-test-runs.ts",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "test:e2e:check": "playwright test --forbid-only --reporter=list,./playwright.every-test-runs.ts",
     "typecheck": "tsc --noEmit -p .",
     "check:migrations": "node scripts/check-migrations.mjs",
     "check:live-schema": "node scripts/check-live-schema.mjs"
