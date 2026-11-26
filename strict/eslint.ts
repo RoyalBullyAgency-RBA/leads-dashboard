@@ -1,0 +1,56 @@
+import { join } from "node:path";
+import type { ESLint, Linter } from "eslint";
+import type { Counts } from "./counts.ts";
+import { failure, repoPath, repoRoot, run } from "./process.ts";
+
+/** ESLint's own file of allowed problems, which it reads by default. */
+export const suppressionsFile = "eslint-suppressions.json";
+export const pruneCommand = "npm run lint:prune";
+
+export type Linted = {
+  /** Every problem per file and rule, allowed or not. */
+  found: Counts;
+  /** What the suppressions don't cover, problems without a rule among them. */
+  messages: { file: string; message: Linter.LintMessage }[];
+  /** Every file ESLint linted. */
+  files: Set<string>;
+};
+
+function isReport(value: unknown): value is ESLint.LintResult[] {
+  return Array.isArray(value);
+}
+
+/** Runs ESLint on the repo with `suppressions`, a file in the shape of its suppressions file. */
+export async function eslint(suppressions: string, { prune = false } = {}): Promise<Linted> {
+  const output = await run(process.execPath, [
+    join(repoRoot, "node_modules/eslint/bin/eslint.js"),
+    ...["--format", "json", "--no-warn-ignored"],
+    ...["--suppressions-location", suppressions, "--pass-on-unpruned-suppressions"],
+    ...(prune ? ["--prune-suppressions"] : []),
+    ".",
+  ]);
+  // 1 means it found problems; anything else but 0 means it didn't finish.
+  if (output.status !== 0 && output.status !== 1) throw failure("ESLint", output);
+  let report: unknown;
+  try {
+    report = JSON.parse(output.stdout);
+  } catch {
+    throw failure("ESLint", output);
+  }
+  if (!isReport(report)) throw failure("ESLint", output);
+
+  const found: Counts = new Map();
+  const messages: Linted["messages"] = [];
+  const files = new Set<string>();
+  for (const { filePath, messages: shown, suppressedMessages } of report) {
+    const file = repoPath(filePath);
+    files.add(file);
+    const perRule = new Map<string, number>();
+    for (const { ruleId } of [...shown, ...suppressedMessages]) {
+      if (ruleId !== null) perRule.set(ruleId, (perRule.get(ruleId) ?? 0) + 1);
+    }
+    if (perRule.size > 0) found.set(file, perRule);
+    for (const message of shown) messages.push({ file, message });
+  }
+  return { found, messages, files };
+}
