@@ -68,9 +68,13 @@ each((x: [Lead, string]) => x[0].id);
 pick((x: { id: string } | { lead: Lead }) => x);
 make((x: { get(): Lead }) => x.get().id);
 deep((x: { a: { b: { c: Lead } } }) => x.a.b.c.id);`;
-  expect(await problems(code)).toEqual(
-    Array.from({ length: 5 }, () => expect.stringContaining(fromAny)),
-  );
+  expect(await problems(code)).toEqual([
+    expect.stringContaining(fromAny),
+    expect.stringContaining(fromAny),
+    expect.stringContaining(fromAny),
+    expect.stringContaining(fromAny),
+    expect.stringContaining(fromAny),
+  ]);
 });
 
 test("a function or object method in a method's slot that takes less than it is passed", async () => {

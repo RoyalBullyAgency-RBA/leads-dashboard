@@ -55,9 +55,13 @@ export const b = get<Lead>(["lead"]);
 export const c = builder.single<Lead>();
 export const d = builder.select<"*", Lead>("*");
 export const e = new (class Box<T> { constructor(name: string) { void name; } value?: T })<Lead>("x");`;
-  expect(await problems(code)).toEqual(
-    Array.from({ length: 5 }, () => expect.stringContaining(written)),
-  );
+  expect(await problems(code)).toEqual([
+    expect.stringContaining(written),
+    expect.stringContaining(written),
+    expect.stringContaining(written),
+    expect.stringContaining(written),
+    expect.stringContaining(written),
+  ]);
 });
 
 test("a callback's written type that picks a type parameter", async () => {
