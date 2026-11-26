@@ -9,6 +9,7 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import { defineConfig, globalIgnores } from "eslint/config";
 import globals from "globals";
 import tseslint from "typescript-eslint";
+import { generatedFiles } from "./strict/generated.ts";
 import { strictPlugin } from "./strict/plugin.ts";
 import { warningsAsErrors } from "./strict/warnings-as-errors.ts";
 
@@ -189,15 +190,8 @@ export default defineConfig(
     ".wrangler",
     "dist",
     "dist-ssr",
-    "generated/deno-2.1.4.d.ts",
+    ...generatedFiles,
     "playwright-report",
-    // Lovable writes these five; a new file beside them is handwritten and linted.
-    "src/integrations/supabase/auth-middleware.ts",
-    "src/integrations/supabase/client.server.ts",
-    "src/integrations/supabase/client.ts",
-    "src/integrations/supabase/previewAuthStorage.ts",
-    "src/integrations/supabase/types.ts",
-    "src/routeTree.gen.ts",
     "test-results",
   ]),
   {
