@@ -12,6 +12,8 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     ...devices["Desktop Chrome"],
     viewport: { width: 1440, height: 860 },
+    // The tests' dates are written in UTC, as GitHub's runners have it; this PC is in Manila.
+    timezoneId: "UTC",
   },
   webServer: {
     command: `vite dev --port ${PORT} --strictPort`,
