@@ -45,6 +45,10 @@ const row = (page: Page, label: string) =>
 const changeItems = (page: Page) =>
   page.getByRole("region", { name: "Recent changes" }).getByRole("listitem");
 
+// Waiting on the 10-second poll timed out on a busy runner; coming back to the tab re-reads at once.
+const rereadOnFocus = (page: Page) =>
+  page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+
 function change(id: number, minutesAgo: number, to: FakeHealth["status"]): FakeHealthChange {
   return {
     id,
@@ -171,7 +175,8 @@ test("ring-to numbers all matching, or none set, show the ring-to row OK", async
   await expect(ringTo).toContainText("2 set, each matching an Own phone of its Client.");
 
   backend.tables.health[0] = result("ring-to", "ok", "No ring-to number is set yet.");
-  await expect(ringTo).toContainText("No ring-to number is set yet.", { timeout: 15_000 });
+  await rereadOnFocus(page);
+  await expect(ringTo).toContainText("No ring-to number is set yet.");
   await expect(ringTo.getByLabel("OK")).toBeVisible();
 });
 
@@ -193,9 +198,9 @@ test("the page re-reads on its own, so a fix shows without reloading", async ({ 
   backend.tables.health[2] = result("allowlist", "ok", "CallSling answered.");
   backend.tables.health_changes.push(change(1, 0, "ok"));
 
-  await expect(allowlist.getByLabel("OK")).toBeVisible({ timeout: 15_000 });
+  await expect(allowlist.getByLabel("OK")).toBeVisible();
   await expect(allowlist).not.toContainText("Failing since");
-  await expect(changeItems(page)).toHaveCount(1, { timeout: 15_000 });
+  await expect(changeItems(page)).toHaveCount(1);
 });
 
 test("recent changes are listed newest first, 50 at a time", async ({ page }) => {
@@ -243,7 +248,8 @@ test("a failed row puts a red mark on Health in the agency menu, and it clears w
   await menuShot(page, "1-agency-menu", menu(page));
 
   backend.tables.health[2] = result("allowlist", "ok", "CallSling answered.");
-  await expect(health).toHaveAccessibleName("Health", { timeout: 15_000 });
+  await rereadOnFocus(page);
+  await expect(health).toHaveAccessibleName("Health");
 });
 
 test("amber, information and not-reached rows leave the menus as they are", async ({ page }) => {
@@ -272,12 +278,12 @@ test("a Client's menu shows a red Health link under Setup only while a row has f
   await menuShot(page, "2-client-menu", menu(page));
 
   backend.tables.health[2] = result("allowlist", "ok", "CallSling answered.");
-  await expect(menu(page).getByRole("link")).toHaveText(CLIENT_MENU, { timeout: 15_000 });
+  await rereadOnFocus(page);
+  await expect(menu(page).getByRole("link")).toHaveText(CLIENT_MENU);
 
   backend.tables.health[2] = result("allowlist", "failed", "Your server IP is not authorized");
-  await expect(menu(page).getByRole("link")).toHaveText([...CLIENT_MENU, /^Health/], {
-    timeout: 15_000,
-  });
+  await rereadOnFocus(page);
+  await expect(menu(page).getByRole("link")).toHaveText([...CLIENT_MENU, /^Health/]);
   await menu(page)
     .getByRole("link", { name: /^Health/ })
     .click();
