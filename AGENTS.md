@@ -3,6 +3,6 @@
 - A merge ships only code. Merging a migration, edge function or auth change, or calling a merge live: read `docs/agents/lovable-cloud.md` first.
 - CI doesn't typecheck `supabase/functions/*/index.ts` or `_shared/*-db.ts`.
 - A database read returns at most 1000 rows. Use `readAll` (`src/lib/read-all.ts`).
-- `npm run test:e2e` reuses any server on its port. Set `E2E_PORT` per checkout.
+- `npm run test:e2e` starts its own server on a free port. With `E2E_PORT` set, outside CI it reuses any server on that port.
 - Ignored files in `.scratch/` are the only copies of client data. Never `git clean -x`.
 - Reading a third-party portal: save it raw to `.scratch/leads-dashboard/research/<system>-<date>.md` before summarising.
