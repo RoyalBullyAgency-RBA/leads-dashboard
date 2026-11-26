@@ -1,14 +1,15 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
+import { FAKE_SUPABASE_URL } from "./fake-project";
 import { screenshots } from "./helpers";
 
 const shot = screenshots(241);
-const AUTH = "https://qvlbxkbnzshkpoogcdil.supabase.co/auth/v1/";
+const AUTH = `${FAKE_SUPABASE_URL}/auth/v1/`;
 
 // Answers the link request with `status` and `body`; every other request to the project is
 // refused, so nothing reaches the live backend.
 async function signedOut(page: Page, otp: { status: number; json: unknown }) {
   const asked: Request[] = [];
-  await page.route("https://qvlbxkbnzshkpoogcdil.supabase.co/**", async (route) => {
+  await page.route(`${FAKE_SUPABASE_URL}/**`, async (route) => {
     if (route.request().url().startsWith(`${AUTH}otp`)) {
       asked.push(route.request());
       return route.fulfill(otp);

@@ -1,15 +1,15 @@
 // @vitest-environment node
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
+import { rm } from "node:fs/promises";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -223,6 +223,12 @@ function goodAnswer(): Answer {
   return { status: 200, contentType: "application/json", body: '{"status":"success","data":{}}' };
 }
 
+// `php` on the PATH can be a launcher (Scoop's is, on Windows) that exits, when killed, before the
+// PHP it started. The tests start that PHP itself, whose exit they can wait for.
+let phpBinary: string | undefined;
+const findPhp = () =>
+  (phpBinary ??= execFileSync("php", ["-r", "echo PHP_BINARY;"], { encoding: "utf8" }));
+
 const DOCROOT = path.join("public_html", "callsling-relay.royalbully.net");
 
 // PHP's own server speaks only plain HTTP, so the tests' relays accept it unless told not to.
@@ -240,7 +246,7 @@ async function startRelay(secretFile: string, { plainHttp = true } = {}): Promis
     .filter((line) => line && !line.startsWith(";"))
     .flatMap((line) => ["-d", line.replace(/\s*=\s*/, "=")]);
   const php: ChildProcess = spawn(
-    "php",
+    findPhp(),
     [...settings, "-S", `127.0.0.1:${port}`, "-t", DOCROOT, path.join(DOCROOT, "index.php")],
     {
       cwd: home,
@@ -258,13 +264,13 @@ async function startRelay(secretFile: string, { plainHttp = true } = {}): Promis
 
   const stop = async () => {
     // PHP must have exited before its folder can go (Windows holds a running process's folder).
-    if (php.exitCode === null) {
+    if (php.exitCode === null && php.signalCode === null) {
       const exited = new Promise((resolve) => php.once("exit", resolve));
       php.kill();
       await exited;
     }
-    // Windows can hold the folder a moment after the exit; rmSync retries EPERM and EBUSY.
-    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    // Another program, such as a virus scanner, can hold it a moment; rmSync doesn't retry then.
+    await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   };
 
   for (let tries = 0; tries < 100; tries++) {

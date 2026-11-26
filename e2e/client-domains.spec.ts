@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT_IDS, signedInWith, type FakeDomain } from "./fake-backend";
+import { FAKE_SUPABASE_URL } from "./fake-project";
 import { screenshots } from "./helpers";
 
 const shot = screenshots(111);
@@ -151,7 +152,7 @@ test("a taken name and a move to another Client are refused from the browser too
       ];
     },
     {
-      rest: "https://qvlbxkbnzshkpoogcdil.supabase.co/rest/v1/",
+      rest: `${FAKE_SUPABASE_URL}/rest/v1/`,
       clientId: CLIENT_IDS.flyingCow,
       id: nuSunnSite().id,
     },

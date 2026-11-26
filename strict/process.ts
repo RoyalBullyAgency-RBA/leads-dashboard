@@ -1,0 +1,61 @@
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+
+export type Output = { status: number | null; stdout: string; stderr: string };
+
+export const repoRoot = resolve(import.meta.dirname, "..");
+
+/** The path from the root of the repo, with forward slashes, as ESLint's suppressions file has it. */
+export function repoPath(path: string, root = repoRoot): string {
+  return relative(root, resolve(root, path)).replaceAll("\\", "/");
+}
+
+export function run(
+  command: string,
+  args: string[],
+  { cwd = repoRoot, env = process.env }: { cwd?: string; env?: NodeJS.ProcessEnv } = {},
+): Promise<Output> {
+  return new Promise((done, fail) => {
+    const child = spawn(command, args, { cwd, env: { ...env, NO_COLOR: "1", FORCE_COLOR: "0" } });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk: unknown) => (stdout += String(chunk)));
+    child.stderr.setEncoding("utf8").on("data", (chunk: unknown) => (stderr += String(chunk)));
+    child.on("error", fail);
+    child.on("close", (status) => {
+      done({ status, stdout, stderr });
+    });
+  });
+}
+
+/** The end of the output, where the cause of a failure is. */
+export function failure(what: string, { status, stdout, stderr }: Output): Error {
+  const end = `${stdout}\n${stderr}`.trim().split("\n").slice(-20).join("\n");
+  return new Error(`${what} exited with ${String(status)}:\n${end}`);
+}
+
+export function readIfPresent(file: string): string | undefined {
+  try {
+    return readFileSync(file, "utf8");
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+/** A package's own script, run with this Node, as `node_modules/.bin` differs per package manager. */
+export function runPackage(bin: string, args: string[], root = repoRoot): Promise<Output> {
+  return run(process.execPath, [join(root, "node_modules", bin), ...args], { cwd: root });
+}
+
+/**
+ * Every file on disk git has or would add, from the root: tracked, and untracked but not ignored.
+ * A tracked file deleted or moved without git is left out, as git still lists it until staged.
+ */
+export async function repoFiles(root = repoRoot): Promise<string[]> {
+  const args = ["ls-files", "-z", "--cached", "--others", "--exclude-standard"];
+  const output = await run("git", args, { cwd: root });
+  if (output.status !== 0) throw failure("git ls-files", output);
+  return output.stdout.split("\0").filter((file) => file !== "" && existsSync(join(root, file)));
+}
