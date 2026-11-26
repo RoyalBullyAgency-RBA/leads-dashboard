@@ -80,8 +80,8 @@ const forbidden = rules.map(({ from, ...rule }): IRegularForbiddenRuleType => ({
 const config: IConfiguration = {
   forbidden,
   options: {
-    doNotFollow: { path: "node_modules" },
-    exclude: { path: "^[.]scratch/" },
+    // Not exclude: that would drop every import of .scratch with it, so not-to-scratch could never fail.
+    doNotFollow: { path: ["node_modules", "^[.]scratch/"] },
     tsPreCompilationDeps: true,
     tsConfig: { fileName: "strict/tsconfig.dependency-cruiser.json" },
     enhancedResolveOptions: {
