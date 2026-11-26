@@ -34,8 +34,25 @@ async function git(root: string, args: string[], index?: string): Promise<string
 
 const lines = (text: string) => text.split("\n").filter((line) => line !== "");
 
-/** The files on disk as a git tree, committed or not, leaving the real index alone. */
-async function diskTree(root: string): Promise<string> {
+/** Set by strict/run.ts, which reads the disk tree once for the checks it runs at the same time. */
+export const diskTreeVariable = "STRICT_DISK_TREE";
+
+/**
+ * The files on disk as a git tree, committed or not, leaving the real index alone. Callers at the
+ * same time share one read: two `git add` writing the same new object at once fail on Windows.
+ */
+const diskTrees = new Map<string, Promise<string>>();
+export function diskTree(root: string): Promise<string> {
+  const given = process.env[diskTreeVariable];
+  if (given !== undefined && given !== "" && root === repoRoot) return Promise.resolve(given);
+  const reading = diskTrees.get(root);
+  if (reading !== undefined) return reading;
+  const tree = writeDiskTree(root).finally(() => diskTrees.delete(root));
+  diskTrees.set(root, tree);
+  return tree;
+}
+
+async function writeDiskTree(root: string): Promise<string> {
   const directory = mkdtempSync(join(tmpdir(), "strict-"));
   const index = join(directory, "index");
   try {

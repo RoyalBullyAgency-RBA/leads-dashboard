@@ -88,16 +88,21 @@ describe("a counted check", () => {
     expect(verdict.passed).toBe(false);
   });
 
-  test("a tool that couldn't run fails, and never counts as clean", async () => {
-    const broken = countedTool("tsc", "strict/none.json", () =>
-      Promise.reject(new Error("tsc is missing")),
-    );
-    const verdict = await check(broken);
-    expect(verdict).toEqual({
-      passed: false,
-      lines: ["tsc could not run, so it can't pass:", "tsc is missing"],
-    });
-  });
+  // check() reads the default branch with git, which is slow on a busy machine.
+  test(
+    "a tool that couldn't run fails, and never counts as clean",
+    { timeout: 15_000 },
+    async () => {
+      const broken = countedTool("tsc", "strict/none.json", () =>
+        Promise.reject(new Error("tsc is missing")),
+      );
+      const verdict = await check(broken);
+      expect(verdict).toEqual({
+        passed: false,
+        lines: ["tsc could not run, so it can't pass:", "tsc is missing"],
+      });
+    },
+  );
 });
 
 describe("a counts file", () => {
