@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT_IDS, signedInWith } from "./fake-backend";
+import { FAKE_SUPABASE_URL } from "./fake-project";
 import { screenshots } from "./helpers";
 
 const shot = screenshots(118);
@@ -142,7 +143,7 @@ test("the keys can't be read or written from the browser", async ({ page }) => {
       body: JSON.stringify({ client_id: "x", key: "sk-new" }),
     });
     return [read.status, await read.text(), write.status];
-  }, "https://qvlbxkbnzshkpoogcdil.supabase.co/rest/v1/");
+  }, `${FAKE_SUPABASE_URL}/rest/v1/`);
   expect(answers[0]).toBe(403);
   expect(answers[1]).not.toContain("sk-held");
   expect(answers[2]).toBe(403);
