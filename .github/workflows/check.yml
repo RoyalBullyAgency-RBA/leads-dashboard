@@ -27,10 +27,18 @@ jobs:
       VITE_SUPABASE_PROJECT_ID: qvlbxkbnzshkpoogcdil
     steps:
       - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-      - uses: actions/setup-node@v4
+      # GitHub's runners install Bun and Node. The PC uses its own, and leaves its Bun alone.
+      - if: runner.environment == 'github-hosted'
+        uses: oven-sh/setup-bun@v2
+      - if: runner.environment == 'github-hosted'
+        uses: actions/setup-node@v4
         with:
           node-version: 24
+      - if: runner.environment == 'self-hosted'
+        name: The PC's Node is 24
+        run: |
+          echo "node $(node --version), bun $(bun --version)"
+          case "$(node --version)" in v24.*) ;; *) echo "The check runs on Node 24."; exit 1 ;; esac
       - run: bun install --frozen-lockfile
       - run: npm run typecheck
       - run: npm run lint
