@@ -191,7 +191,12 @@ export default defineConfig(
     "dist-ssr",
     "generated/deno-2.1.4.d.ts",
     "playwright-report",
-    "src/integrations/supabase",
+    // Lovable writes these five; a new file beside them is handwritten and linted.
+    "src/integrations/supabase/auth-middleware.ts",
+    "src/integrations/supabase/client.server.ts",
+    "src/integrations/supabase/client.ts",
+    "src/integrations/supabase/previewAuthStorage.ts",
+    "src/integrations/supabase/types.ts",
     "src/routeTree.gen.ts",
     "test-results",
   ]),
