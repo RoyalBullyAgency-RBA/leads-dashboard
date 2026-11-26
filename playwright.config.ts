@@ -7,6 +7,7 @@ const PORT = appPort();
 export default defineConfig({
   testDir: "./e2e",
   outputDir: "./test-results",
+  globalSetup: "./e2e/warm-up.ts",
   // The first page of a cold dev server waits on Vite pre-bundling dependencies.
   expect: { timeout: 30_000 },
   use: {
