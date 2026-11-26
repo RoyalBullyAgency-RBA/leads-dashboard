@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
+import { appPort } from "./e2e/port.ts";
 
-// E2E_PORT lets two checkouts run their tests at once without one reusing the other's server.
-const PORT = Number(process.env["E2E_PORT"] ?? 5318);
+const PORT = appPort();
 
 export default defineConfig({
   testDir: "./e2e",

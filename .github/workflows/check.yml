@@ -5,10 +5,20 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to a PR replaces its run still going; main keeps every run.
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # Stefan's PC (label `pc`) unless the CI_RUNNER variable names a GitHub runner, such as
+    # ubuntu-24.04. The PC is faster and spends none of the org's free minutes (Code/tools/ci-runner).
+    runs-on: ${{ vars.CI_RUNNER || 'pc' }}
     timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
     env:
       # The browser tests answer every Supabase request themselves (e2e/fake-backend.ts), matching
       # on this project URL; the key is never sent anywhere, so a placeholder does.
