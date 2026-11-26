@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
+import { appPort } from "./e2e/port.ts";
 
-// E2E_PORT lets two checkouts run their tests at once without one reusing the other's server.
-const PORT = Number(process.env["E2E_PORT"] ?? 5318);
+const PORT = appPort();
 
 export default defineConfig({
   testDir: "./e2e",
@@ -12,6 +12,8 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     ...devices["Desktop Chrome"],
     viewport: { width: 1440, height: 860 },
+    // The tests' dates are written in UTC, as GitHub's runners have it; this PC is in Manila.
+    timezoneId: "UTC",
   },
   webServer: {
     command: `vite dev --port ${PORT} --strictPort`,
