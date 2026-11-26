@@ -19,8 +19,9 @@ export type Linted = {
 const lintMessage = z.object({
   ruleId: z.string().nullable(),
   message: z.string(),
-  line: z.number(),
-  column: z.number(),
+  // A parsing error, such as for a file in no TypeScript project, has no place.
+  line: z.number().optional(),
+  column: z.number().optional(),
 });
 export type Message = z.infer<typeof lintMessage>;
 

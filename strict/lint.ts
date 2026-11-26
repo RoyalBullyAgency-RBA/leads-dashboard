@@ -37,7 +37,7 @@ const linted = await eslint(suppressions).finally(() => {
 });
 
 for (const { file, message } of linted.messages) {
-  const place = [file, message.line, message.column].join(":");
+  const place = [file, message.line, message.column].filter((part) => part !== undefined).join(":");
   const text = message.message.replaceAll(/\s+/gu, " ");
   console.log(`${place}  ${message.ruleId ?? "eslint"}  ${text}`);
 }
