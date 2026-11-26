@@ -65,6 +65,9 @@
     },
     "eqeqeq": {
       "count": 8
+    },
+    "strict/checked-parameters": {
+      "count": 3
     }
   },
   "e2e/health.spec.ts": {
@@ -521,6 +524,11 @@
       "count": 1
     }
   },
+  "src/lib/client-jobs.ts": {
+    "strict/checked-type-arguments": {
+      "count": 1
+    }
+  },
   "src/lib/clients.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 4
@@ -530,6 +538,9 @@
     },
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 4
+    },
+    "strict/checked-type-arguments": {
+      "count": 2
     }
   },
   "src/lib/contacts.ts": {
@@ -550,6 +561,9 @@
     },
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 17
+    },
+    "strict/checked-type-arguments": {
+      "count": 2
     }
   },
   "src/lib/error-capture.ts": {
@@ -590,6 +604,9 @@
     },
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 2
+    },
+    "strict/checked-type-arguments": {
+      "count": 1
     }
   },
   "src/lib/jobs-crm.ts": {
@@ -733,6 +750,9 @@
     },
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 4
+    },
+    "strict/checked-type-arguments": {
+      "count": 1
     }
   },
   "src/routes/__root.tsx": {
@@ -744,6 +764,9 @@
     },
     "react-refresh/only-export-components": {
       "count": 4
+    },
+    "strict/checked-type-arguments": {
+      "count": 1
     }
   },
   "src/routes/_authed.tsx": {
@@ -789,6 +812,9 @@
     },
     "react-refresh/only-export-components": {
       "count": 1
+    },
+    "strict/checked-type-arguments": {
+      "count": 2
     }
   },
   "src/routes/_authed/clients/$clientId/callsling.tsx": {
@@ -821,6 +847,9 @@
       "count": 4
     },
     "react-refresh/only-export-components": {
+      "count": 1
+    },
+    "strict/checked-type-arguments": {
       "count": 1
     }
   },
@@ -1505,6 +1534,11 @@
     },
     "prettier/prettier": {
       "count": 2
+    }
+  },
+  "vitest.every-test-runs.runner.ts": {
+    "strict/checked-parameters": {
+      "count": 1
     }
   }
 }

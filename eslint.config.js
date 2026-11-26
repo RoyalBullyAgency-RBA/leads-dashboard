@@ -258,6 +258,8 @@ export default defineConfig(
       "prefer-spread": "error",
       "no-restricted-imports": ["error", { paths: restrictedPaths, patterns: restrictedPatterns }],
       "no-restricted-syntax": ["error", ...typeEscapes],
+      "strict/checked-parameters": "error",
+      "strict/checked-type-arguments": "error",
       "strict/no-suppressions": "error",
     },
   },
@@ -300,6 +302,7 @@ export default defineConfig(
     // That test lints text under this name. No project can include a file that doesn't exist.
     files: [TEXT_ONLY_SPEC],
     extends: [tseslint.configs.disableTypeChecked],
+    rules: { "strict/checked-parameters": "off", "strict/checked-type-arguments": "off" },
   },
   {
     files: ["src/**/*.{ts,tsx}"],
