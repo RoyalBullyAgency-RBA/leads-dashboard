@@ -62,21 +62,28 @@ async function renames(root: string, from: string, to: string): Promise<Map<stri
   return found;
 }
 
-async function countsAt(root: string, commit: string, file: string): Promise<Counts | undefined> {
+type Parse = (text: string, source: string) => Counts;
+
+async function countsAt(
+  root: string,
+  commit: string,
+  file: string,
+  parse: Parse,
+): Promise<Counts | undefined> {
   const output = await runGit(root, ["show", `${commit}:${file}`]);
   if (output.status !== 0) {
     // Only a missing file means no counts; anything else is a failure to read them.
     if ((await git(root, ["ls-tree", commit, "--", file])) === "") return undefined;
     throw failure(`git show ${commit}:${file}`, output);
   }
-  return parseCounts(output.stdout, `${file} at ${commit.slice(0, 12)}`);
+  return parse(output.stdout, `${file} at ${commit.slice(0, 12)}`);
 }
 
 /** The default branch's counts at the merge base's paths. */
-async function mainCounts(root: string, main: string, base: string, file: string) {
+async function mainCounts(root: string, main: string, base: string, file: string, parse: Parse) {
   // Through the merge base, so that the default branch's renames are undone first.
   const [limits, renamed] = await all([
-    countsAt(root, main, file),
+    countsAt(root, main, file, parse),
     base === main ? Promise.resolve(new Map<string, string>()) : renames(root, base, main),
   ]);
   if (limits === undefined) return undefined;
@@ -84,8 +91,17 @@ async function mainCounts(root: string, main: string, base: string, file: string
 }
 
 /** The counts a raise pushed straight to the default branch is measured against. */
-async function parentCounts(root: string, parent: string, main: string, file: string) {
-  const [before, renamed] = await all([countsAt(root, parent, file), renames(root, parent, main)]);
+async function parentCounts(
+  root: string,
+  parent: string,
+  main: string,
+  file: string,
+  parse: Parse,
+) {
+  const [before, renamed] = await all([
+    countsAt(root, parent, file, parse),
+    renames(root, parent, main),
+  ]);
   return before === undefined ? undefined : moveAll(before, renamed);
 }
 
@@ -128,18 +144,22 @@ async function commits(root: string) {
 }
 
 /**
- * `file` is the counts file's path from the root. Throws, with the command that fixes it, when
- * the default branch can't be read.
+ * `file` is the counts file's path from the root, and `parse` reads its counts. Throws, with the
+ * command that fixes it, when the default branch can't be read.
  */
-export async function readBaseline(file: string, root = repoRoot): Promise<Baseline> {
+export async function readBaseline(
+  file: string,
+  root = repoRoot,
+  parse: Parse = parseCounts,
+): Promise<Baseline> {
   // A git process can take a tenth of a second on Windows, so independent ones run together.
   const [{ head, main, parent, base }, tree] = await all([commits(root), diskTree(root)]);
   const [renamed, fromMain, fromParent] = await all([
     renames(root, base, tree),
-    mainCounts(root, main, base, file),
+    mainCounts(root, main, base, file, parse),
     // On the default branch itself, its first parent shows a raise pushed straight to it.
     head === main && parent !== undefined
-      ? parentCounts(root, parent, main, file)
+      ? parentCounts(root, parent, main, file, parse)
       : Promise.resolve(undefined),
   ]);
   let limits = fromMain;

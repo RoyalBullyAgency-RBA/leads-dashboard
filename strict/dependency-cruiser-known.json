@@ -1,0 +1,23 @@
+[
+  {
+    "type": "cycle",
+    "from": "src/router.tsx",
+    "to": "src/routeTree.gen.ts",
+    "unresolvedTo": "./routeTree.gen",
+    "dependencyTypes": ["local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-circular"
+    },
+    "cycle": [
+      {
+        "name": "src/routeTree.gen.ts",
+        "dependencyTypes": ["local", "import"]
+      },
+      {
+        "name": "src/router.tsx",
+        "dependencyTypes": ["local", "type-only", "import"]
+      }
+    ]
+  }
+]

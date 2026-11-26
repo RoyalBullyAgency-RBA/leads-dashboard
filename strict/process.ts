@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 
 export type Output = { status: number | null; stdout: string; stderr: string };
 
@@ -42,4 +42,17 @@ export function readIfPresent(file: string): string | undefined {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
     throw error;
   }
+}
+
+/** A package's own script, run with this Node, as `node_modules/.bin` differs per package manager. */
+export function runPackage(bin: string, args: string[], root = repoRoot): Promise<Output> {
+  return run(process.execPath, [join(root, "node_modules", bin), ...args], { cwd: root });
+}
+
+/** Every file git has or would add, from the root: tracked, and untracked but not ignored. */
+export async function repoFiles(root = repoRoot): Promise<string[]> {
+  const args = ["ls-files", "-z", "--cached", "--others", "--exclude-standard"];
+  const output = await run("git", args, { cwd: root });
+  if (output.status !== 0) throw failure("git ls-files", output);
+  return output.stdout.split("\0").filter((file) => file !== "");
 }
