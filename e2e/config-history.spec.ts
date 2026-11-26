@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT_IDS, signedInWith, type FakeContact } from "./fake-backend";
+import { FAKE_SUPABASE_URL } from "./fake-project";
 import { screenshots } from "./helpers";
 
 const shot = screenshots(108);
@@ -146,7 +147,7 @@ test("a contact's other columns and the History can't be written from the browse
         }),
       ];
     },
-    { rest: "https://qvlbxkbnzshkpoogcdil.supabase.co/rest/v1/", clientId: CLIENT_IDS.trake },
+    { rest: `${FAKE_SUPABASE_URL}/rest/v1/`, clientId: CLIENT_IDS.trake },
   );
   expect(statuses).toEqual([403, 403, 403]);
   await expect.poll(() => backend.writes).toEqual([]);

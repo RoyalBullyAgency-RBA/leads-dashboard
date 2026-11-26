@@ -1,7 +1,6 @@
 // Every Supabase request is answered here; nothing reaches the live backend.
 import type { Page, Route } from "@playwright/test";
-
-const PROJECT_REF = "qvlbxkbnzshkpoogcdil";
+import { FAKE_PROJECT_REF, FAKE_SUPABASE_URL } from "./fake-project";
 
 export type FakeDelivery = {
   id: string;
@@ -761,7 +760,7 @@ export async function signedInWith(
     user_metadata: { full_name: "Stefan" },
     app_metadata: {},
   };
-  await page.route(`https://${PROJECT_REF}.supabase.co/**`, async (route) => {
+  await page.route(`${FAKE_SUPABASE_URL}/**`, async (route) => {
     const url = new URL(route.request().url());
     const table = /^\/rest\/v1\/([a-z_]+)$/.exec(url.pathname)?.[1];
     // is_staff() is a read, though PostgREST calls it with a POST.
@@ -784,7 +783,7 @@ export async function signedInWith(
   // Anything else leaving the browser is refused, except the dev server and the app's web font.
   await page.route(/^https?:\/\/(?!localhost[:/])/, (route) => {
     const url = route.request().url();
-    if (url.startsWith(`https://${PROJECT_REF}.supabase.co/`)) return route.fallback();
+    if (url.startsWith(`${FAKE_SUPABASE_URL}/`)) return route.fallback();
     if (/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(url)) return route.continue();
     return route.abort();
   });
@@ -797,7 +796,7 @@ export async function signedInWith(
     user,
   };
   await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [
-    `sb-${PROJECT_REF}-auth-token`,
+    `sb-${FAKE_PROJECT_REF}-auth-token`,
     JSON.stringify(session),
   ] as const);
   return backend;

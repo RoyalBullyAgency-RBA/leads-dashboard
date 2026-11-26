@@ -25,6 +25,7 @@ const rules: Rule[] = [
         ...tests,
         // Run with node, deno or Supabase.
         "^scripts/[^/]+[.]mjs$",
+        "^scripts/proof[.]ts$",
         "^strict/[^/]+[.]ts$",
         "^supabase/functions/[^/]+/index[.]ts$",
         // drizzle.config.ts names it.

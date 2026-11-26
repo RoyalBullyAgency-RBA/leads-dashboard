@@ -11,6 +11,7 @@ const config: KnipConfig = {
     "src/routes/**/*.tsx",
     // Run with node, by package.json or by hand.
     "scripts/*.mjs",
+    "scripts/proof.ts",
     "strict/{lint,prune,check,check-all,run}.ts",
     "strict/*.config.ts",
     // The test runners' reporters, named on their command lines.
@@ -22,7 +23,7 @@ const config: KnipConfig = {
   ],
   project: [
     "src/**/*.{ts,tsx}",
-    "scripts/**/*.mjs",
+    "scripts/**/*.{mjs,ts}",
     "e2e/**/*.ts",
     "strict/**/*.{ts,js}",
     "drizzle/**/*.ts",

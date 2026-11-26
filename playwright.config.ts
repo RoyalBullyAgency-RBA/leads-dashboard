@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { fakeProjectEnv } from "./e2e/fake-project.ts";
 import { appPort } from "./e2e/port.ts";
 
 const PORT = appPort();
@@ -6,6 +7,7 @@ const PORT = appPort();
 export default defineConfig({
   testDir: "./e2e",
   outputDir: "./test-results",
+  globalSetup: "./e2e/warm-up.ts",
   // The first page of a cold dev server waits on Vite pre-bundling dependencies.
   expect: { timeout: 30_000 },
   use: {
@@ -18,6 +20,7 @@ export default defineConfig({
   webServer: {
     command: `vite dev --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
+    env: fakeProjectEnv,
     reuseExistingServer: !process.env["CI"],
     // A cold start has taken over 2 minutes on a busy machine.
     timeout: 300_000,
