@@ -2,7 +2,7 @@
 - A push to `main` reaches Lovable even when CI fails.
 - A merge ships only code. Merging a migration, edge function or auth change, or calling a merge live: read `docs/agents/lovable-cloud.md` first.
 - A database read returns at most 1000 rows. Use `readAll` (`src/lib/read-all.ts`).
-- `bun install --frozen-lockfile && npm run check` is the whole check; CI runs it on every push. Quicker parts: `npm run typecheck`, `npm run lint`, `npm run strict` (both, plus knip, dependency-cruiser and Deno), `npm test`.
+- `npm run check` is the whole check, install included, and skips a part that passed before for the same files; CI runs it on every push. Quicker parts: `npm run typecheck`, `npm run lint`, `npm run strict` (both, plus knip, dependency-cruiser and Deno), `npm test`.
 - A counts file that allows more problems than a check finds also fails it. After a fix or a rename, run `npm run lint:prune` and `npm run strict:prune`, and commit what they change.
 - `npm run test:e2e` starts its own server on a free port. With `E2E_PORT` set, outside CI it reuses any server on that port.
 - Ignored files in `.scratch/` are the only copies of client data. Never `git clean -x`.
