@@ -19,6 +19,7 @@ export default defineConfig({
     command: `vite dev --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env["CI"],
-    timeout: 120_000,
+    // A cold start has taken over 2 minutes on a busy machine.
+    timeout: 300_000,
   },
 });
