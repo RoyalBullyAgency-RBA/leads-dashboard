@@ -61,7 +61,9 @@ function takenIn(
       return;
     }
     const alias = aliasOf(checker, node.typeName);
-    if (alias !== undefined) {
+    // An intrinsic alias, such as `NoInfer<T>`, has no body to read, and each is its argument
+    // or a string made from it.
+    if (alias !== undefined && alias.type.kind !== ts.SyntaxKind.IntrinsicKeyword) {
       if (aliases.has(alias)) return;
       // Which of the alias's own parameters its body takes in, then the arguments in those places.
       const own = new Set((alias.typeParameters ?? []).map(({ name }) => name.text));
