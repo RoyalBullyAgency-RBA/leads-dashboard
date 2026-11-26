@@ -42,6 +42,33 @@ export const checkedParameters = ESLintUtils.RuleCreator.withoutDocs({
       return property === undefined ? undefined : checker.getTypeOfSymbol(property);
     }
 
+    // An `any` inside a type: in a union, an element, a property or what a function returns. Of the
+    // default library's types, only elements and what a promise resolves to are read.
+    function hasAny(type: ts.Type, depth: number, seen: Set<ts.Type>): boolean {
+      if ((type.flags & ts.TypeFlags.Any) !== 0) return true;
+      if (depth === 0 || seen.has(type)) return false;
+      seen.add(type);
+      const inner = (part: ts.Type | undefined) =>
+        part !== undefined && hasAny(part, depth - 1, seen);
+      if (type.isUnionOrIntersection()) return type.types.some(inner);
+      if ((type.flags & ts.TypeFlags.Object) === 0) return false;
+      if (inner(checker.getIndexTypeOfType(type, ts.IndexKind.Number))) return true;
+      const declarations = type.getSymbol()?.getDeclarations() ?? [];
+      const library = declarations.some((declaration) =>
+        services.program.isSourceFileDefaultLibrary(declaration.getSourceFile()),
+      );
+      if (library) {
+        const awaited = checker.getAwaitedType(type);
+        return awaited !== type && inner(awaited);
+      }
+      if (inner(checker.getIndexTypeOfType(type, ts.IndexKind.String))) return true;
+      const signatures = checker.getSignaturesOfType(type, ts.SignatureKind.Call);
+      if (signatures.some((signature) => inner(signature.getReturnType()))) return true;
+      return checker
+        .getPropertiesOfType(type)
+        .some((property) => inner(checker.getTypeOfSymbol(property)));
+    }
+
     // What a caller passes as argument `index`, reading a rest parameter's elements.
     function passedType(signature: ts.Signature, index: number): ts.Type | undefined {
       const slots = signature.getParameters();
@@ -79,8 +106,8 @@ export const checkedParameters = ESLintUtils.RuleCreator.withoutDocs({
             ? [contextual]
             : signatures.flatMap((signature) => passedType(signature, index) ?? []);
         for (const passed of passedTypes) {
-          if ((passed.flags & ts.TypeFlags.Any) !== 0) {
-            if ((own.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) === 0) {
+          if (hasAny(passed, 5, new Set())) {
+            if ((own.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) === 0 && own !== passed) {
               context.report({ node: written, messageId: "any" });
               return;
             }

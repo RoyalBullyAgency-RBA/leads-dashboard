@@ -57,6 +57,22 @@ on((x: Lead) => x.id);`;
   expect(await problems(code)).toEqual([expect.stringContaining(fromAny)]);
 });
 
+test("a callback that types what arrives with `any` inside it", async () => {
+  const code = `${lead}declare const rows: Promise<{ data: any[] | null }>;
+declare function each(f: (x: [any, string]) => void): void;
+declare function pick(f: (x: { id: string } | { lead: any }) => void): void;
+declare function make(f: (x: { get(): any }) => void): void;
+declare function deep(f: (x: { a: { b: { c: any } } }) => void): void;
+export const a = rows.then(({ data }: { data: Lead[] | null }) => data?.[0]?.id);
+each((x: [Lead, string]) => x[0].id);
+pick((x: { id: string } | { lead: Lead }) => x);
+make((x: { get(): Lead }) => x.get().id);
+deep((x: { a: { b: { c: Lead } } }) => x.a.b.c.id);`;
+  expect(await problems(code)).toEqual(
+    Array.from({ length: 5 }, () => expect.stringContaining(fromAny)),
+  );
+});
+
 test("a function or object method in a method's slot that takes less than it is passed", async () => {
   const code = `${lead}type Handler = { handle(x: unknown): void };
 export const a: Handler = { handle: (x: Lead) => void x.id };

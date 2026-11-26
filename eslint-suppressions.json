@@ -596,6 +596,9 @@
     },
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 2
+    },
+    "strict/checked-type-arguments": {
+      "count": 1
     }
   },
   "src/lib/jobs-crm.ts": {
@@ -739,6 +742,9 @@
     },
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 4
+    },
+    "strict/checked-type-arguments": {
+      "count": 1
     }
   },
   "src/routes/__root.tsx": {
@@ -750,6 +756,9 @@
     },
     "react-refresh/only-export-components": {
       "count": 4
+    },
+    "strict/checked-type-arguments": {
+      "count": 1
     }
   },
   "src/routes/_authed.tsx": {
