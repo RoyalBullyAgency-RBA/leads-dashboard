@@ -65,6 +65,9 @@
     },
     "eqeqeq": {
       "count": 8
+    },
+    "strict/checked-parameters": {
+      "count": 3
     }
   },
   "e2e/health.spec.ts": {
@@ -570,6 +573,12 @@
     },
     "eqeqeq": {
       "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    },
+    "strict/checked-parameters": {
+      "count": 1
     }
   },
   "src/lib/health.ts": {
@@ -672,6 +681,9 @@
     },
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 28
+    },
+    "no-restricted-syntax": {
+      "count": 1
     }
   },
   "src/lib/read-all.ts": {
@@ -1150,6 +1162,9 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 3
+    },
+    "no-restricted-syntax": {
+      "count": 2
     }
   },
   "src/test/messages.test.ts": {
@@ -1290,6 +1305,9 @@
     "eqeqeq": {
       "count": 1
     },
+    "no-restricted-syntax": {
+      "count": 1
+    },
     "prettier/prettier": {
       "count": 4
     }
@@ -1323,6 +1341,9 @@
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 5
     },
+    "no-restricted-syntax": {
+      "count": 1
+    },
     "prettier/prettier": {
       "count": 6
     }
@@ -1338,6 +1359,9 @@
       "count": 3
     },
     "@typescript-eslint/strict-boolean-expressions": {
+      "count": 2
+    },
+    "no-restricted-syntax": {
       "count": 2
     },
     "prettier/prettier": {
@@ -1356,6 +1380,9 @@
     },
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 7
+    },
+    "no-restricted-syntax": {
+      "count": 1
     },
     "prettier/prettier": {
       "count": 15
@@ -1378,6 +1405,9 @@
     },
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 3
+    },
+    "no-restricted-syntax": {
+      "count": 1
     },
     "prettier/prettier": {
       "count": 8
@@ -1402,6 +1432,9 @@
   },
   "supabase/functions/_shared/staff.ts": {
     "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
       "count": 1
     }
   },
@@ -1478,6 +1511,11 @@
     },
     "prettier/prettier": {
       "count": 2
+    }
+  },
+  "vitest.every-test-runs.runner.ts": {
+    "strict/checked-parameters": {
+      "count": 1
     }
   }
 }

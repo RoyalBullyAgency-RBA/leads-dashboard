@@ -20,8 +20,8 @@ export function run(
     const child = spawn(command, args, { cwd, env: { ...env, NO_COLOR: "1", FORCE_COLOR: "0" } });
     let stdout = "";
     let stderr = "";
-    child.stdout.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
-    child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
+    child.stdout.setEncoding("utf8").on("data", (chunk: unknown) => (stdout += String(chunk)));
+    child.stderr.setEncoding("utf8").on("data", (chunk: unknown) => (stderr += String(chunk)));
     child.on("error", fail);
     child.on("close", (status) => {
       done({ status, stdout, stderr });

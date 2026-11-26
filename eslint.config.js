@@ -9,7 +9,7 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import { defineConfig, globalIgnores } from "eslint/config";
 import globals from "globals";
 import tseslint from "typescript-eslint";
-import { noSuppressions } from "./strict/no-suppressions.ts";
+import { strictPlugin } from "./strict/plugin.ts";
 import { warningsAsErrors } from "./strict/warnings-as-errors.ts";
 
 const TEXT_ONLY_SPEC = "e2e/example.spec.ts";
@@ -20,6 +20,22 @@ if (existsSync(join(import.meta.dirname, TEXT_ONLY_SPEC))) {
 // ESLint replaces a rule's options when a later block sets it again, so each block that sets
 // `no-restricted-syntax` lists every restriction its files need.
 const typeEscapes = [
+  // Covers `x is T`, `asserts x is T` and `asserts x`. A predicate TypeScript infers is checked.
+  {
+    selector: "TSTypePredicate",
+    message:
+      "TypeScript doesn't check a written type predicate. Write a check TypeScript narrows on, and let it infer the predicate.",
+  },
+  // Library calls that only cast.
+  {
+    selector: 'MemberExpression[object.name="z"][property.name="custom"]',
+    message: "Zod doesn't check a custom type's shape. Build the schema from Zod's types.",
+  },
+  {
+    selector:
+      "CallExpression[typeArguments] > MemberExpression.callee[property.name=/^(returns|overrideTypes)$/]",
+    message: "This casts the rows to the type you name. Parse them, or use the generated types.",
+  },
   {
     selector: ":matches(VariableDeclarator, PropertyDefinition, AccessorProperty)[definite=true]",
     message: "Assign the value instead of asserting with `!` that it is assigned.",
@@ -193,7 +209,7 @@ export default defineConfig(
       tseslint.configs.strictTypeChecked,
       tseslint.configs.stylisticTypeChecked,
     ],
-    plugins: { strict: { rules: { "no-suppressions": noSuppressions } } },
+    plugins: { strict: strictPlugin },
     languageOptions: {
       parserOptions: { project: "./tsconfig.json", tsconfigRootDir: import.meta.dirname },
     },
@@ -206,6 +222,9 @@ export default defineConfig(
       "@typescript-eslint/consistent-type-assertions": ["error", { assertionStyle: "never" }],
       "@typescript-eslint/consistent-type-definitions": ["error", "type"],
       "@typescript-eslint/consistent-type-imports": "error",
+      // TypeScript checks a method's parameters both ways, so a method type lets a caller pass
+      // what the function doesn't accept.
+      "@typescript-eslint/method-signature-style": ["error", "property"],
       "@typescript-eslint/no-shadow": ["error", { hoist: "all" }],
       "@typescript-eslint/no-unused-vars": "error",
       "@typescript-eslint/prefer-readonly": "error",
@@ -234,6 +253,7 @@ export default defineConfig(
       "prefer-spread": "error",
       "no-restricted-imports": ["error", { paths: restrictedPaths, patterns: restrictedPatterns }],
       "no-restricted-syntax": ["error", ...typeEscapes],
+      "strict/checked-parameters": "error",
       "strict/no-suppressions": "error",
     },
   },
@@ -276,6 +296,7 @@ export default defineConfig(
     // That test lints text under this name. No project can include a file that doesn't exist.
     files: [TEXT_ONLY_SPEC],
     extends: [tseslint.configs.disableTypeChecked],
+    rules: { "strict/checked-parameters": "off" },
   },
   {
     files: ["src/**/*.{ts,tsx}"],

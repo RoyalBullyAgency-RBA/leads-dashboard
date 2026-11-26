@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { ESLint, Linter } from "eslint";
+import { z } from "zod";
 import type { Counts } from "./counts.ts";
 import { failure, repoPath, repoRoot, run } from "./process.ts";
 
@@ -11,14 +11,27 @@ export type Linted = {
   /** Every problem per file and rule, allowed or not. */
   found: Counts;
   /** What the suppressions don't cover, problems without a rule among them. */
-  messages: { file: string; message: Linter.LintMessage }[];
+  messages: { file: string; message: Message }[];
   /** Every file ESLint linted. */
   files: Set<string>;
 };
 
-function isReport(value: unknown): value is ESLint.LintResult[] {
-  return Array.isArray(value);
-}
+const lintMessage = z.object({
+  ruleId: z.string().nullable(),
+  message: z.string(),
+  line: z.number(),
+  column: z.number(),
+});
+export type Message = z.infer<typeof lintMessage>;
+
+/** The part of ESLint's JSON report that lint reads. */
+const report = z.array(
+  z.object({
+    filePath: z.string(),
+    messages: z.array(lintMessage),
+    suppressedMessages: z.array(lintMessage),
+  }),
+);
 
 /** Runs ESLint on the repo with `suppressions`, a file in the shape of its suppressions file. */
 export async function eslint(suppressions: string, { prune = false } = {}): Promise<Linted> {
@@ -31,18 +44,19 @@ export async function eslint(suppressions: string, { prune = false } = {}): Prom
   ]);
   // 1 means it found problems; anything else but 0 means it didn't finish.
   if (output.status !== 0 && output.status !== 1) throw failure("ESLint", output);
-  let report: unknown;
+  let json: unknown;
   try {
-    report = JSON.parse(output.stdout);
+    json = JSON.parse(output.stdout);
   } catch {
     throw failure("ESLint", output);
   }
-  if (!isReport(report)) throw failure("ESLint", output);
+  const parsed = report.safeParse(json);
+  if (!parsed.success) throw failure("ESLint", output);
 
   const found: Counts = new Map();
   const messages: Linted["messages"] = [];
   const files = new Set<string>();
-  for (const { filePath, messages: shown, suppressedMessages } of report) {
+  for (const { filePath, messages: shown, suppressedMessages } of parsed.data) {
     const file = repoPath(filePath);
     files.add(file);
     const perRule = new Map<string, number>();
