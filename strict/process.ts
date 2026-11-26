@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
 export type Output = { status: number | null; stdout: string; stderr: string };
@@ -49,10 +49,13 @@ export function runPackage(bin: string, args: string[], root = repoRoot): Promis
   return run(process.execPath, [join(root, "node_modules", bin), ...args], { cwd: root });
 }
 
-/** Every file git has or would add, from the root: tracked, and untracked but not ignored. */
+/**
+ * Every file on disk git has or would add, from the root: tracked, and untracked but not ignored.
+ * A tracked file deleted or moved without git is left out, as git still lists it until staged.
+ */
 export async function repoFiles(root = repoRoot): Promise<string[]> {
   const args = ["ls-files", "-z", "--cached", "--others", "--exclude-standard"];
   const output = await run("git", args, { cwd: root });
   if (output.status !== 0) throw failure("git ls-files", output);
-  return output.stdout.split("\0").filter((file) => file !== "");
+  return output.stdout.split("\0").filter((file) => file !== "" && existsSync(join(root, file)));
 }

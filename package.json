@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "lint": "node strict/lint.ts",
     "lint:prune": "node strict/prune.ts",
+    "check": "node strict/check-all.ts",
     "strict": "node strict/run.ts",
     "strict:prune": "node strict/check.ts --prune tsc knip dependency-cruiser deno",
     "format": "prettier --write .",
