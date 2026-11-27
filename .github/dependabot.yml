@@ -48,6 +48,8 @@ updates:
       # Nothing imports it, so a major is not worth a PR.
       - dependency-name: postgres
         update-types: [version-update:semver-major]
+    # Each update joins the first group that matches it, so a later group (e.g. runtime)
+    # goes above this catch-all or it never receives an update.
     groups:
       tooling:
         patterns: ["*"]
