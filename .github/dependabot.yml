@@ -42,9 +42,9 @@ updates:
       # 0.5+ is Postgres 18/19; the migration check should match the live Postgres.
       - dependency-name: "@electric-sql/pglite"
         versions: [">=0.5"]
-      # CI runs Node 24.
+      # CI runs Node 26.
       - dependency-name: "@types/node"
-        update-types: [version-update:semver-major]
+        versions: [">=27"]
       # Nothing imports it, so a major is not worth a PR.
       - dependency-name: postgres
         update-types: [version-update:semver-major]
