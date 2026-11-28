@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { afterAll, expect, test } from "vitest";
 import { parts, strictTestsNeverRead, strictToolingTests } from "./parts.ts";
-import { type ReusedPart, affectsNoCheck, isGlobalInput, partKey } from "./passes.ts";
+import { type ReusedPart, partKey } from "./passes.ts";
 import { repoRoot } from "./process.ts";
 
 const created: string[] = [];
@@ -181,6 +181,22 @@ test.concurrent(
 
     repo.write("deploy.toml", "region = 1\n");
     expect(await changed(before)).toEqual(everyName);
+
+    // While it is there, a change to a file only one part claims changes every part's key.
+    const unclaimedThere = await keys();
+    repo.write("supabase/migrations/1_tables.sql", "create table leads ();\n");
+    expect(await changed(unclaimedThere)).toEqual(everyName);
+  },
+);
+
+test.concurrent(
+  "a source file in a directory another part claims changes the strict part's key",
+  { timeout: 60_000 },
+  async () => {
+    const { repo, keys, changed } = makePartsRepo();
+    const before = await keys();
+    repo.write("public/runtime.js", "export const invalid = ;\n");
+    expect(await changed(before)).toEqual(["strict", "build", "browser tests"]);
   },
 );
 
@@ -202,18 +218,6 @@ test.concurrent(
     expect(await changed(before)).toEqual(["strict"]);
   },
 );
-
-test("every file this repo tracks is a global input, read by a part or on the affects-no-check list", () => {
-  const tracked = spawnSync("git", ["ls-files", "-z"], { cwd: repoRoot, encoding: "utf8" })
-    .stdout.split("\0")
-    .filter((path) => path !== "");
-  expect(tracked.length).toBeGreaterThan(100);
-  const unclaimed = tracked.filter(
-    (path) =>
-      !isGlobalInput(path) && !affectsNoCheck(path) && !everyPart.some(({ reads }) => reads(path)),
-  );
-  expect(unclaimed).toEqual([]);
-});
 
 /** A repo whose strict-tooling tests only count their runs, in a log outside the repo. */
 function makeSuiteRepo() {

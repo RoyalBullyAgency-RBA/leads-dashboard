@@ -112,12 +112,14 @@ export const parts: Part[] = [
     run: script("strict"),
     reused: true,
     // ESLint with Prettier, tsc, knip and dependency-cruiser on the code, and Deno on the edge
-    // functions with their generated types.
+    // functions with their generated types. ESLint lints every source file outside .scratch/, in
+    // whichever directory.
     reads: (path) =>
       anyOf(
         ...["src/", "e2e/", "scripts/", "strict/", "drizzle/", "supabase/functions/", "generated/"],
         ...[".prettierrc", ".prettierignore", "eslint-suppressions.json"],
-      )(path) || /^[^/]+\.(ts|js|mjs)$/u.test(path),
+      )(path) ||
+      (/\.[cm]?[jt]sx?$/u.test(path) && !path.startsWith(".scratch/")),
     // Deno is run through Bun at a pinned version, so the pin is its version.
     extra: (root) => [`deno ${denoVersion}`, ...comparedCommits(root)],
   },

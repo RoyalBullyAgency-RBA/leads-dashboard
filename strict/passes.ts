@@ -52,11 +52,11 @@ const globalInputs = new Set([
   "strict/process.ts",
   "strict/run-parts.ts",
 ]);
-export const isGlobalInput = (path: string) =>
+const isGlobalInput = (path: string) =>
   globalInputs.has(path) || /^(tsconfig[^/]*\.json|\.env[^/]*)$/u.test(path);
 
 /** Tracked files no part of the check reads, so editing one runs nothing again. */
-export const affectsNoCheck = (path: string) =>
+const affectsNoCheck = (path: string) =>
   /^(docs|\.lovable|\.scratch)\//u.test(path) ||
   /^[^/]+\.md$/u.test(path) ||
   path === ".github/dependabot.yml" ||
@@ -117,8 +117,9 @@ function version(tool: string): string {
 }
 
 /**
- * The part's name and command, the mode and object ID of each path it reads, of every global
- * input and of every file no part claims and not on the affects-no-check list, Node, Bun and Git,
+ * The part's name and command, the mode and object ID of each path it reads and of every global
+ * input, or of every file while one is neither claimed by a part nor on the affects-no-check list,
+ * Node, Bun and Git,
  * the platform, `.env` files and the environment the parts read, and its `extra`. `everyPart` is
  * every part whose claims count.
  */
@@ -132,9 +133,13 @@ export async function partKey(
     for (const field of fields) hash.update(`${field}\0`);
   };
   add("part", part.name, "command", part.run.shown, ...part.run.args);
-  for (const { path, entry } of await objectIds(root)) {
-    const unclaimed = () => !affectsNoCheck(path) && !everyPart.some(({ reads }) => reads(path));
-    if (isGlobalInput(path) || part.reads(path) || unclaimed()) add("file", entry);
+  const files = await objectIds(root);
+  const unclaimed = ({ path }: { path: string }) =>
+    !isGlobalInput(path) && !affectsNoCheck(path) && !everyPart.some(({ reads }) => reads(path));
+  // A file no part claims may be read by any of them, so while one is there every part reads all.
+  const readsAll = files.some(unclaimed);
+  for (const { path, entry } of files) {
+    if (readsAll || isGlobalInput(path) || part.reads(path)) add("file", entry);
   }
   add(`node ${process.version}`, version("bun"), version("git"));
   add("platform", process.platform, process.arch);
