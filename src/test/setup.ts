@@ -4,7 +4,7 @@ import "@testing-library/jest-dom/vitest";
 if (typeof window !== "undefined") {
   Object.defineProperty(window, "scrollTo", {
     writable: true,
-    value: () => {},
+    value: () => undefined,
   });
 
   Object.defineProperty(window, "matchMedia", {
@@ -13,11 +13,11 @@ if (typeof window !== "undefined") {
       matches: false,
       media: query,
       onchange: null,
-      addListener: () => {},
-      removeListener: () => {},
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => {},
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => undefined,
     }),
   });
 }

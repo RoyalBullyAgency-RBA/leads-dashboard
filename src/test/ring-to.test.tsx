@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RingToNumber } from "@/components/ring-to";
 import type { Contact } from "@/lib/contacts";
 
-const write = vi.hoisted(() => ({ mutateAsync: vi.fn(async () => {}) }));
+const write = vi.hoisted(() => ({ mutateAsync: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/hooks/use-client-writes", () => ({
   useSetRingTo: () => ({ mutateAsync: write.mutateAsync, isPending: false }),
 }));
@@ -20,11 +20,15 @@ function phone(ringTo: string | null): Contact {
       listed: true,
       status: "active",
     },
-    ringTo: { value: ringTo, check: ringTo ? "differs" : "not set" },
+    ringTo: { value: ringTo, check: ringTo === null ? "not set" : "differs" },
   };
 }
 
-const input = () => screen.getByLabelText("Ring-to number for +15550100911") as HTMLInputElement;
+const input = () => {
+  const field = screen.getByLabelText("Ring-to number for +15550100911");
+  if (!(field instanceof HTMLInputElement)) throw new Error("The ring-to number isn't an input");
+  return field;
+};
 const open = () => fireEvent.click(screen.getByRole("button", { name: /ring-to number for/ }));
 const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
 

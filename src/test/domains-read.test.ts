@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { listClientDomains, type DomainRow } from "@/lib/contacts";
 
-const store = vi.hoisted(() => ({
-  rows: [] as { id: string; client_id: string; name: string }[],
-  afterRequest: (_request: number) => {},
-}));
+type Store = {
+  rows: { id: string; client_id: string; name: string }[];
+  afterRequest: (request: number) => void;
+};
+
+const store = vi.hoisted((): Store => ({ rows: [], afterRequest: () => undefined }));
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
@@ -42,7 +44,7 @@ describe("every Client's domains", () => {
     requests = 0;
     store.rows = [
       ...Array.from({ length: 1000 }, (_, i) =>
-        stored(`d0-${String(i).padStart(4, "0")}`, "nu-sunn", `nusunn${i}.example`),
+        stored(`d0-${String(i).padStart(4, "0")}`, "nu-sunn", `nusunn${String(i)}.example`),
       ),
       stored("f9-last", "flying-cow", "flyingcow.example"),
     ];
@@ -59,9 +61,9 @@ describe("every Client's domains", () => {
   it("reads each stored domain once over several pages", async () => {
     requests = 0;
     store.rows = Array.from({ length: 2500 }, (_, i) =>
-      stored(`d-${String(i).padStart(4, "0")}`, "nu-sunn", `nusunn${i}.example`),
+      stored(`d-${String(i).padStart(4, "0")}`, "nu-sunn", `nusunn${String(i)}.example`),
     );
-    store.afterRequest = () => {};
+    store.afterRequest = () => undefined;
     const rows = await listClientDomains();
     expect(rows).toHaveLength(2500);
     expect(new Set(names(rows)).size).toBe(2500);

@@ -4,19 +4,26 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { routeTree } from "@/routeTree.gen";
 
-const auth = vi.hoisted(() => ({ session: null as object | null, staff: ["staff-user"] }));
+type FakeSession = { user: { id: string; email: string; user_metadata: Record<string, never> } };
+
+const auth = vi.hoisted((): { session: FakeSession | null; staff: string[] } => ({
+  session: null,
+  staff: ["staff-user"],
+}));
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     auth: {
-      getSession: async () => ({ data: { session: auth.session } }),
-      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
+      getSession: () => Promise.resolve({ data: { session: auth.session } }),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
     },
-    rpc: async (name: string) => {
-      const user = (auth.session as { user?: { id?: string } } | null)?.user?.id ?? "";
-      return name === "is_staff"
-        ? { data: auth.staff.includes(user), error: null }
-        : { data: null, error: { message: `rpc/${name} isn't mocked` } };
+    rpc: (name: string) => {
+      const user = auth.session?.user.id ?? "";
+      return Promise.resolve(
+        name === "is_staff"
+          ? { data: auth.staff.includes(user), error: null }
+          : { data: null, error: { message: `rpc/${name} isn't mocked` } },
+      );
     },
   },
 }));

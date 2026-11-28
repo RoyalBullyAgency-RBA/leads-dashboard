@@ -1,13 +1,14 @@
 // @vitest-environment node
 import { ESLint } from "eslint";
 import { beforeAll, describe, expect, it } from "vitest";
+import { defined } from "./defined";
 
 const eslint = new ESLint();
 
 async function refusals(code: string, filePath = "e2e/example.spec.ts") {
   const [result] = await eslint.lintText(code, { filePath });
-  return result!.messages
-    .filter((message) => message.ruleId === "no-restricted-syntax")
+  return defined(result)
+    .messages.filter((message) => message.ruleId === "no-restricted-syntax")
     .map((message) => message.line);
 }
 
