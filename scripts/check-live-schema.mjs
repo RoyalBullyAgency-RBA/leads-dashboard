@@ -45,7 +45,9 @@ for (const table of tables) {
     status = response.status;
     text = await response.text();
   } catch (error) {
-    unproven.push(`${table}: no answer (${error instanceof Error ? error.message : String(error)})`);
+    unproven.push(
+      `${table}: no answer (${error instanceof Error ? error.message : String(error)})`,
+    );
     continue;
   }
   let body = null;

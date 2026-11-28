@@ -2,9 +2,9 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { createClient } from "@supabase/supabase-js";
 import { MAX_PAGES, isEndpoint } from "../supabase/functions/_shared/callsling-rows.ts";
+import { ask, readEnv } from "./by-hand.ts";
 
 const folder = process.argv[2] ?? ".scratch/leads-dashboard/callsling-history-2026-10-21/server";
 
@@ -87,43 +87,4 @@ function report() {
       `${endpoint.padEnd(18)} ${String(t.pages).padStart(5)} ${String(t.rows).padStart(6)} ${String(t.stored).padStart(11)}`,
     );
   }
-}
-
-/** @param {string} file */
-function readEnv(file) {
-  try {
-    return Object.fromEntries(
-      readFileSync(file, "utf8")
-        .split(/\r?\n/)
-        .map((line) => line.match(/^\s*([A-Z_]+)\s*=\s*"?([^"]*)"?\s*$/))
-        .filter((m) => m !== null)
-        .map((m) => [m[1], m[2]]),
-    );
-  } catch {
-    return {};
-  }
-}
-
-/**
- * @param {string} question
- * @param {{ hidden?: boolean }} [options]
- */
-function ask(question, { hidden = false } = {}) {
-  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-  if (hidden) {
-    // readline's undocumented hook for echoing: only the question is shown, not what's typed.
-    Object.assign(rl, {
-      /** @param {string} text */
-      _writeToOutput: (text) => {
-        if (text.includes(question)) process.stdout.write(text);
-      },
-    });
-  }
-  return new Promise((resolve) =>
-    rl.question(question, (answer) => {
-      rl.close();
-      if (hidden) process.stdout.write("\n");
-      resolve(answer.trim());
-    }),
-  );
 }
