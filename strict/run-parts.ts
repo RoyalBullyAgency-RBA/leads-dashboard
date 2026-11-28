@@ -57,11 +57,14 @@ function describeSpecRuns(toRun: readonly SpecRun[]): string {
   return ["Browser specs without a pass:", ...said].join("\n");
 }
 
-/** Whether every part passed or had passed before. */
-export async function runParts(parts: Part[]): Promise<boolean> {
+/**
+ * Whether every part passed or had passed before. A part's key is made with what every part of the
+ * check claims, so running some of them keys each as the whole check would.
+ */
+export async function runParts(parts: Part[], every: readonly Part[] = parts): Promise<boolean> {
   const started = Date.now();
   const skipped: string[] = [];
-  const claims: Claim[] = parts.flatMap((part) =>
+  const claims: Claim[] = every.flatMap((part) =>
     part.kind === "reused" ? [part] : part.kind === "per spec" ? [{ reads: part.claims }] : [],
   );
 

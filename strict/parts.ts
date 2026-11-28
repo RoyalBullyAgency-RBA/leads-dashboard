@@ -69,6 +69,7 @@ const docker = () => (dockerRunning ??= spawnSync("docker", ["info"]).status ===
  * test comes to import one.
  */
 export const strictTestsNeverRead = new Set([
+  "strict/check-job.ts",
   "strict/check.ts",
   "strict/deno-counts.json",
   "strict/deno.json",
@@ -95,6 +96,7 @@ export const strictToolingTests: Part = {
     anyOf(
       ...["vitest.every-test-runs.ts", "vitest.every-test-runs.runner.ts"],
       ...["e2e/spec-map.ts", "e2e/spec-runs.ts", "e2e/spec-projects.ts"],
+      ".github/workflows/check.yml",
     )(path),
   // A test checks every spec is in e2e/spec-map.ts, so a spec added or removed runs it again.
   extra: specFiles,
