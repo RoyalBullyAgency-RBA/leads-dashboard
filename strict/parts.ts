@@ -94,7 +94,7 @@ export const strictToolingTests: Part = {
     (path.startsWith("strict/") && !strictTestsNeverRead.has(path)) ||
     anyOf(
       ...["vitest.every-test-runs.ts", "vitest.every-test-runs.runner.ts"],
-      ...["e2e/spec-map.ts", "e2e/spec-runs.ts"],
+      ...["e2e/spec-map.ts", "e2e/spec-runs.ts", "e2e/spec-projects.ts"],
     )(path),
   // A test checks every spec is in e2e/spec-map.ts, so a spec added or removed runs it again.
   extra: specFiles,
