@@ -33,5 +33,7 @@ const config: KnipConfig = {
   ignore: generatedFiles,
   // knip reads Deno's `npm:` imports as a package named npm. deno check resolves them.
   ignoreDependencies: ["npm"],
+  // The relay tests run relay/index.php under the system's PHP, which no npm package provides.
+  ignoreBinaries: ["php"],
 };
 export default config;

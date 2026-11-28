@@ -7,24 +7,6 @@
       "count": 2
     }
   },
-  "src/test/callsling-relay.test.ts": {
-    "binaries": {
-      "count": 1
-    }
-  },
-  "strict/counts.ts": {
-    "exports": {
-      "count": 1
-    }
-  },
-  "e2e/fake-backend.ts": {
-    "exports": {
-      "count": 1
-    },
-    "types": {
-      "count": 7
-    }
-  },
   "src/lib/error-capture.ts": {
     "exports": {
       "count": 1
@@ -141,11 +123,6 @@
   "src/components/ui/dialog.tsx": {
     "exports": {
       "count": 8
-    }
-  },
-  "strict/eslint.ts": {
-    "types": {
-      "count": 1
     }
   },
   "supabase/functions/_shared/callsling-health.ts": {
