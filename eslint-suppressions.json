@@ -146,16 +146,7 @@
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 3
-    },
-    "@typescript-eslint/restrict-plus-operands": {
       "count": 1
     },
     "@typescript-eslint/restrict-template-expressions": {
@@ -182,7 +173,7 @@
       "count": 1
     },
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 9
+      "count": 8
     },
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 6
@@ -228,16 +219,16 @@
       "count": 1
     },
     "@typescript-eslint/no-unsafe-argument": {
-      "count": 5
+      "count": 3
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 14
     },
     "@typescript-eslint/no-unsafe-call": {
-      "count": 5
+      "count": 3
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 29
+      "count": 27
     },
     "@typescript-eslint/no-unsafe-return": {
       "count": 1
@@ -252,7 +243,7 @@
       "count": 12
     },
     "@typescript-eslint/strict-boolean-expressions": {
-      "count": 6
+      "count": 5
     }
   },
   "src/components/app-shell.tsx": {

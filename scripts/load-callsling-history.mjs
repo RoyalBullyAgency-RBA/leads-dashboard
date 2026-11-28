@@ -89,13 +89,14 @@ function report() {
   }
 }
 
+/** @param {string} file */
 function readEnv(file) {
   try {
     return Object.fromEntries(
       readFileSync(file, "utf8")
         .split(/\r?\n/)
         .map((line) => line.match(/^\s*([A-Z_]+)\s*=\s*"?([^"]*)"?\s*$/))
-        .filter(Boolean)
+        .filter((m) => m !== null)
         .map((m) => [m[1], m[2]]),
     );
   } catch {
@@ -103,12 +104,20 @@ function readEnv(file) {
   }
 }
 
+/**
+ * @param {string} question
+ * @param {{ hidden?: boolean }} [options]
+ */
 function ask(question, { hidden = false } = {}) {
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
   if (hidden) {
-    rl._writeToOutput = (text) => {
-      if (text.includes(question)) rl.output.write(text);
-    };
+    // readline's undocumented hook for echoing: only the question is shown, not what's typed.
+    Object.assign(rl, {
+      /** @param {string} text */
+      _writeToOutput: (text) => {
+        if (text.includes(question)) process.stdout.write(text);
+      },
+    });
   }
   return new Promise((resolve) =>
     rl.question(question, (answer) => {

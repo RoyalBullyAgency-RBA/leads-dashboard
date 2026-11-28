@@ -4,27 +4,6 @@
       "count": 1
     }
   },
-  "drizzle.config.ts": {
-    "TS4111": {
-      "count": 1
-    }
-  },
-  "scripts/build-oak-point-jobs.mjs": {
-    "TS2322": {
-      "count": 1
-    },
-    "TS7006": {
-      "count": 3
-    }
-  },
-  "scripts/check-live-schema.mjs": {
-    "TS18047": {
-      "count": 2
-    },
-    "TS18046": {
-      "count": 1
-    }
-  },
   "scripts/check-migrations.mjs": {
     "TS7034": {
       "count": 1
@@ -58,17 +37,6 @@
     },
     "TS7005": {
       "count": 1
-    }
-  },
-  "scripts/load-callsling-history.mjs": {
-    "TS7006": {
-      "count": 3
-    },
-    "TS18047": {
-      "count": 2
-    },
-    "TS2339": {
-      "count": 2
     }
   },
   "supabase/functions/health-check-now/index.ts": {

@@ -6,7 +6,7 @@ const env = Object.fromEntries(
   readFileSync(".env", "utf8")
     .split(/\r?\n/)
     .map((line) => line.match(/^\s*([A-Z_]+)\s*=\s*"?([^"]*)"?\s*$/))
-    .filter(Boolean)
+    .filter((m) => m !== null)
     .map((m) => [m[1], m[2]]),
 );
 const url = env["VITE_SUPABASE_URL"]?.replace(/\/+$/, "");
@@ -45,7 +45,7 @@ for (const table of tables) {
     status = response.status;
     text = await response.text();
   } catch (error) {
-    unproven.push(`${table}: no answer (${error.message})`);
+    unproven.push(`${table}: no answer (${error instanceof Error ? error.message : String(error)})`);
     continue;
   }
   let body = null;
