@@ -20,15 +20,43 @@ function script(name: string): Command {
   return { shown, command: runner ?? "npm", args: ["run", name] };
 }
 
-function gitCommit(ref: string): string {
-  return spawnSync("git", ["rev-parse", "--verify", "--quiet", ref], {
-    cwd: repoRoot,
-    encoding: "utf8",
-  }).stdout.trim();
+function gitOutput(root: string, args: string[]): string {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !/^git_/iu.test(name)),
+  );
+  return spawnSync("git", args, { cwd: root, env, encoding: "utf8" }).stdout.trim();
 }
 
-const everyFile = () => true;
+const gitCommit = (root: string, ref: string) =>
+  gitOutput(root, ["rev-parse", "--verify", "--quiet", ref]);
+
+/**
+ * The commits strict/default-branch.ts compares the counts against: the default branch, the merge
+ * base with it, and on the default branch itself its first parent. Never HEAD's own commit, so a
+ * new commit that leaves both alone keeps the key.
+ */
+function comparedCommits(root: string): string[] {
+  const main = gitCommit(root, `refs/remotes/${defaultBranch}`);
+  if (main === "") return [`no ${defaultBranch}`];
+  const bases = gitOutput(root, ["merge-base", "--all", "HEAD", main]).split(/\s+/u);
+  const onMain = gitCommit(root, "HEAD") === main;
+  return [
+    `${defaultBranch} ${main}`,
+    `merge base ${bases.join(" ")}`,
+    onMain ? `first parent ${gitCommit(root, `${main}^`)}` : `not on ${defaultBranch}`,
+  ];
+}
+
+/** Whether a path is under one of the directories or is one of the files. */
+const anyOf =
+  (...paths: string[]) =>
+  (path: string) =>
+    paths.some((claimed) => (claimed.endsWith("/") ? path.startsWith(claimed) : path === claimed));
+
 const nothingElse = (): string[] => [];
+
+let dockerRunning: boolean | undefined;
+const docker = () => (dockerRunning ??= spawnSync("docker", ["info"]).status === 0);
 
 /**
  * Files in strict/ that no strict-tooling test imports or reads: the counts and known-violations
@@ -59,8 +87,7 @@ export const strictToolingTests: Part = {
   reused: true,
   reads: (path) =>
     (path.startsWith("strict/") && !strictTestsNeverRead.has(path)) ||
-    path === "vitest.every-test-runs.ts" ||
-    path === "vitest.every-test-runs.runner.ts",
+    anyOf("vitest.every-test-runs.ts", "vitest.every-test-runs.runner.ts")(path),
   extra: nothingElse,
 };
 
@@ -84,37 +111,44 @@ export const parts: Part[] = [
     name: "strict",
     run: script("strict"),
     reused: true,
-    reads: everyFile,
-    // The counts are compared against the default branch, through this commit's history. Deno is
-    // run through Bun at a pinned version, so the pin is its version.
-    extra: () => [
-      `deno ${denoVersion}`,
-      gitCommit("HEAD"),
-      gitCommit(`refs/remotes/${defaultBranch}`),
-    ],
+    // ESLint with Prettier, tsc, knip and dependency-cruiser on the code, and Deno on the edge
+    // functions with their generated types.
+    reads: (path) =>
+      anyOf(
+        ...["src/", "e2e/", "scripts/", "strict/", "drizzle/", "supabase/functions/", "generated/"],
+        ...[".prettierrc", ".prettierignore", "eslint-suppressions.json"],
+      )(path) || /^[^/]+\.(ts|js|mjs)$/u.test(path),
+    // Deno is run through Bun at a pinned version, so the pin is its version.
+    extra: (root) => [`deno ${denoVersion}`, ...comparedCommits(root)],
   },
   strictToolingTests,
   {
     name: "migrations",
     run: script("check:migrations"),
     reused: true,
-    reads: everyFile,
+    reads: anyOf("scripts/check-migrations.mjs", "supabase/migrations/"),
     extra: nothingElse,
   },
   {
     name: "build",
     run: script("build"),
     reused: true,
-    reads: everyFile,
+    reads: anyOf("src/", "public/"),
     extra: nothingElse,
   },
   {
     name: "unit tests",
     run: script("test:check"),
     reused: true,
-    reads: everyFile,
+    // The app's tests, and the scripts', edge functions', migrations' and relay's. One lints
+    // snippets as if they were in e2e/, with Prettier and the types of e2e's helpers.
+    reads: (path) =>
+      anyOf(
+        ...["src/", "scripts/", "supabase/", "relay/", ".prettierrc", ".prettierignore"],
+        ...["vitest.every-test-runs.ts", "vitest.every-test-runs.runner.ts"],
+      )(path) || /^e2e\/[^/]+(?<!\.spec)\.ts$/u.test(path),
     // Outside CI, the Docker suite is skipped when Docker isn't running.
-    extra: () => [`docker ${String(spawnSync("docker", ["info"]).status === 0)}`],
+    extra: () => [`docker ${String(docker())}`],
   },
   {
     name: "install Chromium",
@@ -129,7 +163,7 @@ export const parts: Part[] = [
     name: "browser tests",
     run: script("test:e2e:check"),
     reused: true,
-    reads: everyFile,
+    reads: anyOf("e2e/", "src/", "public/", "playwright.every-test-runs.ts"),
     extra: nothingElse,
   },
 ];

@@ -1,5 +1,5 @@
-// Keys the strict-tooling tests part in throwaway repos, and runs it there through the check's
-// runner, with a fake suite and its own home folder.
+// Keys the check's parts in throwaway repos, and runs the strict-tooling tests part there through
+// the check's runner, with a fake suite and its own home folder.
 import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
@@ -14,8 +14,8 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { afterAll, expect, test } from "vitest";
-import { strictTestsNeverRead, strictToolingTests } from "./parts.ts";
-import { type ReusedPart, partKey } from "./passes.ts";
+import { parts, strictTestsNeverRead, strictToolingTests } from "./parts.ts";
+import { type ReusedPart, affectsNoCheck, isGlobalInput, partKey } from "./passes.ts";
 import { repoRoot } from "./process.ts";
 
 const created: string[] = [];
@@ -33,6 +33,8 @@ function makeDirectory(): string {
 
 if (!strictToolingTests.reused) throw new Error("the strict-tooling tests part is always run");
 const part: ReusedPart = strictToolingTests;
+const everyPart = parts.flatMap((each) => (each.reused ? [each] : []));
+const everyName = everyPart.map(({ name }) => name);
 
 class Repo {
   readonly root = makeDirectory();
@@ -75,7 +77,7 @@ class Repo {
   }
 
   key(): Promise<string> {
-    return partKey(part, this.root);
+    return partKey(part, everyPart, this.root);
   }
 }
 
@@ -110,6 +112,105 @@ test.concurrent(
     expect(await repo.key()).not.toBe(countsEdited);
   },
 );
+
+/** A repo with a file each part reads, and a way to tell which parts' keys changed. */
+function makePartsRepo() {
+  const repo = new Repo();
+  for (const path of [
+    "tsconfig.json",
+    "strict/check-all.ts",
+    "src/app.ts",
+    "e2e/app.spec.ts",
+    "supabase/functions/send/index.ts",
+    "supabase/migrations/1_tables.sql",
+    "docs/notes.md",
+  ]) {
+    repo.write(path, `// ${path}\n`);
+  }
+  repo.commit();
+  const keys = async () =>
+    new Map(
+      await Promise.all(
+        everyPart.map(async (each) => [each.name, await partKey(each, everyPart, repo.root)]),
+      ),
+    );
+  /** The names of the parts whose keys differ from `before`. */
+  const changed = async (before: Map<string, string>) => {
+    const after = await keys();
+    return everyName.filter((name) => after.get(name) !== before.get(name));
+  };
+  return { repo, keys, changed };
+}
+
+test.concurrent(
+  "changing an edge function changes the keys of only the parts that read it",
+  { timeout: 60_000 },
+  async () => {
+    const { repo, keys, changed } = makePartsRepo();
+    const before = await keys();
+    repo.write("supabase/functions/send/index.ts", "export const sent = true;\n");
+    expect(await changed(before)).toEqual(["strict", "unit tests"]);
+  },
+);
+
+test.concurrent.for([
+  "bun.lock",
+  "package.json",
+  "tsconfig.json",
+  "tsconfig.app.json",
+  "strict/check-all.ts",
+])("changing %s changes every part's key", { timeout: 60_000 }, async (path) => {
+  const { repo, keys, changed } = makePartsRepo();
+  const before = await keys();
+  repo.write(path, "changed\n");
+  expect(await changed(before)).toEqual(everyName);
+});
+
+test.concurrent(
+  "a new file at the root that no part claims changes every part's key; one under docs/ changes none",
+  { timeout: 60_000 },
+  async () => {
+    const { repo, keys, changed } = makePartsRepo();
+    const before = await keys();
+    repo.write("docs/more.md", "More notes.\n");
+    repo.write("NOTES.md", "Notes.\n");
+    expect(await changed(before)).toEqual([]);
+
+    repo.write("deploy.toml", "region = 1\n");
+    expect(await changed(before)).toEqual(everyName);
+  },
+);
+
+test.concurrent(
+  "a new commit that only edits docs/ keeps the strict part's key; moving the default branch changes it",
+  { timeout: 60_000 },
+  async () => {
+    const { repo, keys, changed } = makePartsRepo();
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
+    repo.write("src/app.ts", "export const app = 2;\n");
+    repo.commit();
+    const before = await keys();
+
+    repo.write("docs/notes.md", "Edited.\n");
+    repo.commit();
+    expect(await changed(before)).toEqual([]);
+
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
+    expect(await changed(before)).toEqual(["strict"]);
+  },
+);
+
+test("every file this repo tracks is a global input, read by a part or on the affects-no-check list", () => {
+  const tracked = spawnSync("git", ["ls-files", "-z"], { cwd: repoRoot, encoding: "utf8" })
+    .stdout.split("\0")
+    .filter((path) => path !== "");
+  expect(tracked.length).toBeGreaterThan(100);
+  const unclaimed = tracked.filter(
+    (path) =>
+      !isGlobalInput(path) && !affectsNoCheck(path) && !everyPart.some(({ reads }) => reads(path)),
+  );
+  expect(unclaimed).toEqual([]);
+});
 
 /** A repo whose strict-tooling tests only count their runs, in a log outside the repo. */
 function makeSuiteRepo() {
@@ -210,7 +311,7 @@ test.concurrent(
         'import { partKey } from "./strict/passes.ts";',
         'const strict = parts.find((part) => part.name === "strict");',
         'if (strict?.reused !== true) throw new Error("no reused strict part");',
-        "console.log(await partKey(strict));",
+        "console.log(await partKey(strict, [strict]));",
         "",
       ].join("\n"),
     );

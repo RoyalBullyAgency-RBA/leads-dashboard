@@ -35,10 +35,11 @@ function runCommand({ command, args }: Command): Promise<{ status: number | null
 export async function runParts(parts: Part[]): Promise<boolean> {
   const started = Date.now();
   const skipped: string[] = [];
+  const reused = parts.flatMap((part) => (part.reused ? [part] : []));
   for (const [index, part] of parts.entries()) {
     const label = `${String(index + 1)}/${String(parts.length)} ${part.name}`;
     // Read before the part runs, as a part such as the build may rewrite generated files.
-    const key = part.reused ? await partKey(part) : undefined;
+    const key = part.reused ? await partKey(part, reused) : undefined;
     if (key !== undefined && hasPass(key)) {
       console.log(`\n===== check ${label}: skipped, it has a pass for key ${key} =====`);
       skipped.push(part.name);
@@ -53,16 +54,19 @@ export async function runParts(parts: Part[]): Promise<boolean> {
         `\n===== check ${label} FAILED (exit ${String(status)}, ${String(partSeconds)} s); its last lines =====`,
       );
       console.log(tail);
-      console.log(`\nCheck failed at part ${label}. Run it alone: ${part.run.shown}`);
+      const seconds = Math.round((Date.now() - started) / 1000);
+      console.log(
+        `\nCheck failed at part ${label} (${String(seconds)} s). Run it alone: ${part.run.shown}`,
+      );
       return false;
     }
     if (key !== undefined) recordPass(key);
     console.log(`===== check ${label} passed (${String(partSeconds)} s) =====`);
   }
-  const reused = skipped.length === 0 ? "" : `; passed before, so skipped: ${skipped.join(", ")}`;
+  const skips = skipped.length === 0 ? "" : `; passed before, so skipped: ${skipped.join(", ")}`;
   const seconds = Math.round((Date.now() - started) / 1000);
   console.log(
-    `\nCheck passed: ${parts.map(({ name }) => name).join(", ")} (${String(seconds)} s${reused}).`,
+    `\nCheck passed: ${parts.map(({ name }) => name).join(", ")} (${String(seconds)} s${skips}).`,
   );
   if (full()) console.log("CHECK_FULL=1, so no pass was reused.");
   if (!trusted()) {

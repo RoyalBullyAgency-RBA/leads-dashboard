@@ -21,21 +21,21 @@ import { failure, repoRoot, run } from "./process.ts";
 
 export type Command = { shown: string; command: string; args: string[] };
 
-/** A tool some parts run, beyond Node, Bun and git, which every part's key has. */
 /** A part of the check whose pass is reused while its key is the same. */
 export type ReusedPart = {
   name: string;
   run: Command;
   /** The paths, from the root, it reads beyond the global inputs. */
   reads: (path: string) => boolean;
-  /** What else it depends on, such as the commits it compares against. */
-  extra: () => string[];
+  /** What else it depends on in the repo at `root`, such as the commits it compares against. */
+  extra: (root: string) => string[];
 };
 
 /** Paths every part reads, such as the lockfile, the toolchain's config and the check itself. */
 const globalInputs = new Set([
   ".gitattributes",
   ".github/workflows/check.yml",
+  ".gitignore",
   ".orchestrator.json",
   "bun.lock",
   "bunfig.toml",
@@ -45,13 +45,23 @@ const globalInputs = new Set([
   "vite.config.ts",
   "vitest.config.ts",
   "strict/check-all.ts",
+  "strict/default-branch.ts",
+  "strict/deno-version.ts",
   "strict/parts.ts",
   "strict/passes.ts",
   "strict/process.ts",
   "strict/run-parts.ts",
 ]);
-const isGlobalInput = (path: string) =>
-  globalInputs.has(path) || /^tsconfig[^/]*\.json$/u.test(path);
+export const isGlobalInput = (path: string) =>
+  globalInputs.has(path) || /^(tsconfig[^/]*\.json|\.env[^/]*)$/u.test(path);
+
+/** Tracked files no part of the check reads, so editing one runs nothing again. */
+export const affectsNoCheck = (path: string) =>
+  /^(docs|\.lovable|\.scratch)\//u.test(path) ||
+  /^[^/]+\.md$/u.test(path) ||
+  path === ".github/dependabot.yml" ||
+  // shadcn's config, read only by its CLI when adding a component.
+  path === "components.json";
 
 /** The environment the parts read. */
 const environmentInputs = /^(VITE_|CI$|SCREENS$)/u;
@@ -107,18 +117,24 @@ function version(tool: string): string {
 }
 
 /**
- * The part's name and command, the mode and object ID of each path it reads and of every global
- * input, Node, Bun and Git, the platform, `.env` files and the environment the parts read, and
- * its `extra`.
+ * The part's name and command, the mode and object ID of each path it reads, of every global
+ * input and of every file no part claims and not on the affects-no-check list, Node, Bun and Git,
+ * the platform, `.env` files and the environment the parts read, and its `extra`. `everyPart` is
+ * every part whose claims count.
  */
-export async function partKey(part: ReusedPart, root = repoRoot): Promise<string> {
+export async function partKey(
+  part: ReusedPart,
+  everyPart: readonly ReusedPart[],
+  root = repoRoot,
+): Promise<string> {
   const hash = createHash("sha256");
   const add = (...fields: string[]) => {
     for (const field of fields) hash.update(`${field}\0`);
   };
   add("part", part.name, "command", part.run.shown, ...part.run.args);
   for (const { path, entry } of await objectIds(root)) {
-    if (isGlobalInput(path) || part.reads(path)) add("file", entry);
+    const unclaimed = () => !affectsNoCheck(path) && !everyPart.some(({ reads }) => reads(path));
+    if (isGlobalInput(path) || part.reads(path) || unclaimed()) add("file", entry);
   }
   add(`node ${process.version}`, version("bun"), version("git"));
   add("platform", process.platform, process.arch);
@@ -128,7 +144,7 @@ export async function partKey(part: ReusedPart, root = repoRoot): Promise<string
   for (const [name, value] of Object.entries(process.env).sort(([a], [b]) => a.localeCompare(b))) {
     if (environmentInputs.test(name)) add("env", name, value ?? "");
   }
-  add("extra", ...part.extra());
+  add("extra", ...part.extra(root));
   return hash.digest("hex");
 }
 
