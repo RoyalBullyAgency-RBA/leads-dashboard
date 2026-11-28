@@ -16,7 +16,7 @@ const call = (
   campaign: [string, number],
 ) =>
   fakeCall(id, company, campaign, {
-    tracking_phone_number: `+155501008${numberId}`,
+    tracking_phone_number: `+155501008${String(numberId)}`,
     tracking_number_id: 70000 + numberId,
   });
 
@@ -39,7 +39,7 @@ const deliveries = [
 
 const label = (id: number, source: string | null): FakeNumber => ({
   tracking_number_id: String(70000 + id),
-  phone_number: `+155501008${id}`,
+  phone_number: `+155501008${String(id)}`,
   source,
 });
 

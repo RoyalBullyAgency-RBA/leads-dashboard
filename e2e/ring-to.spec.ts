@@ -14,18 +14,18 @@ const shot = screenshots(113);
 test.use({ timezoneId: "America/Chicago" });
 
 function trackingNumber(id: number, status: "Active" | "Inactive"): FakeApiRow {
-  return fakeApiRow(`tn-${id}`, "tracking_number", String(id), {
+  return fakeApiRow(`tn-${String(id)}`, "tracking_number", String(id), {
     campaign_id: "13082531",
     company_id: "43373",
     tracking_number_id: id,
-    tracking_phone_number: `+155501009${id % 100}`,
+    tracking_phone_number: `+155501009${String(id % 100)}`,
     number_status: status,
   });
 }
 const apiRows = [trackingNumber(70011, "Active"), trackingNumber(70012, "Inactive")];
 const numberRow = (id: number, companyId = "43373"): FakeNumber => ({
   tracking_number_id: String(id),
-  phone_number: `+155501009${id % 100}`,
+  phone_number: `+155501009${String(id % 100)}`,
   company_id: companyId,
   source: null,
 });

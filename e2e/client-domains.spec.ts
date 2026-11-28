@@ -140,7 +140,12 @@ test("a taken name and a move to another Client are refused from the browser too
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         });
-        return [response.status, ((await response.json()) as { message?: string }).message];
+        const answer: unknown = await response.json();
+        const message =
+          typeof answer === "object" && answer !== null && "message" in answer
+            ? answer.message
+            : undefined;
+        return [response.status, message];
       };
       return [
         await send("client_domains", "POST", {
@@ -170,7 +175,7 @@ test("a Client's domain past the first 1000 stored still shows and can be change
   const many = Array.from({ length: 1000 }, (_, i) => ({
     ...nuSunnSite(),
     id: `d0000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
-    name: `nusunn${i}.example`,
+    name: `nusunn${String(i)}.example`,
   }));
   const last: FakeDomain = {
     ...nuSunnSite(),

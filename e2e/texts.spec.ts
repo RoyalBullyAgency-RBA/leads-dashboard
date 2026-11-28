@@ -32,7 +32,7 @@ const reference: FakeApiRow[] = [
 ];
 
 function apiCall(id: number, caller: string, callDate: string, status: string, seconds: number) {
-  return fakeApiRow(`call-${id}`, "call", String(id), {
+  return fakeApiRow(`call-${String(id)}`, "call", String(id), {
     call_id: id,
     caller_phone_number: caller,
     call_duration: seconds,
@@ -53,7 +53,7 @@ function apiText(
   feed: FakeApiRow["feed"] = "history",
 ) {
   return fakeApiRow(
-    `text-${id}`,
+    `text-${String(id)}`,
     "text",
     String(id),
     {

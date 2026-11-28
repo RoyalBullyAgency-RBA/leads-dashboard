@@ -55,7 +55,7 @@ function apiCall(
   callDate: string,
   extra: Record<string, unknown> = {},
 ) {
-  return fakeApiRow(`api-${id}`, "call", String(id), {
+  return fakeApiRow(`api-${String(id)}`, "call", String(id), {
     call_id: id,
     caller_phone_number: caller,
     call_duration: 0,

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { defined } from "../src/test/defined";
 import { CLIENT_IDS, seededClients, signedInWith } from "./fake-backend";
 import { screenshots, switcher, switcherOption } from "./helpers";
 
@@ -75,7 +76,11 @@ test("a blank or duplicate name is refused with a message", async ({ page }) => 
   );
   await shot(page, "3-duplicate-refused");
 
-  backend.tables.clients.push({ ...seededClients()[0]!, id: "elsewhere", name: "GUTTER  co" });
+  backend.tables.clients.push({
+    ...defined(seededClients()[0]),
+    id: "elsewhere",
+    name: "GUTTER  co",
+  });
   await name.fill("Gutter Co");
   await add.click();
   await expect(page.getByRole("alert")).toHaveText("There's already a Client named Gutter Co.");

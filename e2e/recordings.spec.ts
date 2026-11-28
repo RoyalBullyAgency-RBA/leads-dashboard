@@ -17,10 +17,10 @@ function answered(id: number, caller: string, hoursAgo: number) {
   const payload = fakeCall(id, ...FLYING_COW_CALLSLING, {
     caller_phone_number: caller,
     call_duration: 125,
-    recording_url: `https://callsling.com/recording-${id}`,
+    recording_url: `https://callsling.com/recording-${String(id)}`,
   });
   const at = Math.round(E2E_NOW.getTime() / 1000 - hoursAgo * 3600);
-  return fakeDelivery(`d${id}`, { ...payload, timestamp: at }, "2026-10-20T00:00:00Z");
+  return fakeDelivery(`d${String(id)}`, { ...payload, timestamp: at }, "2026-10-20T00:00:00Z");
 }
 
 const KEPT = "+15550100501";

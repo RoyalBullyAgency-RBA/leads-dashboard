@@ -57,7 +57,7 @@ function change(id: number, minutesAgo: number, to: FakeHealth["status"]): FakeH
     from_status: to === "failed" ? "ok" : "failed",
     to_status: to,
     changed_at: new Date(Date.parse("2026-10-20T17:00:00Z") - minutesAgo * 60_000).toISOString(),
-    message: `Change ${id}`,
+    message: `Change ${String(id)}`,
   };
 }
 
@@ -205,7 +205,7 @@ test("the page re-reads on its own, so a fix shows without reloading", async ({ 
 
 test("recent changes are listed newest first, 50 at a time", async ({ page }) => {
   const changes = Array.from({ length: 60 }, (_, i) =>
-    change(i + 1, 60 - i, i % 2 ? "ok" : "failed"),
+    change(i + 1, 60 - i, i % 2 === 1 ? "ok" : "failed"),
   );
   await signedInWith(page, [], { health: [...rows], health_changes: changes });
   await page.goto("/health");

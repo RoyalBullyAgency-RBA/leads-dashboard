@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
+import { defined } from "../src/test/defined";
 import { FAKE_SUPABASE_URL } from "./fake-project";
 import { screenshots } from "./helpers";
 
@@ -48,7 +49,7 @@ test("a sign-in link is emailed to an existing account only, never making one", 
   );
   await expect.poll(() => asked.length).toBe(1);
   const [request] = asked;
-  expect(request!.postDataJSON()).toMatchObject({
+  expect(defined(request).postDataJSON()).toMatchObject({
     email: "jamie@example.com",
     create_user: false,
   });

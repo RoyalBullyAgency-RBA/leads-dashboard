@@ -8,7 +8,7 @@ export function screenshots(ticket: number) {
   return async (page: Page, name: string, scrollTo?: Locator) => {
     await scrollTo?.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300); // let colour transitions finish
-    await page.screenshot({ path: `${SCREENS_DIR}/${ticket}/${name}.png` });
+    await page.screenshot({ path: `${SCREENS_DIR}/${String(ticket)}/${name}.png` });
   };
 }
 
