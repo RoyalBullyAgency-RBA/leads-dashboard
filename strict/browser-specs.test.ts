@@ -117,8 +117,8 @@ test("e2e/spec-map.ts names every spec in e2e/, and only those", () => {
 test("each spec that expects the sign-in screen maps it", () => {
   const signIn = "src/routes/index.tsx";
   const expecting = specFiles(repoRoot).filter((spec) =>
-    /getByRole\("heading", \{ name: "Sign in" \}\)/u.test(
-      readFileSync(join(repoRoot, spec), "utf8"),
+    readFileSync(join(repoRoot, spec), "utf8").includes(
+      'getByRole("heading", { name: "Sign in" })',
     ),
   );
   expect(expecting.length).toBeGreaterThan(0);

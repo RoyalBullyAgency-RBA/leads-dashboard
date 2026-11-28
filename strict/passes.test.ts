@@ -360,8 +360,8 @@ test.concurrent(
     repo.commit();
 
     const output = check({ ORCHESTRATOR_TRUSTED: "1" }, 1);
-    expect(logged().map((line) => JSON.parse(line) as unknown)).toEqual([
-      { once: [], repeated: ["e2e/unmapped-demo.spec.ts"] },
+    expect(logged()).toEqual([
+      JSON.stringify({ once: [], repeated: ["e2e/unmapped-demo.spec.ts"] }),
     ]);
     expect(output).toMatch(/Check failed at part 1\/2 strict-tooling tests[^\n]*\s*$/u);
     expect(passes()).toEqual([]);
