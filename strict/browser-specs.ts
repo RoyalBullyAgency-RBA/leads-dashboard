@@ -42,6 +42,15 @@ export function specFiles(root: string): string[] {
     .map((name) => `e2e/${name}`);
 }
 
+const defaultMap: SpecMap = { shared, sharedAlone, specScreens };
+
+/** Each e2e/*.spec.ts on disk that the map leaves out. */
+export function unmappedSpecs(root: string, map: SpecMap = defaultMap): string[] {
+  return specFiles(root).filter(
+    (spec) => !Object.hasOwn(map.specScreens, spec.slice("e2e/".length)),
+  );
+}
+
 const isFile = (path: string) => {
   try {
     return statSync(path).isFile();
@@ -150,7 +159,7 @@ export async function specRuns(
   run: Command,
   everyPart: readonly Claim[],
   root: string,
-  map: SpecMap = { shared, sharedAlone, specScreens },
+  map: SpecMap = defaultMap,
 ): Promise<SpecRun[]> {
   const files = await objectIds(root);
   const edited = await editedSpecs(root, files);

@@ -273,7 +273,7 @@ function makeSuiteRepo() {
   repo.commit();
   const home = makeDirectory();
   const log = join(makeDirectory(), "runs.log");
-  const check = (env: Record<string, string> = {}) => {
+  const check = (env: Record<string, string> = {}, status = 0) => {
     const output = spawnSync(process.execPath, ["check.ts"], {
       cwd: repo.root,
       encoding: "utf8",
@@ -290,16 +290,18 @@ function makeSuiteRepo() {
         ...env,
       },
     });
-    expect(output.status, `${output.stdout}\n${output.stderr}`).toBe(0);
+    expect(output.status, `${output.stdout}\n${output.stderr}`).toBe(status);
     return output.stdout;
   };
-  const runs = () =>
-    existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean).length : 0;
+  /** Each line the suites wrote to the log. */
+  const logged = () =>
+    existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [];
+  const runs = () => logged().length;
   const passes = () => {
     const directory = join(home, ".cache", "leads-dashboard", "passes");
     return existsSync(directory) ? readdirSync(directory) : [];
   };
-  return { repo, check, runs, passes };
+  return { repo, check, runs, logged, passes };
 }
 
 test.concurrent(
@@ -323,6 +325,46 @@ test.concurrent(
 
     expect(check({ CHECK_FULL: "1" })).not.toContain("skipped");
     expect(runs()).toBe(3);
+  },
+);
+
+test.concurrent(
+  "a spec missing from the map still runs when an earlier part fails, and records no pass",
+  { timeout: 60_000 },
+  () => {
+    const { repo, check, logged, passes } = makeSuiteRepo();
+    // The map test fails, as it does while a spec is missing from the map.
+    repo.write("suite.js", "process.exit(1);\n");
+    repo.write("e2e/staff.spec.ts", "// In the map.\n");
+    repo.write("e2e/unmapped-demo.spec.ts", "// Not in the map.\n");
+    repo.write(
+      "browser.js",
+      'import { appendFileSync } from "node:fs";\nappendFileSync(process.env.SUITE_LOG, process.env.E2E_SPEC_RUNS + "\\n");\n',
+    );
+    repo.write(
+      "check.ts",
+      [
+        'import { browserTestsClaim } from "./strict/browser-specs.ts";',
+        'import { strictToolingTests } from "./strict/parts.ts";',
+        'import { runParts } from "./strict/run-parts.ts";',
+        "const browserTests = {",
+        '  kind: "per spec" as const,',
+        '  name: "browser tests",',
+        "  claims: browserTestsClaim,",
+        '  run: { shown: "browser tests", command: process.execPath, args: ["browser.js"] },',
+        "};",
+        "if (!(await runParts([strictToolingTests, browserTests]))) process.exit(1);",
+        "",
+      ].join("\n"),
+    );
+    repo.commit();
+
+    const output = check({ ORCHESTRATOR_TRUSTED: "1" }, 1);
+    expect(logged().map((line) => JSON.parse(line) as unknown)).toEqual([
+      { once: [], repeated: ["e2e/unmapped-demo.spec.ts"] },
+    ]);
+    expect(output).toMatch(/Check failed at part 1\/2 strict-tooling tests[^\n]*\s*$/u);
+    expect(passes()).toEqual([]);
   },
 );
 

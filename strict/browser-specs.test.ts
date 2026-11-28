@@ -1,6 +1,6 @@
 // Keys the browser specs in throwaway repos, and checks e2e/spec-map.ts names every spec.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, expect, test } from "vitest";
@@ -112,6 +112,20 @@ test("e2e/spec-map.ts names every spec in e2e/, and only those", () => {
     unmapped: [],
     gone: [],
   });
+});
+
+test("each spec that expects the sign-in screen maps it", () => {
+  const signIn = "src/routes/index.tsx";
+  const expecting = specFiles(repoRoot).filter((spec) =>
+    /getByRole\("heading", \{ name: "Sign in" \}\)/u.test(
+      readFileSync(join(repoRoot, spec), "utf8"),
+    ),
+  );
+  expect(expecting.length).toBeGreaterThan(0);
+  const missing = expecting.filter(
+    (spec) => specScreens[spec.slice("e2e/".length)]?.includes(signIn) !== true,
+  );
+  expect(missing, `Add ${signIn} to these specs' screens in e2e/spec-map.ts`).toEqual([]);
 });
 
 test("a spec added to e2e/ but not to the map is found, runs, and has no key", async () => {

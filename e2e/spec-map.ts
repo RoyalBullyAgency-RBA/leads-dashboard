@@ -53,7 +53,7 @@ export const specScreens: Record<string, readonly string[]> = {
   "ring-to.spec.ts": [config],
   "sign-in.spec.ts": [signIn, clients],
   "sources.spec.ts": [callsling, clientCallsling, client],
-  "staff.spec.ts": [clients, staff],
+  "staff.spec.ts": [clients, staff, signIn],
   "texts.spec.ts": [unassigned, client, clientCallsling],
   "unassigned.spec.ts": [clients, client, unassigned],
 };

@@ -1,9 +1,11 @@
-// Runs parts of the check in order, stopping at the first failure. A part whose key has a pass is
-// skipped. Each part's output streams as it runs; a failed one's end is printed again last, so the
-// last lines of the output name the part and why it failed.
+// Runs parts of the check in order, stopping at the first failure, except that the browser specs
+// missing from e2e/spec-map.ts still run, with the parts that always run before them, as no pass
+// can stand in for them. A part whose key has a pass is skipped. Each part's output streams as it
+// runs; a failed one's end is printed again last, so the last lines of the output name the part
+// and why it failed.
 import { spawn } from "node:child_process";
 import { repeats, specRunsVariable } from "../e2e/spec-runs.ts";
-import { type SpecRun, specRuns, specRunsFor } from "./browser-specs.ts";
+import { type SpecRun, specRuns, specRunsFor, unmappedSpecs } from "./browser-specs.ts";
 import type { Part } from "./parts.ts";
 import { type Claim, type Command, full, hasPass, partKey, recordPass, trusted } from "./passes.ts";
 import { repoRoot } from "./process.ts";
@@ -63,6 +65,14 @@ export async function runParts(parts: Part[]): Promise<boolean> {
     part.kind === "reused" ? [part] : part.kind === "per spec" ? [{ reads: part.claims }] : [],
   );
 
+  /** Why each part that failed did, printed again last. */
+  const failures: string[] = [];
+
+  /** After a failure: whether a browser specs part is still to come with specs not in the map. */
+  const unmappedToCome = (index: number) =>
+    parts.slice(index + 1).some(({ kind }) => kind === "per spec") &&
+    unmappedSpecs(repoRoot).length > 0;
+
   /** Runs the command, and says why if it failed. */
   const runAndReport = async (label: string, run: Command): Promise<boolean> => {
     console.log(`\n===== check ${label}: ${run.shown} =====`);
@@ -70,13 +80,13 @@ export async function runParts(parts: Part[]): Promise<boolean> {
     const { status, tail } = await runCommand(run);
     const partSeconds = Math.round((Date.now() - partStarted) / 1000);
     if (status !== 0) {
-      console.log(
-        `\n===== check ${label} FAILED (exit ${String(status)}, ${String(partSeconds)} s); its last lines =====`,
-      );
-      console.log(tail);
       const failedAfter = Math.round((Date.now() - started) / 1000);
-      console.log(
-        `\nCheck failed at part ${label} (${String(failedAfter)} s). Run it alone: ${run.shown}`,
+      failures.push(
+        [
+          `\n===== check ${label} FAILED (exit ${String(status)}, ${String(partSeconds)} s); its last lines =====`,
+          tail,
+          `\nCheck failed at part ${label} (${String(failedAfter)} s). Run it alone: ${run.shown}`,
+        ].join("\n"),
       );
       return false;
     }
@@ -86,9 +96,11 @@ export async function runParts(parts: Part[]): Promise<boolean> {
 
   for (const [index, part] of parts.entries()) {
     const label = `${String(index + 1)}/${String(parts.length)} ${part.name}`;
+    const failed = failures.length > 0;
     if (part.kind === "per spec") {
       const runs = await specRuns(part.run, claims, repoRoot);
       const toRun = runs.filter(({ spec, key: specKey }) => {
+        if (failed) return specKey === undefined;
         if (specKey === undefined || !hasPass(specKey)) return true;
         console.log(skippedLine(`${label}: ${spec}`, specKey));
         skipped.push(`${part.name}: ${spec}`);
@@ -97,8 +109,12 @@ export async function runParts(parts: Part[]): Promise<boolean> {
       if (toRun.length === 0) continue;
       console.log(`\n${describeSpecRuns(toRun)}`);
       const env = { [specRunsVariable]: JSON.stringify(specRunsFor(toRun)) };
-      if (!(await runAndReport(label, { ...part.run, env }))) return false;
+      if (!(await runAndReport(label, { ...part.run, env })) || failed) continue;
       for (const { key: specKey } of toRun) if (specKey !== undefined) recordPass(specKey);
+      continue;
+    }
+    if (failed) {
+      if (part.kind === "always" && unmappedToCome(index)) await runAndReport(label, part.run);
       continue;
     }
     // Read before the part runs, as a part such as the build may rewrite generated files.
@@ -108,8 +124,19 @@ export async function runParts(parts: Part[]): Promise<boolean> {
       skipped.push(part.name);
       continue;
     }
-    if (!(await runAndReport(label, part.run))) return false;
+    if (!(await runAndReport(label, part.run))) {
+      if (unmappedToCome(index)) {
+        console.log(
+          "\nA part failed, but the browser specs missing from e2e/spec-map.ts still run.",
+        );
+      }
+      continue;
+    }
     if (key !== undefined) recordPass(key);
+  }
+  if (failures.length > 0) {
+    console.log(failures.join("\n"));
+    return false;
   }
   const skips = skipped.length === 0 ? "" : `; passed before, so skipped: ${skipped.join(", ")}`;
   const seconds = Math.round((Date.now() - started) / 1000);
