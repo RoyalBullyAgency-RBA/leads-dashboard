@@ -87,6 +87,25 @@ describe("check-live-schema", () => {
     expect(code).toBe(0);
   });
 
+  it("asks only for the tables the migrations leave, in the order they were first made", async () => {
+    const dir = project();
+    const migration = (name: string, sql: string) => {
+      writeFileSync(path.join(dir, "supabase/migrations", name), sql);
+    };
+    migration(
+      "20260102000000_more.sql",
+      "CREATE TABLE IF NOT EXISTS public.gamma (id int);\ncreate table public.delta (id int);\n" +
+        "drop table public.beta;\ndrop table if exists public.delta;\n" +
+        "create table public.epsilon (id int);\ndrop table public.epsilon;\n",
+    );
+    migration("20260103000000_again.sql", "create table public.delta (id int);\n");
+    answers = { alpha: empty, gamma: empty, delta: denied("delta") };
+    const { code, output } = await run("check-live-schema.mjs", [], dir);
+
+    expect(output).toContain("all 3 tables are live (alpha, gamma, delta)");
+    expect(code).toBe(0);
+  });
+
   it("names a table the database doesn't have", async () => {
     answers = { alpha: empty };
     const { code, output } = await run("check-live-schema.mjs", [], project());
