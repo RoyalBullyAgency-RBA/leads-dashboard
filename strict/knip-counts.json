@@ -7,6 +7,11 @@
       "count": 2
     }
   },
+  "src/test/callsling-relay.test.ts": {
+    "binaries": {
+      "count": 1
+    }
+  },
   "src/lib/error-capture.ts": {
     "exports": {
       "count": 1
