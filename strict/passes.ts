@@ -19,7 +19,13 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { failure, repoRoot, run } from "./process.ts";
 
-export type Command = { shown: string; command: string; args: string[] };
+export type Command = {
+  shown: string;
+  command: string;
+  args: string[];
+  /** Set for the command on top of the check's own environment. */
+  env?: Record<string, string>;
+};
 
 /** A part of the check whose pass is reused while its key is the same. */
 export type ReusedPart = {
@@ -30,6 +36,15 @@ export type ReusedPart = {
   /** What else it depends on in the repo at `root`, such as the commits it compares against. */
   extra: (root: string) => string[];
 };
+
+/** What a part reads, which is what keeps a file from being one no part claims. */
+export type Claim = Pick<ReusedPart, "reads">;
+
+/** Whether a path is under one of the directories or is one of the files. */
+export const anyOf =
+  (...paths: string[]) =>
+  (path: string) =>
+    paths.some((claimed) => (claimed.endsWith("/") ? path.startsWith(claimed) : path === claimed));
 
 /** Paths every part reads, such as the lockfile, the toolchain's config and the check itself. */
 const globalInputs = new Set([
@@ -44,6 +59,7 @@ const globalInputs = new Set([
   "playwright.config.ts",
   "vite.config.ts",
   "vitest.config.ts",
+  "strict/browser-specs.ts",
   "strict/check-all.ts",
   "strict/default-branch.ts",
   "strict/deno-version.ts",
@@ -71,18 +87,20 @@ function gitEnvironment(): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^git_/iu.test(name)));
 }
 
-async function git(root: string, args: string[], env = gitEnvironment()): Promise<string> {
+export async function git(root: string, args: string[], env = gitEnvironment()): Promise<string> {
   const output = await run("git", args, { cwd: root, env });
   if (output.status !== 0) throw failure(`git ${args.join(" ")}`, output);
   return output.stdout;
 }
+
+export type RepoFile = { path: string; entry: string };
 
 /**
  * Each file on disk git has or would add, with the mode and object ID git would store for it, so
  * CRLF and LF copies of one file have one ID. Added to a copy of the index, leaving the real one
  * alone; the copy's file times let git rehash only the files that changed.
  */
-async function objectIds(root: string): Promise<{ path: string; entry: string }[]> {
+export async function objectIds(root: string): Promise<RepoFile[]> {
   const directory = mkdtempSync(join(tmpdir(), "check-index-"));
   try {
     const index = join(directory, "index");
@@ -125,15 +143,24 @@ function version(tool: string): string {
  */
 export async function partKey(
   part: ReusedPart,
-  everyPart: readonly ReusedPart[],
+  everyPart: readonly Claim[],
   root = repoRoot,
 ): Promise<string> {
+  return keyFrom(part, everyPart, await objectIds(root), root);
+}
+
+/** The key of `partKey`, from the files `objectIds` read, so many parts can share one read. */
+export function keyFrom(
+  part: ReusedPart,
+  everyPart: readonly Claim[],
+  files: readonly RepoFile[],
+  root = repoRoot,
+): string {
   const hash = createHash("sha256");
   const add = (...fields: string[]) => {
     for (const field of fields) hash.update(`${field}\0`);
   };
   add("part", part.name, "command", part.run.shown, ...part.run.args);
-  const files = await objectIds(root);
   const unclaimed = ({ path }: { path: string }) =>
     !isGlobalInput(path) && !affectsNoCheck(path) && !everyPart.some(({ reads }) => reads(path));
   // A file no part claims may be read by any of them, so while one is there every part reads all.

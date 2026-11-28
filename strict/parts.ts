@@ -1,14 +1,25 @@
 // The parts of `npm run check`, in the order they run, and what each one's key is made of.
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { browserTestsClaim, specFiles } from "./browser-specs.ts";
 import { defaultBranch } from "./default-branch.ts";
 import { denoVersion } from "./deno-version.ts";
-import type { Command, ReusedPart } from "./passes.ts";
+import { type Command, type ReusedPart, anyOf } from "./passes.ts";
 import { repoRoot } from "./process.ts";
 
 /** A part that runs every time, as what it reads is outside the repo. */
-type AlwaysRunPart = { name: string; run: Command; reused: false };
-export type Part = AlwaysRunPart | (ReusedPart & { reused: true });
+type AlwaysRunPart = { kind: "always"; name: string; run: Command };
+/**
+ * The browser tests: a part per spec, keyed by strict/browser-specs.ts, those without a pass run
+ * together in one Playwright run with one dev server.
+ */
+type BrowserSpecsPart = {
+  kind: "per spec";
+  name: string;
+  run: Command;
+  claims: ReusedPart["reads"];
+};
+export type Part = AlwaysRunPart | (ReusedPart & { kind: "reused" }) | BrowserSpecsPart;
 
 /** npm when run by npm, otherwise whichever package manager ran this. */
 function script(name: string): Command {
@@ -47,12 +58,6 @@ function comparedCommits(root: string): string[] {
   ];
 }
 
-/** Whether a path is under one of the directories or is one of the files. */
-const anyOf =
-  (...paths: string[]) =>
-  (path: string) =>
-    paths.some((claimed) => (claimed.endsWith("/") ? path.startsWith(claimed) : path === claimed));
-
 const nothingElse = (): string[] => [];
 
 let dockerRunning: boolean | undefined;
@@ -84,11 +89,15 @@ export const strictTestsNeverRead = new Set([
 export const strictToolingTests: Part = {
   name: "strict-tooling tests",
   run: script("test:strict"),
-  reused: true,
+  kind: "reused",
   reads: (path) =>
     (path.startsWith("strict/") && !strictTestsNeverRead.has(path)) ||
-    anyOf("vitest.every-test-runs.ts", "vitest.every-test-runs.runner.ts")(path),
-  extra: nothingElse,
+    anyOf(
+      ...["vitest.every-test-runs.ts", "vitest.every-test-runs.runner.ts"],
+      ...["e2e/spec-map.ts", "e2e/spec-runs.ts"],
+    )(path),
+  // A test checks every spec is in e2e/spec-map.ts, so a spec added or removed runs it again.
+  extra: specFiles,
 };
 
 // GitHub's Linux runners lack Chromium's system libraries and allow installing them.
@@ -105,12 +114,12 @@ export const parts: Part[] = [
       command: "bun",
       args: ["install", "--frozen-lockfile"],
     },
-    reused: false,
+    kind: "always",
   },
   {
     name: "strict",
     run: script("strict"),
-    reused: true,
+    kind: "reused",
     // ESLint with Prettier, tsc, knip and dependency-cruiser on the code, and Deno on the edge
     // functions with their generated types. ESLint lints every source file outside .scratch/, in
     // whichever directory.
@@ -127,21 +136,21 @@ export const parts: Part[] = [
   {
     name: "migrations",
     run: script("check:migrations"),
-    reused: true,
+    kind: "reused",
     reads: anyOf("scripts/check-migrations.mjs", "supabase/migrations/"),
     extra: nothingElse,
   },
   {
     name: "build",
     run: script("build"),
-    reused: true,
+    kind: "reused",
     reads: anyOf("src/", "public/"),
     extra: nothingElse,
   },
   {
     name: "unit tests",
     run: script("test:check"),
-    reused: true,
+    kind: "reused",
     // The app's tests, and the scripts', edge functions', migrations' and relay's. One lints
     // snippets as if they were in e2e/, with Prettier and the types of e2e's helpers.
     reads: (path) =>
@@ -159,13 +168,12 @@ export const parts: Part[] = [
       command: process.execPath,
       args: [playwright, ...chromium],
     },
-    reused: false,
+    kind: "always",
   },
   {
     name: "browser tests",
     run: script("test:e2e:check"),
-    reused: true,
-    reads: anyOf("e2e/", "src/", "public/", "playwright.every-test-runs.ts"),
-    extra: nothingElse,
+    kind: "per spec",
+    claims: browserTestsClaim,
   },
 ];

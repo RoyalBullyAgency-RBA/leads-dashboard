@@ -1,11 +1,14 @@
 import { defineConfig, devices } from "@playwright/test";
 import { fakeProjectEnv } from "./e2e/fake-project.ts";
 import { appPort } from "./e2e/port.ts";
+import { specProjects, specRunsVariable } from "./e2e/spec-runs.ts";
 
 const PORT = appPort();
+const projects = specProjects(process.env[specRunsVariable]);
 
 export default defineConfig({
   testDir: "./e2e",
+  ...(projects === undefined ? {} : { projects }),
   outputDir: "./test-results",
   globalSetup: "./e2e/warm-up.ts",
   // The first page of a cold dev server waits on Vite pre-bundling dependencies.

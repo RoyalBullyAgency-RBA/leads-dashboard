@@ -14,8 +14,9 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { afterAll, expect, test } from "vitest";
+import { type SpecMap, specRuns } from "./browser-specs.ts";
 import { parts, strictTestsNeverRead, strictToolingTests } from "./parts.ts";
-import { type ReusedPart, partKey } from "./passes.ts";
+import { type Claim, type ReusedPart, partKey } from "./passes.ts";
 import { repoRoot } from "./process.ts";
 
 const created: string[] = [];
@@ -31,10 +32,22 @@ function makeDirectory(): string {
   return directory;
 }
 
-if (!strictToolingTests.reused) throw new Error("the strict-tooling tests part is always run");
+if (strictToolingTests.kind !== "reused")
+  throw new Error("the strict-tooling tests part is unkeyed");
 const part: ReusedPart = strictToolingTests;
-const everyPart = parts.flatMap((each) => (each.reused ? [each] : []));
-const everyName = everyPart.map(({ name }) => name);
+const reusedParts = parts.flatMap((each) => (each.kind === "reused" ? [each] : []));
+const browserTests = parts.find((each) => each.kind === "per spec");
+if (browserTests?.kind !== "per spec") throw new Error("the check has no browser tests part");
+const browserRun = browserTests.run;
+const everyPart: Claim[] = [...reusedParts, { reads: browserTests.claims }];
+/** The fixture's one spec, covering its one screen. */
+const fixtureMap: SpecMap = {
+  shared: ["public/"],
+  sharedAlone: [],
+  specScreens: { "app.spec.ts": ["src/app.ts"] },
+};
+const appSpec = "browser tests: e2e/app.spec.ts";
+const everyName = [...reusedParts.map(({ name }) => name), appSpec];
 
 class Repo {
   readonly root = makeDirectory();
@@ -128,15 +141,18 @@ function makePartsRepo() {
     repo.write(path, `// ${path}\n`);
   }
   repo.commit();
-  const keys = async () =>
-    new Map(
-      await Promise.all(
-        everyPart.map(async (each): Promise<[string, string]> => [
+  const keys = async () => {
+    const [spec] = await specRuns(browserRun, everyPart, repo.root, fixtureMap);
+    return new Map([
+      ...(await Promise.all(
+        reusedParts.map(async (each): Promise<[string, string]> => [
           each.name,
           await partKey(each, everyPart, repo.root),
         ]),
-      ),
-    );
+      )),
+      [appSpec, spec?.key ?? "no key"],
+    ]);
+  };
   /** The names of the parts whose keys differ from `before`. */
   const changed = async (before: Map<string, string>) => {
     const after = await keys();
@@ -196,7 +212,7 @@ test.concurrent(
     const { repo, keys, changed } = makePartsRepo();
     const before = await keys();
     repo.write("public/runtime.js", "export const invalid = ;\n");
-    expect(await changed(before)).toEqual(["strict", "build", "browser tests"]);
+    expect(await changed(before)).toEqual(["strict", "build", appSpec]);
   },
 );
 
@@ -222,7 +238,11 @@ test.concurrent(
 /** A repo whose strict-tooling tests only count their runs, in a log outside the repo. */
 function makeSuiteRepo() {
   const repo = new Repo();
+  for (const file of ["spec-map", "spec-runs"]) {
+    repo.write(`e2e/${file}.ts`, readFileSync(join(repoRoot, "e2e", `${file}.ts`), "utf8"));
+  }
   for (const file of [
+    "browser-specs",
     "counts",
     "default-branch",
     "deno-version",
@@ -317,7 +337,7 @@ test.concurrent(
         'import { parts } from "./strict/parts.ts";',
         'import { partKey } from "./strict/passes.ts";',
         'const strict = parts.find((part) => part.name === "strict");',
-        'if (strict?.reused !== true) throw new Error("no reused strict part");',
+        'if (strict?.kind !== "reused") throw new Error("no reused strict part");',
         "console.log(await partKey(strict, [strict]));",
         "",
       ].join("\n"),
