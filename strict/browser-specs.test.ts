@@ -106,7 +106,8 @@ class Repo {
 }
 
 test("e2e/spec-map.ts names every spec in e2e/, and only those", () => {
-  expect(mismatches(repoRoot, { shared: [], sharedAlone: [], specScreens })).toEqual({
+  const found = mismatches(repoRoot, { shared: [], sharedAlone: [], specScreens });
+  expect(found, "Add each spec to e2e/spec-map.ts with the screens it opens").toEqual({
     unmapped: [],
     gone: [],
   });
