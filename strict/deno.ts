@@ -3,9 +3,9 @@
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { type Found, type Problem, countedTool } from "./counted.ts";
+import { denoVersion } from "./deno-version.ts";
 import { type Output, failure, repoPath, repoRoot, run } from "./process.ts";
 
-const denoVersion = "2.1.4";
 const functions = "supabase/functions";
 const config = "strict/deno.json";
 
