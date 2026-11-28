@@ -3,38 +3,44 @@ import { handleStaffAdd, type StaffAddDeps } from "../../supabase/functions/_sha
 
 const APP = "https://royal-bully-lead-hub.lovable.app";
 
+type Seen = {
+  created: [string, string][];
+  invited: [string, string | null][];
+  added: [string, string | null][];
+};
+
 function fake(accounts: string[] = [], onList: string[] = [], unaccepted: string[] = []) {
-  const seen = {
-    created: [] as [string, string][],
-    invited: [] as [string, string | null][],
-    added: [] as [string, string | null][],
-  };
+  const seen: Seen = { created: [], invited: [], added: [] };
   const list = new Set(onList);
   const unconfirmed = new Set(unaccepted);
   const deps: StaffAddDeps = {
-    whoIs: async (token) =>
-      token === "staff-token"
-        ? { email: "stefan@example.com", staff: true }
-        : token === "outsider-token"
-          ? { email: "stranger@example.com", staff: false }
-          : null,
-    addExisting: async (email, addedBy) => {
+    whoIs: (token) =>
+      Promise.resolve(
+        token === "staff-token"
+          ? { email: "stefan@example.com", staff: true }
+          : token === "outsider-token"
+            ? { email: "stranger@example.com", staff: false }
+            : null,
+      ),
+    addExisting: (email, addedBy) => {
       const account = accounts.find((a) => a.toLowerCase() === email.toLowerCase());
-      if (!account) return null;
+      if (account === undefined) return Promise.resolve(null);
       const confirmed = !unconfirmed.has(account);
-      if (list.has(account)) return { added: false, confirmed };
+      if (list.has(account)) return Promise.resolve({ added: false, confirmed });
       list.add(account);
       seen.added.push([account, addedBy]);
-      return { added: true, confirmed };
+      return Promise.resolve({ added: true, confirmed });
     },
-    create: async (email, password) => {
+    create: (email, password) => {
       accounts.push(email);
       seen.created.push([email, password]);
+      return Promise.resolve();
     },
-    invite: async (email, redirectTo) => {
+    invite: (email, redirectTo) => {
       if (!accounts.includes(email)) accounts.push(email);
       unconfirmed.add(email);
       seen.invited.push([email, redirectTo]);
+      return Promise.resolve();
     },
   };
   return { deps, seen };
@@ -46,7 +52,7 @@ const post = (body: unknown, token: string | null = "staff-token") =>
     headers: {
       "content-type": "application/json",
       origin: APP,
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(token !== null ? { authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify(body),
   });
@@ -117,9 +123,7 @@ describe("staff-add", () => {
 
   it("says the invite wasn't sent again when Auth refuses it", async () => {
     const { deps } = fake(["jamie@example.com"], ["jamie@example.com"], ["jamie@example.com"]);
-    deps.invite = async () => {
-      throw new Error("Email rate limit exceeded");
-    };
+    deps.invite = () => Promise.reject(new Error("Email rate limit exceeded"));
 
     const response = await handleStaffAdd(post({ email: "jamie@example.com" }), deps);
 
@@ -175,9 +179,7 @@ describe("staff-add", () => {
 
   it("says why when the account can't be made", async () => {
     const { deps } = fake();
-    deps.invite = async () => {
-      throw new Error("Email rate limit exceeded");
-    };
+    deps.invite = () => Promise.reject(new Error("Email rate limit exceeded"));
 
     const response = await handleStaffAdd(post({ email: "new@example.com" }), deps);
 

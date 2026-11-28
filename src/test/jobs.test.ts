@@ -8,6 +8,7 @@ import {
   readJobs,
   type StoredJob,
 } from "@/lib/jobs";
+import { defined } from "./defined";
 
 let nextId = 1;
 
@@ -42,7 +43,7 @@ function hcpJob(extra: Record<string, unknown> = {}, customer: Record<string, un
 
 function stored(payload: Record<string, unknown>, readAt = "2025-12-02T10:00:00Z"): StoredJob {
   return {
-    id: `row-${nextId++}`,
+    id: `row-${String(nextId++)}`,
     client_id: "client-a",
     jobs_crm: "Housecall Pro",
     crm_job_id: String(payload["id"]),
@@ -149,7 +150,7 @@ describe("readJobs, a Client's Jobs", () => {
       ["job_made_up_1", "complete rated"],
       ["job_made_up_2", "scheduled"],
     ]);
-    expect(jobs[0]!.reads.map((read) => [read.status, read.owedCents])).toEqual([
+    expect(defined(jobs[0]).reads.map((read) => [read.status, read.owedCents])).toEqual([
       ["complete rated", 0],
       ["scheduled", 5],
     ]);
@@ -174,7 +175,7 @@ describe("readJobs, which version is current", () => {
       "2025-12-02T10:00:00.123123+00:00",
       "2026-01-01T00:00:02+00:00",
     );
-    const { job, reads } = readJobs([scheduled, complete])[0]!;
+    const { job, reads } = defined(readJobs([scheduled, complete])[0]);
     expect(job.status).toBe("complete");
     expect(reads.map((read) => read.status)).toEqual(["complete", "scheduled"]);
   });
@@ -183,13 +184,13 @@ describe("readJobs, which version is current", () => {
     // 04:00:00.6 in UTC-6 is 10:00:00.6 UTC, a tenth of a second after the other read.
     const utc = at("scheduled", "2025-12-02T10:00:00.5+00:00", "2026-01-01T00:00:02+00:00");
     const central = at("complete", "2025-12-02T04:00:00.6-06:00", "2026-01-01T00:00:01+00:00");
-    expect(readJobs([utc, central])[0]!.job.status).toBe("complete");
+    expect(defined(readJobs([utc, central])[0]).job.status).toBe("complete");
   });
 
   it("takes the one stored last, to the microsecond, when two were read at once", () => {
     const first = at("scheduled", "2025-12-02T10:00:00Z", "2026-01-01T00:00:00.000001+00:00");
     const second = at("complete", "2025-12-02T10:00:00Z", "2026-01-01T00:00:00.000002+00:00");
-    expect(readJobs([second, first])[0]!.job.status).toBe("complete");
+    expect(defined(readJobs([second, first])[0]).job.status).toBe("complete");
   });
 });
 
@@ -226,7 +227,11 @@ describe("jobsOfReportsCopy, another tool's copy of Housecall Pro jobs", () => {
 
   it("gives each job as a Housecall Pro Job of the Client, read when the tool read it", () => {
     const rows = jobsOfReportsCopy(copy, { clientId: "client-a", sourceName: "Made-up copy" });
-    expect(rows.map(({ body, payload, ...rest }) => rest)).toEqual([
+    const withoutTheJob = (row: Record<string, unknown>) =>
+      Object.fromEntries(
+        Object.entries(row).filter(([key]) => key !== "body" && key !== "payload"),
+      );
+    expect(rows.map(withoutTheJob)).toEqual([
       {
         client_id: "client-a",
         jobs_crm: "Housecall Pro",
@@ -244,12 +249,16 @@ describe("jobsOfReportsCopy, another tool's copy of Housecall Pro jobs", () => {
         read_at: "2025-12-02T09:00:01.5+00:00",
       },
     ]);
-    expect(rows[0]!.payload).toEqual(copy.rows[0]!.job_data);
-    expect(JSON.parse(rows[0]!.body)).toEqual(copy.rows[0]!.job_data);
+    const first = defined(rows[0]);
+    const job = defined(copy.rows[0]).job_data;
+    expect(first.payload).toEqual(job);
+    expect(JSON.parse(first.body)).toEqual(job);
   });
 
   it("refuses a row with no job ID or no time read", () => {
-    const bad = { rows: [copy.rows[0]!, { synced_at: null, job_data: hcpJob({ id: "job_c" }) }] };
+    const bad = {
+      rows: [defined(copy.rows[0]), { synced_at: null, job_data: hcpJob({ id: "job_c" }) }],
+    };
     expect(() => jobsOfReportsCopy(bad, { clientId: "c", sourceName: "s" })).toThrow(
       "Row 2 of the copy has no job ID or no time read",
     );

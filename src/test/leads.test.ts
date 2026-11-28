@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { clientLeads, filterActivity, leadsInTab, LEAD_STATES } from "@/lib/leads";
 import { toMessages, type Message } from "@/lib/messages";
 import type { StoredApiRow, StoredDelivery } from "@/lib/callsling";
+import { defined } from "./defined";
 import { apiRow, apiTextPayload, callPayload, delivery, textPayload } from "./fixtures/deliveries";
 
 // "Now" for these tests: Tuesday 20 Oct 2026, noon Central.
@@ -24,7 +25,7 @@ function call(
   const id = nextId++;
   const at = NOW.getTime() - daysAgo * DAY;
   return delivery(
-    `d${id}`,
+    `d${String(id)}`,
     callPayload(
       {
         call_id: id,
@@ -46,7 +47,7 @@ function textBack(person: string, daysAgo: number, tracking = OURS) {
   const id = nextId++;
   const at = NOW.getTime() - daysAgo * DAY;
   return delivery(
-    `d${id}`,
+    `d${String(id)}`,
     textPayload(
       {
         sms_id: id,
@@ -71,7 +72,7 @@ const WALL = new Intl.DateTimeFormat("sv-SE", {
 function text(sender: string, daysAgo: number): StoredApiRow {
   const id = nextId++;
   return apiRow(
-    `t${id}`,
+    `t${String(id)}`,
     "text",
     apiTextPayload({
       text_id: id,
@@ -82,8 +83,8 @@ function text(sender: string, daysAgo: number): StoredApiRow {
 }
 
 function leadsFrom(stored: (StoredDelivery | StoredApiRow)[], source?: string) {
-  const deliveries = stored.filter((s): s is StoredDelivery => !("kind" in s));
-  const apiRows = stored.filter((s): s is StoredApiRow => "kind" in s);
+  const deliveries = stored.filter((s) => "received_at" in s);
+  const apiRows = stored.filter((s) => "kind" in s);
   return clientLeads({
     messages: toMessages(deliveries, apiRows).messages,
     sourceOf,
@@ -126,7 +127,7 @@ describe("clientLeads", () => {
       () => [call(A, 3), call(A, 2, "missed"), callBack(A, 1, "no-answer")],
     ],
   ])("a Lead whose Messages were %s is %s", (_, state, stored) => {
-    expect(leadsFrom(stored()).leads[0]!.state).toBe(state);
+    expect(leadsFrom(stored()).leads[0]?.state).toBe(state);
   });
 
   it.each([
@@ -139,7 +140,7 @@ describe("clientLeads", () => {
   ])("a Lead whose calls were %s is %s", (_, state, statuses) => {
     const view = leadsFrom(statuses.map((s, i) => call(A, statuses.length - i, s)));
 
-    expect(view.leads[0]!.state).toBe(state);
+    expect(view.leads[0]?.state).toBe(state);
   });
 
   it("counts a missed call, then a text back from the Client, as Reached", () => {
@@ -153,14 +154,14 @@ describe("clientLeads", () => {
   it("doesn't count the Client reaching out first as contact", () => {
     const view = leadsFrom([callBack(A, 2, "no-answer"), call(A, 1, "missed")]);
 
-    expect(view.leads[0]!.state).toBe("never-reached");
+    expect(view.leads[0]?.state).toBe("never-reached");
   });
 
   it("files an outbound Message under its person, not our number", () => {
     const view = leadsFrom([call(A, 3, "missed"), callBack(A, 2), textBack(B, 1)]);
 
     expect(view.leads.map((l) => l.phoneNumber)).toEqual([B, A]);
-    expect(view.leads.find((l) => l.phoneNumber === A)!.messages).toHaveLength(2);
+    expect(view.leads.find((l) => l.phoneNumber === A)?.messages).toHaveLength(2);
   });
 
   it("files an outbound Message under its person whichever end CallSling names them", () => {
@@ -188,15 +189,15 @@ describe("clientLeads", () => {
     const view = leadsFrom([call(A, 1, "missed", { direction: null })]);
 
     expect(view.leads.map((l) => [l.phoneNumber, l.state])).toEqual([[A, "never-reached"]]);
-    expect(view.leads[0]!.thread.map((t) => t.side)).toEqual(["person"]);
+    expect(view.leads[0]?.thread.map((t) => t.side)).toEqual(["person"]);
   });
 
   it("lists only Leads with a Message in the last 30 days, with all their Messages", () => {
     const view = leadsFrom([call(A, 2, "missed"), call(A, 60), call(B, 31)]);
 
     expect(view.leads.map((l) => l.phoneNumber)).toEqual([A]);
-    expect(view.leads[0]!.state).toBe("needs-follow-up");
-    expect(view.leads[0]!.messages).toHaveLength(2);
+    expect(view.leads[0]?.state).toBe("needs-follow-up");
+    expect(view.leads[0]?.messages).toHaveLength(2);
   });
 
   it("marks a Lead new only when its first Message is in the period", () => {
@@ -247,7 +248,7 @@ describe("clientLeads", () => {
     const view = leadsFrom([call(A, 5), call(B, 1), call(A, 9)]);
 
     expect(view.leads.map((l) => l.phoneNumber)).toEqual([B, A]);
-    const a = view.leads[1]!;
+    const a = defined(view.leads[1]);
     expect(NOW.getTime() - a.firstAt.getTime()).toBe(9 * DAY);
     expect(NOW.getTime() - a.latestAt.getTime()).toBe(5 * DAY);
   });
@@ -256,7 +257,7 @@ describe("clientLeads", () => {
     const view = leadsFrom([call(A, 3, "missed"), text(A, 2), textBack(A, 1.5), call(A, 1)]);
 
     expect(
-      view.leads[0]!.thread.map((t) => [t.message.channel, t.side, kindOrBody(t.message)]),
+      view.leads[0]?.thread.map((t) => [t.message.channel, t.side, kindOrBody(t.message)]),
     ).toEqual([
       ["call", "person", "missed"],
       ["text", "person", "Do you do roof inspections?"],
@@ -356,7 +357,7 @@ describe("clientLeads", () => {
       "Called once · missed once · the Client called once · last talked Oct 17",
     ],
   ])("says what happened for %s", (_, stored, sentence) => {
-    expect(leadsFrom(stored()).leads[0]!.sentence).toBe(sentence);
+    expect(leadsFrom(stored()).leads[0]?.sentence).toBe(sentence);
   });
 
   const UNLABELLED = { tracking_phone_number: UNLABELLED_NUMBER };
@@ -373,7 +374,7 @@ describe("clientLeads", () => {
       call("+15550100005", 6, "completed", UNLABELLED),
     ]);
 
-    expect(view.leads[0]!.source).toBe(UNLABELLED_NUMBER);
+    expect(view.leads[0]?.source).toBe(UNLABELLED_NUMBER);
     expect(view.bySource).toEqual([
       { source: UNLABELLED_NUMBER, people: 3, neverReached: 1 },
       { source: "Google Business Profile", people: 2, neverReached: 1 },
@@ -432,7 +433,7 @@ describe("clientLeads", () => {
     ]);
 
     expect(view.weeks).toHaveLength(26);
-    expect(view.weeks[0]!.label).toBe("Apr 27");
+    expect(view.weeks[0]?.label).toBe("Apr 27");
     expect(view.weeks.slice(-3)).toEqual([
       { label: "Oct 5", calls: 0 },
       { label: "Oct 12", calls: 2 },
@@ -473,7 +474,7 @@ describe("clientLeads", () => {
       ["texted, then an answered call", "reached", () => [text(A, 2), call(A, 1, "completed")]],
       ["texted, then a missed call", "never-reached", () => [text(A, 2), call(A, 1, "missed")]],
     ])("a Lead who %s is %s", (_, state, stored) => {
-      expect(leadsFrom(stored()).leads[0]!.state).toBe(state);
+      expect(leadsFrom(stored()).leads[0]?.state).toBe(state);
     });
 
     it("lists a Lead whose only contact in the period is a text, and counts it", () => {
@@ -499,7 +500,7 @@ describe("clientLeads", () => {
         "Called once · texted once · missed once · never answered",
       ],
     ])("says what happened for %s", (_, stored, sentence) => {
-      expect(leadsFrom(stored()).leads[0]!.sentence).toBe(sentence);
+      expect(leadsFrom(stored()).leads[0]?.sentence).toBe(sentence);
     });
 
     it("counts only calls in the calls per week", () => {

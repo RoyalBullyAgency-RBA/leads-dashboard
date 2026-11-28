@@ -2,7 +2,6 @@
 import { spawn } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -24,9 +23,14 @@ function run(script: string, args: string[], cwd: string) {
   return new Promise<{ code: number | null; output: string }>((resolve) => {
     const child = spawn(process.execPath, [path.join(ROOT, "scripts", script), ...args], { cwd });
     let output = "";
-    child.stdout.on("data", (chunk) => (output += chunk));
-    child.stderr.on("data", (chunk) => (output += chunk));
-    child.on("close", (code) => resolve({ code, output }));
+    const read = (chunk: Buffer) => {
+      output += chunk.toString();
+    };
+    child.stdout.on("data", read);
+    child.stderr.on("data", read);
+    child.on("close", (code) => {
+      resolve({ code, output });
+    });
   });
 }
 
@@ -57,12 +61,15 @@ describe("check-live-schema", () => {
       response.end(answer.body);
     });
     await new Promise<void>((resolve) => api.listen(0, "127.0.0.1", resolve));
-    url = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
+    const address = api.address();
+    if (address === null || typeof address === "string")
+      throw new Error(`The stand-in API isn't on a port: ${String(address)}`);
+    url = `http://127.0.0.1:${String(address.port)}`;
   });
 
   afterAll(async () => {
-    api?.closeAllConnections();
-    await new Promise((resolve) => api?.close(resolve));
+    api.closeAllConnections();
+    await new Promise((resolve) => api.close(resolve));
   });
 
   function project() {
@@ -155,7 +162,7 @@ describe("check-migrations", () => {
   async function check(probe?: string) {
     const dir = temp();
     cpSync(path.join(ROOT, "supabase/migrations"), dir, { recursive: true });
-    if (probe) writeFileSync(path.join(dir, "99999999999999_probe.sql"), probe);
+    if (probe !== undefined) writeFileSync(path.join(dir, "99999999999999_probe.sql"), probe);
     return run("check-migrations.mjs", [dir], ROOT);
   }
 
