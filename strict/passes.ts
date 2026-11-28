@@ -22,8 +22,6 @@ import { failure, repoRoot, run } from "./process.ts";
 export type Command = { shown: string; command: string; args: string[] };
 
 /** A tool some parts run, beyond Node, Bun and git, which every part's key has. */
-type Tool = "deno";
-
 /** A part of the check whose pass is reused while its key is the same. */
 export type ReusedPart = {
   name: string;
@@ -32,7 +30,6 @@ export type ReusedPart = {
   reads: (path: string) => boolean;
   /** What else it depends on, such as the commits it compares against. */
   extra: () => string[];
-  tools: readonly Tool[];
 };
 
 /** Paths every part reads, such as the lockfile, the toolchain's config and the check itself. */
@@ -101,7 +98,7 @@ const versions = new Map<string, string>();
 function version(tool: string): string {
   const known = versions.get(tool);
   if (known !== undefined) return known;
-  // Bun and Deno may be .cmd files on Windows, which only a shell runs.
+  // Bun may be a .cmd file on Windows, which only a shell runs.
   const output = spawnSync(`${tool} --version`, { encoding: "utf8", shell: true });
   if (output.status !== 0) throw new Error(`${tool} --version failed: ${output.stderr.trim()}`);
   const found = `${tool} ${output.stdout.trim().split(/\r?\n/u)[0] ?? ""}`;
@@ -111,7 +108,7 @@ function version(tool: string): string {
 
 /**
  * The part's name and command, the mode and object ID of each path it reads and of every global
- * input, the tools it runs, the platform, `.env` files and the environment the parts read, and
+ * input, Node, Bun and Git, the platform, `.env` files and the environment the parts read, and
  * its `extra`.
  */
 export async function partKey(part: ReusedPart, root = repoRoot): Promise<string> {
@@ -123,7 +120,7 @@ export async function partKey(part: ReusedPart, root = repoRoot): Promise<string
   for (const { path, entry } of await objectIds(root)) {
     if (isGlobalInput(path) || part.reads(path)) add("file", entry);
   }
-  add(`node ${process.version}`, version("bun"), version("git"), ...part.tools.map(version));
+  add(`node ${process.version}`, version("bun"), version("git"));
   add("platform", process.platform, process.arch);
   // Vite also reads ignored ones, such as `.env.local`.
   const envFiles = readdirSync(root).filter((name) => name.startsWith(".env"));

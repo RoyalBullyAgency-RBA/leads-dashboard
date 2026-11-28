@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { afterAll, expect, test } from "vitest";
 import { strictTestsNeverRead, strictToolingTests } from "./parts.ts";
 import { type ReusedPart, partKey } from "./passes.ts";
@@ -114,7 +114,15 @@ test.concurrent(
 /** A repo whose strict-tooling tests only count their runs, in a log outside the repo. */
 function makeSuiteRepo() {
   const repo = new Repo();
-  for (const file of ["counts", "default-branch", "parts", "passes", "process", "run-parts"]) {
+  for (const file of [
+    "counts",
+    "default-branch",
+    "deno-version",
+    "parts",
+    "passes",
+    "process",
+    "run-parts",
+  ]) {
     copyFileSync(join(repoRoot, "strict", `${file}.ts`), join(repo.root, "strict", `${file}.ts`));
   }
   repo.write(
@@ -163,7 +171,7 @@ function makeSuiteRepo() {
     const directory = join(home, ".cache", "leads-dashboard", "passes");
     return existsSync(directory) ? readdirSync(directory) : [];
   };
-  return { check, runs, passes };
+  return { repo, check, runs, passes };
 }
 
 test.concurrent(
@@ -187,6 +195,37 @@ test.concurrent(
 
     expect(check({ CHECK_FULL: "1" })).not.toContain("skipped");
     expect(runs()).toBe(3);
+  },
+);
+
+test.concurrent(
+  "the strict part is keyed without a standalone deno, as it runs the pinned one through Bun",
+  { timeout: 60_000 },
+  () => {
+    const { repo } = makeSuiteRepo();
+    repo.write(
+      "key.ts",
+      [
+        'import { parts } from "./strict/parts.ts";',
+        'import { partKey } from "./strict/passes.ts";',
+        'const strict = parts.find((part) => part.name === "strict");',
+        'if (strict?.reused !== true) throw new Error("no reused strict part");',
+        "console.log(await partKey(strict));",
+        "",
+      ].join("\n"),
+    );
+    // A deno first on PATH that always fails, as if none were installed.
+    const broken = makeDirectory();
+    writeFileSync(join(broken, "deno"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    writeFileSync(join(broken, "deno.cmd"), "@exit /b 1\r\n");
+    const path = Object.keys(process.env).find((name) => name.toUpperCase() === "PATH") ?? "PATH";
+    const output = spawnSync(process.execPath, ["key.ts"], {
+      cwd: repo.root,
+      encoding: "utf8",
+      env: { ...process.env, [path]: `${broken}${delimiter}${process.env[path] ?? ""}` },
+    });
+    expect(output.status, output.stderr).toBe(0);
+    expect(output.stdout).toMatch(/^[0-9a-f]{64}\s*$/u);
   },
 );
 

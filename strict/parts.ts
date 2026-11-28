@@ -2,6 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { defaultBranch } from "./default-branch.ts";
+import { denoVersion } from "./deno-version.ts";
 import type { Command, ReusedPart } from "./passes.ts";
 import { repoRoot } from "./process.ts";
 
@@ -61,7 +62,6 @@ export const strictToolingTests: Part = {
     path === "vitest.every-test-runs.ts" ||
     path === "vitest.every-test-runs.runner.ts",
   extra: nothingElse,
-  tools: [],
 };
 
 // GitHub's Linux runners lack Chromium's system libraries and allow installing them.
@@ -85,9 +85,13 @@ export const parts: Part[] = [
     run: script("strict"),
     reused: true,
     reads: everyFile,
-    // The counts are compared against the default branch, through this commit's history.
-    extra: () => [gitCommit("HEAD"), gitCommit(`refs/remotes/${defaultBranch}`)],
-    tools: ["deno"],
+    // The counts are compared against the default branch, through this commit's history. Deno is
+    // run through Bun at a pinned version, so the pin is its version.
+    extra: () => [
+      `deno ${denoVersion}`,
+      gitCommit("HEAD"),
+      gitCommit(`refs/remotes/${defaultBranch}`),
+    ],
   },
   strictToolingTests,
   {
@@ -96,7 +100,6 @@ export const parts: Part[] = [
     reused: true,
     reads: everyFile,
     extra: nothingElse,
-    tools: [],
   },
   {
     name: "build",
@@ -104,7 +107,6 @@ export const parts: Part[] = [
     reused: true,
     reads: everyFile,
     extra: nothingElse,
-    tools: [],
   },
   {
     name: "unit tests",
@@ -113,7 +115,6 @@ export const parts: Part[] = [
     reads: everyFile,
     // Outside CI, the Docker suite is skipped when Docker isn't running.
     extra: () => [`docker ${String(spawnSync("docker", ["info"]).status === 0)}`],
-    tools: [],
   },
   {
     name: "install Chromium",
@@ -130,6 +131,5 @@ export const parts: Part[] = [
     reused: true,
     reads: everyFile,
     extra: nothingElse,
-    tools: [],
   },
 ];
