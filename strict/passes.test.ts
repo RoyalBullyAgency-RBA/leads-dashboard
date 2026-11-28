@@ -1,0 +1,209 @@
+// Keys the strict-tooling tests part in throwaway repos, and runs it there through the check's
+// runner, with a fake suite and its own home folder.
+import { spawnSync } from "node:child_process";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterAll, expect, test } from "vitest";
+import { strictTestsNeverRead, strictToolingTests } from "./parts.ts";
+import { type ReusedPart, partKey } from "./passes.ts";
+import { repoRoot } from "./process.ts";
+
+const created: string[] = [];
+
+afterAll(() => {
+  for (const directory of created)
+    rmSync(directory, { recursive: true, force: true, maxRetries: 5 });
+});
+
+function makeDirectory(): string {
+  const directory = mkdtempSync(join(tmpdir(), "check-passes-"));
+  created.push(directory);
+  return directory;
+}
+
+if (!strictToolingTests.reused) throw new Error("the strict-tooling tests part is always run");
+const part: ReusedPart = strictToolingTests;
+
+class Repo {
+  readonly root = makeDirectory();
+
+  constructor() {
+    this.git("init", "-q", "--template=");
+    this.write("package.json", '{ "name": "fixture", "type": "module" }\n');
+    this.write("bun.lock", "{ lockfileVersion: 1 }\n");
+    this.write("strict/counts.ts", "export const counts = 1;\nexport const more = 2;\n");
+    this.write("strict/tsc-counts.json", "{}\n");
+    this.commit();
+  }
+
+  git(...args: string[]): string {
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => !/^git_/iu.test(name)),
+    );
+    const identity = ["-c", "user.name=test", "-c", "user.email=test@example.com"];
+    const output = spawnSync("git", [...identity, ...args], {
+      cwd: this.root,
+      env,
+      encoding: "utf8",
+    });
+    if (output.status !== 0) throw new Error(output.stderr);
+    return output.stdout;
+  }
+
+  write(path: string, text: string): void {
+    mkdirSync(dirname(join(this.root, path)), { recursive: true });
+    writeFileSync(join(this.root, path), text);
+  }
+
+  read(path: string): string {
+    return readFileSync(join(this.root, path), "utf8");
+  }
+
+  commit(): void {
+    this.git("add", "--all");
+    this.git("commit", "-q", "--allow-empty", "-m", "change");
+  }
+
+  key(): Promise<string> {
+    return partKey(part, this.root);
+  }
+}
+
+test.concurrent("a file checked out with CRLF and written with LF give the same key", async () => {
+  const repo = new Repo();
+  repo.git("config", "core.autocrlf", "true");
+  rmSync(join(repo.root, "strict/counts.ts"));
+  repo.git("checkout", "--", "strict/counts.ts");
+  expect(repo.read("strict/counts.ts")).toBe(
+    "export const counts = 1;\r\nexport const more = 2;\r\n",
+  );
+  const checkedOut = await repo.key();
+
+  repo.write("strict/counts.ts", "export const counts = 1;\nexport const more = 2;\n");
+  expect(await repo.key()).toBe(checkedOut);
+});
+
+test.concurrent(
+  "editing a file the strict-tooling tests never read keeps their key; editing what they read or the lockfile changes it",
+  async () => {
+    const repo = new Repo();
+    const committed = await repo.key();
+    repo.write("strict/tsc-counts.json", '{ "src/a.ts": { "TS2322": 1 } }\n');
+    repo.write("src/app.ts", "export const app = 1;\n");
+    expect(await repo.key()).toBe(committed);
+
+    repo.write("strict/counts.ts", "export const counts = 2;\n");
+    const countsEdited = await repo.key();
+    expect(countsEdited).not.toBe(committed);
+
+    repo.write("bun.lock", "{ lockfileVersion: 2 }\n");
+    expect(await repo.key()).not.toBe(countsEdited);
+  },
+);
+
+/** A repo whose strict-tooling tests only count their runs, in a log outside the repo. */
+function makeSuiteRepo() {
+  const repo = new Repo();
+  for (const file of ["counts", "default-branch", "parts", "passes", "process", "run-parts"]) {
+    copyFileSync(join(repoRoot, "strict", `${file}.ts`), join(repo.root, "strict", `${file}.ts`));
+  }
+  repo.write(
+    "package.json",
+    '{ "name": "fixture", "type": "module", "scripts": { "test:strict": "node suite.js" } }\n',
+  );
+  repo.write(
+    "suite.js",
+    'import { appendFileSync } from "node:fs";\nappendFileSync(process.env.SUITE_LOG, "ran\\n");\n',
+  );
+  repo.write(
+    "check.ts",
+    [
+      'import { strictToolingTests } from "./strict/parts.ts";',
+      'import { runParts } from "./strict/run-parts.ts";',
+      "if (!(await runParts([strictToolingTests]))) process.exit(1);",
+      "",
+    ].join("\n"),
+  );
+  repo.commit();
+  const home = makeDirectory();
+  const log = join(makeDirectory(), "runs.log");
+  const check = (env: Record<string, string> = {}) => {
+    const output = spawnSync(process.execPath, ["check.ts"], {
+      cwd: repo.root,
+      encoding: "utf8",
+      // The orchestrator may be running these tests trusted; each run here is trusted only if it says so.
+      env: {
+        ...Object.fromEntries(
+          Object.entries(process.env).filter(
+            ([name]) => !/^(git_|ORCHESTRATOR_TRUSTED$|CHECK_FULL$)/iu.test(name),
+          ),
+        ),
+        HOME: home,
+        USERPROFILE: home,
+        SUITE_LOG: log,
+        ...env,
+      },
+    });
+    expect(output.status, `${output.stdout}\n${output.stderr}`).toBe(0);
+    return output.stdout;
+  };
+  const runs = () =>
+    existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean).length : 0;
+  const passes = () => {
+    const directory = join(home, ".cache", "leads-dashboard", "passes");
+    return existsSync(directory) ? readdirSync(directory) : [];
+  };
+  return { check, runs, passes };
+}
+
+test.concurrent(
+  "only a trusted run records a pass, the next run skips the part, and CHECK_FULL=1 runs it again",
+  { timeout: 60_000 },
+  () => {
+    const { check, runs, passes } = makeSuiteRepo();
+    check();
+    expect(passes()).toEqual([]);
+    expect(runs()).toBe(1);
+
+    check({ ORCHESTRATOR_TRUSTED: "1" });
+    expect(passes()).toHaveLength(1);
+    expect(runs()).toBe(2);
+
+    const skipped = check();
+    expect(skipped).toMatch(
+      /check 1\/1 strict-tooling tests: skipped, it has a pass for key [0-9a-f]{64}/u,
+    );
+    expect(runs()).toBe(2);
+
+    expect(check({ CHECK_FULL: "1" })).not.toContain("skipped");
+    expect(runs()).toBe(3);
+  },
+);
+
+test("no strict-tooling test imports a file their key leaves out", () => {
+  const strict = join(repoRoot, "strict");
+  const reached = new Set<string>();
+  const visit = (file: string) => {
+    if (reached.has(file)) return;
+    reached.add(file);
+    const text = readFileSync(join(strict, file), "utf8");
+    for (const [, imported] of text.matchAll(/from "\.\/([^"]+)"/gu)) {
+      if (imported !== undefined && existsSync(join(strict, imported))) visit(imported);
+    }
+  };
+  for (const file of readdirSync(strict).filter((name) => name.endsWith(".test.ts"))) visit(file);
+
+  const neverRead = [...strictTestsNeverRead].map((path) => path.replace(/^strict\//u, ""));
+  for (const file of neverRead) expect(existsSync(join(strict, file)), file).toBe(true);
+  expect(neverRead.filter((file) => reached.has(file))).toEqual([]);
+});
