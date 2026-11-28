@@ -112,6 +112,16 @@ const conditionalTests = [
   },
 ];
 
+// A fixed wait passes on an idle machine and fails on a busy one, so a test that uses one flakes.
+const fixedWaits = [
+  {
+    selector:
+      "MemberExpression:matches([property.name='waitForTimeout'], [property.value='waitForTimeout'])",
+    message:
+      "A fixed wait passes or fails with the machine's load. Wait for what it stands for instead: an event, a locator, or expect.poll.",
+  },
+];
+
 // A write arrives after the click that sent it, so a spec must wait for it.
 const unawaitedWrites = [
   // `writes` and `functionCalls` are only ever read to assert on, so anywhere but a wait.
@@ -347,7 +357,13 @@ export default defineConfig(
       "e2e/**/*.ts",
     ],
     rules: {
-      "no-restricted-syntax": ["error", ...typeEscapes, ...skippedTests, ...conditionalTests],
+      "no-restricted-syntax": [
+        "error",
+        ...typeEscapes,
+        ...skippedTests,
+        ...conditionalTests,
+        ...fixedWaits,
+      ],
     },
   },
   {
@@ -363,6 +379,7 @@ export default defineConfig(
         ...typeEscapes,
         ...skippedTests,
         ...conditionalTests,
+        ...fixedWaits,
         ...unawaitedWrites,
       ],
     },
