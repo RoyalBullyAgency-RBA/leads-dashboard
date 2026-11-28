@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import type { CallSlingAnswer } from "../../supabase/functions/_shared/callsling-api";
 import type { HealthResult } from "../../supabase/functions/_shared/callsling-health";
@@ -41,25 +42,37 @@ type Options = {
   queue?: Queued[];
 };
 
+type Seen = {
+  requests: { at: number; endpoint: string; body: unknown; lockHeld: boolean }[];
+  probes: number[];
+  recorded: HealthResult[][];
+  released: Pick<SyncState, "lastRequestAt" | "pausedUntil">[];
+  claimed: string[];
+  recordingsHealth: number;
+  databaseChecks: number;
+};
+
 function fake(options: Options = {}) {
   let clock = START;
   const sync: SyncState = { ...emptySyncState(), ...options.sync };
-  let lock = options.syncRunning ? "sync" : null;
+  let lock = options.syncRunning === true ? "sync" : null;
   const queue = [...(options.queue ?? [])];
-  const seen = {
-    requests: [] as { at: number; endpoint: string; body: unknown; lockHeld: boolean }[],
-    probes: [] as number[],
-    recorded: [] as HealthResult[][],
-    released: [] as Pick<SyncState, "lastRequestAt" | "pausedUntil">[],
-    claimed: [] as string[],
+  const seen: Seen = {
+    requests: [],
+    probes: [],
+    recorded: [],
+    released: [],
+    claimed: [],
     recordingsHealth: 0,
     databaseChecks: 0,
   };
   const deps: CheckNowDeps = {
-    whoIs: async (token) =>
-      token === "signed-in-token"
-        ? { email: "stefan@example.com", staff: options.staff ?? true }
-        : null,
+    whoIs: (token) =>
+      Promise.resolve(
+        token === "signed-in-token"
+          ? { email: "stefan@example.com", staff: options.staff ?? true }
+          : null,
+      ),
     connection: () =>
       options.relay === false
         ? {
@@ -68,53 +81,61 @@ function fake(options: Options = {}) {
           }
         : {
             secrets: [API_KEY, RELAY_SECRET],
-            probe: async () => {
+            probe: () => {
               seen.probes.push(clock);
-              return options.probeAnswer ?? GET_REFUSED;
+              return Promise.resolve(options.probeAnswer ?? GET_REFUSED);
             },
             call:
               options.apiKey === false
                 ? null
-                : async (endpoint, body) => {
+                : (endpoint, body) => {
                     seen.requests.push({ at: clock, endpoint, body, lockHeld: lock === "check" });
-                    return options.answer ?? ACCEPTED;
+                    return Promise.resolve(options.answer ?? ACCEPTED);
                   },
           },
     signatureKeySet: () => true,
-    readSync: async () => structuredClone(sync),
-    claimSync: async () => {
-      if (lock) return null;
+    readSync: () => Promise.resolve(structuredClone(sync)),
+    claimSync: () => {
+      if (lock !== null) return Promise.resolve(null);
       lock = "check";
-      if (options.pausedBeforeClaim) sync.pausedUntil = options.pausedBeforeClaim;
-      return structuredClone(sync);
+      if (options.pausedBeforeClaim !== undefined) sync.pausedUntil = options.pausedBeforeClaim;
+      return Promise.resolve(structuredClone(sync));
     },
-    releaseSync: async (state) => {
+    releaseSync: (state) => {
       seen.released.push(state);
       Object.assign(sync, state);
       lock = null;
+      return Promise.resolve();
     },
     recordings: {
-      claim: async () => queue.shift() ?? null,
-      fetch: async () =>
-        new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "audio/x-wav" } }),
-      keep: async () => {},
-      stored: async (callId) => {
+      claim: () => Promise.resolve(queue.shift() ?? null),
+      fetch: () =>
+        Promise.resolve(
+          new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "audio/x-wav" } }),
+        ),
+      keep: () => Promise.resolve(),
+      stored: (callId) => {
         seen.claimed.push(callId);
+        return Promise.resolve();
       },
-      failed: async () => {},
+      failed: () => Promise.resolve(),
     },
-    recordRecordingsHealth: async () => {
+    recordRecordingsHealth: () => {
       seen.recordingsHealth++;
+      return Promise.resolve();
     },
-    checkDatabase: async () => {
+    checkDatabase: () => {
       seen.databaseChecks++;
+      return Promise.resolve();
     },
-    record: async (results) => {
+    record: (results) => {
       seen.recorded.push(results);
+      return Promise.resolve();
     },
     now: () => clock,
-    sleep: async (ms) => {
+    sleep: (ms) => {
       clock += ms;
+      return Promise.resolve();
     },
   };
   return { deps, seen, sync };
@@ -123,7 +144,7 @@ function fake(options: Options = {}) {
 const post = (token: string | null = "signed-in-token") =>
   new Request("https://example.supabase.co/functions/v1/health-check-now", {
     method: "POST",
-    headers: token ? { authorization: `Bearer ${token}` } : {},
+    headers: token !== null ? { authorization: `Bearer ${token}` } : {},
   });
 
 describe("Check now", () => {
@@ -182,7 +203,7 @@ describe("Check now", () => {
     expect(seen.released).toEqual([
       { lastRequestAt: new Date(START).toISOString(), pausedUntil: null },
     ]);
-    expect((await response.json()).message).toMatch(/^Asked CallSling once: all OK\./);
+    expect(await messageOf(response)).toMatch(/^Asked CallSling once: all OK\./);
   });
 
   it("keeps CallSling's pace of one request every 10 s with the sync's last request", async () => {
@@ -237,7 +258,7 @@ describe("Check now", () => {
       message: `Paused by CallSling until ${pausedUntil}.`,
       retry_at: pausedUntil,
     });
-    expect((await response.json()).message).toMatch(`Paused by CallSling until ${pausedUntil}.`);
+    expect(await messageOf(response)).toMatch(`Paused by CallSling until ${pausedUntil}.`);
   });
 
   it("keeps a pause saved while it claimed the sync's lock, and leaves CallSling alone", async () => {
@@ -253,7 +274,7 @@ describe("Check now", () => {
       status: "warn",
       retry_at: pausedUntil,
     });
-    expect((await response.json()).message).toMatch(`Paused by CallSling until ${pausedUntil}.`);
+    expect(await messageOf(response)).toMatch(`Paused by CallSling until ${pausedUntil}.`);
   });
 
   it("checks only our server and the relay secret while a sync run is asking CallSling", async () => {
@@ -268,7 +289,7 @@ describe("Check now", () => {
       "relay-secret": "ok",
       "signature-key": "ok",
     });
-    expect((await response.json()).message).toMatch(/A sync run was asking CallSling/);
+    expect(await messageOf(response)).toMatch(/A sync run was asking CallSling/);
   });
 
   it("says the relay secret failed when the relay refuses the GET's secret", async () => {
@@ -306,7 +327,7 @@ describe("Check now", () => {
       status: "warn",
       retry_at: pausedUntil,
     });
-    const { message } = await response.json();
+    const message = await messageOf(response);
     expect(message).toMatch(
       `Asked CallSling once, and it paused us until ${pausedUntil}: nothing failed.`,
     );
@@ -327,7 +348,7 @@ describe("Check now", () => {
     expect(seen.claimed).toEqual(["1001"]);
     expect(seen.recordingsHealth).toBe(1);
     expect(seen.databaseChecks).toBe(1);
-    expect((await response.json()).message).toMatch(/Kept 1 recording/);
+    expect(await messageOf(response)).toMatch(/Kept 1 recording/);
   });
 
   it("says no recording was waiting when none is", async () => {
@@ -336,14 +357,12 @@ describe("Check now", () => {
     const response = await handleCheckNowRequest(post(), deps);
 
     expect(seen.recordingsHealth).toBe(1);
-    expect((await response.json()).message).toMatch(/No recording was waiting\./);
+    expect(await messageOf(response)).toMatch(/No recording was waiting\./);
   });
 
   it("answers with the reason when Health couldn't be recorded", async () => {
     const { deps } = fake();
-    deps.record = async () => {
-      throw new Error("permission denied for function record_health");
-    };
+    deps.record = () => Promise.reject(new Error("permission denied for function record_health"));
 
     const response = await handleCheckNowRequest(post(), deps);
 
@@ -356,4 +375,8 @@ describe("Check now", () => {
 
 function statuses(recorded: HealthResult[][]): Record<string, string> {
   return Object.fromEntries(recorded.flat().map((r) => [r.key, r.status]));
+}
+
+async function messageOf(response: Response): Promise<string> {
+  return z.object({ message: z.string() }).parse(await response.json()).message;
 }
