@@ -12,6 +12,7 @@ import {
   type RecordingDeps,
   type RecordingsRequestDeps,
 } from "../../supabase/functions/_shared/callsling-recordings";
+import { defined } from "./defined";
 
 const START = Date.parse("2026-10-22T20:00:00Z");
 
@@ -44,17 +45,23 @@ const S3 = "https://callsling-recording.s3.amazonaws.com";
 function fakeWeb(pages: Record<string, () => Response>) {
   let clock = START;
   const fetched: { at: number; url: string }[] = [];
-  const fetchFn: RecordingDeps["fetch"] = async (url) => {
-    fetched.push({ at: clock, url });
-    const page = pages[url];
-    return page ? page() : new Response("<Error><Code>NoSuchKey</Code></Error>", { status: 404 });
-  };
+  const fetchFn: RecordingDeps["fetch"] = (url) =>
+    new Promise((resolve) => {
+      fetched.push({ at: clock, url });
+      const page = pages[url];
+      resolve(
+        page === undefined
+          ? new Response("<Error><Code>NoSuchKey</Code></Error>", { status: 404 })
+          : page(),
+      );
+    });
   return {
     fetched,
     fetch: fetchFn,
     now: () => clock,
-    sleep: async (ms: number) => {
+    sleep: (ms: number) => {
       clock += ms;
+      return Promise.resolve();
     },
     tick: (ms: number) => {
       clock += ms;
@@ -67,8 +74,8 @@ const html = (body: string) => () =>
 const wav = (bytes: number[]) => () =>
   new Response(new Uint8Array(bytes), { headers: { "content-type": "audio/x-wav" } });
 
-function fakeQueue(queued: Queued[]) {
-  const waiting = [...queued];
+function fakeQueue(queue: Queued[]) {
+  const waiting = [...queue];
   const kept = new Map<string, { audio: number[]; contentType: string }>();
   const stored: { callId: string; bytes: number; contentType: string }[] = [];
   const failed: { callId: string; reason: string }[] = [];
@@ -79,16 +86,19 @@ function fakeQueue(queued: Queued[]) {
     failed,
     marks,
     deps: {
-      claim: async () => waiting.shift() ?? null,
-      keep: async (callId: string, audio: ArrayBuffer, contentType: string) => {
+      claim: () => Promise.resolve(waiting.shift() ?? null),
+      keep: (callId: string, audio: ArrayBuffer, contentType: string) => {
         kept.set(callId, { audio: [...new Uint8Array(audio)], contentType });
+        return Promise.resolve();
       },
-      stored: async (callId: string, file: { bytes: number; contentType: string }) => {
+      stored: (callId: string, file: { bytes: number; contentType: string }) => {
         stored.push({ callId, ...file });
+        return Promise.resolve();
       },
-      failed: async (callId: string, reason: string, mark: FailureMark) => {
+      failed: (callId: string, reason: string, mark: FailureMark) => {
         failed.push({ callId, reason });
         marks.set(callId, mark);
+        return Promise.resolve();
       },
     },
   };
@@ -167,7 +177,7 @@ describe("runRecordings", () => {
     await runRecordings({ ...queue.deps, ...web });
 
     const pages = web.fetched.filter((f) => f.url.startsWith("https://callsling.com/"));
-    expect(pages[1]!.at - pages[0]!.at).toBeGreaterThanOrEqual(RECORDING_GAP_MS);
+    expect(defined(pages[1]).at - defined(pages[0]).at).toBeGreaterThanOrEqual(RECORDING_GAP_MS);
   });
 
   it("marks a recording it couldn't copy as failed, with why, and carries on with the next", async () => {
@@ -226,9 +236,8 @@ describe("runRecordings", () => {
       [`${S3}/RE502`]: wav([5]),
     });
     const queue = fakeQueue([queued("501"), queued("502")]);
-    queue.deps.keep = async () => {
-      throw new Error("The object exceeded the maximum allowed size");
-    };
+    queue.deps.keep = () =>
+      Promise.reject(new Error("The object exceeded the maximum allowed size"));
 
     const run = await runRecordings({ ...queue.deps, ...web });
 
@@ -250,9 +259,10 @@ describe("runRecordings", () => {
     const pages: Record<string, () => Response> = {};
     const queue: Queued[] = [];
     for (let i = 1; i <= 10; i++) {
-      pages[`https://callsling.com/recording-${i}`] = html(recordingPage(`${S3}/RE${i}`));
-      pages[`${S3}/RE${i}`] = wav([i]);
-      queue.push(queued(String(i)));
+      const n = String(i);
+      pages[`https://callsling.com/recording-${n}`] = html(recordingPage(`${S3}/RE${n}`));
+      pages[`${S3}/RE${n}`] = wav([i]);
+      queue.push(queued(n));
     }
     const web = fakeWeb(pages);
     const fake = fakeQueue(queue);
@@ -366,12 +376,12 @@ describe("handleRecordingsRequest", () => {
     return {
       ...fakeQueue([queued("1")]).deps,
       ...web,
-      recordHealth: async () => {},
-      redeem: async (ticket) => {
+      recordHealth: () => Promise.resolve(),
+      redeem: (ticket) => {
         const at = tickets.indexOf(ticket);
-        if (at < 0) return false;
+        if (at < 0) return Promise.resolve(false);
         tickets.splice(at, 1);
-        return true;
+        return Promise.resolve(true);
       },
     };
   }
@@ -395,9 +405,7 @@ describe("handleRecordingsRequest", () => {
 
   it("says why a run broke off, when the queue itself can't be read", async () => {
     const d = deps(["t-2"]);
-    d.claim = async () => {
-      throw new Error("permission denied for table callsling_recordings");
-    };
+    d.claim = () => Promise.reject(new Error("permission denied for table callsling_recordings"));
 
     const answer = await handleRecordingsRequest(request({ ticket: "t-2" }), d);
 
@@ -412,15 +420,14 @@ describe("handleRecordingsRequest", () => {
   it("records Health's recordings row after each run, and keeps the run's result if it can't", async () => {
     const d = deps(["t-3", "t-4"]);
     let recorded = 0;
-    d.recordHealth = async () => {
+    d.recordHealth = () => {
       recorded++;
+      return Promise.resolve();
     };
     await handleRecordingsRequest(request({ ticket: "t-3" }), d);
     expect(recorded).toBe(1);
 
-    d.recordHealth = async () => {
-      throw new Error("Health is unreachable");
-    };
+    d.recordHealth = () => Promise.reject(new Error("Health is unreachable"));
     const answer = await handleRecordingsRequest(request({ ticket: "t-4" }), d);
     expect(answer.status).toBe(200);
     expect(await answer.json()).toMatchObject({ outcome: "done" });

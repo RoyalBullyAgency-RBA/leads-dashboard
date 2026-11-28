@@ -8,6 +8,13 @@ import {
   type ApiRow,
 } from "../../supabase/functions/_shared/callsling-rows";
 import { parse } from "../../supabase/functions/_shared/callsling-api";
+import { defined } from "./defined";
+import { stringContaining } from "./matchers";
+
+function rowsOf(read: ReturnType<typeof rowsOfPage>): ApiRow[] {
+  if ("problem" in read) throw new Error(`Expected rows, got a problem: ${read.problem}`);
+  return read.rows;
+}
 
 function page(list: string, rows: unknown[]) {
   return JSON.stringify({
@@ -48,7 +55,7 @@ describe("rowsOfPage", () => {
         expect.objectContaining({ kind: "call", callsling_id: "2" }),
       ],
     });
-    const first = (read as { rows: ApiRow[] }).rows[0]!;
+    const first = defined(rowsOf(read)[0]);
     expect(JSON.parse(first.body)).toEqual(first.payload);
     expect(first.body).toBe(
       '{"call_id":1,"call_status":"Missed","call_date":"2026-10-17 11:30:44","tracking_number_id":222}',
@@ -75,15 +82,17 @@ describe("rowsOfPage", () => {
 
   it("keeps a NUL character in the body, and puts U+FFFD in its place in the payload", () => {
     // Postgres's jsonb can't hold a NUL.
-    const read = rowsOfPage({
-      endpoint: "all-text",
-      page: parse(page("text", [{ text_id: "9", text_body: "Sandman\u0000" }])),
-      readAt: READ_AT,
-      feed: "history",
-    }) as { rows: ApiRow[] };
+    const [row] = rowsOf(
+      rowsOfPage({
+        endpoint: "all-text",
+        page: parse(page("text", [{ text_id: "9", text_body: "Sandman\u0000" }])),
+        readAt: READ_AT,
+        feed: "history",
+      }),
+    );
 
-    expect(read.rows[0]!.body).toBe('{"text_id":"9","text_body":"Sandman\\u0000"}');
-    expect(read.rows[0]!.payload).toEqual({ text_id: "9", text_body: "Sandman\uFFFD" });
+    expect(row?.body).toBe('{"text_id":"9","text_body":"Sandman\\u0000"}');
+    expect(row?.payload).toEqual({ text_id: "9", text_body: "Sandman\uFFFD" });
   });
 
   it("keeps a row that carries no ID", () => {
@@ -114,7 +123,7 @@ describe("rowsOfPage", () => {
       feed: "history",
     });
 
-    expect(read).toEqual({ problem: expect.stringContaining(problem) });
+    expect(read).toEqual({ problem: stringContaining(problem) });
   });
 });
 
@@ -128,10 +137,10 @@ describe("loading the history copy", () => {
       a.body === b.body;
     return {
       stored,
-      store: async (rows: ApiRow[]) => {
+      store: (rows: ApiRow[]) => {
         const fresh = rows.filter((row) => !stored.some((held) => same(held, row)));
         stored.push(...fresh);
-        return fresh.length;
+        return Promise.resolve(fresh.length);
       },
     };
   }
@@ -141,16 +150,18 @@ describe("loading the history copy", () => {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(token !== null ? { authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify(body),
     });
-  const whoIs = async (token: string) =>
-    token === "user-token"
-      ? { email: "stefan@example.com", staff: true }
-      : token === "outsider-token"
-        ? { email: "stranger@example.com", staff: false }
-        : null;
+  const whoIs = (token: string) =>
+    Promise.resolve(
+      token === "user-token"
+        ? { email: "stefan@example.com", staff: true }
+        : token === "outsider-token"
+          ? { email: "stranger@example.com", staff: false }
+          : null,
+    );
   const pages = [
     { endpoint: "all-calls", read_at: READ_AT, body: calls },
     { endpoint: "all-text", read_at: READ_AT, body: texts },
@@ -214,7 +225,11 @@ describe("loading the history copy", () => {
 
   it.each([
     ["no pages", { pages: [] }, "No pages"],
-    ["too many pages", { pages: Array(MAX_PAGES + 1).fill(pages[0]) }, `At most ${MAX_PAGES}`],
+    [
+      "too many pages",
+      { pages: Array(MAX_PAGES + 1).fill(pages[0]) },
+      `At most ${String(MAX_PAGES)}`,
+    ],
     [
       "an endpoint the app doesn't keep",
       { pages: [{ ...pages[0], endpoint: "statistics" }] },
@@ -232,16 +247,14 @@ describe("loading the history copy", () => {
     const response = await handleHistoryLoad(post(body), { whoIs, store });
 
     expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: expect.stringContaining(error) });
+    expect(await response.json()).toEqual({ error: stringContaining(error) });
     expect(stored).toEqual([]);
   });
 
   it("says which page failed to store, and what was stored before it", async () => {
-    let calls = 0;
-    const store = async (rows: ApiRow[]) => {
-      if (++calls === 2) throw new Error("connection reset");
-      return rows.length;
-    };
+    let stores = 0;
+    const store = (rows: ApiRow[]) =>
+      ++stores === 2 ? Promise.reject(new Error("connection reset")) : Promise.resolve(rows.length);
 
     const response = await handleHistoryLoad(post({ pages }), { whoIs, store });
 
