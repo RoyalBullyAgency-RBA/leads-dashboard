@@ -14,7 +14,6 @@ const START = Date.parse("2026-10-26T12:00:00Z");
 const API_KEY = "made-up-api-key";
 const RELAY_SECRET = "made-up-relay-secret";
 
-// CallSling's answer to the light request when all is well (2026-10-20, #24), with no rows.
 const ACCEPTED: CallSlingAnswer = {
   kind: "answered",
   status: 200,
@@ -24,7 +23,6 @@ const ACCEPTED: CallSlingAnswer = {
     message: "Data fetched successfully",
   }),
 };
-// The relay's own refusal of a GET that carries the right secret (relay/index.php).
 const GET_REFUSED: CallSlingAnswer = {
   kind: "refused",
   status: 405,
@@ -32,12 +30,9 @@ const GET_REFUSED: CallSlingAnswer = {
 };
 
 type Options = {
-  signedIn?: boolean;
+  staff?: boolean;
   sync?: Partial<SyncState>;
-  // A sync run holds the sync's lock.
   syncRunning?: boolean;
-  // A pause a sync run or another check saves between "Check now" reading the sync's state and
-  // claiming it.
   pausedBeforeClaim?: string;
   answer?: CallSlingAnswer;
   probeAnswer?: CallSlingAnswer;
@@ -46,8 +41,6 @@ type Options = {
   queue?: Queued[];
 };
 
-// A fake relay, CallSling, recordings queue and database, each step recorded with the fake clock's
-// time.
 function fake(options: Options = {}) {
   let clock = START;
   const sync: SyncState = { ...emptySyncState(), ...options.sync };
@@ -63,7 +56,10 @@ function fake(options: Options = {}) {
     databaseChecks: 0,
   };
   const deps: CheckNowDeps = {
-    signedIn: async (token) => (options.signedIn ?? true) && token === "signed-in-token",
+    whoIs: async (token) =>
+      token === "signed-in-token"
+        ? { email: "stefan@example.com", staff: options.staff ?? true }
+        : null,
     connection: () =>
       options.relay === false
         ? {
@@ -141,6 +137,19 @@ describe("Check now", () => {
 
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: "Sign in first" });
+    expect(seen.requests).toEqual([]);
+    expect(seen.probes).toEqual([]);
+    expect(seen.recorded).toEqual([]);
+    expect(seen.databaseChecks).toBe(0);
+  });
+
+  it("refuses an account not on the staff list, checking nothing", async () => {
+    const { deps, seen } = fake({ staff: false });
+
+    const response = await handleCheckNowRequest(post("signed-in-token"), deps);
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Only Royal Bully staff can do this." });
     expect(seen.requests).toEqual([]);
     expect(seen.probes).toEqual([]);
     expect(seen.recorded).toEqual([]);
@@ -345,7 +354,6 @@ describe("Check now", () => {
   });
 });
 
-// Each recorded row's latest status, by key.
 function statuses(recorded: HealthResult[][]): Record<string, string> {
   return Object.fromEntries(recorded.flat().map((r) => [r.key, r.status]));
 }

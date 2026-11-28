@@ -1,17 +1,11 @@
-// Rows read from CallSling's API, kept as received (#68, spec #64): each page's rows, with their
-// kind, CallSling's own ID, the feed that read them and when. The history copy's loader and the
-// 15-minute sync (#69) store pages through the same path, store_callsling_api_rows
-// (supabase/migrations/*_callsling_api_rows.sql), which keeps a row only when its body is new (#147).
-// Plain Web APIs only, so the edge functions and the tests share it.
-
 import { parse } from "./callsling-api.ts";
+import { isRefusal, staffCaller, type WhoIs } from "./staff.ts";
 
 export type ApiRowKind = "call" | "text" | "tracking_number" | "company" | "campaign";
 export type Feed = "history" | "sync";
 
 export type ApiRow = {
   kind: ApiRowKind;
-  // CallSling's ID, as text; null for a row that carries none, which is kept all the same.
   callsling_id: string | null;
   feed: Feed;
   read_at: string;
@@ -19,9 +13,6 @@ export type ApiRow = {
   payload: unknown;
 };
 
-// The read-only endpoints whose rows are kept, the list each page holds its rows in, and the field
-// naming each row (the pages of 2026-10-20, #65). `all-campaigns` gives each campaign's time zone,
-// which a call's `call_date` is written in.
 export const ENDPOINTS = {
   "all-calls": { kind: "call", list: "calls", id: "call_id" },
   "all-text": { kind: "text", list: "text", id: "text_id" },
@@ -36,9 +27,6 @@ export function isEndpoint(value: unknown): value is Endpoint {
   return typeof value === "string" && Object.hasOwn(ENDPOINTS, value);
 }
 
-// A page as CallSling answered it, parsed (`parse` in callsling-api.ts, so undefined when the body
-// wasn't JSON): {status: "success", data: {..., <list>: [rows]}}. Anything else is refused whole,
-// with why, so a page is never half kept.
 export function rowsOfPage({
   endpoint,
   page,
@@ -70,9 +58,7 @@ export function rowsOfPage({
   };
 }
 
-// Postgres's jsonb can't hold a NUL character, and one text of the history copy has one. `body`
-// keeps it, escaped; the parsed `payload` has U+FFFD in its place, so the row is still stored.
-// That makes a NUL and a literal U+FFFD the same payload, so rows are told apart by `body` (#147).
+// Postgres's jsonb can't hold a NUL. `body` keeps it, so rows are told apart by `body`.
 function withoutNul(value: unknown): unknown {
   if (typeof value === "string") return value.replaceAll("\u0000", "�");
   if (Array.isArray(value)) return value.map(withoutNul);
@@ -82,13 +68,8 @@ function withoutNul(value: unknown): unknown {
   return value;
 }
 
-// Loading the history copy (#68): a signed-in user posts the copy's pages, a few at a time, each
-// with its endpoint and when it was read. Every page is checked before any is stored. Loading the
-// same pages again stores nothing.
 export type HistoryLoadDeps = {
-  // Whether the request's sign-in token is a real user's.
-  signedIn: (token: string) => Promise<boolean>;
-  // Stores one page's rows; how many were new.
+  whoIs: WhoIs;
   store: (rows: ApiRow[]) => Promise<number>;
 };
 
@@ -100,8 +81,8 @@ export async function handleHistoryLoad(request: Request, deps: HistoryLoadDeps)
   if (request.method === "OPTIONS") return new Response(null, { headers: cors });
   if (request.method !== "POST") return json(405, { error: "Only POST is accepted" });
 
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  if (!token || !(await deps.signedIn(token))) return json(401, { error: "Sign in first" });
+  const caller = await staffCaller(request, deps.whoIs);
+  if (isRefusal(caller)) return json(caller.status, { error: caller.error });
 
   let sent: unknown;
   try {

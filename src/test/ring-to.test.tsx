@@ -1,6 +1,3 @@
-// The ring-to editor on the config page (#113). Review of #152, F2: it opens with the ring-to
-// number saved now, not the one it was first shown with, so a refresh that brought another staff
-// session's change isn't overwritten by saving unedited.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RingToNumber } from "@/components/ring-to";
@@ -78,8 +75,6 @@ describe("RingToNumber", () => {
     open();
     fireEvent.change(input(), { target: { value: "(214) 555-0142" } });
     save();
-    // Only the number and where it rings: its Client is the database's to say (review 3 of
-    // #152, F4).
     expect(write.mutateAsync).toHaveBeenCalledWith({
       trackingNumberId: "911",
       ringTo: "(214) 555-0142",

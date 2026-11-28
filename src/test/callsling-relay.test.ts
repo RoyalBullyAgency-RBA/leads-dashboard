@@ -1,17 +1,15 @@
 // @vitest-environment node
-// The relay (callsling-api.ts), black box: relay/index.php served by PHP's own web server, in front of a
-// fake CallSling. Needs `php` with curl on the PATH, as on our server.
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
+import { rm } from "node:fs/promises";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -22,7 +20,6 @@ const SECRET = "relay-secret-0123456789abcdef";
 const KEY_HEADER = "Token api_key=CS-ABCDEFGHIJKLMNOP12";
 
 type Received = { method: string; url: string; headers: IncomingHttpHeaders; body: string };
-// `drop` closes the connection without answering, as an unreachable CallSling would.
 type Answer = { status: number; contentType: string; body: string; drop?: boolean };
 type Relay = { url: string; home: string; log: () => string; stop: () => Promise<void> };
 
@@ -123,7 +120,6 @@ describe("a good request", () => {
 });
 
 describe("what the relay refuses", () => {
-  // The relay's own answer, which the app tells apart from anything CallSling says.
   async function expectRefused(response: Response, status: number) {
     expect(response.status).toBe(status);
     expect(response.headers.get("x-callsling-relay")).toBe("refused");
@@ -183,8 +179,6 @@ describe("what the relay refuses", () => {
 });
 
 describe("what the relay keeps", () => {
-  // The request log is the web server's (on our server, Apache's access log: endpoint, status,
-  // time); the relay writes nothing itself.
   it("writes nothing to disk and prints no body, key or secret", async () => {
     const before = filesUnder(relay.home);
     const body = '{"page":1,"per_page":100,"date_range":"all_time","marker":"body-7f3a"}';
@@ -229,8 +223,12 @@ function goodAnswer(): Answer {
   return { status: 200, contentType: "application/json", body: '{"status":"success","data":{}}' };
 }
 
-// As installed on our server, where cPanel keeps subdomain docroots inside public_html: the relay
-// is the docroot's index.php, its secret in the account's home, beside public_html.
+// `php` on the PATH can be a launcher (Scoop's is, on Windows) that exits, when killed, before the
+// PHP it started. The tests start that PHP itself, whose exit they can wait for.
+let phpBinary: string | undefined;
+const findPhp = () =>
+  (phpBinary ??= execFileSync("php", ["-r", "echo PHP_BINARY;"], { encoding: "utf8" }));
+
 const DOCROOT = path.join("public_html", "callsling-relay.royalbully.net");
 
 // PHP's own server speaks only plain HTTP, so the tests' relays accept it unless told not to.
@@ -241,14 +239,14 @@ async function startRelay(secretFile: string, { plainHttp = true } = {}): Promis
   writeFileSync(path.join(home, "callsling-relay.secret"), secretFile);
 
   const port = await freePort();
-  // PHP's own server doesn't read .user.ini, so its settings are passed as on our server.
+  // PHP's own server doesn't read.user.ini, so its settings are passed as on our server.
   const settings = readFileSync(path.resolve("relay/.user.ini"), "utf8")
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith(";"))
     .flatMap((line) => ["-d", line.replace(/\s*=\s*/, "=")]);
   const php: ChildProcess = spawn(
-    "php",
+    findPhp(),
     [...settings, "-S", `127.0.0.1:${port}`, "-t", DOCROOT, path.join(DOCROOT, "index.php")],
     {
       cwd: home,
@@ -266,13 +264,13 @@ async function startRelay(secretFile: string, { plainHttp = true } = {}): Promis
 
   const stop = async () => {
     // PHP must have exited before its folder can go (Windows holds a running process's folder).
-    if (php.exitCode === null) {
+    if (php.exitCode === null && php.signalCode === null) {
       const exited = new Promise((resolve) => php.once("exit", resolve));
       php.kill();
       await exited;
     }
-    // Windows can hold the folder a moment after the exit; rmSync retries EPERM and EBUSY.
-    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    // Another program, such as a virus scanner, can hold it a moment; rmSync doesn't retry then.
+    await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   };
 
   for (let tries = 0; tries < 100; tries++) {
@@ -296,7 +294,6 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-// Every file under the relay's home, with its size and time, to show nothing was written.
 function filesUnder(dir: string): Record<string, string> {
   const files: Record<string, string> = {};
   for (const name of readdirSync(dir, { recursive: true }) as string[]) {

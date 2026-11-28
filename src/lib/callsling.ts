@@ -1,6 +1,3 @@
-// The browser's side of the CallSling connection: the webhook's address, and what CallSling has
-// sent, out of the database (supabase/migrations/*_callsling_*.sql). Whether the connection works
-// is Health's (src/lib/health.ts, #101).
 import {
   FunctionsFetchError,
   FunctionsHttpError,
@@ -9,7 +6,7 @@ import {
 } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
-// The generated Database types don't know these tables yet; Lovable regenerates them on sync.
+// The generated Database types aren't kept in step with the migrations.
 const db = () => supabase as unknown as SupabaseClient;
 
 export type StoredDelivery = {
@@ -20,14 +17,10 @@ export type StoredDelivery = {
   payload: unknown;
 };
 
-// A row read from CallSling's API, kept as received (#68,
-// supabase/migrations/*_callsling_api_rows.sql). Each version of a row is its own record.
 export type StoredApiRow = {
   id: string;
   kind: "call" | "text" | "tracking_number" | "company" | "campaign";
-  // CallSling's own ID for the row; null for a row that carried none.
   callsling_id: string | null;
-  // The history copy of 2026-10-20, or the 15-minute sync (#69).
   feed: "history" | "sync";
   read_at: string;
   stored_at: string;
@@ -40,9 +33,8 @@ export function webhookAddress(): string {
   return `${base}/functions/v1/callsling-webhook`;
 }
 
-// Says which function failed and how. A non-2xx answer carries the function's own reason in its
-// body. A function that isn't deployed fails the browser's CORS preflight with a 404, which reaches
-// us only as a failed request with no body.
+// A function that isn't deployed fails the CORS preflight, which reaches us as a failed request
+// with no body.
 export async function functionError(name: string, error: unknown): Promise<Error> {
   if (error instanceof FunctionsHttpError) {
     const response = error.context as Response;
@@ -65,9 +57,7 @@ export async function functionError(name: string, error: unknown): Promise<Error
   return error instanceof Error ? error : new Error(String(error));
 }
 
-// Every stored delivery, a page at a time (the database returns at most 1000 rows per request).
-// A delivery arriving mid-read shifts the pages down, so a row can come back twice; keyed by id,
-// it is kept once.
+// A delivery arriving mid-read shifts the pages, so a row can come back twice.
 export async function allDeliveries(): Promise<StoredDelivery[]> {
   const page = 1000;
   const all = new Map<string, StoredDelivery>();
@@ -85,9 +75,6 @@ export async function allDeliveries(): Promise<StoredDelivery[]> {
   }
 }
 
-// The API rows Messages are read from, a page at a time like the deliveries: calls and texts
-// (#70), and the tracking numbers and campaigns that give each its campaign and time zone.
-// Companies are kept but not read here.
 export async function allApiRows(): Promise<StoredApiRow[]> {
   const page = 1000;
   const all = new Map<string, StoredApiRow>();
@@ -106,23 +93,17 @@ export async function allApiRows(): Promise<StoredApiRow[]> {
   }
 }
 
-// A call's recording as the app keeps it (#71, supabase/migrations/*_callsling_recordings.sql):
-// queued when CallSling's API names it, then copied by the download step every 5 minutes.
 export type StoredRecording = {
   call_id: string;
-  // Null until the copy is kept.
   stored_at: string | null;
-  // Why the last try failed; the download step tries again later.
   last_error: string | null;
   attempts: number;
   last_tried_at: string | null;
-  // Set once CallSling no longer has it (#99); it isn't tried again.
   gone_at: string | null;
 };
 
 export const RECORDINGS_BUCKET = "callsling-recordings";
 
-// Every call's recording state, a page at a time like the deliveries.
 export async function allRecordings(): Promise<StoredRecording[]> {
   const page = 1000;
   const all = new Map<string, StoredRecording>();
@@ -139,15 +120,14 @@ export async function allRecordings(): Promise<StoredRecording[]> {
   }
 }
 
-// An address the browser plays a kept recording from, good for 6 hours: the bucket is private.
-export const RECORDING_ADDRESS_SECONDS = 6 * 3600;
-
-export async function recordingAddress(callId: string): Promise<string> {
+// No signed address: one would outlive its holder's removal from staff. Uncached with its own
+// nonce, so neither the browser nor Supabase's CDN answers a Play without Storage's staff check.
+export async function recordingAudio(callId: string): Promise<Blob> {
   const { data, error } = await db()
     .storage.from(RECORDINGS_BUCKET)
-    .createSignedUrl(callId, RECORDING_ADDRESS_SECONDS);
+    .download(callId, { cacheNonce: crypto.randomUUID() }, { cache: "no-store" });
   if (error) throw error;
-  return data.signedUrl;
+  return data;
 }
 
 export async function recentDeliveries(limit = 50): Promise<StoredDelivery[]> {

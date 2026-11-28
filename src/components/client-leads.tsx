@@ -1,8 +1,3 @@
-// A Client's Leads view (#51's variant F, reworked by #174): the headline band on dark, the
-// analytics, one row per person under the tabs, and the open Lead as a conversation thread. How it
-// looks is #174's starting point until its prototype pass settles it. Everything shown is worked
-// out in `clientLeads`; this file only lays it out. Read-only: nothing here calls, texts or changes
-// anyone (#39), so a text has no reply action (#70).
 import {
   BriefcaseBusiness,
   CircleCheck,
@@ -45,7 +40,6 @@ const STATE_BAR: Record<LeadState, string> = {
   "needs-follow-up": "bg-amber-400",
   "never-reached": "bg-rose-500",
 };
-// Needs follow-up is only what the app can see (story 27).
 const FOLLOW_UP_NOTE = "May have been returned from the Client's own phone.";
 
 export function ClientLeadsView({
@@ -64,9 +58,7 @@ export function ClientLeadsView({
   sourceOf: (message: Message) => string;
   source: string | undefined;
   tab: LeadsTab;
-  // The Lead beside the list: the one in the address, or else the latest one.
   open: Lead | undefined;
-  // Whether `open` was picked. On a phone only a picked Lead shows, over the list.
   openChosen: boolean;
   onSource: (source: string | undefined) => void;
   onTab: (tab: LeadsTab) => void;
@@ -115,7 +107,6 @@ function HeadlineBand({
     "needs-follow-up": headline.needsFollowUp,
     reached: headline.reached,
   };
-  // Reached against Never reached (story 42): Needs follow-up is Reached too, so it sits beside it.
   const bar: LeadState[] = ["reached", "needs-follow-up", "never-reached"];
   return (
     <section aria-label="Last 30 days" className="bg-zinc-900 px-4 pb-7 pt-6 text-white md:px-8">
@@ -191,7 +182,6 @@ function Tile({
   value: number;
   note: string;
   alert?: boolean;
-  // A state's number opens its tab (story 41).
   onClick?: () => void;
 }) {
   const className = cn(
@@ -286,9 +276,6 @@ function WeekBars({ weeks }: { weeks: ClientLeads["weeks"] }) {
   );
 }
 
-// Each Source is a toggle that narrows the page to its people (#32's filter), kept in the address
-// by the page and shared with Activity (story 58). Toggle buttons, not links, as the Source chips
-// were.
 export function SourcePicker({
   view,
   source,
@@ -298,8 +285,6 @@ export function SourcePicker({
   view: ClientLeads;
   source: string | undefined;
   onSource: (source: string | undefined) => void;
-  // Leads lists people by their first Message's Source; Activity, its calls and texts by each
-  // one's own Source (review 1 of #181).
   by?: "people" | "messages";
 }) {
   const rows =
@@ -485,7 +470,6 @@ function LeadRow({ lead, open, onOpen }: { lead: Lead; open: boolean; onOpen: ()
   );
 }
 
-// On a phone it covers the list, with a close button; on a wide screen it sits beside it.
 function LeadPanel({
   lead,
   sourceOf,
@@ -541,9 +525,6 @@ function LeadPanel({
   );
 }
 
-// A turn of the thread (#174, stories 44 to 48): the person's on the left, the Client's on the
-// right. A call is pressed to hear, with its status and length; a missed one is the person's turn
-// with no answer; a text shows what it said.
 function TurnBubble({ turn, source }: { turn: Turn; source: string }) {
   const { message, side } = turn;
   const theirs = side === "person";
@@ -572,7 +553,6 @@ function TurnBubble({ turn, source }: { turn: Turn; source: string }) {
           ) : (
             <KindPill message={message} />
           )}
-          {/* A stored 0 shows as 0:00; only a missing length shows nothing. */}
           {message.channel === "call" && message.durationSec !== null && (
             <span className="tabular-nums text-zinc-600">
               {formatDuration(message.durationSec)}
@@ -600,8 +580,6 @@ function TurnBubble({ turn, source }: { turn: Turn; source: string }) {
   );
 }
 
-// CallSling's status read as answered, missed or unknown, with its own word beside it when that
-// says more.
 const KIND: Record<CallKind, { label: string; icon: typeof CircleCheck; tone: string }> = {
   answered: { label: "Answered", icon: CircleCheck, tone: "bg-emerald-50 text-emerald-800" },
   missed: { label: "Missed", icon: PhoneMissed, tone: "bg-rose-50 text-rose-800" },

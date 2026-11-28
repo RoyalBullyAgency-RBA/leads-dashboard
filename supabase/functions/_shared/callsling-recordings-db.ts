@@ -1,6 +1,4 @@
-// The recordings queue's side of the database and storage (*_callsling_recordings.sql,
-// *_callsling_recordings_gone.sql), shared by the recordings step and Health's "Check now", so both
-// claim, keep and mark a recording the same way. Deno only: the tests fake RecordingDeps instead.
+// Deno only: the tests fake RecordingDeps.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import type { RecordingDeps } from "./callsling-recordings.ts";
 
@@ -9,11 +7,8 @@ const BUCKET = "callsling-recordings";
 // Longer than a recordings run, which takes no recording after 80 s; a run the platform cuts off
 // lets its recording go when this passes.
 const LEASE_SECONDS = 300;
-// Each of a recording's two requests; a 20-minute call's WAV is about 20 MB (#65).
 const REQUEST_TIMEOUT_MS = 25_000;
 
-// `nowPlease`: "Check now" is handed a waiting recording even inside its retry delay (review 1
-// of #120); the download step waits it out.
 export function recordingsQueue(
   db: SupabaseClient,
   { nowPlease = false } = {},
@@ -46,7 +41,10 @@ export function recordingsQueue(
     },
     fetch: (url) => fetch(url, { redirect: "follow", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
     keep: async (callId, audio, contentType) => {
-      const { error } = await db.storage.from(BUCKET).upload(callId, audio, { contentType, upsert: true });
+      // The SDK prefixes "max-age=". Uncached, so every Play reaches Storage's staff check.
+      const { error } = await db.storage
+        .from(BUCKET)
+        .upload(callId, audio, { contentType, upsert: true, cacheControl: "0, no-cache" });
       if (error) throw error;
     },
     stored: (callId, { bytes, contentType }) =>
@@ -68,7 +66,6 @@ export function recordingsQueue(
   };
 }
 
-// Records Health's recordings row from the queue (*_callsling_recordings_gone.sql, #99).
 export async function recordRecordingsHealth(db: SupabaseClient): Promise<void> {
   const { error } = await db.rpc("record_callsling_recordings_health");
   if (error) throw error;

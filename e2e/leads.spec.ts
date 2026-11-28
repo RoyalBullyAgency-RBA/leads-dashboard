@@ -1,6 +1,3 @@
-// #51, reworked by #174: a Client's view opens on its Leads: the headline band, the analytics, one
-// row per person under the tabs All, Never reached, Needs follow-up and Reached, a Lead's thread,
-// and the Source filter. Screenshots go to .scratch/leads-dashboard/screens/51/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,
@@ -68,7 +65,6 @@ const labels: FakeNumber[] = [
 
 const shot = screenshots(51);
 const band = (page: Page) => page.getByRole("region", { name: "Last 30 days" });
-// A state's number is a button that opens its tab; New is a plain number.
 const tile = (page: Page, label: string, count: number) =>
   band(page).getByRole("button", { name: `${label}: ${count}, show them` });
 const list = (page: Page) => page.getByRole("region", { name: "Leads", exact: true });
@@ -99,7 +95,6 @@ test("a Client's view opens on its people, the last 30 days", async ({ page }) =
     "A call or text back from the Client's own phone isn't seen.",
   );
 
-  // People by Source: each Source with who was never reached.
   await expect(sources(page).getByRole("button")).toHaveText([
     "All Sources4 people",
     "Google Business Profile3 people1 never reached",
@@ -109,7 +104,6 @@ test("a Client's view opens on its people, the last 30 days", async ({ page }) =
   await expect(page.getByRole("button", { name: "Week of Oct 12: 3 calls" })).toBeVisible();
   await shot(page, "1-band-and-analytics");
 
-  // One row per person, latest contact first, each saying what happened.
   await expect(rows(page)).toHaveCount(4);
   await expect(rows(page).nth(0)).toContainText("(555) 010-0402");
   await expect(rows(page).nth(0)).toContainText("Needs follow-up");
@@ -125,15 +119,12 @@ test("a Client's view opens on its people, the last 30 days", async ({ page }) =
   await expect(rows(page).nth(3)).toContainText(
     "Called 3 times since Oct 11 · missed twice, answered once · last talked Oct 17 for 2:45",
   );
-  // On a wide screen the latest Lead is open beside the list.
   await expect(lead(page)).toContainText("(555) 010-0402");
   await expect(lead(page)).toContainText("May have been returned from the Client's own phone.");
   await shot(page, "2-lead-list", list(page));
-  // What feeds the Client is on its CallSling page now (#174).
   await expect(page.getByRole("region", { name: "Where this comes from" })).toHaveCount(0);
 });
 
-// #155: a stored length of 0 is shown as 0:00; only a call with no length stored shows none.
 test("a call of 0 seconds shows its length, and one with no length shows none", async ({
   page,
 }) => {
@@ -147,14 +138,12 @@ test("a call of 0 seconds shows its length, and one with no length shows none", 
   const row = rows(page).filter({ hasText: "(555) 010-0406" });
   await expect(row).toContainText("last talked Oct 19 for 0:00");
   await row.click();
-  // Oldest first.
   const calls = lead(page).getByRole("listitem");
   await expect(calls).toHaveCount(2);
   await expect(calls.nth(0)).toContainText("Answered(Completed)Oct 18, 12:00 PM");
   await expect(calls.nth(1)).toContainText("Answered(Completed)0:00Oct 19, 12:00 PM");
 });
 
-// #174: each person in exactly one of the three, so their counts add up to All.
 test("the tabs hold each person once, with counts that add up, kept in the address", async ({
   page,
 }) => {
@@ -184,7 +173,6 @@ test("the tabs hold each person once, with counts that add up, kept in the addre
   await expect(page).toHaveURL(new RegExp(`/clients/${CLIENT_IDS.flyingCow}$`));
   await expect(rows(page)).toHaveCount(4);
 
-  // A number in the band opens its tab.
   await tile(page, "Never reached", 1).click();
   await expect(page).toHaveURL(/\?tab=never-reached$/);
   await expect(rows(page)).toHaveCount(1);
@@ -204,7 +192,6 @@ test("a picked Lead shows its calls as one thread, the slots to come, and each c
   await expect(panel).toContainText("Reached");
   await expect(panel).toContainText("Outcome: not known yet");
   await expect(panel).toContainText("From the calls: not yet");
-  // Oldest first, every one the person's.
   const calls = panel.getByRole("listitem");
   await expect(calls).toHaveCount(3);
   await expect(panel.getByRole("listitem", { name: "Them, call" })).toHaveCount(3);
@@ -222,7 +209,6 @@ test("a picked Lead shows its calls as one thread, the slots to come, and each c
 
   await calls.nth(2).getByText("Everything CallSling sent").click();
   await expect(calls.nth(2)).toContainText("call.tracking_number_id");
-  // A's answered call, sent twice: the newest delivery shown, the other kept, each labelled.
   await expect(calls.nth(2)).toContainText("Shown · CallSling's webhook · received");
   await expect(calls.nth(2).getByText(/^CallSling's webhook · received/)).toHaveCount(1);
   await shot(page, "6-raw-record", calls.nth(2));
@@ -231,7 +217,6 @@ test("a picked Lead shows its calls as one thread, the slots to come, and each c
   await expect(lead(page).getByRole("listitem")).toHaveCount(1);
   await page.goBack();
 
-  // The address keeps the Lead, so it can be sent to someone.
   await page.reload();
   await expect(lead(page).getByRole("heading", { level: 2 })).toHaveText("(555) 010-0401");
   await page.goBack();
@@ -255,7 +240,6 @@ test("picking a Source narrows the band and the list to its people", async ({ pa
   await expect(rows(page)).toHaveCount(3);
   await expect(list(page)).not.toContainText("+15550100812");
   await expect(tab(page, /^Reached/)).toHaveText("Reached 1");
-  // Every Source stays listed, so another can be picked.
   await expect(sources(page).getByRole("button")).toHaveCount(3);
   await shot(page, "7-source-picked");
 
@@ -299,7 +283,6 @@ test("a Lead's Source is its first call's, not the Client's callback's", async (
 });
 
 test("a Source, Lead or tab the view doesn't know falls back to everyone", async ({ page }) => {
-  // tab=follow-ups was the old Follow-ups tab (#51); its links open All (#174).
   await open(page, "?source=Nowhere&lead=%2B15559999999&tab=follow-ups");
 
   await expect(sources(page).getByRole("button", { name: /All Sources/ })).toHaveAttribute(
@@ -328,7 +311,6 @@ test("on a phone, a picked Lead covers the list and closes back to it", async ({
   await lead(page).getByRole("button", { name: "Close" }).click();
   await expect(lead(page)).toBeHidden();
   await expect(page).toHaveURL(new RegExp(`/clients/${CLIENT_IDS.flyingCow}$`));
-  // Nothing spills sideways.
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(width).toBeLessThanOrEqual(390);
 });
@@ -341,7 +323,6 @@ test("a Client with calls, but none in the last 30 days, says nobody called", as
   await expect(list(page)).toContainText("Nobody called or texted in the last 30 days.");
 });
 
-// #174, story 9: a Client with no connection isn't in the switcher, but its address still opens it.
 test("a Client with nothing connected says so, with where to connect it", async ({ page }) => {
   await signedInWith(page, deliveries);
   await page.goto(`/clients/${CLIENT_IDS.svi}`);
@@ -349,7 +330,6 @@ test("a Client with nothing connected says so, with where to connect it", async 
   await expect(page.locator("h1")).toHaveText("SVI Insurance Group");
   await expect(page.getByText("No Messages yet")).toBeVisible();
   await expect(page.getByText("No Channels connected")).toBeVisible();
-  // No CallSling page in its menu while nothing is linked.
   await expect(page.getByRole("navigation").getByRole("link")).toHaveText([
     "Leads",
     "Activity",

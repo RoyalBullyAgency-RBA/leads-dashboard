@@ -1,7 +1,3 @@
-// Global (#56), in the agency view: the settings that apply to every Client, which each Client's
-// config page shows too. The Global recipients, who get every Client's Messages, are added and
-// changed here (#115), and each change is in Global's History. Nothing is sent by them yet (#10).
-// The spam check is only shown: there is none yet.
 import { createFileRoute } from "@tanstack/react-router";
 import { useId, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";

@@ -1,5 +1,3 @@
-// A Client's business details on its config page (#109, spec #102 stories 6–9, 11, 15), and the
-// switcher's listing rule (#174).
 import { describe, expect, it } from "vitest";
 import {
   businessDetails,
@@ -61,11 +59,10 @@ describe("tidyDetail", () => {
   });
 });
 
-// A Client as listed, by #109's `active` flag.
 const listedClient = (id: string, name: string, active = true) => client({ id, name, active });
 const link = (clientId: string | null) => ({ client_id: clientId });
 
-describe("switcherClients (#174)", () => {
+describe("switcherClients", () => {
   it("lists only Clients with a connection, alphabetically", () => {
     const listed = switcherClients(
       [
@@ -80,8 +77,6 @@ describe("switcherClients (#174)", () => {
     expect(listed.inactive).toEqual([]);
   });
 
-  // #109's flag: an inactive Client with a connection is still listed, in its own group at the
-  // bottom, alphabetically (stories 10–12); one with no connection stays out like any other.
   it("puts connected Clients marked inactive in their own group, alphabetically", () => {
     const listed = switcherClients(
       [

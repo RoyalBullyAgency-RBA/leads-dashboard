@@ -9,7 +9,6 @@ import {
   type RecipientRow,
 } from "@/lib/recipients";
 
-// Made-up addresses and numbers: real ones live only in the database (#52, story 27).
 function recipient(id: string, more: Partial<RecipientRow> = {}): RecipientRow {
   return {
     id,
@@ -42,7 +41,6 @@ describe("globalRecipients", () => {
   });
 });
 
-// A Client's recipients (#116): its own, then every Global one "from Global", off here or not.
 describe("clientRecipients", () => {
   const FLYING_COW = "client-flying-cow";
   const NU_SUNN = "client-nu-sunn";
@@ -131,7 +129,6 @@ describe("recipientProblem", () => {
   });
 });
 
-// Global's History (#115): a Global recipient's changes, logged under no Client.
 describe("configHistory for Global", () => {
   function entry(id: number, more: Partial<ConfigChangeRow>): ConfigChangeRow {
     return {

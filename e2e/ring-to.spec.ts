@@ -1,7 +1,3 @@
-// #113: where each Facade phone rings, typed on its Client's config page, checked against the
-// Client's Own phone by digits only, and kept in History with who and when. The fake backend logs
-// each write as the database's trigger does (supabase/migrations/*_facade_phone_ring_to.sql). Made-up
-// numbers. Screenshots go to .scratch/leads-dashboard/screens/113/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,
@@ -15,10 +11,8 @@ import { screenshots } from "./helpers";
 
 const shot = screenshots(113);
 
-// The fake backend stamps each change at noon Central on 4 Nov (E2E_CHANGED_AT).
 test.use({ timezoneId: "America/Chicago" });
 
-// Flying Cow's two numbers, as CallSling's `tracking-numbers` lists them.
 function trackingNumber(id: number, status: "Active" | "Inactive"): FakeApiRow {
   return fakeApiRow(`tn-${id}`, "tracking_number", String(id), {
     campaign_id: "13082531",
@@ -29,8 +23,6 @@ function trackingNumber(id: number, status: "Active" | "Inactive"): FakeApiRow {
   });
 }
 const apiRows = [trackingNumber(70011, "Active"), trackingNumber(70012, "Inactive")];
-// Their rows in the numbers table, as the database's triggers record them from those reads. A
-// ring-to number is kept only for a number the table has, at the Client its company is linked to.
 const numberRow = (id: number, companyId = "43373"): FakeNumber => ({
   tracking_number_id: String(id),
   phone_number: `+155501009${id % 100}`,
@@ -73,7 +65,6 @@ test("typing a ring-to number saves, is checked against the Own phone, and shows
   await expect(inactive).toContainText("Rings: not set");
   await shot(page, "1-not-set", facadePhones(page));
 
-  // Digits only: "2145550100" is the Own phone "(214) 555-0100".
   await active.getByRole("button", { name: "Set the ring-to number for +15550100911" }).click();
   await active.getByLabel("Ring-to number for +15550100911").fill("2145550100");
   await active.getByRole("button", { name: "Save" }).click();
@@ -93,7 +84,6 @@ test("typing a ring-to number saves, is checked against the Own phone, and shows
   ]);
   await shot(page, "3-history", page.getByRole("region", { name: "History" }));
 
-  // Saved empty, it is cleared.
   await active.getByRole("button", { name: "Change the ring-to number for +15550100911" }).click();
   await active.getByLabel("Ring-to number for +15550100911").fill("");
   await active.getByRole("button", { name: "Save" }).click();
@@ -109,7 +99,6 @@ test("typing a ring-to number saves, is checked against the Own phone, and shows
       ["facade_phone_ring_tos", "POST", { tracking_number_id: "70012", ring_to: "(214) 555-0199" }],
       ["facade_phone_ring_tos", "POST", { tracking_number_id: "70011", ring_to: null }],
     ]);
-  // Still there after a reload: saved, not just shown.
   await page.reload();
   await expect(phone(page, "+15550100912")).toContainText("differs from Own phone");
   await expect(entries(page)).toHaveCount(3);
@@ -135,15 +124,11 @@ test("a ring-to number with no Own phone to match is marked, and one that isn't 
   await expect.poll(() => backend.writes).toEqual([]);
 });
 
-// Review 3 of #152, F4: a ring-to number typed while the number was Flying Cow's stays with the
-// number when its company moves to Art. Art's page shows it, and clearing it there goes in Art's
-// History, as the database's trigger logs it.
 test("a ring-to number whose number moved to another Client is cleared in that Client's History", async ({
   page,
 }) => {
   const backend = await signedInWith(page, [], {
     callsling_api_rows: apiRows,
-    // 70011 now belongs to Art's company in the numbers table, so it is Art's Facade phone.
     callsling_numbers: [numberRow(70011, "43545"), numberRow(70012)],
     facade_phone_ring_tos: [{ tracking_number_id: "70011", ring_to: "(214) 555-0100" }],
   });
@@ -171,9 +156,6 @@ test("a ring-to number whose number moved to another Client is cleared in that C
     .toEqual([CLIENT_IDS.art]);
 });
 
-// Review 3 of #152, F3: a number the numbers table doesn't have yet (its trigger missed it) is
-// listed, but has no ring-to until the database's hourly fill-in records it, so the page never
-// takes one that Health and History couldn't place.
 test("a Facade phone the numbers table doesn't have yet offers no ring-to number", async ({
   page,
 }) => {

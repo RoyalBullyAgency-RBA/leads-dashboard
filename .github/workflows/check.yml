@@ -1,36 +1,52 @@
-# Every push to main (ours and Lovable's) and every pull request runs the repo's own checks: the
-# typecheck, lint, unit tests, the migrations on a throwaway Postgres, and the browser tests against
-# the fake backend. Added after the #27 retro (2026-10-18), when nothing ran them automatically.
 name: Check
 
+# The backstop at the merge into main. Each ticket's trusted check is the orchestrator's run of
+# .orchestrator.json's check (ORCHESTRATOR_TRUSTED=1), which ticket PRs wait on instead of this.
+# So this runs only on PRs into main and on main itself, with CHECK_FULL=1: the full check, nothing
+# reused, once per version that reaches main. A push to a ticket or feature branch starts no run.
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
-  pull_request:
+
+# A newer push to a PR replaces its run still going (a PR's ref is refs/pull/<n>/merge).
+# Each run on main gets its own group: a group keeps only one pending run and cancels the older
+# one, which would skip the backstop for a version that reached main.
+concurrency:
+  group: check-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      # The browser tests answer every Supabase request themselves (e2e/fake-backend.ts), matching
-      # on this project URL; the key is never sent anywhere, so a placeholder does.
-      VITE_SUPABASE_URL: https://qvlbxkbnzshkpoogcdil.supabase.co
-      VITE_SUPABASE_PUBLISHABLE_KEY: placeholder-for-tests
-      VITE_SUPABASE_PROJECT_ID: qvlbxkbnzshkpoogcdil
+    # Stefan's PC (label `pc`) unless the CI_RUNNER variable names a GitHub runner, such as
+    # ubuntu-24.04. The PC is faster and spends none of the org's free minutes (Code/tools/ci-runner).
+    runs-on: ${{ vars.CI_RUNNER || 'pc' }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     steps:
+      # The strict checks compare against origin/main, so they need all of history and that ref.
       - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-      - uses: actions/setup-node@v4
         with:
-          node-version: 24
-      - run: bun install --frozen-lockfile
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
-      - run: npm run check:migrations
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+          fetch-depth: 0
+      - run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+      # GitHub's runners install Bun and Node. The PC uses its own, and leaves its Bun alone.
+      - if: runner.environment == 'github-hosted'
+        uses: oven-sh/setup-bun@v2
+      - if: runner.environment == 'github-hosted'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - if: runner.environment == 'self-hosted'
+        name: The PC's Node is 26
+        run: |
+          echo "node $(node --version), bun $(bun --version)"
+          case "$(node --version)" in v26.*) ;; *) echo "The check runs on Node 26."; exit 1 ;; esac
+      - run: npm run check
+        env:
+          CHECK_FULL: 1
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

@@ -1,6 +1,3 @@
-// #30: the CallSling page links each CallSling company to a Client. #101: its checks are Health's;
-// it keeps one line saying whether anything there is failing. Screenshots go to
-// .scratch/leads-dashboard/screens/30/ and .../101/ for the tickets.
 import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,
@@ -13,7 +10,6 @@ import {
 } from "./fake-backend";
 import { leadRows, screenshots, switcher, switcherOption } from "./helpers";
 
-// WB Roofing is seeded as Flying Cow Roofing's; Fresh Paint Co isn't in the companies table.
 const deliveries = [
   fakeDelivery("cow", fakeCall(1, ...FLYING_COW_CALLSLING), "2026-10-17T15:31:20Z"),
   fakeDelivery(
@@ -40,7 +36,6 @@ test("lists every seeded CallSling company with its campaign and its Client", as
 
   await expect(page.locator("h1")).toHaveText("CallSling");
   const rows = companyRows(page);
-  // The 11 seeded companies and the one known only from a delivery.
   await expect(rows).toHaveCount(12);
   await expect(rowFor(page, "WB Roofing")).toContainText("13082531");
   await expect(pickerFor(page, "WB Roofing")).toHaveValue(CLIENT_IDS.flyingCow);
@@ -76,15 +71,12 @@ test("changing a link saves it, and the Client views follow at once", async ({ p
     ]);
   await shot(page, "2-relinked", rowFor(page, "WB Roofing"));
 
-  // Through the switcher, without reloading the page.
   await switcher(page).click();
   await switcherOption(page, /Trake Construction/).click();
   await expect(page.locator("h1")).toHaveText("Trake Construction");
   await expect(leadRows(page)).toHaveCount(1);
   await expect(leadRows(page).first()).toContainText("(555) 010-0301");
 
-  // Flying Cow has no connection now, so the switcher leaves it out (#174); its address still
-  // opens it.
   await switcher(page).click();
   await expect(switcherOption(page, /Flying Cow Roofing/)).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -105,7 +97,6 @@ test("a company known only from a delivery is listed as not assigned, and linkin
   await expect(fresh).toContainText("13099999");
   await expect(fresh).toContainText("New: seen in 1 call");
   await expect(pickerFor(page, "Fresh Paint Spring")).toHaveValue("");
-  // Listed first, so it's noticed.
   await expect(companyRows(page).first()).toContainText("Fresh Paint Co");
   await shot(page, "3-unknown-company", fresh);
 
@@ -132,7 +123,6 @@ test("a company known only from a delivery is listed as not assigned, and linkin
   await expect(companyRows(page)).toHaveCount(12);
   await shot(page, "4-unknown-company-linked", fresh);
 
-  // Listed in the switcher as soon as its first connection is linked (#174, story 7).
   await switcher(page).click();
   await switcherOption(page, /SVI Insurance Group/).click();
   await expect(page.locator("h1")).toHaveText("SVI Insurance Group");
@@ -148,7 +138,6 @@ test("the deliveries refresh, and a new company appears as it calls", async ({ p
   await expect(deliveryRows).toHaveCount(1);
   await expect(companyRows(page)).toHaveCount(11);
 
-  // CallSling sends a call from a company the app hasn't seen; the next refresh shows it.
   backend.tables.callsling_deliveries.unshift(
     fakeDelivery(
       "later",
@@ -195,8 +184,6 @@ test("a company can be set back to not assigned", async ({ page }) => {
     ]);
 });
 
-// #67: CallSling's own company list adds the companies the app lacked, as Not assigned. An
-// Inactive campaign names no company, so a former company has none.
 test("a company from CallSling's list with no campaign is not assigned, and links by its company ID", async ({
   page,
 }) => {
@@ -234,8 +221,6 @@ test("a company from CallSling's list with no campaign is not assigned, and link
     ]);
 });
 
-// #101: Health is the one place to look. The CallSling page keeps its settings and data, with one
-// line from Health beside the webhook address.
 const healthShot = screenshots(101);
 const webhook = (page: Page) => page.getByRole("region", { name: "Webhook" });
 const summary = (page: Page) => webhook(page).getByRole("link", { name: /^Health:/ });
@@ -266,7 +251,6 @@ test("the page has no checks of its own, and keeps the webhook address and its d
   for (const check of ["Refused deliveries", "15-minute sync", "Signature key", "API key"])
     await expect(page.getByText(check, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Test now" })).toHaveCount(0);
-  // Info and OK rows leave it all OK.
   await expect(summary(page)).toHaveText("Health: all OK");
   await healthShot(page, "1-all-ok", webhook(page));
 });
@@ -284,11 +268,9 @@ test("the summary counts Health's failing rows, and links to Health", async ({ p
   });
   await page.goto("/callsling");
 
-  // Only failed rows count: amber and "not reached" are Health's to explain.
   await expect(summary(page)).toHaveText("Health: 2 failing");
   await healthShot(page, "2-failing", webhook(page));
 
-  // It follows Health as it changes.
   backend.tables.health = backend.tables.health.map((row) =>
     row.key === "sync" ? { ...row, status: "ok", failing_since: null } : row,
   );

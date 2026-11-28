@@ -1,8 +1,3 @@
-// The frame of a Client's pages (#174): Leads, Activity and its CallSling page share the shell, the
-// loading and error states, the empty state, and the Leads worked out from its Messages. Which
-// Messages are its comes from the CallSling links (#27, "Routing"); Messages no link claims wait in
-// Unassigned instead. A Client with nothing yet says so, with how to connect it, as before (story
-// 9), so an old link doesn't look broken.
 import { Link } from "@tanstack/react-router";
 import type { Session } from "@supabase/supabase-js";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -19,15 +14,10 @@ import type { Routing } from "@/lib/routing";
 
 export type ClientData = {
   client: Client;
-  // The CallSling companies linked to it.
   linked: CallSlingCompany[];
   routing: Routing;
-  // Every Message the app holds for it, newest first.
   messages: Message[];
-  // Its Leads, narrowed to `source` if one is picked.
   view: ClientLeads;
-  // The picked Source, or undefined when none is, or the one in the address is unknown to the page:
-  // a Lead's for Leads, any Message's for Activity.
   source: string | undefined;
 };
 
@@ -42,8 +32,6 @@ export function ClientPage({
   session: Session;
   clientId: string;
   page: Page;
-  // The Source in the address; one with nobody in the period (relabelled since, say) shows
-  // everyone.
   source: string | undefined;
   subtitle: string;
   children: (data: ClientData) => ReactNode;
@@ -70,8 +58,6 @@ export function ClientPage({
         source,
       });
     const everyone = work();
-    // Leads filters people by their first Message's Source, Activity each Message by its own, so
-    // each page knows the Sources it can filter by (review 1 of #181).
     const known =
       page === "activity"
         ? everyone.activitySources.some((s) => s.source === source)
@@ -110,7 +96,6 @@ export function ClientPage({
       </>
     );
 
-  // The view names CallSling companies, not campaigns: the campaign is only the lookup.
   const names = [...new Set(linked.map((c) => c.company_name))].join(" + ");
   return (
     <AppShell
@@ -129,7 +114,6 @@ export function ClientPage({
   );
 }
 
-// The time, a minute at a time, so a page left open rolls its 30 days and weeks on (review of #51).
 function useNow(): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -139,9 +123,6 @@ function useNow(): Date {
   return now;
 }
 
-// Where the calls and texts come from: how many came in through each feed (#68, #70), and what
-// feeds the Client. The webhook's line always shows; an API feed's once it has a call or text. On
-// the Client's CallSling page since #174 (story 17), so Leads is about people.
 export function WhereFrom({
   messages,
   linked,
@@ -176,7 +157,6 @@ export function WhereFrom({
   );
 }
 
-// "3 calls", or "1 call and 2 texts" once there are texts.
 function FeedCountText({ count }: { count: FeedCount }) {
   const n = (value: number, one: string) => (
     <>
@@ -198,8 +178,6 @@ const FEED_SENTENCE: Record<Feed, string> = {
   sync: "were read from CallSling's API by the 15-minute sync.",
 };
 
-// What feeds the Client, read-only (#27, story 29): each linked CallSling company with the numbers
-// seen in its calls, with their Sources. Links change on the CallSling page only.
 function Channels({ linked, routing }: { linked: CallSlingCompany[]; routing: Routing }) {
   return (
     <div>

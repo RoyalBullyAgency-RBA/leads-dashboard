@@ -1,4 +1,3 @@
-// A Client's Jobs read into one shape (#226), from made-up Housecall Pro records.
 import { describe, expect, it } from "vitest";
 import {
   exactInstant,
@@ -12,7 +11,6 @@ import {
 
 let nextId = 1;
 
-// A made-up Housecall Pro job as its API gives one: amounts in cents.
 function hcpJob(extra: Record<string, unknown> = {}, customer: Record<string, unknown> = {}) {
   return {
     id: "job_made_up_1",
@@ -74,7 +72,6 @@ describe("readJob, a Housecall Pro job", () => {
     expect(job.phones).toEqual([
       { kind: "mobile", given: "(214) 555-0101", tenDigits: "2145550101" },
       { kind: "home", given: "+1 972-555-0102", tenDigits: "9725550102" },
-      // A 00 dialing prefix and a country code: the last ten digits (review 1 of #242, F4).
       { kind: "work", given: "00 1 469 555 0103", tenDigits: "4695550103" },
     ]);
   });
@@ -159,7 +156,7 @@ describe("readJobs, a Client's Jobs", () => {
   });
 });
 
-describe("readJobs, which version is current (review 1 of #242, F3)", () => {
+describe("readJobs, which version is current", () => {
   const at = (status: string, readAt: string, storedAt: string) => ({
     ...stored(hcpJob({ work_status: status }), readAt),
     stored_at: storedAt,

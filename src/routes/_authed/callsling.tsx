@@ -1,8 +1,3 @@
-// The agency view's CallSling page: its settings and what CallSling has sent. Set here: which Client
-// each CallSling company's calls go to (#30), and each tracking number's Source label (#32). The
-// webhook's address is shown to paste into CallSling, and every delivery as it arrives. Whether
-// calls and texts are getting through is Health's (#101, spec #95: one place to look); this page
-// only says whether anything there is failing. The keys are set in Lovable, never here.
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { Check, CircleCheck, CircleDashed, CircleX, Copy } from "lucide-react";
@@ -116,8 +111,6 @@ function CallSlingPage() {
   );
 }
 
-// One line from Health's CallSling rows, linking to Health (#101). Only a failed row counts, as
-// for the menu's red mark: amber, information and "not reached" are Health's to explain.
 function HealthSummary() {
   const health = useHealth();
   const rows = health.data?.filter((row) => row.system === "callsling");
@@ -233,7 +226,6 @@ function Notice({ tone, children }: { tone: "good" | "bad" | "warn"; children: R
   );
 }
 
-// The payload's top-level field names, until a real sample says which ones matter.
 function summarize(delivery: StoredDelivery): string {
   const { payload } = delivery;
   if (payload && typeof payload === "object" && !Array.isArray(payload)) {

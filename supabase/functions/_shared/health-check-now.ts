@@ -1,9 +1,3 @@
-// Health's "Check now" (#100, spec #95): runs the checks on the spot, so a fix is confirmed straight
-// away. One light request to CallSling through the relay (callsling-api.ts), at the sync's pace and under
-// its lock; while CallSling has paused us, or a sync run is asking, only a GET to the relay, which
-// proves our server and the relay secret without reaching CallSling. Then one waiting recording,
-// through the recordings step's own code, and the database's own check. Plain Web APIs only, with
-// the relay, the database and the clock passed in, so the edge function and the tests share it.
 import { parse, type CallSlingAnswer } from "./callsling-api.ts";
 import {
   LABELS,
@@ -18,13 +12,10 @@ import {
 import { API_KEY_SECRET } from "./callsling-keys.ts";
 import { runRecordings, type RecordingDeps } from "./callsling-recordings.ts";
 import { RATE_LIMIT_PAUSE_MS, REQUEST_GAP_MS, type SyncDeps, type SyncState } from "./callsling-sync.ts";
+import { isRefusal, staffCaller, type WhoIs } from "./staff.ts";
 
 export type CheckNowDeps = {
-  // Whether the request's token is a signed-in user's: the gateway's JWT check also passes the
-  // project's public key, so the handler checks for a real user itself.
-  signedIn: (token: string) => Promise<boolean>;
-  // The relay as set in Lovable, with the secrets its calls carry so none is ever recorded; `call`
-  // is null without an API key. Or why there's no relay to call.
+  whoIs: WhoIs;
   connection: () =>
     | { missing: string }
     | {
@@ -32,22 +23,13 @@ export type CheckNowDeps = {
         call: SyncDeps["call"] | null;
         secrets: string[];
       };
-  // Whether a signature key is set in Lovable, for Health's signature-key row.
   signatureKeySet: () => boolean;
-  // The sync's kept state, read without holding it.
   readSync: () => Promise<SyncState>;
-  // The sync's state, held so a sync run and "Check now" never ask CallSling at once; null while a
-  // sync run holds it.
   claimSync: () => Promise<SyncState | null>;
-  // Keeps when the request was made, and any pause it met, and lets the sync hold the state again.
   releaseSync: (state: Pick<SyncState, "lastRequestAt" | "pausedUntil">) => Promise<void>;
-  // The recordings step's side of the queue and storage.
   recordings: Omit<RecordingDeps, "now" | "sleep">;
-  // Records Health's recordings row from the queue (*_callsling_recordings_gone.sql).
   recordRecordingsHealth: () => Promise<void>;
-  // The database's own check of the sync, webhook and refused-deliveries rows (*_health.sql).
   checkDatabase: () => Promise<void>;
-  // Records Health's results (public.record_health()).
   record: (results: HealthResult[]) => Promise<void>;
   now: () => number;
   sleep: (ms: number) => Promise<void>;
@@ -55,9 +37,9 @@ export type CheckNowDeps = {
 
 export async function handleCheckNowRequest(request: Request, deps: CheckNowDeps): Promise<Response> {
   if (request.method === "OPTIONS") return new Response(null, { headers: cors });
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  if (!token || !(await deps.signedIn(token))) return json(401, { error: "Sign in first" });
   try {
+    const caller = await staffCaller(request, deps.whoIs);
+    if (isRefusal(caller)) return json(caller.status, { error: caller.error });
     return await checkNow(deps);
   } catch (cause) {
     return json(500, { error: `Check now couldn't finish: ${reasonOf(cause)}` });
@@ -83,9 +65,8 @@ async function checkNow(deps: CheckNowDeps): Promise<Response> {
   return json(200, { message: `${said} ${summaryOf(results)} Recordings: ${recordings}`, results });
 }
 
-// The one light request the API test has always sent, after the sync's last request plus its gap,
-// holding the sync's lock. While CallSling has paused us, or a sync run holds the lock, only the
-// GET to the relay, so checking never lengthens a lockout or trips the rate limit.
+// While CallSling has paused us or a sync holds the lock, only a GET to the relay: asking CallSling
+// could lengthen a lockout.
 async function askCallSling(
   { call, probe, secrets }: Extract<ReturnType<CheckNowDeps["connection"]>, { secrets: string[] }>,
   deps: CheckNowDeps,
@@ -128,8 +109,6 @@ async function askCallSling(
     return pausedOnly(state.pausedUntil);
   }
   let answer: CallSlingAnswer;
-  // A pause that has passed is over, as it is for the sync; a rate-limit answer starts a new one,
-  // which the sync keeps to as well.
   let paused: string | null = null;
   try {
     const due = state.lastRequestAt ? Date.parse(state.lastRequestAt) + REQUEST_GAP_MS : 0;
@@ -153,7 +132,6 @@ function pausing(pausedUntil: string | null, now: number): pausedUntil is string
   return pausedUntil !== null && Date.parse(pausedUntil) > now;
 }
 
-// The recordings step's own run, given one recording at most.
 async function tryOneRecording(deps: CheckNowDeps): Promise<string> {
   let claimed = false;
   const run = await runRecordings({
@@ -169,8 +147,6 @@ async function tryOneRecording(deps: CheckNowDeps): Promise<string> {
   return run.message;
 }
 
-// "all OK.", "nothing failed." beside a warning (a pause, said before it), or each failed row with
-// its message.
 function summaryOf(results: HealthResult[]): string {
   const failed = results.filter((r) => r.status === "failed");
   if (!failed.length) return results.some((r) => r.status === "warn") ? "nothing failed." : "all OK.";

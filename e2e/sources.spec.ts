@@ -1,5 +1,3 @@
-// #32: Source labels typed in on the CallSling page, a Client's view filtered by Source (picked on
-// its People by Source panel since #51), and what feeds the Client. Screenshots go to .scratch/leads-dashboard/screens/32/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,
@@ -11,7 +9,6 @@ import {
 } from "./fake-backend";
 import { leadRows, screenshots, switcher, switcherOption } from "./helpers";
 
-// A call to one of a few tracking numbers, so numbers are shared between calls.
 const call = (
   id: number,
   numberId: number,
@@ -28,8 +25,6 @@ const ART_HVAC: [[string, number], [string, number]] = [
   ["Art HVAC", 13082801],
 ];
 
-// Flying Cow Roofing (WB Roofing) calls on two numbers, Art on one, and a company the table
-// doesn't have yet on another.
 const deliveries = [
   fakeDelivery("cow-1", call(1, 11, ...FLYING_COW_CALLSLING), "2026-10-17T15:31:20Z"),
   fakeDelivery("cow-2", call(2, 12, ...FLYING_COW_CALLSLING), "2026-10-17T14:31:20Z"),
@@ -73,7 +68,6 @@ test("numbers seen in deliveries are listed under their company, and a Source la
 
   const section = numbersSection(page);
   await expect(section.getByRole("listitem")).toHaveCount(4);
-  // Grouped by company, as the companies table names it, or CallSling for a new one.
   await expect(section.getByRole("heading", { level: 3 })).toHaveText([
     /Art Electric & HVAC/,
     /Flying Cow Roofing/,
@@ -104,7 +98,6 @@ test("numbers seen in deliveries are listed under their company, and a Source la
     ]);
   await shot(page, "2-label-saved", section);
 
-  // The Client's view follows without a reload.
   await switcher(page).click();
   await switcherOption(page, /Flying Cow Roofing/).click();
   await expect(chip(page, /AI Agent - FB/)).toContainText("2 people");
@@ -146,7 +139,6 @@ test("a Client's view filters by Source, kept in the address", async ({ page }) 
   await expect(leadRows(page).first()).toContainText("(555) 010-0301");
   await shot(page, "4-filtered");
 
-  // An unlabelled number is offered by its phone number.
   await chip(page, /\+15550100812/).click();
   await expect(leadRows(page)).toHaveCount(1);
   await expect(leadRows(page).first()).toContainText("(555) 010-0302");
@@ -168,7 +160,6 @@ test("a Source the Client doesn't have shows all its Leads", async ({ page }) =>
   await expect(leadRows(page)).toHaveCount(3);
 });
 
-// On the Client's CallSling page since #174 (story 17), so Leads is about people.
 test("the Client's CallSling page shows what feeds the Client, or its view says nothing does", async ({
   page,
 }) => {
@@ -177,7 +168,6 @@ test("the Client's CallSling page shows what feeds the Client, or its view says 
 
   const panel = channels(page);
   await expect(panel).toContainText("CallSling");
-  // The company, not CallSling's campaign (Q15 of the CSV import grilling).
   await expect(panel).toContainText("Flying Cow Roofing");
   await expect(panel).not.toContainText("WB Roofing");
   await expect(panel).toContainText("+15550100811");
@@ -187,7 +177,6 @@ test("the Client's CallSling page shows what feeds the Client, or its view says 
   await expect(panel.getByRole("textbox")).toHaveCount(0);
   await shot(page, "5-channels", panel);
 
-  // Art Electric & HVAC: both its companies, one with no calls yet.
   await page.goto(`/clients/${CLIENT_IDS.art}/callsling`);
   await expect(channels(page)).toContainText("Art Electric & HVAC");
   await expect(channels(page)).toContainText("+15550100813");
@@ -221,7 +210,6 @@ test("on a phone, Sources filter, and what feeds the Client shows on its CallSli
   await expect(channels(page)).toBeInViewport();
   await expect(channels(page)).toContainText("Google Organic");
   await shot(page, "8-phone-channels", channels(page));
-  // Nothing spills sideways.
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(width).toBeLessThanOrEqual(390);
 });

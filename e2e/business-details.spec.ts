@@ -1,14 +1,9 @@
-// #109: a Client's business details on its config page (trade, service area, owner's name), and an
-// inactive Client marked on its config page and in the Clients list. The fake backend logs each
-// write as the database's trigger does (supabase/migrations/*_client_business_details.sql). The
-// values are made up. Screenshots go to .scratch/leads-dashboard/screens/109/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT_IDS, E2E_NOW, fakeCall, fakeDelivery, signedInWith } from "./fake-backend";
 import { leadRows, screenshots } from "./helpers";
 
 const shot = screenshots(109);
 
-// The fake backend stamps each change at noon Central on 4 Nov (E2E_CHANGED_AT).
 test.use({ timezoneId: "America/Chicago" });
 
 const details = (page: Page) => page.getByRole("region", { name: "Business details" });
@@ -42,7 +37,6 @@ test("editing trade, service area and owner's name saves, and each shows in Hist
   await expect(line(page, "Service area")).toContainText("Dallas–Fort Worth");
   await expect(line(page, "Owner's name")).toContainText("Pat Example");
 
-  // Changed, then cleared back to None yet.
   await setDetail(page, "Trade", "Roofing and gutters");
   await setDetail(page, "Owner's name", "  ");
   await expect(line(page, "Owner's name")).toContainText("None yet");
@@ -57,7 +51,6 @@ test("editing trade, service area and owner's name saves, and each shows in Hist
   await shot(page, "2-edited", details(page));
   await shot(page, "3-history", page.getByRole("region", { name: "History" }));
 
-  // A blank detail is sent as none, which the database stores as None yet.
   await expect
     .poll(() => backend.writes.map((w) => [w.table, w.method, w.body]))
     .toEqual([
@@ -68,7 +61,6 @@ test("editing trade, service area and owner's name saves, and each shows in Hist
       ["clients", "PATCH", { owner_name: null }],
     ]);
 
-  // Saved, not just shown.
   await page.reload();
   await expect(line(page, "Service area")).toContainText("Dallas–Fort Worth");
   await expect(entries(page)).toHaveCount(5);
@@ -94,7 +86,6 @@ test("Flying Cow marked inactive shows as inactive on its config page and in the
   await expect(row("Nu Sunn")).not.toContainText("Inactive");
   await shot(page, "5-inactive-list");
 
-  // Marked active again, the mark goes.
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
   await status.getByRole("button", { name: "Mark active" }).click();
   await expect(status).not.toContainText("Inactive");
@@ -124,7 +115,6 @@ test("a Client with no Client site and no CallSling company still has every busi
   page,
 }) => {
   await signedInWith(page, []);
-  // SVI Insurance Group has no CallSling company (*_clients.sql), and no Client has a site yet.
   await page.goto(`/clients/${CLIENT_IDS.svi}/config`);
   await expect(page.getByRole("region", { name: "CallSling" })).toContainText("No CallSling");
   for (const label of ["Status", "Trade", "Service area", "Owner's name"])

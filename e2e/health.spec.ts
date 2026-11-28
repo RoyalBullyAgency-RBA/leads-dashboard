@@ -1,9 +1,9 @@
-// #96: the Health page, in the agency view: one row per dependency with its latest result, and every
-// change of a row's status under "Recent changes". Screenshots go to
-// .scratch/leads-dashboard/screens/96/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
 import { signedInWith, type FakeHealth, type FakeHealthChange } from "./fake-backend";
 import { screenshots } from "./helpers";
+
+// The dates asserted below are the fixtures' dates in UTC.
+test.use({ timezoneId: "UTC" });
 
 const shot = screenshots(96);
 
@@ -23,7 +23,6 @@ const result = (
   ...extra,
 });
 
-// What the database's own check records (#96), and a chain that failed at CallSling's allowlist.
 const rows: FakeHealth[] = [
   result("server", "ok", "Our server's relay answered."),
   result("relay-secret", "ok", "The relay accepted the app."),
@@ -46,6 +45,10 @@ const row = (page: Page, label: string) =>
 const changeItems = (page: Page) =>
   page.getByRole("region", { name: "Recent changes" }).getByRole("listitem");
 
+// Waiting on the 10-second poll timed out on a busy runner; coming back to the tab re-reads at once.
+const rereadOnFocus = (page: Page) =>
+  page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+
 function change(id: number, minutesAgo: number, to: FakeHealth["status"]): FakeHealthChange {
   return {
     id,
@@ -58,13 +61,19 @@ function change(id: number, minutesAgo: number, to: FakeHealth["status"]): FakeH
   };
 }
 
-test("Health is in the agency menu, under System (#174)", async ({ page }) => {
+test("Health is in the agency menu, under System", async ({ page }) => {
   await signedInWith(page, [], { health: [...rows] });
   await page.goto("/clients");
 
   const links = page.getByRole("navigation").getByRole("link");
-  // Clients and Unassigned carry their counts once loaded.
-  await expect(links).toHaveText([/^Clients/, /^Unassigned/, "CallSling", "Global", /^Health/]);
+  await expect(links).toHaveText([
+    /^Clients/,
+    /^Unassigned/,
+    "CallSling",
+    "Global",
+    "Staff",
+    /^Health/,
+  ]);
   await expect(page.getByRole("navigation").getByRole("group", { name: "System" })).toContainText(
     "Health",
   );
@@ -106,11 +115,9 @@ test("each row shows its status, message, when it was checked, and since when it
   await expect(row(page, "API key")).toContainText(
     "Not reached: CallSling's allowlist failed first",
   );
-  // A message's times show in the browser's time zone, as every time on the page.
   await expect(row(page, "Webhook").getByLabel("Information")).toBeVisible();
   await expect(row(page, "Webhook")).toContainText(/Last delivery 20 Oct, \d\d:31:20\./);
   await expect(row(page, "15-minute sync")).toContainText(/Last run 20 Oct, \d\d:45:00: CallSling/);
-  // Nothing has recorded these yet.
   await expect(row(page, "Recordings").getByLabel("Not checked yet")).toBeVisible();
   await expect(row(page, "Signature key")).toContainText("Not checked yet.");
   await shot(page, "1-health");
@@ -131,8 +138,6 @@ test("a rate-limit pause is amber, with when the sync retries", async ({ page })
   await expect(rateLimit).toContainText(/Retries after 20 Oct, \d\d:05:00/);
 });
 
-// #113: the database's 5-minute check records the ring-to row from the ring-to numbers typed on
-// the config pages (supabase/migrations/*_facade_phone_ring_to.sql); here, as it records them.
 test("a ring-to number that differs from its Client's Own phone fails the ring-to row", async ({
   page,
 }) => {
@@ -170,7 +175,8 @@ test("ring-to numbers all matching, or none set, show the ring-to row OK", async
   await expect(ringTo).toContainText("2 set, each matching an Own phone of its Client.");
 
   backend.tables.health[0] = result("ring-to", "ok", "No ring-to number is set yet.");
-  await expect(ringTo).toContainText("No ring-to number is set yet.", { timeout: 15_000 });
+  await rereadOnFocus(page);
+  await expect(ringTo).toContainText("No ring-to number is set yet.");
   await expect(ringTo.getByLabel("OK")).toBeVisible();
 });
 
@@ -192,13 +198,12 @@ test("the page re-reads on its own, so a fix shows without reloading", async ({ 
   backend.tables.health[2] = result("allowlist", "ok", "CallSling answered.");
   backend.tables.health_changes.push(change(1, 0, "ok"));
 
-  await expect(allowlist.getByLabel("OK")).toBeVisible({ timeout: 15_000 });
+  await expect(allowlist.getByLabel("OK")).toBeVisible();
   await expect(allowlist).not.toContainText("Failing since");
-  await expect(changeItems(page)).toHaveCount(1, { timeout: 15_000 });
+  await expect(changeItems(page)).toHaveCount(1);
 });
 
 test("recent changes are listed newest first, 50 at a time", async ({ page }) => {
-  // 60 changes of CallSling's allowlist, one a minute, oldest first in the table.
   const changes = Array.from({ length: 60 }, (_, i) =>
     change(i + 1, 60 - i, i % 2 ? "ok" : "failed"),
   );
@@ -228,8 +233,6 @@ test("with nothing recorded yet, every row says so", async ({ page }) => {
   await expect(page.getByText("No changes yet.")).toBeVisible();
 });
 
-// #97: a red mark in the menus while a row has failed. Screenshots go to
-// .scratch/leads-dashboard/screens/97/.
 const menuShot = screenshots(97);
 const menu = (page: Page) => page.getByRole("navigation");
 const FLYING_COW = "/clients/c0000000-0000-4000-8000-000000000004";
@@ -245,7 +248,8 @@ test("a failed row puts a red mark on Health in the agency menu, and it clears w
   await menuShot(page, "1-agency-menu", menu(page));
 
   backend.tables.health[2] = result("allowlist", "ok", "CallSling answered.");
-  await expect(health).toHaveAccessibleName("Health", { timeout: 15_000 });
+  await rereadOnFocus(page);
+  await expect(health).toHaveAccessibleName("Health");
 });
 
 test("amber, information and not-reached rows leave the menus as they are", async ({ page }) => {
@@ -262,7 +266,6 @@ test("amber, information and not-reached rows leave the menus as they are", asyn
   await expect(menu(page).getByRole("link")).toHaveText(CLIENT_MENU);
 });
 
-// A Client's menu since #174: Leads and Activity, its CallSling page, and Config.
 const CLIENT_MENU = ["Leads", "Activity", "CallSling", "Config"];
 
 test("a Client's menu shows a red Health link under Setup only while a row has failed", async ({
@@ -275,12 +278,12 @@ test("a Client's menu shows a red Health link under Setup only while a row has f
   await menuShot(page, "2-client-menu", menu(page));
 
   backend.tables.health[2] = result("allowlist", "ok", "CallSling answered.");
-  await expect(menu(page).getByRole("link")).toHaveText(CLIENT_MENU, { timeout: 15_000 });
+  await rereadOnFocus(page);
+  await expect(menu(page).getByRole("link")).toHaveText(CLIENT_MENU);
 
   backend.tables.health[2] = result("allowlist", "failed", "Your server IP is not authorized");
-  await expect(menu(page).getByRole("link")).toHaveText([...CLIENT_MENU, /^Health/], {
-    timeout: 15_000,
-  });
+  await rereadOnFocus(page);
+  await expect(menu(page).getByRole("link")).toHaveText([...CLIENT_MENU, /^Health/]);
   await menu(page)
     .getByRole("link", { name: /^Health/ })
     .click();

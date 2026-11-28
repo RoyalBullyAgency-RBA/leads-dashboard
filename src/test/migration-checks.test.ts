@@ -1,7 +1,4 @@
 // @vitest-environment node
-// The repo's own checks fail on what they guard (#146, from the review of #35): the live-schema
-// check against a fake REST API, and the migration check with a probe migration added after the
-// real ones. Each is run as CI runs it, as a script, and judged by its exit code and output.
 import { spawn } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -35,7 +32,6 @@ function run(script: string, args: string[], cwd: string) {
 
 describe("check-live-schema", () => {
   type Answer = { status: number; contentType: string; body: string };
-  // What the fake REST API answers for each table; a table not listed is missing.
   let answers: Record<string, Answer> = {};
   let api: Server;
   let url: string;
@@ -69,7 +65,6 @@ describe("check-live-schema", () => {
     await new Promise((resolve) => api?.close(resolve));
   });
 
-  // A project of two tables, alpha and beta, pointed at the fake API.
   function project() {
     const dir = temp();
     writeFileSync(
@@ -138,7 +133,6 @@ describe("check-live-schema", () => {
 });
 
 describe("check-migrations", () => {
-  // The repo's migrations, with the probe (if any) applied after them all.
   async function check(probe?: string) {
     const dir = temp();
     cpSync(path.join(ROOT, "supabase/migrations"), dir, { recursive: true });
@@ -183,7 +177,6 @@ describe("check-migrations", () => {
     expect(code).toBe(1);
   }, 60_000);
 
-  // Every kind of relation anon could be granted, not only ordinary tables (review 1, F1).
   it.each([
     ["a view", "create view public.exposed as select name from public.clients"],
     ["a materialized view", "create materialized view public.exposed as select 1 as id"],
@@ -211,6 +204,60 @@ describe("check-migrations", () => {
     const { code, output } = await check("grant select (id) on public.clients to public;");
 
     expect(output).toContain("anon can SELECT a column of public.clients");
+    expect(code).toBe(1);
+  }, 60_000);
+
+  it("fails when a table lets any signed-in account through", async () => {
+    const { code, output } = await check(`
+      create table public.open_to_all (id int);
+      alter table public.open_to_all enable row level security;
+      revoke all on public.open_to_all from public, anon, authenticated;
+      grant select on public.open_to_all to authenticated;
+      create policy "Signed-in users read" on public.open_to_all
+        for select to authenticated using (true);
+      insert into public.open_to_all values (1);`);
+
+    expect(output).toContain(
+      "public.open_to_all lets any signed-in account through: it has no restrictive is_staff() policy",
+    );
+    expect(output).toContain(
+      "an account not on the staff list reads 1 of public.open_to_all's 1 rows",
+    );
+    expect(code).toBe(1);
+  }, 60_000);
+
+  it("fails when a function the browser may call skips row-level security unchecked", async () => {
+    const { code, output } = await check(`
+      create function public.client_names() returns setof text
+        language sql stable security definer set search_path = ''
+        as $$ select name from public.clients $$;
+      revoke all on function public.client_names() from public, anon;
+      grant execute on function public.client_names() to authenticated;`);
+
+    expect(output).toContain(
+      "public.client_names() runs as its owner and the browser may call it, but isn't checked for staff",
+    );
+    expect(code).toBe(1);
+  }, 60_000);
+
+  it("fails when a view the browser reads skips row-level security", async () => {
+    const { code, output } = await check(`
+      create view public.client_names as select name from public.clients;
+      revoke all on public.client_names from public, anon, authenticated;
+      grant select on public.client_names to authenticated;`);
+
+    expect(output).toMatch(/an account not on the staff list reads \d+ of public\.client_names'/);
+    expect(code).toBe(1);
+  }, 60_000);
+
+  it("fails when the staff check lets anyone through", async () => {
+    const { code, output } = await check(`
+      create or replace function public.is_staff() returns boolean
+        language sql stable security definer set search_path = '' as $$ select true $$;`);
+
+    expect(output).toContain("is_staff() says an account not on the staff list is staff");
+    expect(output).toMatch(/an account not on the staff list reads \d+ of public\.clients'/);
+    expect(output).toContain("an account not on the staff list can call public.jobs_crm_key_set");
     expect(code).toBe(1);
   }, 60_000);
 });

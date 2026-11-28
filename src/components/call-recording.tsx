@@ -1,8 +1,10 @@
-// A call's recording in the Lead (#71): the app's own copy, played with a seek bar, once the
-// download step has kept it. Until then the slot keeps CallSling's link, and says why the copy
-// isn't there yet, or that CallSling no longer has it (#99).
-import { ExternalLink } from "lucide-react";
-import { errorMessage, useRecordingAddress, useRecordings } from "@/hooks/use-routing";
+// No address that plays the copy is handed out, so removing someone from staff ends their access.
+import { useMutation } from "@tanstack/react-query";
+import { ExternalLink, Play } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { errorMessage, useRecordings } from "@/hooks/use-routing";
+import { recordingAudio } from "@/lib/callsling";
 import type { Message } from "@/lib/messages";
 
 export function CallRecording({ call }: { call: Message }) {
@@ -10,26 +12,45 @@ export function CallRecording({ call }: { call: Message }) {
   const recordings = useRecordings();
   const recording = callId ? recordings.data?.get(callId) : undefined;
   const kept = recording?.stored_at ? callId : null;
-  const address = useRecordingAddress(kept);
+  const audio = useMutation({ mutationFn: (id: string) => recordingAudio(id) });
+  const source = useObjectUrl(audio.data ?? null);
 
-  if (kept) {
-    if (address.data) {
+  const { reset } = audio;
+  useEffect(() => reset(), [kept, reset]);
+
+  if (kept && !audio.error) {
+    if (source) {
       return (
-        // The app's copy, unchanged from CallSling's. No captions: there's no transcript yet (#73).
         <audio
           controls
-          preload="metadata"
-          src={address.data}
+          autoPlay
+          src={source}
           aria-label="Recording of the call"
           className="mt-2 w-full"
         />
       );
     }
-    if (address.isPending)
-      return <p className="mt-2 text-xs text-zinc-500">Loading the recording…</p>;
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={audio.isPending}
+        onClick={() => audio.mutate(kept)}
+        className="mt-2"
+      >
+        <Play className="size-3.5" aria-hidden />
+        {audio.isPending ? "Loading the recording…" : "Play recording"}
+      </Button>
+    );
   }
 
-  if (!call.recordingUrl) return null;
+  if (!call.recordingUrl)
+    return audio.error ? (
+      <p className="mt-2 text-xs text-rose-700">
+        The app's copy couldn't be loaded: {errorMessage(audio.error)}
+      </p>
+    ) : null;
   return (
     <div className="mt-2 space-y-1">
       <a
@@ -40,9 +61,9 @@ export function CallRecording({ call }: { call: Message }) {
       >
         Open recording in CallSling <ExternalLink className="size-3.5" aria-hidden />
       </a>
-      {address.error ? (
+      {audio.error ? (
         <p className="text-xs text-rose-700">
-          The app's copy couldn't be loaded: {errorMessage(address.error)}
+          The app's copy couldn't be loaded: {errorMessage(audio.error)}
         </p>
       ) : recording?.gone_at ? (
         <p className="text-xs text-zinc-500">CallSling no longer has this recording.</p>
@@ -56,6 +77,17 @@ export function CallRecording({ call }: { call: Message }) {
       ) : null}
     </div>
   );
+}
+
+function useObjectUrl(blob: Blob | null): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!blob) return setUrl(null);
+    const made = URL.createObjectURL(blob);
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [blob]);
+  return url;
 }
 
 function tries(attempts: number): string {

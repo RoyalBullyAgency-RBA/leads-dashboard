@@ -15,9 +15,7 @@ import {
 
 const START = Date.parse("2026-10-22T20:00:00Z");
 
-// The recording page CallSling serves for a call (2026-10-22, read from Lovable Cloud), with a
-// made-up recording ID. The first <audio> is inside an HTML comment and points at a `.wav` address
-// that answers 404; the live player's <source> is the same address without `.wav` (#65).
+// The commented-out player's address answers 404, as on CallSling's pages.
 function recordingPage(audio: string) {
   return `<!DOCTYPE script PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
 <html>
@@ -43,8 +41,6 @@ Your browser does not support the audio element.
 
 const S3 = "https://callsling-recording.s3.amazonaws.com";
 
-// A fake web: each address answers what the test gives it, and everything else 404. Each fetch is
-// recorded with the fake clock's time.
 function fakeWeb(pages: Record<string, () => Response>) {
   let clock = START;
   const fetched: { at: number; url: string }[] = [];
@@ -71,8 +67,6 @@ const html = (body: string) => () =>
 const wav = (bytes: number[]) => () =>
   new Response(new Uint8Array(bytes), { headers: { "content-type": "audio/x-wav" } });
 
-// A queue of recordings to download, taken one at a time as the database hands them out, and
-// what the download step did with each.
 function fakeQueue(queued: Queued[]) {
   const waiting = [...queued];
   const kept = new Map<string, { audio: number[]; contentType: string }>();
@@ -158,7 +152,6 @@ describe("runRecordings", () => {
       { callId: "101", bytes: 7, contentType: "audio/x-wav" },
       { callId: "102", bytes: 5, contentType: "audio/x-wav" },
     ]);
-    // The commented-out .wav address is never asked for.
     expect(web.fetched.map((f) => f.url)).not.toContain(`${S3}/RE101.wav`);
   });
 
@@ -179,7 +172,6 @@ describe("runRecordings", () => {
 
   it("marks a recording it couldn't copy as failed, with why, and carries on with the next", async () => {
     const web = fakeWeb({
-      // A Twilio-era recording whose page still answers, but whose audio is gone (#65).
       "https://callsling.com/recording-201": html(recordingPage(`${S3}/RE201`)),
       "https://callsling.com/recording-202": html("<html><body>No recording</body></html>"),
       "https://callsling.com/recording-204": html(recordingPage(`${S3}/RE204`)),
@@ -275,7 +267,6 @@ describe("runRecordings", () => {
 
     expect(run.outcome).toBe("out-of-time");
     expect(run.stored).toBe(3);
-    // A recording is claimed only once there's time to copy it, so none is held by a run that ended.
     expect(claimed).toBe(3);
   });
 
@@ -295,7 +286,6 @@ describe("runRecordings", () => {
   });
 });
 
-// #99: a recording CallSling no longer has is given up on after 3 tries over a day of 404s.
 describe("recordings CallSling no longer has", () => {
   const AT = (hours: number) => new Date(START + hours * 3_600_000).toISOString();
 
@@ -330,7 +320,6 @@ describe("recordings CallSling no longer has", () => {
 
     await runRecordings({ ...queue.deps, ...web });
 
-    // The audio file answered 404 here, not the page: either counts.
     expect(queue.failed).toEqual([
       { callId: "603", reason: "CallSling's audio file answered HTTP 404." },
     ]);

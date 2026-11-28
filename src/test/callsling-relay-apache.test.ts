@@ -1,7 +1,4 @@
 // @vitest-environment node
-// The relay (callsling-api.ts) under Apache, as on our server, with its .htaccess: PHP's own server, which
-// callsling-relay.test.ts uses, ignores .htaccess (#158). Runs the stock php:apache image in
-// Docker with the relay folder as its docroot. Skipped where Docker isn't running, except in CI.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -43,7 +40,7 @@ describe.skipIf(!dockerRunning && !process.env["CI"])("the relay under Apache", 
       IMAGE,
       "bash",
       "-c",
-      // The image's stock Apache, with .htaccess and mod_rewrite allowed, as cPanel has them.
+      // The image's stock Apache, with.htaccess and mod_rewrite allowed, as cPanel has them.
       "a2enmod rewrite >/dev/null && sed -i 's/AllowOverride None/AllowOverride All/' " +
         "/etc/apache2/apache2.conf && exec apache2-foreground",
     );
@@ -94,7 +91,6 @@ describe.skipIf(!dockerRunning && !process.env["CI"])("the relay under Apache", 
     },
   );
 
-  // Every file in the docroot, whatever it is, reaches index.php's refusals.
   it.each(readdirSync(RELAY))("never serves /%s, even with the secret", async (file) => {
     const response = await fetch(`${url}/${file}`, {
       headers: { "x-callsling-relay-secret": SECRET },

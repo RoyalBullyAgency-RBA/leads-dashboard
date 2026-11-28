@@ -1,8 +1,4 @@
-// The Client switcher in the header, like CallSling's (#26), as a combobox you type into (#174):
-// Agency first, then every Client with a connection alphabetically, then the inactive ones in their
-// own group. The order stays put while typing: the switcher filters by name itself and keeps
-// `switcherClients`' order, since cmdk's own search re-sorts what it keeps. A Client with no connection is reached from the agency Clients page only, and still
-// opens by its address. The choice is the address, so a view can be linked to and back works.
+// cmdk's own search re-sorts what it keeps.
 import { useNavigate } from "@tanstack/react-router";
 import { Building2, Check, ChevronsUpDown } from "lucide-react";
 import { useState } from "react";

@@ -8,8 +8,6 @@ import { apiRow, apiTextPayload, callPayload, delivery, textPayload } from "./fi
 const NOW = new Date("2026-10-20T17:00:00Z");
 const DAY = 86_400_000;
 
-// Our tracking numbers: the labelled one the fixtures use, an unlabelled one, and a spare one only
-// test calls use.
 const OURS = "+15550000002";
 const UNLABELLED_NUMBER = "+15550000009";
 const SPARE_NUMBER = "+15550000008";
@@ -17,7 +15,6 @@ const OUR_NUMBERS = new Set([OURS, UNLABELLED_NUMBER, SPARE_NUMBER]);
 
 let nextId = 1;
 
-// One stored inbound call, made up, `daysAgo` before NOW (fractions allowed).
 function call(
   caller: string | null,
   daysAgo: number,
@@ -41,12 +38,10 @@ function call(
   );
 }
 
-// A call the Client made through CallSling: CallSling names the person as the caller.
 function callBack(person: string, daysAgo: number, status = "completed") {
   return call(person, daysAgo, status, { direction: "Outbound" });
 }
 
-// A text the Client sent through CallSling, as the webhook delivers it.
 function textBack(person: string, daysAgo: number, tracking = OURS) {
   const id = nextId++;
   const at = NOW.getTime() - daysAgo * DAY;
@@ -64,19 +59,15 @@ function textBack(person: string, daysAgo: number, tracking = OURS) {
   );
 }
 
-// Source labels by tracking number, as the CallSling page would give them.
 const LABELS: Record<string, string> = { [OURS]: "Google Business Profile" };
 const sourceOf = (m: Message) => LABELS[m.trackingNumber ?? ""] ?? m.trackingNumber ?? "None";
 
-// A Central wall time, as CallSling writes `text_date`.
 const WALL = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "America/Chicago",
   dateStyle: "short",
   timeStyle: "medium",
 });
 
-// One stored text, made up, from `sender`, `daysAgo` before NOW. Its campaign is unknown, so its
-// time is read in Central.
 function text(sender: string, daysAgo: number): StoredApiRow {
   const id = nextId++;
   return apiRow(
@@ -124,7 +115,6 @@ describe("clientLeads", () => {
     expect(view.leads.every((l) => l.phoneNumber === null && l.messages.length === 1)).toBe(true);
   });
 
-  // The five worked cases from #39's grilling, oldest Message first.
   it.each([
     ["missed, then nothing", "never-reached", () => [call(A, 3, "missed")]],
     ["answered, then nothing", "reached", () => [call(A, 3, "completed")]],
@@ -167,7 +157,6 @@ describe("clientLeads", () => {
   });
 
   it("files an outbound Message under its person, not our number", () => {
-    // CallSling names the person as the caller on an outbound call, and as the sender on a text.
     const view = leadsFrom([call(A, 3, "missed"), callBack(A, 2), textBack(B, 1)]);
 
     expect(view.leads.map((l) => l.phoneNumber)).toEqual([B, A]);
@@ -206,7 +195,6 @@ describe("clientLeads", () => {
     const view = leadsFrom([call(A, 2, "missed"), call(A, 60), call(B, 31)]);
 
     expect(view.leads.map((l) => l.phoneNumber)).toEqual([A]);
-    // Reached 60 days ago, missed today: worked out over every Message held.
     expect(view.leads[0]!.state).toBe("needs-follow-up");
     expect(view.leads[0]!.messages).toHaveLength(2);
   });
@@ -330,7 +318,6 @@ describe("clientLeads", () => {
       () => [call(A, 3, "completed")],
       "Called once · last talked Oct 17",
     ],
-    // A stored 0 is a length, not a missing one (#155).
     [
       "one answered call of 0 seconds",
       () => [call(A, 3, "completed", { call_duration: 0 })],
@@ -410,13 +397,9 @@ describe("clientLeads", () => {
       "Google Business Profile",
       UNLABELLED_NUMBER,
     ]);
-    // Activity still opens a Lead of another Source.
     expect(view.byKey.get(A)?.phoneNumber).toBe(A);
   });
 
-  // Review 1 of #181, F1: Activity filters each Message by its own Source, so it lists and accepts
-  // every Source of the period's Messages, those of a Lead's older Messages and of Messages that
-  // join no Lead too.
   it("gives Activity every Source of the period's Messages, the most first", () => {
     const messages = [
       // A's later call on the unlabelled number: A counts under Google only, its first call's.
@@ -442,7 +425,6 @@ describe("clientLeads", () => {
   it("counts calls per Central week, Monday to Sunday, for 26 weeks ending this week", () => {
     const view = leadsFrom([
       call(A, 0.1),
-      // Monday morning Central, this week.
       call(A, 1.2),
       // 23:30 Central on Sunday, already Monday in UTC: last week.
       call(B, 36.5 / 24),
@@ -478,8 +460,6 @@ describe("clientLeads", () => {
     expect(view.weeks.at(-1)).toEqual({ label: "Oct 19", calls: 2 });
   });
 
-  // Review 3 of #243, F6: the Client's reply never sets a Lead's Source, even when it is the
-  // Lead's latest Message and on another tracking number.
   it("takes a Lead's Source from the person's first Message, never the Client's reply", () => {
     const view = leadsFrom([
       call(A, 1, "completed", { direction: "Outbound", ...UNLABELLED }),
@@ -494,8 +474,6 @@ describe("clientLeads", () => {
     ]);
   });
 
-  // #224, amended 2026-11-20: someone the Client only called or texted is a Lead, with the Source of
-  // the Client's first call or text to them; once they call in, their own call's.
   it("takes the Client's first call or text's Source for someone who never called or texted", () => {
     const view = leadsFrom([
       callBack(A, 1),
@@ -510,7 +488,7 @@ describe("clientLeads", () => {
     ]);
   });
 
-  describe("texts (#70)", () => {
+  describe("texts", () => {
     it("makes one Lead of a person's texts and calls, by their number", () => {
       const view = leadsFrom([text(A, 1), call(A, 2), text(B, 3)]);
 

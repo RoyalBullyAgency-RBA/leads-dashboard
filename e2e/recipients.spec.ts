@@ -1,15 +1,9 @@
-// #116: a Client's recipients on its config page: its own, added, changed, switched and removed,
-// and every Global recipient "from Global", with one switch: off for this Client. The fake backend
-// adds the Client as its own recipient when its first Own email is added, and logs each change, as
-// the database's triggers do (*_client_recipients.sql). The values are made up: real ones live only
-// in the database (#52, story 27). Screenshots go to .scratch/leads-dashboard/screens/116/.
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT_IDS, signedInWith, type FakeGlobalSettings } from "./fake-backend";
 import { screenshots } from "./helpers";
 
 const shot = screenshots(116);
 
-// The fake backend stamps each change at noon Central on 4 Nov (E2E_CHANGED_AT).
 test.use({ timezoneId: "America/Chicago" });
 
 const GLOBAL: FakeGlobalSettings = {
@@ -93,8 +87,6 @@ test("Flying Cow's first Own email adds the Client beside a recipient staff adde
   await expect(own(page, "Office")).toContainText("text (214) 555-0160");
 });
 
-// Review 2 of #163, F3: an Own email saved outside the app that isn't an address gives no recipient;
-// correcting it with Change → Save does, and the list shows it without a reload.
 test("correcting Flying Cow's Own email into an address adds the Client to its recipients", async ({
   page,
 }) => {
@@ -166,7 +158,6 @@ test("switching Michael off for Flying Cow saves, shows in History, and leaves h
   await expect(onGlobal).toContainText("On");
   await expect(onGlobal).not.toContainText("Off");
 
-  // And back on for Flying Cow.
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
   await fromGlobal(page, "Michael")
     .getByRole("button", { name: "Switch Michael back on for this Client" })

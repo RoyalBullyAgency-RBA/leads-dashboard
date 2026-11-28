@@ -1,7 +1,3 @@
-// #174: a Client's Activity, beside Leads: every call and text by day, newest first, filtered by
-// Channel and side, a Message opening its Lead's thread; the Client's own calls and texts through
-// CallSling as its turns; and the Client's CallSling page. Screenshots go to
-// .scratch/leads-dashboard/screens/174/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,
@@ -46,7 +42,6 @@ function call(
   return fakeDelivery(`d${id}`, { ...payload, timestamp: at(daysAgo) }, "2026-10-17T00:00:00Z");
 }
 
-// A text as the webhook delivers it (read 2026-11-10): no company, found through its number.
 function text(person: string, daysAgo: number, body: string, direction: string) {
   const id = nextId++;
   return fakeDelivery(
@@ -111,7 +106,6 @@ test("Activity lists every call and text by day, newest first, the Client's turn
   await expect(items(page).nth(3)).toContainText("Missed");
   await shot(page, "2-activity");
 
-  // By Channel, and by side, kept in the address.
   await activity(page).getByRole("group", { name: "Channel" }).getByText("Texts").click();
   await expect(page).toHaveURL(/channel=text/);
   await expect(items(page)).toHaveCount(2);
@@ -132,7 +126,6 @@ test("picking a Message in Activity opens its Lead's thread on Leads", async ({ 
   );
   const panel = leadPanel(page);
   await expect(panel.getByRole("heading", { level: 2 })).toHaveText("(555) 010-0701");
-  // A missed call, then a text back from the Client: Reached.
   await expect(panel).toContainText("Reached");
   const turns = panel.getByRole("listitem");
   await expect(turns).toHaveCount(2);
@@ -141,7 +134,6 @@ test("picking a Message in Activity opens its Lead's thread on Leads", async ({ 
   await expect(turns.nth(1)).toContainText("Sorry we missed you, can we call at 3?");
   await shot(page, "3-thread", turns.nth(1));
 
-  // The test call between our own numbers made no Lead.
   await expect(leadRows(page)).toHaveCount(2);
   await expect(page.getByRole("tab", { name: /^Reached/ })).toHaveText("Reached 1");
   await expect(page.getByRole("tab", { name: /^Never reached/ })).toHaveText("Never reached 1");
@@ -153,15 +145,12 @@ test("the Source filter is shared between Leads and Activity", async ({ page }) 
   await expect(leadRows(page)).toHaveCount(2);
   await page.getByRole("navigation").getByRole("link", { name: "Activity" }).click();
   await expect(page).toHaveURL(/\/activity\?source=Google$/);
-  // The test call went out on our other number, whose Source is itself.
   await expect(items(page)).toHaveCount(3);
   await page.getByRole("navigation").getByRole("link", { name: "Leads" }).click();
   await expect(page).toHaveURL(/\?source=Google$/);
   await expect(leadRows(page)).toHaveCount(2);
 });
 
-// Review 1 of #181, F1: Activity filters by each Message's own Source, so a Source only a Message
-// with no Lead has can be picked and opened from the address.
 test("Activity filters by a Source only a Message with no Lead has", async ({ page }) => {
   await open(page, `/activity?source=${encodeURIComponent(OURS_TOO)}`);
 
@@ -196,7 +185,6 @@ test("the Client's CallSling page shows what feeds it and its Messages as CallSl
   await expect(page.locator("tbody tr")).toHaveCount(4);
   await shot(page, "4-callsling-page");
 
-  // Config opens the Client's config page in the agency view.
   await page.getByRole("navigation").getByRole("link", { name: "Config" }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${CLIENT_IDS.flyingCow}/config$`));
 });

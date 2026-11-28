@@ -1,7 +1,3 @@
-// The Client switcher's order (#174 story 4: Agency first, then Clients alphabetically, "so that the
-// order never shifts under me"). Review 3 of #181, F3: cmdk's own search ranking reordered the
-// options in the page and left them so once the field was cleared. The order is the one
-// `switcherClients` gives, in every group, while typing and after.
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientSwitcher } from "@/components/client-switcher";

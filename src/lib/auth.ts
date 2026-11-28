@@ -1,5 +1,4 @@
-// Sign-in state for the browser. The session lives in the browser (Supabase keeps it in
-// localStorage), so routes that read it run with SSR off.
+// The session lives in localStorage, so routes that read it run with SSR off.
 import type { Session } from "@supabase/supabase-js";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";

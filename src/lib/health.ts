@@ -1,15 +1,10 @@
-// The browser's side of Health (#96, spec #95): one row per dependency the app relies on, and every
-// change of a row's status (supabase/migrations/*_health.sql). The rows are recorded by the
-// database's own check, the sync, the recordings step and "Check now"; a row's label and its place
-// on the page live here.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { functionError } from "@/lib/callsling";
 
-// The generated Database types don't know these tables yet; Lovable regenerates them on sync.
+// The generated Database types aren't kept in step with the migrations.
 const db = () => supabase as unknown as SupabaseClient;
 
-// Only `failed` makes the red mark (#95).
 export type HealthStatus = "ok" | "failed" | "warn" | "info" | "not-reached";
 
 export type HealthRow = {
@@ -26,15 +21,12 @@ export type HealthChange = {
   id: number;
   system: string;
   key: string;
-  // Null for a row's first result.
   from_status: HealthStatus | null;
   to_status: HealthStatus;
   changed_at: string;
   message: string | null;
 };
 
-// Each system's section, in the page's order, with its rows in theirs. A later effort (Facade
-// email's mail pipe, Resend) adds its system here and records its rows under it.
 export const HEALTH_SYSTEMS: {
   system: string;
   label: string;
@@ -43,8 +35,7 @@ export const HEALTH_SYSTEMS: {
   {
     system: "callsling",
     label: "CallSling",
-    // The chain first, in the order a request passes it (our server, then the relay's secret, then
-    // CallSling's allowlist, the API key and the rate limit), then the rest.
+    // In the order a request passes through the chain.
     rows: [
       { key: "server", label: "Our server" },
       { key: "relay-secret", label: "Relay secret" },
@@ -56,7 +47,6 @@ export const HEALTH_SYSTEMS: {
       { key: "webhook", label: "Webhook" },
       { key: "refused-deliveries", label: "Refused deliveries" },
       { key: "signature-key", label: "Signature key" },
-      // Where each Facade phone rings, typed on the config page, against its Client's Own phones (#113).
       { key: "ring-to", label: "Ring-to numbers" },
     ],
   },
@@ -65,12 +55,9 @@ export const HEALTH_SYSTEMS: {
 export type HealthSection = {
   system: string;
   label: string;
-  // A row nothing has recorded yet has no result.
   rows: { key: string; label: string; result: HealthRow | null }[];
 };
 
-// The page's sections: the known systems' rows in their order, then any row recorded under a key
-// or system the page doesn't know yet, by its key, so nothing recorded goes unseen.
 export function healthSections(rows: HealthRow[]): HealthSection[] {
   const sections: HealthSection[] = HEALTH_SYSTEMS.map(({ system, label, rows: known }) => ({
     system,
@@ -103,7 +90,6 @@ export function healthSections(rows: HealthRow[]): HealthSection[] {
   return sections;
 }
 
-// "CallSling · API key", for a change in the log.
 export function healthRowLabel(system: string, key: string): string {
   const known = HEALTH_SYSTEMS.find((s) => s.system === system);
   const row = known?.rows.find((r) => r.key === key);
@@ -122,7 +108,6 @@ export async function healthRows(): Promise<HealthRow[]> {
   return (data as HealthRow[] | null) ?? [];
 }
 
-// The latest `limit` changes, newest first, and whether there are older ones.
 export async function healthChanges(
   limit: number,
 ): Promise<{ changes: HealthChange[]; more: boolean }> {
@@ -137,7 +122,6 @@ export async function healthChanges(
   return { changes: changes.slice(0, limit), more: changes.length > limit };
 }
 
-// Runs the checks on the spot (supabase/functions/health-check-now, #100); what it did, in a line.
 export async function checkNow(): Promise<string> {
   const { data, error } = await db().functions.invoke<{ message: string }>("health-check-now", {
     method: "POST",
@@ -147,7 +131,6 @@ export async function checkNow(): Promise<string> {
   return data.message;
 }
 
-// A message's times are written in ISO 8601 (UTC); each is shown in the browser's time zone.
 const ISO_TIME = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\b/g;
 
 export function localTimesIn(message: string, format: (iso: string) => string): string {

@@ -1,17 +1,3 @@
-// A Client's config page (#29), in the agency view; nothing of it shows in a Client's view. Its
-// name, Own email and Own phone are changed here (#108), and its business details and whether it is
-// active (#109). A Client marked inactive says so under its name. Every change to its config is in its
-// History, newest first, with who and when. Its CallSling company is only shown, since links are
-// changed on the CallSling page alone, so each link has one place (#27, story 13). Its Facade
-// emails and their forwards are only shown too (#53): a dated read of our servers (#122). Its
-// Facade phones are every number CallSling lists for its CallSling companies, active or inactive,
-// under campaign and company (#110), so they mirror CallSling; where each one rings is typed here
-// (#113) and checked against the Client's Own phones.
-// So is what it gets from Global (#56): the Global recipients and the spam check, changed on the
-// Global page (#115). Its recipients are changed here (#116): its own, and which Global recipients
-// are off for it alone. Its Jobs CRM is edited here, and its key set but never shown again (#118).
-// Its domains are edited here (#111), and its business details list its Client sites: its
-// domains with a Client-site role.
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useId, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
@@ -76,8 +62,6 @@ function ConfigPage() {
   const domains = useClientDomains();
   const { routing, error: routingError } = useRouting();
   const client = clients.data?.find((c) => c.id === clientId);
-  // The contacts, the Facade phones CallSling lists or routing has seen with where each rings, and
-  // what the Client gets from Global are one view, shown once all have loaded.
   const view =
     client &&
     contacts.data &&
@@ -98,8 +82,7 @@ function ConfigPage() {
           ringTos: ringTos.data,
         })
       : null;
-  // A failed refresh leaves what was already read on the page. A first read that fails is shown
-  // instead of the view, so no Facade phone goes missing unsaid.
+  // A first read that fails replaces the view, so no Facade phone goes missing unsaid.
   const viewError =
     contacts.error ??
     global.error ??
@@ -267,8 +250,6 @@ function CallSlingField({
   );
 }
 
-// Own email and Own phone are edited here (#108). The rest is read-only (#52, story 16): nothing
-// here changes them, and the database refuses the browser's writes to them anyway.
 function ContactsField({
   clientId,
   view,
@@ -307,8 +288,6 @@ function ContactsField({
   );
 }
 
-// Who gets the Client's Messages (#116): its own recipients, then every Global recipient, each of
-// which can be switched off for this Client alone. Nothing is sent by them yet (#10).
 function RecipientsField({
   clientId,
   view,
@@ -332,9 +311,6 @@ function RecipientsField({
   );
 }
 
-// What every Client gets, shown here so its settings are in one place (#52, story 5). It is
-// changed for every Client at once, so this links to the Global page rather than saying how. The
-// Global recipients are listed under Recipients, with their switch for this Client.
 function FromGlobalField({
   settings,
   error,
@@ -359,9 +335,6 @@ function FromGlobalField({
   );
 }
 
-// Its Client sites (#102, story 8): the domains with a Client-site role, or "None yet" for a
-// Client with none, which is as complete a page as any. A line of its business details, changed
-// under Domains.
 function ClientSites({
   clientId,
   domains,
@@ -399,7 +372,6 @@ function ClientSites({
   );
 }
 
-// The Client's domains, edited here (#111), with who to ask before changing one.
 function DomainsField({
   clientId,
   domains,
@@ -456,7 +428,6 @@ function ContactLine({ clientId, field }: { clientId: string; field: ContactFiel
                     unconfirmed
                   </span>
                 )}
-                {/* Only a Facade email forwards; one that forwards nowhere says so. */}
                 {field.kind === "facade_email" && (
                   <p className="mt-0.5 text-xs wrap-break-word text-zinc-500">
                     Forwards to {contact.forwardsTo.join(", ") || "none yet"}
@@ -466,7 +437,6 @@ function ContactLine({ clientId, field }: { clientId: string; field: ContactFiel
             ))}
           </ul>
         )}
-        {/* "No CallSling" needs no note: there is no number to wait for. */}
         {field.empty === "None yet" && <WhenNumbersAppear field={field} />}
       </div>
       {field.origin && (
@@ -478,8 +448,6 @@ function ContactLine({ clientId, field }: { clientId: string; field: ContactFiel
   );
 }
 
-// Each number under its CallSling campaign and company, as the view orders them (#110, story 19),
-// with where it rings (#113) once the database has it as this Client's.
 function FacadePhones({ contacts }: { contacts: Contact[] }) {
   const groups: { place: CallSlingPlace | undefined; phones: Contact[] }[] = [];
   for (const contact of contacts) {
@@ -518,7 +486,6 @@ function FacadePhones({ contacts }: { contacts: Contact[] }) {
   );
 }
 
-// CallSling's status for the number; a number seen only in a delivery has none yet.
 function NumberStatus({ place: { listed, status } }: { place: CallSlingPlace }) {
   return (
     <span
@@ -534,8 +501,6 @@ function NumberStatus({ place: { listed, status } }: { place: CallSlingPlace }) 
   );
 }
 
-// The daily read of CallSling's tracking numbers lists a new number by the next day; a call to it
-// shows it sooner (#110).
 function WhenNumbersAppear({ field }: { field: ContactField }) {
   if (field.kind !== "facade_phone") return null;
   return (
@@ -545,7 +510,6 @@ function WhenNumbersAppear({ field }: { field: ContactField }) {
   );
 }
 
-// "ours" is Royal Bully's (a Facade); "theirs" is the Client's own.
 function Ownership({ ownership }: { ownership: ContactField["ownership"] }) {
   return (
     <span

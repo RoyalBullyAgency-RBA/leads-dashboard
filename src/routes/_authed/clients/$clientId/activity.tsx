@@ -1,15 +1,12 @@
-// A Client's Activity (#174): every call and text of the last 30 days by day, beside Leads. The
-// Source (shared with Leads, story 58), Channel and side are kept in the address; a Message opens
-// its Lead on Leads, keeping the Source.
 import { createFileRoute } from "@tanstack/react-router";
 import { ClientActivityView, type ActivityFilters } from "@/components/client-activity";
 import { ClientPage } from "@/components/client-page";
+import { CAPTURED_CHANNELS } from "@/lib/channels";
 import { searchText, withoutDefaults } from "@/lib/search";
 import { PERIOD_DAYS } from "@/lib/leads";
 
 type ActivitySearch = { source?: string } & ActivityFilters;
 
-const CHANNELS = ["call", "text"] as const;
 const SIDES = ["person", "client"] as const;
 
 export const Route = createFileRoute("/_authed/clients/$clientId/activity")({
@@ -18,7 +15,7 @@ export const Route = createFileRoute("/_authed/clients/$clientId/activity")({
     const out: ActivitySearch = {};
     const source = searchText(search["source"]);
     if (source) out.source = source;
-    const channel = CHANNELS.find((c) => c === search["channel"]);
+    const channel = CAPTURED_CHANNELS.find((c) => c === search["channel"]);
     if (channel) out.channel = channel;
     const from = SIDES.find((s) => s === search["from"]);
     if (from) out.from = from;
@@ -49,9 +46,9 @@ function ActivityPage() {
         <ClientActivityView
           view={view}
           source={source}
-          // Checked again here: the router can hand back a value the search check dropped.
+          // The router can hand back a value the search check dropped.
           filters={{
-            channel: CHANNELS.find((c) => c === search.channel),
+            channel: CAPTURED_CHANNELS.find((c) => c === search.channel),
             from: SIDES.find((s) => s === search.from),
           }}
           onSource={(source) => set({ source })}

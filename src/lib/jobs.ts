@@ -1,14 +1,8 @@
-// A Client's Jobs (#226, spec #224 stories 6-10): each record its Jobs CRM gave us, kept as
-// received with every earlier version (supabase/migrations/*_jobs.sql), read here into one shape
-// whichever CRM it came from. Housecall Pro is the first reader. Plain code with no app imports
-// but the phone reading Jobs and Leads are matched by, so the load script runs it under Node too
-// (scripts/build-oak-point-jobs.mjs).
+// Relative imports only: scripts/build-oak-point-jobs.mjs runs this under Node.
 import { phoneMatchDigits } from "./phone-match.ts";
 
-// The Jobs CRM's name, as a Client's `jobs_crm` holds it (#118).
 export const HOUSECALL_PRO = "Housecall Pro";
 
-// One version of a Job as the database keeps it.
 export type StoredJob = {
   id: string;
   client_id: string;
@@ -22,14 +16,11 @@ export type StoredJob = {
   payload: unknown;
 };
 
-// A Job as the store function takes it (store_jobs).
 export type JobToStore = Omit<StoredJob, "id" | "stored_at">;
 
 export type JobPhone = {
   kind: "mobile" | "home" | "work";
   given: string;
-  // The last ten digits, as a Job and a Lead are matched (src/lib/phone-match.ts); null when the
-  // number has fewer than ten.
   tenDigits: string | null;
 };
 
@@ -40,15 +31,11 @@ export type Job = {
   customerName: string | null;
   phones: JobPhone[];
   email: string | null;
-  // One line: street, second line, city, state and ZIP.
   address: string | null;
   createdAt: Date | null;
-  // The Central day it was created, YYYY-MM-DD, as every day in the app is Central.
   createdDay: string | null;
   scheduledAt: Date | null;
-  // The CRM's own word, as given.
   status: string | null;
-  // Whole cents, so totals stay exact.
   amountCents: number | null;
   owedCents: number | null;
   readAt: Date;
@@ -56,7 +43,6 @@ export type Job = {
   sourceName: string;
 };
 
-// A Job by its newest version, with every version read, newest first.
 export type ClientJob = { job: Job; reads: Job[] };
 
 const CENTRAL_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" });
@@ -88,15 +74,13 @@ export function readJob(stored: StoredJob): Job {
   return stored.jobs_crm === HOUSECALL_PRO ? { ...base, ...housecallPro(stored.payload) } : base;
 }
 
-// Each Job by its newest version, the newest created first.
 export function readJobs(stored: StoredJob[]): ClientJob[] {
   const byJob = new Map<string, StoredJob[]>();
   for (const row of stored) {
     const key = JSON.stringify([row.client_id, row.jobs_crm, row.crm_job_id]);
     byJob.set(key, [...(byJob.get(key) ?? []), row]);
   }
-  // To the microsecond the database keeps, which a Date would cut to the millisecond (review 1 of
-  // #242, F3).
+  // A Date would cut the database's microseconds.
   const newestFirst = (a: StoredJob, b: StoredJob) =>
     compare(exactInstant(b.read_at), exactInstant(a.read_at)) ||
     compare(exactInstant(b.stored_at), exactInstant(a.stored_at));
@@ -117,9 +101,6 @@ const compare = (a: bigint, b: bigint) => (a > b ? 1 : a < b ? -1 : 0);
 const TIMESTAMP =
   /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(?:(Z)|([+-])(\d{2})(?::?(\d{2}))?)$/i;
 
-// A timestamp with its zone, as the database or a CRM writes it, as nanoseconds since 1970 UTC,
-// with every digit given kept. Read from its digits, never through a Date, so two reads in the
-// same millisecond still compare.
 export function exactInstant(timestamp: string): bigint {
   const parts = TIMESTAMP.exec(timestamp);
   if (!parts) throw new Error(`Not a timestamp with its zone: ${timestamp}`);
@@ -134,7 +115,7 @@ export function exactInstant(timestamp: string): bigint {
   return BigInt(seconds) * 1_000_000_000n + BigInt(fraction.padEnd(9, "0"));
 }
 
-// Days from 1970-01-01 to a day of the Gregorian calendar (Howard Hinnant's days_from_civil).
+// Howard Hinnant's days_from_civil.
 function daysSince1970(year: number, month: number, day: number): number {
   const y = month <= 2 ? year - 1 : year;
   const era = Math.floor(y / 400);
@@ -145,7 +126,6 @@ function daysSince1970(year: number, month: number, day: number): number {
   return era * 146097 + dayOfEra - 719468;
 }
 
-// A Housecall Pro API job: `customer` holds the name, numbers and email, amounts are cents.
 function housecallPro(payload: unknown): Partial<Job> {
   const job = record(payload);
   const customer = record(job["customer"]);
@@ -203,15 +183,10 @@ function cents(value: unknown): number | null {
   return typeof value === "number" && Number.isInteger(value) ? value : null;
 }
 
-// A copy of another tool's Housecall Pro jobs, as reports.royalbully.com kept them: a row per job
-// with the job as the API gave it in `job_data`, and when that tool read it in `synced_at`. Its
-// other columns are that tool's own reading, and aren't kept.
 export type ReportsCopy = {
   rows: { job_id?: unknown; synced_at?: unknown; job_data?: unknown }[];
 };
 
-// The copy's jobs as Jobs to store for one Client, labelled as the copy they came from. A row
-// with no job ID or no time read is refused, naming its place in the copy.
 export function jobsOfReportsCopy(
   copy: ReportsCopy,
   { clientId, sourceName }: { clientId: string; sourceName: string },
@@ -227,7 +202,7 @@ export function jobsOfReportsCopy(
       crm_job_id: id,
       source: "file",
       source_name: sourceName,
-      // As the tool wrote it, to the microsecond, which a Date would cut to the millisecond.
+      // A Date would cut its microseconds.
       read_at: String(row.synced_at),
       body: JSON.stringify(row.job_data),
       payload: row.job_data,
@@ -235,8 +210,6 @@ export function jobsOfReportsCopy(
   });
 }
 
-// How many Jobs were created in a month (YYYY-MM, by Central day), what they total and what's
-// still owed on them, in cents.
 export function monthTotals(jobs: Job[], month: string) {
   const inMonth = jobs.filter((job) => job.createdDay?.startsWith(`${month}-`));
   const sum = (of: (job: Job) => number | null) =>

@@ -1,8 +1,4 @@
-// The 15-minute CallSling sync (#69): the database's timer (*_callsling_sync_timer.sql) calls this
-// with a one-time ticket, and a run reads the recent calls and texts through the relay on our
-// server (_shared/callsling-api.ts) and stores them as received. Its credential is the ticket, not a user sign-in,
-// so JWT checking is off for it in supabase/config.toml. Each run records Health's CallSling chain
-// and signature-key rows (#98).
+// The one-time ticket is the credential, so JWT checking is off in supabase/config.toml.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { callCallSling, readRelay } from "../_shared/callsling-api.ts";
 import { API_KEY_SECRET, SIGNATURE_KEY_SECRET, readSecret } from "../_shared/callsling-keys.ts";
@@ -68,7 +64,6 @@ Deno.serve((request) =>
       const relay = readRelay(read);
       if ("missing" in relay) return { missing: relay.missing, link: "relay-secret" };
       return {
-        // A request that hangs ends as our server not answering, inside the run's time.
         call: (endpoint, body) =>
           callCallSling(endpoint, body, {
             relay,

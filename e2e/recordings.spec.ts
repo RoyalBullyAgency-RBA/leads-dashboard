@@ -1,6 +1,3 @@
-// #71: a call's recording plays in the Lead from the app's own copy, with a seek bar. Until the copy
-// is kept, the Lead keeps CallSling's link and says why. Screenshots go to
-// .scratch/leads-dashboard/screens/71/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,
@@ -16,7 +13,6 @@ import { leadPanel as lead, screenshots } from "./helpers";
 
 const shot = screenshots(71);
 
-// A made-up Flying Cow call, answered with a recording, `hoursAgo` before the tests' now.
 function answered(id: number, caller: string, hoursAgo: number) {
   const payload = fakeCall(id, ...FLYING_COW_CALLSLING, {
     caller_phone_number: caller,
@@ -54,7 +50,11 @@ const recordings: FakeRecording[] = [
 ];
 
 async function openLead(page: Page, caller: string) {
-  await signedInWith(
+  return (await openLeadWith(page, caller)).panel;
+}
+
+async function openLeadWith(page: Page, caller: string) {
+  const backend = await signedInWith(
     page,
     [
       answered(501, KEPT, 4),
@@ -68,27 +68,51 @@ async function openLead(page: Page, caller: string) {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}?lead=${encodeURIComponent(caller)}`);
   await expect(lead(page).getByRole("heading", { level: 2 })).toBeVisible();
-  return lead(page);
+  return { panel: lead(page), backend };
+}
+
+function storageRequests(page: Page): string[] {
+  const seen: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith("/storage/v1/")) seen.push(`${request.method()} ${url.pathname}`);
+  });
+  return seen;
 }
 
 test("a kept recording plays in the Lead from the app's copy, with a seek bar", async ({
   page,
 }) => {
+  const storage = storageRequests(page);
   const panel = await openLead(page, KEPT);
+
+  const play = panel.getByRole("button", { name: "Play recording" });
+  await expect(play).toBeVisible();
+  await expect(panel.getByLabel("Recording of the call")).toHaveCount(0);
+  expect(storage).toEqual([]);
+  await play.click();
 
   const player = panel.getByLabel("Recording of the call");
   await expect(player).toBeVisible();
   await expect(player).toHaveAttribute("controls", "");
-  await expect(player).toHaveAttribute(
-    "src",
-    /\/storage\/v1\/object\/sign\/callsling-recordings\/501\?token=fake-501$/,
-  );
-  // The browser reads the copy: one second of audio, which the seek bar spans.
+  await expect(player).toHaveAttribute("src", /^blob:/);
+  expect(storage).toEqual(["GET /storage/v1/object/callsling-recordings/501"]);
   await expect
     .poll(() => player.evaluate((audio: HTMLAudioElement) => Math.round(audio.duration)))
     .toBe(1);
   await expect(panel.getByRole("link", { name: /Open recording in CallSling/ })).toHaveCount(0);
   await shot(page, "1-kept", panel);
+});
+
+test("a kept recording isn't played to someone removed from the staff list", async ({ page }) => {
+  const { panel, backend } = await openLeadWith(page, KEPT);
+  backend.tables.staff.length = 0;
+
+  await panel.getByRole("button", { name: "Play recording" }).click();
+
+  await expect(panel).toContainText("The app's copy couldn't be loaded: Object not found");
+  await expect(panel.getByLabel("Recording of the call")).toHaveCount(0);
+  await expect(panel.getByRole("link", { name: /Open recording in CallSling/ })).toBeVisible();
 });
 
 test("a recording not kept yet keeps CallSling's link and says why", async ({ page }) => {
@@ -106,13 +130,11 @@ test("a recording not kept yet keeps CallSling's link and says why", async ({ pa
   panel = await openLead(page, WAITING);
   await expect(panel).toContainText("Being copied into the app.");
 
-  // A call the API hasn't named yet (only its webhook delivery is in): the link alone.
   panel = await openLead(page, NOT_QUEUED);
   await expect(panel.getByRole("link", { name: /Open recording in CallSling/ })).toBeVisible();
   await expect(panel).not.toContainText("copied into the app");
 });
 
-// #99: a recording CallSling no longer has isn't tried again, and the Lead says so.
 test("a recording CallSling no longer has says so, beside CallSling's link", async ({ page }) => {
   const panel = await openLead(page, GONE);
 

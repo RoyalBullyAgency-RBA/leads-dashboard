@@ -1,5 +1,3 @@
-// Renaming a Client, on the Clients list and on its config page (#29), so the app uses Royal
-// Bully's name for it rather than CallSling's (#27, story 9).
 import { useState, type FormEvent } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { useRenameClient } from "@/hooks/use-client-writes";
@@ -14,9 +12,7 @@ export function ClientNameForm({
 }: {
   client: Client;
   clients: Client[];
-  // Called once the name is saved or left as it was; the list closes the form then.
   onDone?: () => void;
-  // Shown on the list beside Save; the config page keeps the field open.
   onCancel?: () => void;
 }) {
   const [name, setName] = useState(client.name);
@@ -43,7 +39,6 @@ export function ClientNameForm({
         <input
           aria-label={`Name of ${client.name}`}
           value={name}
-          // The list closes the form once the name is saved, so nothing is typed in meanwhile.
           disabled={rename.isPending}
           onChange={(event) => {
             setName(event.target.value);

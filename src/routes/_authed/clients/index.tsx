@@ -1,6 +1,3 @@
-// The agency view's Clients list (#28), where signing in lands: every Client, Royal Bully
-// included, with what is connected to it and how many Messages it has. Clients are added here
-// by name, and renamed here or on their config page (#29). An inactive Client is marked so (#109).
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Pencil, Settings } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -164,8 +161,6 @@ function ClientRow({
 const rowActionClass =
   "shrink-0 rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700";
 
-// A Client needs only a name to exist; its CallSling company is linked on the CallSling page and
-// the rest of its config is on its config page.
 function AddClientForm({ clients }: { clients: Client[] }) {
   const [name, setName] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
@@ -194,7 +189,6 @@ function AddClientForm({ clients }: { clients: Client[] }) {
           aria-label="New Client's name"
           placeholder="New Client's name"
           value={name}
-          // The field is emptied once the Client is added, so nothing is typed in meanwhile.
           disabled={add.isPending}
           onChange={(event) => {
             setName(event.target.value);

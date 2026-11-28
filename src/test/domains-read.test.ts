@@ -1,17 +1,11 @@
-// #111, review 2 F4: every Client's domains are read a page at a time, since the database answers
-// at most 1000 rows a request. A domain removed elsewhere between two pages mustn't make the read
-// skip one it hasn't reached yet, or that Client's Domains and Client sites show "None yet".
 import { describe, expect, it, vi } from "vitest";
 import { listClientDomains, type DomainRow } from "@/lib/contacts";
 
-// The stored domains, and what happens elsewhere after each request is answered.
 const store = vi.hoisted(() => ({
   rows: [] as { id: string; client_id: string; name: string }[],
   afterRequest: (_request: number) => {},
 }));
 
-// Enough of the database's read for this one: ascending by id, `gt` on id, `range` and `limit`,
-// and never more than 1000 rows an answer.
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     from: () => {

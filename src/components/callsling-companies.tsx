@@ -1,7 +1,3 @@
-// The CallSling page's companies table (#30): each CallSling company, keyed by its company ID (#67),
-// its campaign if CallSling names one, and the Client its calls go to, picked here and nowhere else
-// (#27). A company seen in a delivery but missing from the table is listed too, as not assigned,
-// so a new one is never silently dropped; picking a Client for it adds its row.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LoadError } from "@/components/message-list";
 import {
@@ -19,7 +15,6 @@ import {
 } from "@/lib/clients";
 import { cn } from "@/lib/utils";
 
-// `known` is false for a company only a delivery has named, which has no row yet.
 type CompanyRow = { company: CallSlingCompany; known: boolean; calls?: number };
 
 export function CallSlingCompanies() {
@@ -36,7 +31,6 @@ export function CallSlingCompanies() {
     );
   }
 
-  // New companies first, so they're noticed.
   const rows: CompanyRow[] = [
     ...(routing?.unknownCompanies ?? []).map((unknown): CompanyRow => ({
       company: {
@@ -87,7 +81,7 @@ function CompanyRowView({ row, clients }: { row: CompanyRow; clients: Client[] |
       known
         ? linkCallSlingCompany(company.company_id, clientId)
         : addCallSlingCompany({ ...company, client_id: clientId }),
-    // A link moves its numbers' ring-to numbers to the Client it names (#113), so they reload too.
+    // A link moves its numbers' ring-to numbers.
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.callslingCompanies }),
@@ -101,7 +95,6 @@ function CompanyRowView({ row, clients }: { row: CompanyRow; clients: Client[] |
       <td className="px-4 py-3">
         <p className="font-medium">{company.company_name}</p>
         <p className="text-xs tabular-nums text-zinc-400">Company {company.company_id}</p>
-        {/* On a phone the campaign column is hidden, so the campaign sits here. */}
         {company.campaign_id && (
           <p className="text-xs text-zinc-500 sm:hidden">
             Campaign {company.campaign_name} · {company.campaign_id}

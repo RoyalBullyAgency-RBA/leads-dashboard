@@ -1,8 +1,4 @@
 // @vitest-environment node
-// A Client's Jobs read out of the database (#226): only that Client's stored versions, a page at
-// a time past the database's 1000 rows, each Job by its newest version. Run through the real
-// Supabase query builder against a local stand-in that caps each answer at 1000 rows, as Lovable
-// Cloud does; no request leaves this process. Made-up rows only.
 import { expect, it, vi } from "vitest";
 import { clientJobs } from "@/lib/client-jobs";
 

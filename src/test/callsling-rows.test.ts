@@ -9,7 +9,6 @@ import {
 } from "../../supabase/functions/_shared/callsling-rows";
 import { parse } from "../../supabase/functions/_shared/callsling-api";
 
-// Pages in the shape of the history copy's (#65), with made-up rows.
 function page(list: string, rows: unknown[]) {
   return JSON.stringify({
     status: "success",
@@ -75,7 +74,7 @@ describe("rowsOfPage", () => {
   });
 
   it("keeps a NUL character in the body, and puts U+FFFD in its place in the payload", () => {
-    // Postgres's jsonb can't hold a NUL; one text of the history copy has one.
+    // Postgres's jsonb can't hold a NUL.
     const read = rowsOfPage({
       endpoint: "all-text",
       page: parse(page("text", [{ text_id: "9", text_body: "Sandman\u0000" }])),
@@ -120,8 +119,6 @@ describe("rowsOfPage", () => {
 });
 
 describe("loading the history copy", () => {
-  // Stores as store_callsling_api_rows does, for one feed: a row the same read already holds isn't
-  // stored again.
   function fakeStore() {
     const stored: ApiRow[] = [];
     const same = (a: ApiRow, b: ApiRow) =>
@@ -148,7 +145,12 @@ describe("loading the history copy", () => {
       },
       body: JSON.stringify(body),
     });
-  const signedIn = async (token: string) => token === "user-token";
+  const whoIs = async (token: string) =>
+    token === "user-token"
+      ? { email: "stefan@example.com", staff: true }
+      : token === "outsider-token"
+        ? { email: "stranger@example.com", staff: false }
+        : null;
   const pages = [
     { endpoint: "all-calls", read_at: READ_AT, body: calls },
     { endpoint: "all-text", read_at: READ_AT, body: texts },
@@ -157,7 +159,7 @@ describe("loading the history copy", () => {
   it("stores every page's rows and says how many each page had and stored", async () => {
     const { stored, store } = fakeStore();
 
-    const response = await handleHistoryLoad(post({ pages }), { signedIn, store });
+    const response = await handleHistoryLoad(post({ pages }), { whoIs, store });
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
@@ -175,9 +177,9 @@ describe("loading the history copy", () => {
 
   it("stores nothing when the same pages are loaded again", async () => {
     const { stored, store } = fakeStore();
-    await handleHistoryLoad(post({ pages }), { signedIn, store });
+    await handleHistoryLoad(post({ pages }), { whoIs, store });
 
-    const again = await handleHistoryLoad(post({ pages }), { signedIn, store });
+    const again = await handleHistoryLoad(post({ pages }), { whoIs, store });
 
     expect(await again.json()).toEqual({
       pages: [
@@ -194,9 +196,19 @@ describe("loading the history copy", () => {
   ])("refuses a request with %s, storing nothing", async (_, token) => {
     const { stored, store } = fakeStore();
 
-    const response = await handleHistoryLoad(post({ pages }, token), { signedIn, store });
+    const response = await handleHistoryLoad(post({ pages }, token), { whoIs, store });
 
     expect(response.status).toBe(401);
+    expect(stored).toEqual([]);
+  });
+
+  it("refuses an account not on the staff list, storing nothing", async () => {
+    const { stored, store } = fakeStore();
+
+    const response = await handleHistoryLoad(post({ pages }, "outsider-token"), { whoIs, store });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Only Royal Bully staff can do this." });
     expect(stored).toEqual([]);
   });
 
@@ -217,7 +229,7 @@ describe("loading the history copy", () => {
   ])("refuses %s, storing nothing", async (_, body, error) => {
     const { stored, store } = fakeStore();
 
-    const response = await handleHistoryLoad(post(body), { signedIn, store });
+    const response = await handleHistoryLoad(post(body), { whoIs, store });
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: expect.stringContaining(error) });
@@ -231,7 +243,7 @@ describe("loading the history copy", () => {
       return rows.length;
     };
 
-    const response = await handleHistoryLoad(post({ pages }), { signedIn, store });
+    const response = await handleHistoryLoad(post({ pages }), { whoIs, store });
 
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({
@@ -243,7 +255,7 @@ describe("loading the history copy", () => {
   it("only takes POST", async () => {
     const response = await handleHistoryLoad(
       new Request("https://example.supabase.co/functions/v1/callsling-history-load"),
-      { signedIn, store: fakeStore().store },
+      { whoIs, store: fakeStore().store },
     );
 
     expect(response.status).toBe(405);

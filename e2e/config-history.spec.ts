@@ -1,14 +1,10 @@
-// #108: a Client's Own email and Own phone edited on its config page, and the History each change
-// shows in, with who and when. The fake backend logs each write as the database's trigger does
-// (supabase/migrations/*_config_history.sql). The values are made up: real ones live only in the
-// database (#52, story 27). Screenshots go to .scratch/leads-dashboard/screens/108/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT_IDS, signedInWith, type FakeContact } from "./fake-backend";
+import { FAKE_SUPABASE_URL } from "./fake-project";
 import { screenshots } from "./helpers";
 
 const shot = screenshots(108);
 
-// The fake backend stamps each change at noon Central on 4 Nov (E2E_CHANGED_AT).
 test.use({ timezoneId: "America/Chicago" });
 
 function serverRead(clientId: string, value: string): FakeContact {
@@ -68,7 +64,6 @@ test("changing an Own email and an Own phone saves, and each change shows in His
   await expect(entries(page)).toHaveText([
     /Own email changed from owner@flyingcow\.example to boss@flyingcow\.example.*stefan@example\.com.*4 Nov 2026, 12:00/,
     /Own phone added: \(214\) 555-0100.*stefan@example\.com.*4 Nov 2026, 12:00/,
-    // The first Own email also makes the Client its own recipient (#116).
     /Recipient added: the Client · email owner@flyingcow\.example · form · on.*stefan@example\.com/,
     /Own email added: owner@flyingcow\.example.*stefan@example\.com.*4 Nov 2026, 12:00/,
     /Read from our servers, 29 Oct/,
@@ -80,7 +75,6 @@ test("changing an Own email and an Own phone saves, and each change shows in His
   await expect(phone).toContainText("None yet");
   await expect(entries(page).first()).toContainText("Own phone removed: (214) 555-0100");
 
-  // The removal's History entry is read back after its write answered.
   await expect
     .poll(() => backend.writes.map((w) => [w.table, w.method]))
     .toEqual([
@@ -89,10 +83,8 @@ test("changing an Own email and an Own phone saves, and each change shows in His
       ["client_contacts", "PATCH"],
       ["client_contacts", "DELETE"],
     ]);
-  // The edits are still there after a reload: they were saved, not just shown.
   await page.reload();
   await expect(field(page, "Own email")).toContainText("boss@flyingcow.example");
-  // Five changes and the read, the Client as its own recipient among them (#116).
   await expect(entries(page)).toHaveCount(6);
 });
 
@@ -125,8 +117,6 @@ test("an Own email or Own phone that can't be right is refused before it is save
     ]);
 });
 
-// The fake backend refuses what the database's grants refuse, so a test can't pass on a write the
-// live database would turn down: a contact's other columns, and any History entry.
 test("a contact's other columns and the History can't be written from the browser", async ({
   page,
 }) => {
@@ -157,10 +147,9 @@ test("a contact's other columns and the History can't be written from the browse
         }),
       ];
     },
-    { rest: "https://qvlbxkbnzshkpoogcdil.supabase.co/rest/v1/", clientId: CLIENT_IDS.trake },
+    { rest: `${FAKE_SUPABASE_URL}/rest/v1/`, clientId: CLIENT_IDS.trake },
   );
   expect(statuses).toEqual([403, 403, 403]);
-  // Each was answered before evaluate returned.
   await expect.poll(() => backend.writes).toEqual([]);
   await expect(entries(page)).toHaveCount(0);
 });
@@ -170,14 +159,12 @@ test("each Client the server read found starts its History with one entry for th
 }) => {
   await signedInWith(page, [], { client_contacts: SAMPLE });
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
-  // Two addresses read, one entry.
   await expect(entries(page)).toHaveText([/Read from our servers, 29 Oct/]);
   await expect(history(page)).toContainText("Every change to this Client's config, newest first.");
 
   await page.goto(`/clients/${CLIENT_IDS.nuSunn}/config`);
   await expect(entries(page)).toHaveText([/Read from our servers, 29 Oct/]);
 
-  // A Client the read found nothing for has no History yet.
   await page.goto(`/clients/${CLIENT_IDS.trake}/config`);
   await expect(history(page)).toContainText("None yet");
   await expect(entries(page)).toHaveCount(0);
@@ -212,8 +199,6 @@ test("moving a CallSling company to another Client shows in both Clients' Histor
   ]);
 });
 
-// Review 1, F1: a contact changed elsewhere while its row is shown opens with the value it has
-// now, so Save doesn't write the old one back.
 test("Change opens the value the contacts last reloaded with", async ({ page }) => {
   const backend = await signedInWith(page, [], {
     client_contacts: [
@@ -232,7 +217,6 @@ test("Change opens the value the contacts last reloaded with", async ({ page }) 
   const email = field(page, "Own email");
   await expect(email).toContainText("old@flyingcow.example");
 
-  // Changed elsewhere; adding an Own phone here reloads the contacts.
   for (const contact of backend.tables.client_contacts)
     if (contact.kind === "own_email") contact.value = "new@flyingcow.example";
   const phone = field(page, "Own phone");
@@ -246,7 +230,6 @@ test("Change opens the value the contacts last reloaded with", async ({ page }) 
   );
 });
 
-// Review 1, F2: the database answers 1000 rows a request, and a long History keeps its oldest.
 test("a History longer than one read shows every entry", async ({ page }) => {
   const at = (minutes: number) => new Date(Date.UTC(2026, 9, 1) + minutes * 60_000).toISOString();
   const config_changes = Array.from({ length: 1001 }, (_, i) => ({
@@ -274,7 +257,6 @@ test("no config shows in a Client's view", async ({ page }) => {
   const email = field(page, "Own email");
   await email.getByLabel("Add an Own email").fill("owner@flyingcow.example");
   await email.getByRole("button", { name: "Add" }).click();
-  // The read, the Own email, and the Client as its own recipient (#116).
   await expect(entries(page)).toHaveCount(3);
 
   await page.getByRole("link", { name: "See its Messages" }).click();

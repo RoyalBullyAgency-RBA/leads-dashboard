@@ -1,8 +1,3 @@
-// #68: CallSling's history in the app. Calls read from CallSling's API show in a Client's view
-// beside the webhook's, found through their tracking number's company; a call both feeds hold
-// shows once, as the API has it, with the webhook's version kept; "Where this comes from" counts
-// calls per feed; and a call on an Inactive number waits in Unassigned. Screenshots go to
-// .scratch/leads-dashboard/screens/68/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,
@@ -18,8 +13,6 @@ import { leadPanel, leadRows, screenshots } from "./helpers";
 
 const shot = screenshots(68);
 
-// Anderson Plumbing's number, on a Central campaign, and a number on an Inactive campaign whose
-// company is gone.
 const ANDERSON = "42140";
 const numbers: FakeNumber[] = [
   { tracking_number_id: "70050", phone_number: "+15550100850", company_id: ANDERSON, source: null },
@@ -56,7 +49,6 @@ const reference: FakeApiRow[] = [
   }),
 ];
 
-// A row of `all-calls`, made up: no direction, company or campaign, and a Central wall time.
 function apiCall(
   id: number,
   caller: string,
@@ -83,10 +75,8 @@ const FIRST = "+15550100501";
 const SECOND = "+15550100502";
 const apiRows = [
   ...reference,
-  // FIRST called last November, before the webhook was set up, and again on Oct 15.
   apiCall(504, FIRST, "2025-11-20 09:15:00"),
   apiCall(501, FIRST, "2026-10-15 10:00:00"),
-  // The webhook said completed, 25 s; the API says Missed, 0 s (as call 43338422 did, #24).
   apiCall(502, SECOND, "2026-10-18 11:59:35"),
   apiCall(503, "+15550100503", "2026-10-16 08:00:00", {
     tracking_phone_number: "+15550100851",
@@ -122,22 +112,17 @@ test("a Client's view shows calls read from CallSling's API, back to before the 
 
   const rows = leadRows(page);
   await expect(rows).toHaveCount(2);
-  // Call 502 shows as the API has it: missed, so its caller was never reached.
   await expect(rows.nth(0)).toContainText("(555) 010-0502");
   await expect(rows.nth(0)).toContainText("Never reached");
-  // FIRST's call of last November is theirs too, read in the campaign's Central time.
   await expect(rows.nth(1)).toContainText("(555) 010-0501");
   await expect(rows.nth(1)).toContainText("Called 2 times since Nov 20");
 
-  // The thread runs oldest first (#174).
   await rows.nth(1).click();
   const calls = leadPanel(page).getByRole("listitem");
   await expect(calls).toHaveCount(2);
   await expect(calls.nth(0)).toContainText("Nov 20, 9:15 AM");
   await expect(calls.nth(1)).toContainText("Oct 15, 10:00 AM");
 
-  // Where the calls come from, on the Client's CallSling page since #174: each feed's calls, the
-  // one in both counted in each.
   await page.getByRole("navigation").getByRole("link", { name: "CallSling" }).click();
   await expect(page.getByText("1 call came in through CallSling's webhook.")).toBeVisible();
   await expect(

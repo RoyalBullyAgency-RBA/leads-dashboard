@@ -1,13 +1,11 @@
-// Health's "Check now" (#100, spec #95): the Health page's button calls this to run the checks on
-// the spot. It replaces callsling-api-check (removed with #101). Only signed-in users can call it:
-// the gateway's JWT check also passes the project's public key, so the handler checks for a real
-// user itself. No call data is kept.
+// The gateway's JWT check also passes the project's public key, so the handler checks the caller.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { callCallSling, probeRelay, readRelay } from "../_shared/callsling-api.ts";
 import { API_KEY_SECRET, SIGNATURE_KEY_SECRET, readSecret } from "../_shared/callsling-keys.ts";
 import { recordRecordingsHealth, recordingsQueue } from "../_shared/callsling-recordings-db.ts";
 import type { SyncState } from "../_shared/callsling-sync.ts";
 import { handleCheckNowRequest } from "../_shared/health-check-now.ts";
+import { whoIs } from "../_shared/staff-db.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -35,16 +33,12 @@ async function rpc(name: string, args?: Record<string, unknown>): Promise<unknow
 
 Deno.serve((request) =>
   handleCheckNowRequest(request, {
-    signedIn: async (token) => {
-      const { data } = await db.auth.getUser(token);
-      return Boolean(data.user);
-    },
+    whoIs: whoIs(db),
     connection: () => {
       const read = (name: string) => Deno.env.get(name);
       const relay = readRelay(read);
       if ("missing" in relay) return { missing: relay.missing };
       const apiKey = readSecret(read, API_KEY_SECRET);
-      // A request that hangs ends as our server not answering.
       const fetch: typeof globalThis.fetch = (url, init) =>
         globalThis.fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
       return {

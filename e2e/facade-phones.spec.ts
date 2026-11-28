@@ -1,7 +1,3 @@
-// #110: a Client's Facade phones on its config page: every number CallSling's API lists for its
-// CallSling companies, active or inactive, under campaign and company, plus any seen only in a
-// delivery so far (#55). Made-up calls and numbers. Screenshots go to
-// .scratch/leads-dashboard/screens/110/ for the ticket.
 import { expect, test, type Page } from "@playwright/test";
 import {
   CLIENT_IDS,
@@ -16,7 +12,6 @@ import { screenshots } from "./helpers";
 
 const shot = screenshots(110);
 
-// A tracking number as `tracking-numbers` lists it.
 function trackingNumber(
   id: number,
   companyId: string,
@@ -42,13 +37,10 @@ function campaign(id: string, companyId: string, name: string): FakeApiRow {
   });
 }
 
-// Flying Cow's company and campaign IDs, as `tracking-numbers` and `all-campaigns` give them.
 const [[, cowCompanyId], [WB_CAMPAIGN, wbCampaignId]] = FLYING_COW_CALLSLING;
 const COW_COMPANY_ID = String(cowCompanyId);
 const WB_CAMPAIGN_ID = String(wbCampaignId);
 
-// Flying Cow: one active number with calls, one inactive nobody has called. Art: a number on each
-// of its two campaigns. Nu Sunn: one of its own.
 const apiRows = [
   trackingNumber(70011, COW_COMPANY_ID, WB_CAMPAIGN_ID, "Active"),
   trackingNumber(70012, COW_COMPANY_ID, WB_CAMPAIGN_ID, "Inactive"),
@@ -61,7 +53,6 @@ const apiRows = [
   campaign("13082339", "43220", "Nu Sunn"),
 ];
 
-// Calls to Flying Cow's active number, and one to a number CallSling's list doesn't have yet.
 const deliveries = [
   fakeDelivery(
     "cow-1",
@@ -96,12 +87,9 @@ test("Flying Cow's Facade phones are CallSling's numbers, active and inactive, w
   await expect(phones).toContainText("Campaign WB Roofing · Company Flying Cow Roofing");
   await expect(phones.getByRole("listitem")).toHaveText([
     "+15550100911active",
-    // Inactive, and never called.
     "+15550100912inactive",
-    // Called, but not in CallSling's list yet.
     "+15550100919not in CallSling's list yet",
   ]);
-  // Nobody else's numbers.
   await expect(phones).not.toContainText("+15550100921");
   await expect(page.getByRole("region", { name: "Contacts" })).toContainText(
     "Facade phones mirror CallSling, active or inactive",
@@ -141,6 +129,5 @@ test('a Client CallSling lists no number for says "None yet", and when one appea
   await expect(facadePhone(page)).toContainText(
     "A number appears here once CallSling's daily list has it, or a call to it reaches the app.",
   );
-  // Showing them reads only what the app already has, and writes nothing.
   await expect.poll(() => backend.writes).toEqual([]);
 });

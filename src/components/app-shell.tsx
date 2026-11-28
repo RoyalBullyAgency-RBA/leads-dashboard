@@ -1,8 +1,3 @@
-// The signed-in frame: sidebar with the pages and the account, header with the Client switcher,
-// scrolling content. Layout is the accepted prototype (round 3 of variant A), with the switcher
-// and the agency view from #26's prototype: the agency view is for setup, a Client's view for
-// analysis. Both sidebars are in headed groups (#174's starting point, until its prototype pass
-// settles the look).
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import type { Session } from "@supabase/supabase-js";
 import { LogOut } from "lucide-react";
@@ -16,20 +11,17 @@ import { connectedClientIds } from "@/lib/clients";
 import { failingRows } from "@/lib/health";
 import { cn } from "@/lib/utils";
 
-// Which side of the switcher a page is on, and which of its pages.
 export type ShellView =
   { kind: "agency"; page: AgencyPage } | { kind: "client"; clientId: string; page: ClientPage };
 
-type AgencyPage = "clients" | "global" | "callsling" | "health" | "unassigned";
+type AgencyPage = "clients" | "global" | "staff" | "callsling" | "health" | "unassigned";
 export type ClientPage = "leads" | "activity" | "callsling";
 
-// The agency view's pages, in the sidebar's groups and order (#174, story 20). A new page is a new
-// entry here.
 const AGENCY_GROUPS: {
   heading: string;
   pages: {
     page: AgencyPage;
-    to: "/clients" | "/global" | "/callsling" | "/health" | "/unassigned";
+    to: "/clients" | "/global" | "/staff" | "/callsling" | "/health" | "/unassigned";
     label: string;
   }[];
 }[] = [
@@ -41,12 +33,16 @@ const AGENCY_GROUPS: {
     ],
   },
   { heading: "Connections", pages: [{ page: "callsling", to: "/callsling", label: "CallSling" }] },
-  { heading: "Settings", pages: [{ page: "global", to: "/global", label: "Global" }] },
+  {
+    heading: "Settings",
+    pages: [
+      { page: "global", to: "/global", label: "Global" },
+      { page: "staff", to: "/staff", label: "Staff" },
+    ],
+  },
   { heading: "System", pages: [{ page: "health", to: "/health", label: "Health" }] },
 ];
 
-// The count beside a page's link; `alert` highlights it when something needs doing, and `failing`
-// marks it red when something is broken.
 type NavCount = { count: number; alert?: boolean; failing?: boolean };
 
 function useAgencyCounts(): Partial<Record<AgencyPage, NavCount>> {
@@ -54,20 +50,15 @@ function useAgencyCounts(): Partial<Record<AgencyPage, NavCount>> {
   const { routing } = useRouting();
   const counts: Partial<Record<AgencyPage, NavCount>> = {};
   if (clients) counts.clients = { count: clients.length };
-  // Unassigned's count is highlighted while anything waits there, so it gets noticed (#27,
-  // story 21).
   if (routing) {
     const waiting = routing.unassigned.messages.length + routing.unassigned.unread.length;
     counts.unassigned = { count: waiting, alert: waiting > 0 };
   }
-  // Health carries a red mark only while a row has failed (#97): amber, information and "not
-  // reached" leave the menu as it is, so the mark always means "something needs you".
   const failing = useFailingCount();
   if (failing > 0) counts.health = { count: failing, failing: true };
   return counts;
 }
 
-// How many Health rows' latest result failed; 0 until Health has loaded.
 function useFailingCount(): number {
   const { data } = useHealth();
   return data ? failingRows(data).length : 0;
@@ -129,7 +120,6 @@ export function AppShell({
             <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
             <div className="text-sm text-zinc-500">{subtitle}</div>
           </div>
-          {/* The sidebar is hidden on small screens, so its links sit under the title there. */}
           <div className="mt-4 flex gap-1 overflow-x-auto md:hidden">
             <ViewLinks view={view} />
           </div>
@@ -145,13 +135,11 @@ function ViewLinks({ view }: { view: ShellView }) {
   const counts = useAgencyCounts();
   const failing = useFailingCount();
   const { data: companies } = useCallSlingCompanies();
-  // The picked Source goes along between Leads and Activity (#174, story 58).
   const { source } = useSearch({ strict: false }) as { source?: unknown };
   const keep = typeof source === "string" && source ? { source } : {};
   if (view.kind === "client") {
     const { clientId, page } = view;
     const params = { clientId };
-    // The CallSling page shows only while a CallSling company is linked to the Client (story 16).
     const connected = companies ? connectedClientIds(companies).has(clientId) : false;
     return (
       <>
@@ -185,12 +173,9 @@ function ViewLinks({ view }: { view: ShellView }) {
           </NavGroup>
         )}
         <NavGroup heading="Setup">
-          {/* The config page is the agency view's (story 18). */}
           <Link to="/clients/$clientId/config" params={params} className={sideLinkClass(false)}>
             <SideLabel label="Config" active={false} />
           </Link>
-          {/* A Client's view stays about the Client: Health shows here only while something has
-              failed, so it's seen in the view used most (#97). */}
           {failing > 0 && (
             <Link
               to="/health"
@@ -218,8 +203,6 @@ function ViewLinks({ view }: { view: ShellView }) {
   );
 }
 
-// A headed group of the sidebar. On a phone the links sit in one row under the title, so the
-// heading gives way and the group's links run on.
 function NavGroup({ heading, children }: { heading: string; children: ReactNode }) {
   return (
     <div role="group" aria-label={heading} className="flex shrink-0 gap-1 md:mb-4 md:block">
@@ -254,7 +237,7 @@ function SideLabel({
         <span
           className={cn(
             "rounded-full px-2 py-0.5 text-xs tabular-nums",
-            // A highlight stays on the open page too, so it isn't mistaken for dealt with.
+            // Stays on the open page, so it isn't mistaken for dealt with.
             count.failing
               ? "bg-red-600 font-semibold text-white"
               : count.alert

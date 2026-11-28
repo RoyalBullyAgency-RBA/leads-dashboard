@@ -14,7 +14,6 @@ import {
 const FLYING_COW = "client-flying-cow";
 const ART = "client-art";
 
-// Keyed by CallSling company ID (#67). A company's campaign is only a label.
 function company(
   companyId: string,
   clientId: string | null,
@@ -30,7 +29,12 @@ function company(
   };
 }
 
-function call(id: number, companyId: number, campaignId = companyId + 1000) {
+function call(
+  id: number,
+  companyId: number,
+  campaignId = companyId + 1000,
+  extra: Record<string, unknown> = {},
+) {
   return delivery(
     `d${id}`,
     callPayload(
@@ -38,6 +42,7 @@ function call(id: number, companyId: number, campaignId = companyId + 1000) {
         call_id: id,
         company: { company_name: `CallSling company ${companyId}`, company_id: companyId },
         campaign: { campaign_name: `CallSling campaign ${campaignId}`, campaign_id: campaignId },
+        ...extra,
       },
       1792254678 - id * 60,
     ),
@@ -58,7 +63,6 @@ describe("routeMessages", () => {
   });
 
   it("routes a call by its company, whatever its campaign", () => {
-    // API calls name no campaign, and a company's campaign can change in CallSling (#67).
     const routed = routeMessages({
       deliveries: [call(1, 20, 900), call(2, 20, 901)],
       companies: [company("20", FLYING_COW, { campaign_id: null, campaign_name: null })],
@@ -69,7 +73,6 @@ describe("routeMessages", () => {
   });
 
   it("merges two companies linked to one Client, newest first", () => {
-    // Art Electric & HVAC: two CallSling companies, seeded as one Client.
     const routed = routeMessages({
       deliveries: [call(3, 20), call(1, 30), call(2, 20)],
       companies: [company("20", ART), company("30", ART)],
@@ -150,7 +153,6 @@ describe("routeMessages", () => {
   });
 
   it("stops reporting an unknown company once it is linked, and sends its Messages to the Client", () => {
-    // Linking a company known only from a delivery adds its row (#30).
     const deliveries = [call(1, 40)];
 
     const before = routeMessages({ deliveries, companies: [] });
@@ -163,7 +165,6 @@ describe("routeMessages", () => {
   });
 });
 
-// A call to one tracking number, for the Source tests.
 function callTo(id: number, companyId: number, numberId: number, phone = `+1555019${numberId}`) {
   const campaignId = companyId + 1000;
   return delivery(
@@ -185,9 +186,29 @@ function number(id: number, source: string | null, phone = `+1555019${id}`): Cal
   return { tracking_number_id: String(id), phone_number: phone, company_id: null, source };
 }
 
+describe("Leads of a person who reaches two Clients", () => {
+  it("makes the same person reaching two Clients two Leads", () => {
+    const person = "+15550000001";
+    const fromPerson = { direction: "Incoming", caller_phone_number: person };
+    const routed = routeMessages({
+      deliveries: [call(1, 20, 1020, fromPerson), call(2, 30, 1030, fromPerson)],
+      companies: [company("20", FLYING_COW), company("30", ART)],
+    });
+    const leadsOf = (clientId: string) =>
+      clientLeads({
+        messages: routed.messagesFor(clientId),
+        sourceOf: routed.sourceOf,
+        isOurs: routed.isOurs,
+        now: new Date("2026-10-18T12:00:00Z"),
+      }).leads.map((lead) => [lead.phoneNumber, keys(lead.messages)]);
+
+    expect(leadsOf(FLYING_COW)).toEqual([[person, ["d1"]]]);
+    expect(leadsOf(ART)).toEqual([[person, ["d2"]]]);
+  });
+});
+
 describe("a Client's Sources", () => {
   it("groups its Messages by their numbers' Source labels, with counts, most first", () => {
-    // Two numbers share "Google Organic", across Art's two companies.
     const routed = routeMessages({
       deliveries: [callTo(1, 20, 501), callTo(2, 30, 502), callTo(3, 20, 503), callTo(4, 20, 501)],
       companies: [company("20", ART), company("30", ART)],
@@ -208,7 +229,6 @@ describe("a Client's Sources", () => {
     const routed = routeMessages({
       deliveries: [callTo(1, 20, 501, "+15550190001"), callTo(2, 20, 502, "+15550190002")],
       companies: [company("20", FLYING_COW)],
-      // 502 has a row whose label was cleared.
       numbers: [number(502, null, "+15550190002")],
     });
 
@@ -238,11 +258,9 @@ describe("a Client's Sources", () => {
   it("lists every tracking number seen in a delivery once, under its company, with its label", () => {
     const routed = routeMessages({
       deliveries: [
-        // The newest call to 501 gives its phone number and company.
         callTo(1, 20, 501, "+15550190009"),
         callTo(2, 30, 502),
         callTo(3, 20, 501, "+15550190001"),
-        // Company 40 isn't in the table, and isn't linked: its number is listed all the same.
         callTo(4, 40, 503),
       ],
       companies: [
@@ -297,8 +315,6 @@ describe("a Client's Sources", () => {
   });
 });
 
-// #30 and #32 discover companies and numbers from every delivery, not only from the Messages the
-// app can read (review of #27, 2026-10-18).
 describe("discovery from every delivery", () => {
   it("finds a company and a number in a delivery it can't read as a Message", () => {
     const noCallId = callPayload({
@@ -370,8 +386,7 @@ describe("discovery from every delivery", () => {
   });
 });
 
-describe("routeMessages with API calls (#68)", () => {
-  // An API call names only its tracking number; the number's company finds the Client.
+describe("routeMessages with API calls", () => {
   const apiCall = (id: number, numberId: number) =>
     apiRow(
       `a${id}`,
@@ -442,7 +457,7 @@ describe("routeMessages with API calls (#68)", () => {
     expect(routed.unknownCompanies).toEqual([]);
   });
 
-  describe("texts (#70)", () => {
+  describe("texts", () => {
     const apiText = (id: number, numberId: number, companyId = "0") =>
       apiRow(
         `t${id}`,
@@ -485,7 +500,7 @@ describe("routeMessages with API calls (#68)", () => {
   });
 });
 
-describe("our tracking numbers (#174)", () => {
+describe("our tracking numbers", () => {
   it("knows a number from the numbers table, a delivery or CallSling's list, in any spelling", () => {
     const routed = routeMessages({
       deliveries: [call(1, 20)],
@@ -503,17 +518,13 @@ describe("our tracking numbers (#174)", () => {
       ],
     });
 
-    // The delivery's tracking number, CallSling's list and the table.
     expect(routed.isOurs("+15550000002")).toBe(true);
     expect(routed.isOurs("5550000003")).toBe(true);
     expect(routed.isOurs("+1 (555) 000-0004")).toBe(true);
-    // The caller.
     expect(routed.isOurs("+15550000001")).toBe(false);
   });
 });
 
-// Review 1 of #181, F2: an outbound call may name the person as its tracking number and our number
-// as its caller. Discovery must not take the person's number for ours.
 describe("our tracking numbers on an outbound call that names the person as its tracking number", () => {
   const N = "+15550000010";
   const A = "+15550000020";

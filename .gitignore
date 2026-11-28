@@ -45,3 +45,9 @@ package-lock.json
 # Playwright
 /test-results/
 /playwright-report/
+
+# Only research is committed. The rest is client data, kept nowhere else.
+.scratch/*
+!.scratch/leads-dashboard/
+.scratch/leads-dashboard/*
+!.scratch/leads-dashboard/research/
