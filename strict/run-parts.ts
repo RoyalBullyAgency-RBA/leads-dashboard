@@ -54,9 +54,9 @@ export async function runParts(parts: Part[]): Promise<boolean> {
         `\n===== check ${label} FAILED (exit ${String(status)}, ${String(partSeconds)} s); its last lines =====`,
       );
       console.log(tail);
-      const seconds = Math.round((Date.now() - started) / 1000);
+      const failedAfter = Math.round((Date.now() - started) / 1000);
       console.log(
-        `\nCheck failed at part ${label} (${String(seconds)} s). Run it alone: ${part.run.shown}`,
+        `\nCheck failed at part ${label} (${String(failedAfter)} s). Run it alone: ${part.run.shown}`,
       );
       return false;
     }

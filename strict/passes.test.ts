@@ -131,7 +131,10 @@ function makePartsRepo() {
   const keys = async () =>
     new Map(
       await Promise.all(
-        everyPart.map(async (each) => [each.name, await partKey(each, everyPart, repo.root)]),
+        everyPart.map(async (each): Promise<[string, string]> => [
+          each.name,
+          await partKey(each, everyPart, repo.root),
+        ]),
       ),
     );
   /** The names of the parts whose keys differ from `before`. */
