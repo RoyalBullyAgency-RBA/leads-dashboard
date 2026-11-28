@@ -26,7 +26,7 @@ export type FakeClient = {
   jobs_access: "none" | "asked" | "have access";
 };
 
-export type FakeJobsCrmKey = {
+type FakeJobsCrmKey = {
   client_id: string;
   key: string;
   set_at: string;
@@ -79,7 +79,7 @@ export function fakeApiRow(
   };
 }
 
-export type FakeSync = {
+type FakeSync = {
   last_run_started_at: string | null;
   last_run_ended_at: string | null;
   last_run_outcome: "done" | "out-of-time" | "waiting" | "rate-limited" | "failed" | null;
@@ -136,7 +136,7 @@ export type FakeContact = {
   origin_date: string;
 };
 
-export type FakeConfigChange = {
+type FakeConfigChange = {
   id: number;
   client_id: string | null;
   table_name: string;
@@ -149,7 +149,7 @@ export type FakeConfigChange = {
   changed_at: string;
 };
 
-export type FakeRingTo = {
+type FakeRingTo = {
   tracking_number_id: string;
   ring_to: string | null;
 };
@@ -195,7 +195,7 @@ export type FakeGlobalSettings = {
   origin_date: string;
 };
 
-export type FakeRecipient = {
+type FakeRecipient = {
   id: string;
   client_id: string | null;
   name: string;
@@ -206,7 +206,7 @@ export type FakeRecipient = {
   created_at: string;
 };
 
-export type FakeGlobalRecipientOff = { client_id: string; recipient_id: string };
+type FakeGlobalRecipientOff = { client_id: string; recipient_id: string };
 
 export type FakeHealth = {
   system: string;
@@ -280,7 +280,7 @@ export type FakeStaff = {
   added_by: string | null;
 };
 
-export type FakeWrite = {
+type FakeWrite = {
   table: string;
   method: "POST" | "PATCH" | "DELETE";
   filters: Record<string, string>;
@@ -443,7 +443,7 @@ const SIGNED_IN_EMAIL = "stefan@example.com";
 export const SIGNED_IN_USER_ID = "00000000-0000-4000-8000-000000000001";
 
 // The database stamps with its own clock, not the browser's fixed now.
-export const E2E_CHANGED_AT = new Date("2026-11-04T18:00:00Z");
+const E2E_CHANGED_AT = new Date("2026-11-04T18:00:00Z");
 
 // The most rows the database returns for one request (Supabase's max rows).
 const MAX_ROWS = 1000;

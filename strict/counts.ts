@@ -87,7 +87,7 @@ export function lowest(a: Counts, b: Counts): Counts {
 }
 
 /** Where `counts` has more than `limits`. A file or rule that `limits` lacks allows none. */
-export function above(counts: Counts, limits: Counts): Excess[] {
+function above(counts: Counts, limits: Counts): Excess[] {
   return [...counts].flatMap(([file, rules]) =>
     [...rules]
       .map(([rule, actual]) => ({ file, rule, allowed: limits.get(file)?.get(rule) ?? 0, actual }))

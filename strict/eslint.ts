@@ -23,7 +23,7 @@ const lintMessage = z.object({
   line: z.number().optional(),
   column: z.number().optional(),
 });
-export type Message = z.infer<typeof lintMessage>;
+type Message = z.infer<typeof lintMessage>;
 
 /** The part of ESLint's JSON report that lint reads. */
 const report = z.array(
