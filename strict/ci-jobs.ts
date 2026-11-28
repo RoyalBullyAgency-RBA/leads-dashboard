@@ -23,3 +23,15 @@ export function workflowJobs(workflow: string): string[] | undefined {
   const list = /^\s+job: \[([^\]]*)\]\s*$/mu.exec(workflow)?.[1];
   return list?.split(",").map((job) => job.trim());
 }
+
+/** The jobs that declare an output of their own name, set by the step that runs after their parts. */
+export function passedOutputs(workflow: string): string[] {
+  return [...workflow.matchAll(/^\s+(\w+): \$\{\{ steps\.passed\.outputs\.(\w+) \}\}\s*$/gmu)]
+    .filter(([, output, step]) => output === step)
+    .map(([, output]) => output ?? "");
+}
+
+/** The jobs the gate needs to have said they passed, or undefined when it loops over none. */
+export function gateJobs(workflow: string): string[] | undefined {
+  return /^\s+for job in ([\w ]+); do\s*$/mu.exec(workflow)?.[1]?.trim().split(/\s+/u);
+}

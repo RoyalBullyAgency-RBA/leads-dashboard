@@ -31,6 +31,14 @@ jobs:
     # ubuntu-24.04. The PC is faster and spends none of the org's free minutes (Code/tools/ci-runner).
     runs-on: ${{ vars.CI_RUNNER || 'pc' }}
     timeout-minutes: 30
+    # Each job says it passed in an output of its own name, written only after its parts pass. The
+    # gate needs all four: a job GitHub cancels before a runner picks it up writes none, even when
+    # needs.part.result still reads success.
+    outputs:
+      strict: ${{ steps.passed.outputs.strict }}
+      tests: ${{ steps.passed.outputs.tests }}
+      build: ${{ steps.passed.outputs.build }}
+      browser: ${{ steps.passed.outputs.browser }}
     defaults:
       run:
         shell: bash
@@ -55,6 +63,8 @@ jobs:
       - run: npm run check:job -- ${{ matrix.job }}
         env:
           CHECK_FULL: 1
+      - id: passed
+        run: echo "${{ matrix.job }}=passed" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: failure() && matrix.job == 'browser'
         with:
@@ -63,7 +73,8 @@ jobs:
           retention-days: 7
 
   # The "main needs a green check" ruleset requires a check named `check`: green only when every
-  # job above is. A few seconds of work, so it takes no slot on the PC runner. Free on a public repo.
+  # job above is, and each has said it passed. A few seconds of work, so it takes no slot on the PC
+  # runner. Free on a public repo.
   check:
     needs: part
     if: always()
@@ -71,7 +82,14 @@ jobs:
     steps:
       - name: Every job of the check passed
         run: |
-          echo "The jobs: $RESULT"
+          echo "The jobs: $RESULT, and they said: $PASSED"
           test "$RESULT" = success
+          for job in strict tests build browser; do
+            if [ "$(jq -r --arg job "$job" '.[$job] // ""' <<<"$PASSED")" != passed ]; then
+              echo "The $job job didn't say it passed."
+              exit 1
+            fi
+          done
         env:
           RESULT: ${{ needs.part.result }}
+          PASSED: ${{ toJSON(needs.part.outputs) }}
