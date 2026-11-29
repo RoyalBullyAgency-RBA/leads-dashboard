@@ -1,15 +1,4 @@
 {
-  "scripts/check-migrations.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 31
-    },
-    "@typescript-eslint/strict-boolean-expressions": {
-      "count": 15
-    }
-  },
   "src/components/app-shell.tsx": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
