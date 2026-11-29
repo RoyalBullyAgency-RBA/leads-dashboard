@@ -1,11 +1,9 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { functionError } from "@/lib/callsling";
+import { oneOf, oneOrNullOf } from "@/lib/one-of";
 
-// The generated Database types aren't kept in step with the migrations.
-const db = () => supabase as unknown as SupabaseClient;
-
-export type HealthStatus = "ok" | "failed" | "warn" | "info" | "not-reached";
+const HEALTH_STATUSES = ["ok", "failed", "warn", "info", "not-reached"] as const;
+export type HealthStatus = (typeof HEALTH_STATUSES)[number];
 
 export type HealthRow = {
   system: string;
@@ -101,29 +99,33 @@ export function failingRows(rows: HealthRow[]): HealthRow[] {
 }
 
 export async function healthRows(): Promise<HealthRow[]> {
-  const { data, error } = await db()
+  const { data, error } = await supabase
     .from("health")
     .select("system, key, status, checked_at, failing_since, message, retry_at");
   if (error) throw error;
-  return (data as HealthRow[] | null) ?? [];
+  return data.map((row) => ({ ...row, status: oneOf(HEALTH_STATUSES, row.status) }));
 }
 
 export async function healthChanges(
   limit: number,
 ): Promise<{ changes: HealthChange[]; more: boolean }> {
-  const { data, error } = await db()
+  const { data, error } = await supabase
     .from("health_changes")
     .select("id, system, key, from_status, to_status, changed_at, message")
     .order("changed_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(limit + 1);
   if (error) throw error;
-  const changes = (data as HealthChange[] | null) ?? [];
+  const changes = data.map((change) => ({
+    ...change,
+    from_status: oneOrNullOf(HEALTH_STATUSES, change.from_status),
+    to_status: oneOf(HEALTH_STATUSES, change.to_status),
+  }));
   return { changes: changes.slice(0, limit), more: changes.length > limit };
 }
 
 export async function checkNow(): Promise<string> {
-  const { data, error } = await db().functions.invoke<{ message: string }>("health-check-now", {
+  const { data, error } = await supabase.functions.invoke<{ message: string }>("health-check-now", {
     method: "POST",
   });
   if (error !== null) throw await functionError("health-check-now", error);

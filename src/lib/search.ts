@@ -7,9 +7,11 @@ export function searchText(value: unknown): string | undefined {
 
 export function withoutDefaults<T extends object>(search: {
   [K in keyof T]?: T[K] | undefined;
-}): T {
-  const next = Object.fromEntries(
-    Object.entries(search).filter(([, value]) => value !== undefined),
-  );
-  return next as T;
+}): Partial<T> {
+  const next: Partial<T> = {};
+  for (const key in search) {
+    const value = search[key];
+    if (value !== undefined) next[key] = value;
+  }
+  return next;
 }

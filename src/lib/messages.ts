@@ -451,15 +451,8 @@ function campaignsOf(apiRows: StoredApiRow[]): Campaigns {
 export function wallTimeIn(wall: string, zone: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/.exec(wall.trim());
   if (!m) return null;
-  const [y, mo, d, h, mi, s] = m.slice(1).map(Number) as [
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-  ];
-  const asUtc = Date.UTC(y, mo - 1, d, h, mi, s);
+  const part = (group: number) => Number(m[group]);
+  const asUtc = Date.UTC(part(1), part(2) - 1, part(3), part(4), part(5), part(6));
   // The zone's offset at a first guess, then at the corrected moment, which settles a time near a
   // daylight-saving change.
   let at = asUtc;

@@ -1,24 +1,29 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { readAll } from "@/lib/read-all";
 import type { StoredApiRow } from "@/lib/callsling";
 import type { CallSlingCompany, CallSlingNumber } from "@/lib/clients";
 import { trackingNumbersOf } from "@/lib/messages";
+import { oneOf, oneOrNullOf } from "@/lib/one-of";
 import type { SeenNumber } from "@/lib/routing";
 
-// The generated Database types aren't kept in step with the migrations.
-const db = () => supabase as unknown as SupabaseClient;
-
 type ContactKind = "facade_email" | "own_email" | "facade_phone" | "own_phone";
+
+const CONTACT_ROW_KINDS = [
+  "facade_email",
+  "own_email",
+  "own_phone",
+] as const satisfies ContactKind[];
+const CONTACT_STATUSES = ["confirmed", "unconfirmed"] as const;
+const CONTACT_ORIGINS = ["server read", "app"] as const;
 
 export type ContactRow = {
   id: string;
   client_id: string;
-  kind: Exclude<ContactKind, "facade_phone">;
+  kind: (typeof CONTACT_ROW_KINDS)[number];
   value: string;
   forwards_to: string[];
-  status: "confirmed" | "unconfirmed";
-  origin: "server read" | "app";
+  status: (typeof CONTACT_STATUSES)[number];
+  origin: (typeof CONTACT_ORIGINS)[number];
   origin_date: string;
 };
 
@@ -68,9 +73,11 @@ export type ContactField = {
 
 export type AsOf = { date: string; label: string };
 
+const GLOBAL_ORIGINS = ["server read"] as const;
+
 export type GlobalRow = {
   forward_to: string[];
-  origin: "server read";
+  origin: (typeof GLOBAL_ORIGINS)[number];
   origin_date: string;
 };
 
@@ -313,8 +320,10 @@ export function ringToProblem(value: string): string | null {
     : null;
 }
 
-export type DomainRole = "client_site" | "facade_domain" | "both";
-export type DomainParty = "royal_bully" | "client" | "other";
+const DOMAIN_ROLE_VALUES = ["client_site", "facade_domain", "both"] as const;
+export type DomainRole = (typeof DOMAIN_ROLE_VALUES)[number];
+const DOMAIN_PARTY_VALUES = ["royal_bully", "client", "other"] as const;
+export type DomainParty = (typeof DOMAIN_PARTY_VALUES)[number];
 
 export type DomainRow = {
   id: string;
@@ -454,13 +463,15 @@ export function isEmailAddress(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
+const CONFIG_CHANGE_VALUES = ["added", "changed", "removed", "server read"] as const;
+
 export type ConfigChangeRow = {
   id: number;
   client_id: string | null;
   table_name: string;
   row_id: string | null;
   field: string | null;
-  change: "added" | "changed" | "removed" | "server read";
+  change: (typeof CONFIG_CHANGE_VALUES)[number];
   before: string | null;
   after: string | null;
   changed_by: string | null;
@@ -534,23 +545,31 @@ function changeText({ table_name, field, change, before, after }: ConfigChangeRo
   return `${label} changed from ${before} to ${after}`;
 }
 
-export function listClientContacts(): Promise<ContactRow[]> {
-  return readAll<ContactRow>(
-    "client_contacts",
-    "id, client_id, kind, value, forwards_to, status, origin, origin_date",
+export async function listClientContacts(): Promise<ContactRow[]> {
+  const rows = await readAll(
+    () =>
+      supabase
+        .from("client_contacts")
+        .select("id, client_id, kind, value, forwards_to, status, origin, origin_date"),
     "id",
   );
+  return rows.map((row) => ({
+    ...row,
+    kind: oneOf(CONTACT_ROW_KINDS, row.kind),
+    status: oneOf(CONTACT_STATUSES, row.status),
+    origin: oneOf(CONTACT_ORIGINS, row.origin),
+  }));
 }
 
 export async function addOwnContact(input: { clientId: string; kind: OwnKind; value: string }) {
-  const { error } = await db()
+  const { error } = await supabase
     .from("client_contacts")
     .insert({ client_id: input.clientId, kind: input.kind, value: input.value.trim() });
   if (error) throw error;
 }
 
 export async function changeOwnContact(input: { id: string; value: string }) {
-  const { error } = await db()
+  const { error } = await supabase
     .from("client_contacts")
     .update({ value: input.value.trim() })
     .eq("id", input.id);
@@ -558,7 +577,7 @@ export async function changeOwnContact(input: { id: string; value: string }) {
 }
 
 export async function removeOwnContact(id: string) {
-  const { error } = await db().from("client_contacts").delete().eq("id", id);
+  const { error } = await supabase.from("client_contacts").delete().eq("id", id);
   if (error) throw error;
 }
 
@@ -566,7 +585,7 @@ export async function listClientDomains(): Promise<DomainRow[]> {
   const page = 1000;
   const all: DomainRow[] = [];
   for (let after: string | null = null; ;) {
-    let query = db()
+    let query = supabase
       .from("client_domains")
       .select(
         "id, client_id, name, role, owner, owner_company, dns_control, dns_company, mail_host, mail_company",
@@ -576,8 +595,16 @@ export async function listClientDomains(): Promise<DomainRow[]> {
     if (after !== null) query = query.gt("id", after);
     const { data, error } = await query;
     if (error) throw error;
-    const rows = (data as DomainRow[] | null) ?? [];
-    all.push(...rows);
+    const rows = data;
+    for (const row of rows) {
+      all.push({
+        ...row,
+        role: oneOf(DOMAIN_ROLE_VALUES, row.role),
+        owner: oneOrNullOf(DOMAIN_PARTY_VALUES, row.owner),
+        dns_control: oneOrNullOf(DOMAIN_PARTY_VALUES, row.dns_control),
+        mail_host: oneOrNullOf(DOMAIN_PARTY_VALUES, row.mail_host),
+      });
+    }
     const last = rows.at(-1);
     if (rows.length < page || last === undefined) return all;
     after = last.id;
@@ -594,14 +621,14 @@ function domainColumns(input: DomainInput): DomainInput {
 }
 
 export async function addDomain(input: { clientId: string; domain: DomainInput }) {
-  const { error } = await db()
+  const { error } = await supabase
     .from("client_domains")
     .insert({ client_id: input.clientId, ...domainColumns(input.domain) });
   if (error) throw error;
 }
 
 export async function changeDomain(input: { id: string; domain: DomainInput }) {
-  const { error } = await db()
+  const { error } = await supabase
     .from("client_domains")
     .update(domainColumns(input.domain))
     .eq("id", input.id);
@@ -609,7 +636,7 @@ export async function changeDomain(input: { id: string; domain: DomainInput }) {
 }
 
 export async function removeDomain(id: string) {
-  const { error } = await db().from("client_domains").delete().eq("id", id);
+  const { error } = await supabase.from("client_domains").delete().eq("id", id);
   if (error) throw error;
 }
 
@@ -618,7 +645,7 @@ export async function listConfigChanges(clientId: string | null): Promise<Config
   const page = 1000;
   const all = new Map<number, ConfigChangeRow>();
   for (let from = 0; ; from += page) {
-    const read = db()
+    const read = supabase
       .from("config_changes")
       .select(
         "id, client_id, table_name, row_id, field, change, before, after, changed_by, changed_at",
@@ -630,23 +657,36 @@ export async function listConfigChanges(clientId: string | null): Promise<Config
       .order("id", { ascending: false })
       .range(from, from + page - 1);
     if (error) throw error;
-    const rows = (data as ConfigChangeRow[] | null) ?? [];
-    for (const row of rows) all.set(row.id, row);
-    if (rows.length < page) return [...all.values()];
+    for (const row of data) {
+      all.set(row.id, { ...row, change: oneOf(CONFIG_CHANGE_VALUES, row.change) });
+    }
+    if (data.length < page) return [...all.values()];
   }
 }
 
-export function listRingTos(): Promise<RingToRow[]> {
-  return readAll<RingToRow>(
-    "facade_phone_ring_tos_by_client",
-    "tracking_number_id, client_id, phone_number, ring_to",
+// The view joins on the numbers and keeps only those linked to a Client, so none of its columns
+// but the ring-to is null, though the generated types say any may be.
+export async function listRingTos(): Promise<RingToRow[]> {
+  const rows = await readAll(
+    () =>
+      supabase
+        .from("facade_phone_ring_tos_by_client")
+        .select("tracking_number_id, client_id, phone_number, ring_to"),
     "tracking_number_id",
   );
+  return rows.map(({ tracking_number_id, client_id, phone_number, ring_to }) => {
+    if (tracking_number_id === null || client_id === null || phone_number === null) {
+      throw new Error(
+        `A ring-to row is missing its number or Client: ${String(tracking_number_id)}`,
+      );
+    }
+    return { tracking_number_id, client_id, phone_number, ring_to };
+  });
 }
 
 export async function setRingTo(input: { trackingNumberId: string; ringTo: string }) {
   const ringTo = input.ringTo.trim();
-  const { error } = await db()
+  const { error } = await supabase
     .from("facade_phone_ring_tos")
     .upsert(
       { tracking_number_id: input.trackingNumberId, ring_to: ringTo === "" ? null : ringTo },
@@ -656,9 +696,10 @@ export async function setRingTo(input: { trackingNumberId: string; ringTo: strin
 }
 
 export async function getGlobalSettings(): Promise<GlobalRow | null> {
-  const { data, error } = await db()
+  const { data, error } = await supabase
     .from("global_settings")
     .select("forward_to, origin, origin_date");
   if (error) throw error;
-  return (data as GlobalRow[] | null)?.[0] ?? null;
+  const row = data[0];
+  return row === undefined ? null : { ...row, origin: oneOf(GLOBAL_ORIGINS, row.origin) };
 }

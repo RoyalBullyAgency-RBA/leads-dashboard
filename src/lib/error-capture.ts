@@ -36,7 +36,8 @@ export function describeError(error: unknown): string {
 }
 
 function describeStatus(error: Error): string {
-  const { status, statusCode } = error as { status?: unknown; statusCode?: unknown };
+  const status = "status" in error ? error.status : undefined;
+  const statusCode = "statusCode" in error ? error.statusCode : undefined;
   const value = status ?? statusCode;
   return typeof value === "number" ? ` (status ${String(value)})` : "";
 }
@@ -67,10 +68,10 @@ console.error = (...args: unknown[]) => {
 
 if (typeof globalThis.addEventListener === "function") {
   globalThis.addEventListener("error", (event) => {
-    record((event as ErrorEvent).error ?? event);
+    record(event.error ?? event);
   });
   globalThis.addEventListener("unhandledrejection", (event) => {
-    record((event as PromiseRejectionEvent).reason);
+    record(event.reason);
   });
 }
 

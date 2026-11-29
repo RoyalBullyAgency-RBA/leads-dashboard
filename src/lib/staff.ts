@@ -1,8 +1,5 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { functionError } from "@/lib/callsling";
-
-const db = () => supabase as unknown as SupabaseClient;
 
 export type StaffMember = {
   user_id: string;
@@ -12,9 +9,9 @@ export type StaffMember = {
 };
 
 async function isStaff(): Promise<boolean> {
-  const { data, error } = await db().rpc("is_staff");
+  const { data, error } = await supabase.rpc("is_staff");
   if (error) throw error;
-  return data === true;
+  return data;
 }
 
 // Asked once per account, not on every page change; the database checks every request anyway.
@@ -30,17 +27,21 @@ export function forgetStaffCheck(): void {
 }
 
 export async function listStaff(): Promise<StaffMember[]> {
-  const { data, error } = await db()
+  const { data, error } = await supabase
     .from("staff")
     .select("user_id, email, added_at, added_by")
     .order("email");
   if (error) throw error;
-  return (data as StaffMember[] | null) ?? [];
+  return data;
 }
 
 // The database refuses removing yourself by removing nothing, so nothing removed is an error.
 export async function removeStaff(userId: string): Promise<void> {
-  const { data, error } = await db().from("staff").delete().eq("user_id", userId).select("user_id");
+  const { data, error } = await supabase
+    .from("staff")
+    .delete()
+    .eq("user_id", userId)
+    .select("user_id");
   if (error) throw error;
   if (data.length === 0) throw new Error("Nobody was removed. You can't remove yourself.");
 }
@@ -48,10 +49,13 @@ export async function removeStaff(userId: string): Promise<void> {
 export type StaffAddOutcome = "added" | "already" | "created" | "invited" | "reinvited";
 
 export async function addStaff(email: string, password: string): Promise<StaffAddOutcome> {
-  const { data, error } = await db().functions.invoke<{ outcome: StaffAddOutcome }>("staff-add", {
-    method: "POST",
-    body: password === "" ? { email } : { email, password },
-  });
+  const { data, error } = await supabase.functions.invoke<{ outcome: StaffAddOutcome }>(
+    "staff-add",
+    {
+      method: "POST",
+      body: password === "" ? { email } : { email, password },
+    },
+  );
   if (error !== null) throw await functionError("staff-add", error);
   const outcome = data?.outcome ?? "";
   if (outcome === "") throw new Error("The staff-add function answered with nothing");

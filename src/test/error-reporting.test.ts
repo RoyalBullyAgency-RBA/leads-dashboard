@@ -70,6 +70,12 @@ describe("describeError", () => {
     expect(described).toContain("caused by: Error: connection refused");
   });
 
+  it("reads the status from statusCode where the error has no status", () => {
+    const error = Object.assign(new Error("Not found"), { statusCode: 404 });
+
+    expect(describeError(error)).toContain(" (status 404)");
+  });
+
   it("writes out what isn't an Error, as JSON where it can", () => {
     expect(describeError({ code: "42501" })).toBe('{"code":"42501"}');
     expect(describeError("A plain string")).toBe("A plain string");

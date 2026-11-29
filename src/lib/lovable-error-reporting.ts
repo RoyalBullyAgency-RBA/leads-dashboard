@@ -47,7 +47,8 @@ function describeThrown(error: unknown): string {
   }
   if (error instanceof Error) return error.message;
   if (typeof error === "string") return error;
-  const { message } = (error ?? {}) as { message?: unknown };
+  const message =
+    typeof error === "object" && error !== null && "message" in error ? error.message : undefined;
   if (typeof message === "string" && message.length > 0) return message;
   try {
     return stringify(error)?.slice(0, MAX_SERIALIZED_LENGTH) ?? String(error);

@@ -22,8 +22,8 @@ export function useSession(initial: Session | null): Session | null {
 }
 
 export function displayName(session: Session): string {
-  const meta = session.user.user_metadata as { full_name?: unknown };
-  const fullName = typeof meta.full_name === "string" ? meta.full_name.trim() : "";
+  const metaName: unknown = session.user.user_metadata["full_name"];
+  const fullName = typeof metaName === "string" ? metaName.trim() : "";
   if (fullName !== "") return fullName;
   const local = (session.user.email ?? "").split("@")[0] ?? "";
   return local !== "" ? local.charAt(0).toUpperCase() + local.slice(1) : "Signed in";

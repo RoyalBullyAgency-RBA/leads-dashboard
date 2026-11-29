@@ -3,12 +3,14 @@ import { phoneMatchDigits } from "./phone-match.ts";
 
 const HOUSECALL_PRO = "Housecall Pro";
 
+export const JOB_SOURCES = ["API", "file"] as const;
+
 export type StoredJob = {
   id: string;
   client_id: string;
   jobs_crm: string;
   crm_job_id: string;
-  source: "API" | "file";
+  source: (typeof JOB_SOURCES)[number];
   source_name: string;
   read_at: string;
   stored_at: string;
@@ -170,9 +172,8 @@ function addressLine(address: Record<string, unknown>): string | null {
 }
 
 function record(value: unknown): Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value));
 }
 
 function text(value: unknown): string | null {

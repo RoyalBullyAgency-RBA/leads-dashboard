@@ -1,31 +1,31 @@
 // The database answers at most 1000 rows a request. Paged by key, not offset: a row removed
 // mid-read would make an offset skip one.
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { supabase } from "@/integrations/supabase/client";
+import type { PostgrestError } from "@supabase/supabase-js";
 
 const PAGE = 1000;
 
-export async function readAll<T>(
-  table: string,
-  columns: string,
-  key: keyof T & string,
-  where: Partial<Record<keyof T & string, string>> = {},
-) {
-  const all: T[] = [];
-  for (let after: unknown = null; ;) {
-    let query = (supabase as unknown as SupabaseClient)
-      .from(table)
-      .select(columns)
-      .order(key)
-      .limit(PAGE);
-    for (const [column, value] of Object.entries(where)) query = query.eq(column, value as string);
-    if (after !== null) query = query.gt(key, after);
-    const { data, error } = await query;
+// What readAll needs of a supabase-js query, which types each row from the table and the columns
+// it selects.
+type PageQuery<Row> = PromiseLike<{ data: Row[] | null; error: PostgrestError | null }> & {
+  order: (column: string) => PageQuery<Row>;
+  limit: (count: number) => PageQuery<Row>;
+  gt: (column: string, value: unknown) => PageQuery<Row>;
+};
+
+export async function readAll<Row extends object>(
+  query: () => PageQuery<Row>,
+  key: keyof Row & string,
+): Promise<Row[]> {
+  const all: Row[] = [];
+  for (let after: Row[keyof Row] | undefined; ;) {
+    let page = query().order(key).limit(PAGE);
+    if (after !== undefined) page = page.gt(key, after);
+    const { data, error } = await page;
     if (error) throw error;
-    const rows = (data as T[] | null) ?? [];
+    const rows = data ?? [];
     all.push(...rows);
     const last = rows.at(-1);
-    if (rows.length < PAGE || last === undefined || last === null) return all;
+    if (rows.length < PAGE || last === undefined) return all;
     after = last[key];
   }
 }

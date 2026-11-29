@@ -1,16 +1,15 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { CHANNELS, type Channel } from "@/lib/channels";
 import { digits, isEmailAddress } from "@/lib/contacts";
+import { oneOf } from "@/lib/one-of";
 
-// The generated Database types aren't kept in step with the migrations.
-const db = () => supabase as unknown as SupabaseClient;
+const HOWS = ["email", "text"] as const;
 
 export type RecipientRow = {
   id: string;
   client_id: string | null;
   name: string;
-  how: "email" | "text";
+  how: (typeof HOWS)[number];
   address: string;
   channels: Channel[];
   switched_on: boolean;
@@ -78,11 +77,15 @@ export function recipientProblem({ name, how, address, channels }: RecipientInpu
 }
 
 export async function listRecipients(): Promise<RecipientRow[]> {
-  const { data, error } = await db()
+  const { data, error } = await supabase
     .from("recipients")
     .select("id, client_id, name, how, address, channels, switched_on, created_at");
   if (error) throw error;
-  return (data as RecipientRow[] | null) ?? [];
+  return data.map((row) => ({
+    ...row,
+    how: oneOf(HOWS, row.how),
+    channels: row.channels.map((channel) => oneOf(CHANNELS, channel)),
+  }));
 }
 
 // Only the columns the browser may write, so a form started from a whole row sends no others.
@@ -95,32 +98,32 @@ export async function addRecipient({
   ...input
 }: RecipientInput & { clientId: string | null }) {
   const row = clientId === null ? saved(input) : { client_id: clientId, ...saved(input) };
-  const { error } = await db().from("recipients").insert(row);
+  const { error } = await supabase.from("recipients").insert(row);
   if (error) throw error;
 }
 
 export async function changeRecipient({ id, ...input }: RecipientInput & { id: string }) {
-  const { error } = await db().from("recipients").update(saved(input)).eq("id", id);
+  const { error } = await supabase.from("recipients").update(saved(input)).eq("id", id);
   if (error) throw error;
 }
 
 export async function switchRecipient({ id, on }: { id: string; on: boolean }) {
-  const { error } = await db().from("recipients").update({ switched_on: on }).eq("id", id);
+  const { error } = await supabase.from("recipients").update({ switched_on: on }).eq("id", id);
   if (error) throw error;
 }
 
 // The database refuses to remove a Global one.
 export async function removeRecipient(id: string) {
-  const { error } = await db().from("recipients").delete().eq("id", id);
+  const { error } = await supabase.from("recipients").delete().eq("id", id);
   if (error) throw error;
 }
 
 export async function listGlobalRecipientsOff(): Promise<GlobalRecipientOffRow[]> {
-  const { data, error } = await db()
+  const { data, error } = await supabase
     .from("global_recipients_off")
     .select("client_id, recipient_id");
   if (error) throw error;
-  return (data as GlobalRecipientOffRow[] | null) ?? [];
+  return data;
 }
 
 export async function switchGlobalRecipientForClient({
@@ -132,7 +135,7 @@ export async function switchGlobalRecipientForClient({
   recipientId: string;
   off: boolean;
 }) {
-  const table = db().from("global_recipients_off");
+  const table = supabase.from("global_recipients_off");
   const { error } = await (off
     ? table.insert({ client_id: clientId, recipient_id: recipientId })
     : table.delete().eq("client_id", clientId).eq("recipient_id", recipientId));
