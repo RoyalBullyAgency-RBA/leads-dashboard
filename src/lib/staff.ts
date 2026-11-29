@@ -17,6 +17,18 @@ export async function isStaff(): Promise<boolean> {
   return data === true;
 }
 
+// Asked once per account, not on every page change; the database checks every request anyway.
+let known: { userId: string; staff: boolean } | null = null;
+
+export async function staffCheck(userId: string): Promise<boolean> {
+  if (known?.userId !== userId) known = { userId, staff: await isStaff() };
+  return known.staff;
+}
+
+export function forgetStaffCheck(): void {
+  known = null;
+}
+
 export async function listStaff(): Promise<StaffMember[]> {
   const { data, error } = await db()
     .from("staff")

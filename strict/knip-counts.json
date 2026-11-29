@@ -75,9 +75,6 @@
     }
   },
   "src/components/ui/button.tsx": {
-    "exports": {
-      "count": 1
-    },
     "types": {
       "count": 1
     }
@@ -94,7 +91,7 @@
   },
   "src/components/message-list.tsx": {
     "exports": {
-      "count": 2
+      "count": 1
     }
   },
   "src/components/client-leads.tsx": {

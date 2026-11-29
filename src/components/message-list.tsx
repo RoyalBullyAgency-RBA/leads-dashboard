@@ -353,7 +353,7 @@ export function VersionList({ message }: { message: Message }) {
   );
 }
 
-export function versionLabel(version: Version): string {
+function versionLabel(version: Version): string {
   const how = version.feed === "webhook" ? "received" : "read";
   return `${FEED_LABEL[version.feed]} · ${how} ${formatCentral(version.at)}`;
 }

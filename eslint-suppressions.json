@@ -25,11 +25,6 @@
       "count": 2
     }
   },
-  "src/components/message-list.tsx": {
-    "react-refresh/only-export-components": {
-      "count": 1
-    }
-  },
   "src/components/own-contacts.tsx": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
@@ -37,11 +32,6 @@
   },
   "src/components/recipients.tsx": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "src/components/ui/button.tsx": {
-    "react-refresh/only-export-components": {
       "count": 1
     }
   },
@@ -147,71 +137,6 @@
       "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
-    }
-  },
-  "src/routes/__root.tsx": {
-    "react-refresh/only-export-components": {
-      "count": 4
-    }
-  },
-  "src/routes/_authed.tsx": {
-    "react-refresh/only-export-components": {
-      "count": 2
-    }
-  },
-  "src/routes/_authed/callsling.tsx": {
-    "react-refresh/only-export-components": {
-      "count": 5
-    }
-  },
-  "src/routes/_authed/clients/$clientId/activity.tsx": {
-    "react-refresh/only-export-components": {
-      "count": 1
-    }
-  },
-  "src/routes/_authed/clients/$clientId/callsling.tsx": {
-    "react-refresh/only-export-components": {
-      "count": 1
-    }
-  },
-  "src/routes/_authed/clients/$clientId/config.tsx": {
-    "react-refresh/only-export-components": {
-      "count": 13
-    }
-  },
-  "src/routes/_authed/clients/$clientId/index.tsx": {
-    "react-refresh/only-export-components": {
-      "count": 1
-    }
-  },
-  "src/routes/_authed/clients/index.tsx": {
-    "react-refresh/only-export-components": {
-      "count": 3
-    }
-  },
-  "src/routes/_authed/global.tsx": {
-    "react-refresh/only-export-components": {
-      "count": 2
-    }
-  },
-  "src/routes/_authed/health.tsx": {
-    "react-refresh/only-export-components": {
-      "count": 7
-    }
-  },
-  "src/routes/_authed/staff.tsx": {
-    "react-refresh/only-export-components": {
-      "count": 5
-    }
-  },
-  "src/routes/_authed/unassigned.tsx": {
-    "react-refresh/only-export-components": {
-      "count": 2
-    }
-  },
-  "src/routes/index.tsx": {
-    "react-refresh/only-export-components": {
       "count": 2
     }
   },
