@@ -276,6 +276,22 @@ describe("check-migrations", () => {
     expect(code).toBe(1);
   }, 60_000);
 
+  // A row's schema that names fewer columns than the query returns would hide the new one.
+  it("fails when a function returns a column the check doesn't read", async () => {
+    const { code, output } = await check(`
+      drop function public.add_staff(text, text);
+      create function public.add_staff(person_email text, added_by text)
+      returns table (staff_user uuid, added boolean, confirmed boolean, note text)
+      language sql volatile security definer set search_path = '' as $$
+        select u.id, true, u.email_confirmed_at is not null, 'extra' from auth.users u
+          where lower(u.email) = lower(btrim(person_email)) $$;`);
+
+    expect(output).toContain(
+      "returned columns (added, confirmed, note, staff_user), its schema read (added, confirmed, staff_user)",
+    );
+    expect(code).toBe(1);
+  }, 60_000);
+
   it("fails when the staff check lets anyone through", async () => {
     const { code, output } = await check(`
       create or replace function public.is_staff() returns boolean

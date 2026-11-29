@@ -13,9 +13,23 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 
 const db = new PGlite();
 
-/** A query's rows, each parsed by `row`: PGlite hands every row back untyped. */
-const rowsOf = <Row extends z.ZodTypeAny>(row: Row, result: Results<unknown>): z.output<Row>[] =>
-  z.array(row).parse(result.rows);
+const columnsOf = (value: unknown) =>
+  typeof value === "object" && value !== null ? Object.keys(value).sort().join(", ") : "";
+/**
+ * A query's rows, each parsed by `row`: PGlite hands every row back untyped. Every column a row
+ * comes back with must come out of the parse, so a schema can't hide a column a migration added:
+ * name every column, or use `.passthrough()`.
+ */
+const rowsOf = <Row extends z.ZodTypeAny>(row: Row, result: Results<unknown>): z.output<Row>[] => {
+  const rows = z.array(row).parse(result.rows);
+  rows.forEach((parsed: unknown, index) => {
+    const before = columnsOf(result.rows[index]);
+    const after = columnsOf(parsed);
+    if (before !== after)
+      throw new Error(`a query returned columns (${before}), its schema read (${after})`);
+  });
+  return rows;
+};
 /** A query's first row, parsed by `row`, for a query that always returns one, such as a count. */
 const firstOf = <Row extends z.ZodTypeAny>(row: Row, result: Results<unknown>): z.output<Row> => {
   const [first] = rowsOf(row, result);
@@ -516,9 +530,9 @@ if (failures.length === 0) {
     if (got !== want) fail(`the recordings queue holds ${got}, not ${want}`);
 
     const claim = async () =>
-      (await select(callId, `select * from public.claim_callsling_recording(300)`)).map(
-        (r) => r.call_id,
-      );
+      (
+        await select(callId.passthrough(), `select * from public.claim_callsling_recording(300)`)
+      ).map((r) => r.call_id);
     const first = await claim();
     if (!first.includes("880001")) fail(`a queued recording wasn't handed out: ${String(first)}`);
     if ((await claim()).includes("880001")) fail("a recording was handed to two runs at once");
@@ -529,9 +543,12 @@ if (failures.length === 0) {
     if ((await claim()).includes("880001"))
       fail("a recording that just failed was handed out again at once");
     const claimNow = async () =>
-      (await select(callId, `select * from public.claim_callsling_recording(300, true)`)).map(
-        (r) => r.call_id,
-      );
+      (
+        await select(
+          callId.passthrough(),
+          `select * from public.claim_callsling_recording(300, true)`,
+        )
+      ).map((r) => r.call_id);
     const handedNow: string[] = [];
     for (let got = await claimNow(); got.length > 0; got = await claimNow()) handedNow.push(...got);
     if (!handedNow.includes("880001"))
@@ -907,7 +924,10 @@ if (failures.length === 0) {
       `update public.callsling_recordings set last_tried_at = null, claimed_until = null
        where call_id = '970009'`,
     );
-    const handed = await select(callId, `select * from public.claim_callsling_recording(300)`);
+    const handed = await select(
+      callId.passthrough(),
+      `select * from public.claim_callsling_recording(300)`,
+    );
     if (handed.some((r) => r.call_id === "970009")) fail("a gone recording was handed out again");
     const handedToCheck = await select(
       callId,
