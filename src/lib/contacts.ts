@@ -81,8 +81,8 @@ export type GlobalSettings = {
   spamCheck: "not yet";
 };
 
-export function readFrom(asOf: AsOf | null): string {
-  return asOf ? `Read from our servers on ${asOf.label}.` : "None yet.";
+export function readFrom(read: AsOf | null): string {
+  return read ? `Read from our servers on ${read.label}.` : "None yet.";
 }
 
 export type ClientContactView = {
@@ -140,7 +140,7 @@ export function clientContacts({
         ringTos.filter((r) => r.client_id === clientId).map((r) => [r.tracking_number_id, r]),
       );
       const contacts = facadePhones(linked, apiRows, numbers, seenNumbers).map((c) => {
-        const row = ringToOf.get(c.callsling!.trackingNumberId);
+        const row = ringToOf.get(c.callsling.trackingNumberId);
         if (!row) return c;
         return { ...c, ringTo: { value: row.ring_to, check: ringToCheck(row.ring_to, ownPhones) } };
       });
@@ -176,12 +176,13 @@ export function clientContacts({
         editable: OWN_KINDS.includes(field.kind),
         origin,
         empty: field.kind === "facade_phone" && linked.size === 0 ? "No CallSling" : "None yet",
-        contacts: contacts.sort(
-          (a, b) =>
-            byName(a.callsling?.campaign, b.callsling?.campaign) ||
-            byName(a.callsling?.company, b.callsling?.company) ||
-            a.value.localeCompare(b.value),
-        ),
+        contacts: contacts.sort((a, b) => {
+          const byCampaign = byName(a.callsling?.campaign, b.callsling?.campaign);
+          if (byCampaign !== 0) return byCampaign;
+          const byCompany = byName(a.callsling?.company, b.callsling?.company);
+          if (byCompany !== 0) return byCompany;
+          return a.value.localeCompare(b.value);
+        }),
       };
     }),
     fromGlobal: globalSettings(global),
@@ -189,8 +190,11 @@ export function clientContacts({
 }
 
 function byName(a: Named | null | undefined, b: Named | null | undefined): number {
-  return (a?.name ?? "").localeCompare(b?.name ?? "") || (a?.id ?? "").localeCompare(b?.id ?? "");
+  const byNamed = (a?.name ?? "").localeCompare(b?.name ?? "");
+  return byNamed !== 0 ? byNamed : (a?.id ?? "").localeCompare(b?.id ?? "");
 }
+
+type FacadePhone = Contact & { callsling: CallSlingPlace };
 
 // A number's company is the numbers table's, else the one CallSling lists, as routing follows it.
 function facadePhones(
@@ -198,12 +202,12 @@ function facadePhones(
   apiRows: StoredApiRow[],
   numbers: CallSlingNumber[],
   seenNumbers: SeenNumber[],
-): Contact[] {
+): FacadePhone[] {
   const companyOfNumber = new Map(numbers.map((n) => [n.tracking_number_id, n.company_id]));
   const listed = trackingNumbersOf(apiRows);
-  const fromApi = listed.flatMap((n): Contact[] => {
+  const fromApi = listed.flatMap((n): FacadePhone[] => {
     const companyId = companyOfNumber.get(n.trackingNumberId) ?? n.companyId;
-    const company = companyId ? linked.get(companyId) : undefined;
+    const company = companyId === null || companyId === "" ? undefined : linked.get(companyId);
     if (!company) return [];
     return [
       phone(n.phoneNumber, {
@@ -216,20 +220,19 @@ function facadePhones(
     ];
   });
   const inApi = new Set(listed.map((n) => n.trackingNumberId));
-  const onlyDelivered = seenNumbers.flatMap((n): Contact[] => {
+  const onlyDelivered = seenNumbers.flatMap((n): FacadePhone[] => {
     if (inApi.has(n.trackingNumberId)) return [];
     const companyId = companyOfNumber.get(n.trackingNumberId) ?? n.companyId;
     const company = linked.get(companyId);
     if (!company) return [];
     const campaign =
       companyId === n.companyId
-        ? n.campaignId && n.campaignName && { id: n.campaignId, name: n.campaignName }
-        : company.campaign_id &&
-          company.campaign_name && { id: company.campaign_id, name: company.campaign_name };
+        ? named(n.campaignId, n.campaignName)
+        : named(company.campaign_id, company.campaign_name);
     return [
       phone(n.phoneNumber, {
         trackingNumberId: n.trackingNumberId,
-        campaign: campaign || null,
+        campaign,
         company: { id: company.company_id, name: company.company_name },
         listed: false,
         status: null,
@@ -239,14 +242,19 @@ function facadePhones(
   return [...fromApi, ...onlyDelivered];
 }
 
-function phone(value: string, callsling: CallSlingPlace): Contact {
+function named(id: string | null, name: string | null): Named | null {
+  if (id === null || id === "" || name === null || name === "") return null;
+  return { id, name };
+}
+
+function phone(value: string, callsling: CallSlingPlace): FacadePhone {
   return { value, forwardsTo: [], unconfirmed: false, callsling };
 }
 
 // ISO dates sort as text.
 function newestDate(rows: ContactRow[]): AsOf | null {
   const newest = rows.reduce<string | null>(
-    (best, r) => (!best || r.origin_date > best ? r.origin_date : best),
+    (best, r) => (best === null || r.origin_date > best ? r.origin_date : best),
     null,
   );
   return newest === null ? null : asOf(newest);
@@ -264,7 +272,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 function dayMonth(date: string): string {
   const [, month, day] = date.split("-").map(Number);
-  return `${day} ${MONTHS[(month ?? 1) - 1]}`;
+  return `${String(day)} ${String(MONTHS[(month ?? 1) - 1])}`;
 }
 
 export function ownContactProblem(
@@ -275,7 +283,7 @@ export function ownContactProblem(
 ): string | null {
   const typed = value.trim();
   const email = kind === "own_email";
-  if (!typed) return email ? "Type an email address." : "Type a phone number.";
+  if (typed === "") return email ? "Type an email address." : "Type a phone number.";
   if (email && !isEmailAddress(typed)) return "That isn't an email address.";
   if (!email && digits(typed).length < 10) return "A phone number needs at least 10 digits.";
   const key = (v: string) => (email ? v.trim().toLowerCase() : digits(v));
@@ -300,7 +308,9 @@ export function ringToCheck(ringTo: string | null, ownPhones: string[]): RingTo[
 
 export function ringToProblem(value: string): string | null {
   const typed = value.trim();
-  return typed && digits(typed).length < 10 ? "A phone number needs at least 10 digits." : null;
+  return typed !== "" && digits(typed).length < 10
+    ? "A phone number needs at least 10 digits."
+    : null;
 }
 
 export type DomainRole = "client_site" | "facade_domain" | "both";
@@ -420,7 +430,7 @@ export function domainProblem(
   changing?: string,
 ): string | null {
   const name = domainName(input.name);
-  if (!name) return "Type a domain name.";
+  if (name === "") return "Type a domain name.";
   if (!DOMAIN.test(name)) return "That isn't a domain name, such as flyingcow.com.";
   const taken = rows.find((r) => r.id !== changing && r.name === name);
   if (taken) {
@@ -428,14 +438,16 @@ export function domainProblem(
     return `${name} is already ${holder}'s domain.`;
   }
   const unnamed = DOMAIN_PARTIES.find(
-    ({ party, company }) => input[party] === "other" && !input[company]?.trim(),
+    ({ party, company }) => input[party] === "other" && (input[company]?.trim() ?? "") === "",
   );
   if (unnamed) return `Name the company that ${unnamed.what}.`;
   // History names another company, so it mustn't read as a fixed choice.
   const fixed = DOMAIN_PARTIES.map(({ party, company }) =>
-    input[party] === "other" ? input[company]!.trim() : "",
+    input[party] === "other" ? (input[company] ?? "").trim() : "",
   ).find((company) => isFixedChoice(company));
-  return fixed ? `${fixed} is one of the choices: pick it instead of Another company.` : null;
+  return fixed !== undefined
+    ? `${fixed} is one of the choices: pick it instead of Another company.`
+    : null;
 }
 
 // As the database checks it.
@@ -496,23 +508,29 @@ const TABLE_FIELD_LABELS: Record<string, string> = {
 export function configHistory(rows: ConfigChangeRow[], clientId: string | null): HistoryEntry[] {
   return rows
     .filter((r) => r.client_id === clientId)
-    .sort((a, b) => b.changed_at.localeCompare(a.changed_at) || b.id - a.id)
+    .sort((a, b) => {
+      const byTime = b.changed_at.localeCompare(a.changed_at);
+      return byTime !== 0 ? byTime : b.id - a.id;
+    })
     .map((r) => ({ id: r.id, at: r.changed_at, who: r.changed_by, what: changeText(r) }));
 }
 
 function changeText({ table_name, field, change, before, after }: ConfigChangeRow): string {
   if (change === "server read") return `Read from our servers, ${dayMonth(after ?? "")}`;
   if (table_name === "clients" && field === "name" && change === "added")
-    return `Added as a Client named ${after}`;
+    return `Added as a Client named ${String(after)}`;
   // The database logs a key as set or removed, never the key.
   if (field === "jobs_crm_key") return `Jobs CRM key ${change === "removed" ? "removed" : "set"}`;
   if (table_name === "clients" && field === "active")
     return after === "inactive" ? "Marked inactive" : "Marked active";
   const label =
-    TABLE_FIELD_LABELS[`${table_name}.${field}`] ?? FIELD_LABELS[field ?? ""] ?? field ?? "Config";
-  if (change === "added") return `${label} added: ${after}`;
-  if (change === "removed") return `${label} removed: ${before}`;
-  if (before === null) return `${label} set to ${after}`;
+    TABLE_FIELD_LABELS[`${table_name}.${String(field)}`] ??
+    FIELD_LABELS[field ?? ""] ??
+    field ??
+    "Config";
+  if (change === "added") return `${label} added: ${String(after)}`;
+  if (change === "removed") return `${label} removed: ${String(before)}`;
+  if (before === null) return `${label} set to ${String(after)}`;
   if (after === null) return `${label} cleared, was ${before}`;
   return `${label} changed from ${before} to ${after}`;
 }
@@ -561,8 +579,9 @@ export async function listClientDomains(): Promise<DomainRow[]> {
     if (error) throw error;
     const rows = (data as DomainRow[] | null) ?? [];
     all.push(...rows);
-    if (rows.length < page) return all;
-    after = rows[rows.length - 1]!.id;
+    const last = rows.at(-1);
+    if (rows.length < page || last === undefined) return all;
+    after = last.id;
   }
 }
 
@@ -627,10 +646,11 @@ export function listRingTos(): Promise<RingToRow[]> {
 }
 
 export async function setRingTo(input: { trackingNumberId: string; ringTo: string }) {
+  const ringTo = input.ringTo.trim();
   const { error } = await db()
     .from("facade_phone_ring_tos")
     .upsert(
-      { tracking_number_id: input.trackingNumberId, ring_to: input.ringTo.trim() || null },
+      { tracking_number_id: input.trackingNumberId, ring_to: ringTo === "" ? null : ringTo },
       { onConflict: "tracking_number_id" },
     );
   if (error) throw error;

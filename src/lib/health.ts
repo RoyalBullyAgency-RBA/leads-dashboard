@@ -63,9 +63,9 @@ export function healthSections(rows: HealthRow[]): HealthSection[] {
     system,
     label,
     rows: [
-      ...known.map(({ key, label }) => ({
+      ...known.map(({ key, label: rowLabel }) => ({
         key,
-        label,
+        label: rowLabel,
         result: rows.find((row) => row.system === system && row.key === key) ?? null,
       })),
       ...rows
@@ -126,8 +126,9 @@ export async function checkNow(): Promise<string> {
   const { data, error } = await db().functions.invoke<{ message: string }>("health-check-now", {
     method: "POST",
   });
-  if (error) throw await functionError("health-check-now", error);
-  if (!data?.message) throw new Error("The health-check-now function answered with nothing");
+  if (error !== null) throw await functionError("health-check-now", error);
+  if ((data?.message ?? "") === "")
+    throw new Error("The health-check-now function answered with nothing");
   return data.message;
 }
 

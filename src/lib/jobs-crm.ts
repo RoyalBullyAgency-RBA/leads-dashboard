@@ -19,9 +19,10 @@ export type JobsCrm = {
 export type JobsCrmKeySet = { set_at: string; set_by: string | null };
 
 export async function changeJobsCrm({ id, ...crm }: JobsCrm & { id: string }) {
+  const jobsCrm = crm.jobs_crm?.trim() ?? "";
   const { error } = await db()
     .from("clients")
-    .update({ ...crm, jobs_crm: crm.jobs_crm?.trim() || null })
+    .update({ ...crm, jobs_crm: jobsCrm === "" ? null : jobsCrm })
     .eq("id", id);
   if (error) throw error;
 }

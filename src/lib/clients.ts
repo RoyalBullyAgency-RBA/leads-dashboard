@@ -40,7 +40,8 @@ export function businessDetails(client: Client): BusinessDetail[] {
 }
 
 export function tidyDetail(value: string): string | null {
-  return tidyName(value) || null;
+  const tidy = tidyName(value);
+  return tidy === "" ? null : tidy;
 }
 
 // API calls carry a tracking number but no campaign.
@@ -83,7 +84,7 @@ export function clientNameProblem(
   except?: string,
 ): string | null {
   const wanted = tidyName(name);
-  if (!wanted) return "Type the Client's name.";
+  if (wanted === "") return "Type the Client's name.";
   const clash = clients.find((c) => c.id !== except && sameName(c.name, wanted));
   return clash ? `There's already a Client named ${clash.name}.` : null;
 }
@@ -174,7 +175,7 @@ export async function setSourceLabel({
       {
         tracking_number_id: trackingNumberId,
         phone_number: phoneNumber,
-        source: tidyName(source) || null,
+        source: tidyDetail(source),
       },
       { onConflict: "tracking_number_id" },
     );
@@ -182,7 +183,9 @@ export async function setSourceLabel({
 }
 
 export function connectedClientIds(companies: Pick<CallSlingCompany, "client_id">[]): Set<string> {
-  return new Set(companies.flatMap((c) => (c.client_id ? [c.client_id] : [])));
+  return new Set(
+    companies.flatMap((c) => (c.client_id === null || c.client_id === "" ? [] : [c.client_id])),
+  );
 }
 
 export function switcherClients<T extends Pick<Client, "id" | "name" | "active">>(

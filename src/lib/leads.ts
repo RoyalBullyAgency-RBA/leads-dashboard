@@ -96,34 +96,36 @@ export function clientLeads({
   source?: string | undefined;
 }): ClientLeads {
   const keyOf = new Map<Message, string | null>();
-  const byPerson = new Map<string, Message[]>();
+  const byPerson = new Map<string, [Message, ...Message[]]>();
   for (const message of messages) {
     const key = personOf(message, isOurs);
     keyOf.set(message, key);
     if (key === null) continue;
-    const theirs = byPerson.get(key) ?? [];
-    theirs.push(message);
-    byPerson.set(key, theirs);
+    const theirs = byPerson.get(key);
+    if (theirs === undefined) byPerson.set(key, [message]);
+    else theirs.push(message);
   }
   const since = now.getTime() - PERIOD_DAYS * DAY_MS;
   const everyone = [...byPerson.entries()].map(([key, theirs]): Lead => {
     const sorted = theirs.sort((a, b) => b.at.getTime() - a.at.getTime());
+    const [newest] = sorted;
+    const oldest = sorted.at(-1) ?? newest;
     const thread = [...sorted].reverse().map((message) => ({ message, side: sideOf(message) }));
     const state = stateOf(thread);
     return {
       key,
-      phoneNumber: numberOf(sorted[0]!, isOurs),
+      phoneNumber: numberOf(newest, isOurs),
       messages: sorted,
       thread,
       state,
-      isNew: sorted.at(-1)!.at.getTime() >= since,
-      firstAt: sorted.at(-1)!.at,
-      latestAt: sorted[0]!.at,
+      isNew: oldest.at.getTime() >= since,
+      firstAt: oldest.at,
+      latestAt: newest.at,
       sentence: sentenceOf(thread, state),
-      source: sourceOf(sorted[0]!),
+      source: sourceOf(newest),
     };
   });
-  const theirs = (lead: Lead) => source === undefined || lead.source === source;
+  const inSource = (lead: Lead) => source === undefined || lead.source === source;
   const inPeriod = everyone
     .filter((lead) => lead.latestAt.getTime() >= since)
     .sort((a, b) => b.latestAt.getTime() - a.latestAt.getTime());
@@ -135,10 +137,10 @@ export function clientLeads({
     if (lead.state === "never-reached") row.neverReached++;
     sources.set(lead.source, row);
   }
-  const bySource = [...sources.values()].sort(
-    (a, b) => b.people - a.people || a.source.localeCompare(b.source),
+  const bySource = [...sources.values()].sort((a, b) =>
+    a.people === b.people ? a.source.localeCompare(b.source) : b.people - a.people,
   );
-  const leads = inPeriod.filter(theirs);
+  const leads = inPeriod.filter(inSource);
 
   const activity: ActivityDay[] = [];
   const periodMessages = messages
@@ -156,7 +158,8 @@ export function clientLeads({
       source: itsSource,
     };
     const label = DAY.format(message.at);
-    if (activity.at(-1)?.label === label) activity.at(-1)!.items.push(item);
+    const latestDay = activity.at(-1);
+    if (latestDay?.label === label) latestDay.items.push(item);
     else activity.push({ label, items: [item] });
   }
 
@@ -165,10 +168,11 @@ export function clientLeads({
     label: MONDAY.format(new Date((thisWeek - (WEEKS - 1 - i) * 7) * DAY_MS)),
     calls: 0,
   }));
-  const calls = everyone.filter(theirs).flatMap((lead) => lead.messages);
+  const calls = everyone.filter(inSource).flatMap((lead) => lead.messages);
   for (const message of calls.filter((m) => m.channel === "call")) {
     const i = WEEKS - 1 - (thisWeek - mondayOf(message.at)) / 7;
-    if (i >= 0 && i < WEEKS) weeks[i]!.calls++;
+    const week = weeks[i];
+    if (week !== undefined) week.calls++;
   }
 
   const count = (keep: (lead: Lead) => boolean) => leads.filter(keep).length;
@@ -192,8 +196,10 @@ export function clientLeads({
     activity,
     bySource,
     activitySources: [...messagesBySource.entries()]
-      .map(([source, messages]) => ({ source, messages }))
-      .sort((a, b) => b.messages - a.messages || a.source.localeCompare(b.source)),
+      .map(([itsSource, sent]) => ({ source: itsSource, messages: sent }))
+      .sort((a, b) =>
+        a.messages === b.messages ? a.source.localeCompare(b.source) : b.messages - a.messages,
+      ),
     weeks,
   };
 }
@@ -233,7 +239,7 @@ function numberOf(message: Message, isOurs: (phoneNumber: string) => boolean): s
   const { callerNumber, trackingNumber } = message;
   if (callerNumber === null || trackingNumber === null) return null;
   const notOurs = [callerNumber, trackingNumber].filter((n) => !isOurs(n));
-  return notOurs.length === 1 ? notOurs[0]! : null;
+  return notOurs.length === 1 ? (notOurs[0] ?? null) : null;
 }
 
 function answered(message: Message): boolean {
@@ -249,8 +255,8 @@ function hasTwoWayContact(oldestFirst: Turn[]): boolean {
 }
 
 function nextMoveIsTheClients(oldestFirst: Turn[]): boolean {
-  const latest = oldestFirst.at(-1)!;
-  return latest.side === "person" && !answered(latest.message);
+  const latest = oldestFirst.at(-1);
+  return latest?.side === "person" && !answered(latest.message);
 }
 
 function stateOf(oldestFirst: Turn[]): LeadState {
@@ -267,33 +273,32 @@ function sentenceOf(oldestFirst: Turn[], state: LeadState): string {
   const missed = calls.filter((m) => kindOf(m) === "missed").length;
   const answeredCalls = calls.filter(answered).length;
   const parts: string[] = [];
-  if (calls.length) parts.push(`Called ${timesSince(calls)}`);
-  if (texts.length)
-    parts.push(calls.length ? `texted ${times(texts.length)}` : `Texted ${timesSince(texts)}`);
-  const counts = [
-    missed && `missed ${times(missed)}`,
-    answeredCalls && `answered ${times(answeredCalls)}`,
-  ].filter(Boolean);
-  if ((calls.length > 1 || missed) && counts.length) parts.push(counts.join(", "));
+  if (calls.length > 0) parts.push(`Called ${timesSince(calls)}`);
+  if (texts.length > 0)
+    parts.push(calls.length > 0 ? `texted ${times(texts.length)}` : `Texted ${timesSince(texts)}`);
+  const counts: string[] = [];
+  if (missed > 0) counts.push(`missed ${times(missed)}`);
+  if (answeredCalls > 0) counts.push(`answered ${times(answeredCalls)}`);
+  if ((calls.length > 1 || missed > 0) && counts.length > 0) parts.push(counts.join(", "));
   const callsBack = ours.filter((m) => m.channel === "call").length;
   const textsBack = ours.length - callsBack;
-  if (callsBack) parts.push(`the Client called ${times(callsBack)}`);
-  if (textsBack) parts.push(`the Client texted ${times(textsBack)}`);
+  if (callsBack > 0) parts.push(`the Client called ${times(callsBack)}`);
+  if (textsBack > 0) parts.push(`the Client texted ${times(textsBack)}`);
   const last = newestFirst.map((t) => t.message).find(answered);
   if (last) {
     const length = last.durationSec !== null ? ` for ${formatDuration(last.durationSec)}` : "";
     parts.push(`last talked ${DATE.format(last.at)}${length}`);
-  } else if (calls.length && state === "never-reached") parts.push("never answered");
+  } else if (calls.length > 0 && state === "never-reached") parts.push("never answered");
   const sentence = parts.join(" · ");
   return sentence.charAt(0).toUpperCase() + sentence.slice(1);
 }
 
 function timesSince(newestFirst: Message[]): string {
-  return newestFirst.length === 1
-    ? "once"
-    : `${newestFirst.length} times since ${DATE.format(newestFirst.at(-1)!.at)}`;
+  const oldest = newestFirst.at(-1);
+  if (newestFirst.length === 1 || oldest === undefined) return "once";
+  return `${String(newestFirst.length)} times since ${DATE.format(oldest.at)}`;
 }
 
 function times(n: number): string {
-  return n === 1 ? "once" : n === 2 ? "twice" : `${n} times`;
+  return n === 1 ? "once" : n === 2 ? "twice" : `${String(n)} times`;
 }

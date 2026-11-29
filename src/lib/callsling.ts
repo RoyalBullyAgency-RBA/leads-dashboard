@@ -44,7 +44,7 @@ export async function functionError(name: string, error: unknown): Promise<Error
     if (response.status === 404) {
       return new Error(`The ${name} function isn't deployed on Lovable Cloud yet.`);
     }
-    return new Error(`The ${name} function failed (HTTP ${response.status}).`);
+    return new Error(`The ${name} function failed (HTTP ${String(response.status)}).`);
   }
   if (error instanceof FunctionsFetchError) {
     return new Error(
