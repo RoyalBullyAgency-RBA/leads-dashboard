@@ -29,10 +29,10 @@ export async function handleCallSlingWebhook(
   if (raw.byteLength > MAX_BODY_BYTES) return refuse(deps, 413, "Body too large");
 
   const key = await deps.signatureKey();
-  if (!key) return refuse(deps, 503, "No signature key set in Lovable yet");
+  if (key === null || key === "") return refuse(deps, 503, "No signature key set in Lovable yet");
 
   const received = request.headers.get("x-signature")?.trim().toLowerCase() ?? "";
-  if (!received) return refuse(deps, 401, "No X-Signature header");
+  if (received === "") return refuse(deps, 401, "No X-Signature header");
   if (!timingSafeEqual(received, await hmacHex(key, raw))) {
     return refuse(deps, 401, "Signature does not match the key set in Lovable");
   }
@@ -77,7 +77,7 @@ function decodeBody(raw: Uint8Array): { body: string; bodyBase64: string | null 
 }
 
 function parsePayload(body: string, contentType: string | null): unknown {
-  if (contentType?.includes("application/x-www-form-urlencoded")) {
+  if (contentType?.includes("application/x-www-form-urlencoded") === true) {
     return Object.fromEntries(new URLSearchParams(body));
   }
   try {

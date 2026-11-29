@@ -3,9 +3,13 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { isEndpoint, type Endpoint } from "../supabase/functions/_shared/callsling-rows.ts";
+import {
+  ENDPOINT_NAMES,
+  endpointOf,
+  type Endpoint,
+} from "../supabase/functions/_shared/callsling-rows.ts";
 
-const endpoint = z.string().refine(isEndpoint);
+const endpoint = z.enum(ENDPOINT_NAMES);
 
 const anyEntry = z.object({ endpoint: z.unknown() });
 const keptEntry = z.object({
@@ -25,7 +29,7 @@ export function readCopy(folder: string): { pages: CopyPage[]; problems: string[
   for (const line of readFileSync(join(folder, "manifest.jsonl"), "utf8").split(/\r?\n/u)) {
     if (line.trim() === "") continue;
     const json: unknown = JSON.parse(line);
-    if (!isEndpoint(anyEntry.parse(json).endpoint)) continue;
+    if (endpointOf(anyEntry.parse(json).endpoint) === null) continue;
     const entry = keptEntry.parse(json);
     if (entry.http !== 200) {
       problems.push(`${entry.file}: CallSling answered HTTP ${String(entry.http)}`);

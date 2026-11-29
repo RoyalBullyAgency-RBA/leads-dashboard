@@ -13,11 +13,10 @@ export async function staffCaller(
   whoIs: WhoIs,
 ): Promise<{ email: string | null } | Refusal> {
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  const caller = token ? await whoIs(token) : null;
+  const caller = token !== "" ? await whoIs(token) : null;
   if (!caller) return SIGN_IN_FIRST;
   if (!caller.staff) return STAFF_ONLY;
   return { email: caller.email };
 }
 
-export const isRefusal = (answer: { email: string | null } | Refusal): answer is Refusal =>
-  "status" in answer;
+export const isRefusal = (answer: { email: string | null } | Refusal) => "status" in answer;

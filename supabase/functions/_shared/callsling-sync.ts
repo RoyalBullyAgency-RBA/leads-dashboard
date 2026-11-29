@@ -1,4 +1,4 @@
-import { parse, relayFailureOf, type CallSlingAnswer } from "./callsling-api.ts";
+import { objectOf, parse, relayFailureOf, type CallSlingAnswer } from "./callsling-api.ts";
 import {
   RATE_LIMIT_CODES,
   chainResults,
@@ -102,7 +102,8 @@ export async function runSync(
   const run = { requests: 0, rows: 0, stored: 0 };
   let dailyPages = 0;
   const dailyDue = () =>
-    !state.dailyReadAt ||
+    state.dailyReadAt === null ||
+    state.dailyReadAt === "" ||
     state.dailyReadAt.slice(0, 10) < new Date(deps.now()).toISOString().slice(0, 10);
   let lastAnswer: CallSlingAnswer | null = null;
   const end = (outcome: SyncOutcome, message: string): SyncRun => ({
@@ -113,7 +114,11 @@ export async function runSync(
     lastAnswer,
   });
 
-  if (state.pausedUntil && Date.parse(state.pausedUntil) > deps.now()) {
+  if (
+    state.pausedUntil !== null &&
+    state.pausedUntil !== "" &&
+    Date.parse(state.pausedUntil) > deps.now()
+  ) {
     return end("waiting", `CallSling's rate limit: waiting until ${state.pausedUntil} to resume.`);
   }
   state.pausedUntil = null;
@@ -121,7 +126,10 @@ export async function runSync(
   async function work(cycle: Cycle): Promise<SyncRun | null> {
     for (let read = cycle.reads[cycle.next.read]; read; read = cycle.reads[cycle.next.read]) {
       const page = cycle.next.page;
-      const due = state.lastRequestAt ? Date.parse(state.lastRequestAt) + REQUEST_GAP_MS : 0;
+      const due =
+        state.lastRequestAt !== null && state.lastRequestAt !== ""
+          ? Date.parse(state.lastRequestAt) + REQUEST_GAP_MS
+          : 0;
       if (Math.max(due, deps.now()) - startedAt >= budgetMs) {
         // Otherwise a busy day would hold the daily read up for good.
         state.dailyFirst = dailyPages === 0 && (state.daily !== null || dailyDue());
@@ -144,7 +152,7 @@ export async function runSync(
       }
       const parsed = parse(answer.body);
       const limited = rateLimitIn(parsed);
-      if (limited) {
+      if (limited !== null && limited !== "") {
         state.pausedUntil = new Date(deps.now() + RATE_LIMIT_PAUSE_MS).toISOString();
         await deps.save(state);
         return end(
@@ -161,12 +169,12 @@ export async function runSync(
         const said = messageIn(parsed);
         return end(
           "failed",
-          `CallSling answered ${answer.status}${said ? `: ${said}` : `, but ${where} ${rows.problem}`}`,
+          `CallSling answered ${String(answer.status)}${said !== null ? `: ${said}` : `, but ${where} ${rows.problem}`}`,
         );
       }
       run.rows += rows.rows.length;
       try {
-        if (rows.rows.length) run.stored += await deps.store(rows.rows);
+        if (rows.rows.length > 0) run.stored += await deps.store(rows.rows);
       } catch (cause) {
         await deps.save(state);
         return end("failed", `${where} wasn't stored: ${reasonOf(cause)}`);
@@ -217,7 +225,7 @@ function describeRun({
   rows: number;
   stored: number;
 }): string {
-  return `${requests} ${requests === 1 ? "page" : "pages"}: ${rows} rows, ${stored} new or changed.`;
+  return `${String(requests)} ${requests === 1 ? "page" : "pages"}: ${String(rows)} rows, ${String(stored)} new or changed.`;
 }
 
 export type SyncResult = Omit<SyncRun, "state" | "lastAnswer"> & { startedAt: string };
@@ -243,8 +251,8 @@ export async function handleSyncRequest(
   const finishBy = <T>(work: Promise<T>) => answerBy(calledAt + FINISH_DEADLINE_MS, deps.now, work);
   if (request.method !== "POST") return json(405, { error: "Only POST is accepted" });
   const sent: unknown = await request.json().catch(() => null);
-  const ticket = isObject(sent) ? sent["ticket"] : undefined;
-  if (typeof ticket !== "string" || !ticket || !(await deps.redeem(ticket))) {
+  const ticket = objectOf(sent)?.["ticket"];
+  if (typeof ticket !== "string" || ticket === "" || !(await deps.redeem(ticket))) {
     return json(401, { error: "Only the sync's timer may start it" });
   }
 
@@ -288,14 +296,16 @@ export async function handleSyncRequest(
       };
     }
   }
-  const { state: left, lastAnswer: _, ...rest } = run;
-  const result = {
-    ...rest,
-    message: secrets.reduce((text, secret) => redactKey(text, secret), rest.message),
+  const result: SyncResult = {
+    outcome: run.outcome,
+    message: secrets.reduce((text, secret) => redactKey(text, secret), run.message),
+    requests: run.requests,
+    rows: run.rows,
+    stored: run.stored,
     startedAt,
   };
   try {
-    await finishBy(deps.finish(left, result));
+    await finishBy(deps.finish(run.state, result));
   } catch (cause) {
     return json(500, { error: `The run's result wasn't recorded: ${reasonOf(cause)}` });
   }
@@ -348,32 +358,41 @@ function answerBy<T>(at: number, now: () => number, work: Promise<T>): Promise<T
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(
-      () => reject(new Error("the database didn't answer within the run's time limit")),
+      () => {
+        reject(new Error("the database didn't answer within the run's time limit"));
+      },
       Math.max(0, at - now()),
     );
   });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+  return Promise.race([work, late]).finally(() => {
+    clearTimeout(timer);
+  });
 }
 
 function reasonOf(cause: unknown): string {
   if (cause instanceof Error) return cause.message;
-  if (isObject(cause) && typeof cause["message"] === "string") return cause["message"];
+  if (
+    typeof cause === "object" &&
+    cause !== null &&
+    !Array.isArray(cause) &&
+    "message" in cause &&
+    typeof cause.message === "string"
+  ) {
+    return cause.message;
+  }
   return String(cause);
 }
 
 function rateLimitIn(parsed: unknown): string | null {
   const code = codeIn(parsed);
   if (code === null || !RATE_LIMIT_CODES.includes(code)) return null;
-  const said = isObject(parsed) && isObject(parsed["error"]) ? parsed["error"] : parsed;
-  return isObject(said) && typeof said["message"] === "string" ? said["message"] : `code ${code}.`;
+  const fields = objectOf(parsed);
+  const said = objectOf(fields?.["error"]) ?? fields;
+  const message = said?.["message"];
+  return typeof message === "string" ? message : `code ${String(code)}.`;
 }
 
 function totalPages(parsed: unknown): number {
-  const data = isObject(parsed) ? parsed["data"] : null;
-  const pages = isObject(data) ? data["total_pages"] : null;
+  const pages = objectOf(objectOf(parsed)?.["data"])?.["total_pages"];
   return typeof pages === "number" ? pages : 1;
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

@@ -1,12 +1,10 @@
 // The one-time ticket is the credential, so JWT checking is off in supabase/config.toml.
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { serviceDb } from "../_shared/service-db.ts";
 import { callCallSling, readRelay } from "../_shared/callsling-api.ts";
 import { API_KEY_SECRET, SIGNATURE_KEY_SECRET, readSecret } from "../_shared/callsling-keys.ts";
 import { handleSyncRequest, type SyncState } from "../_shared/callsling-sync.ts";
 
-const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
+const db = serviceDb();
 
 // Longer than a run, which starts no request after 90 s and gives each one 30 s; a run the
 // platform cuts off lets go when it passes.
@@ -62,7 +60,7 @@ Deno.serve((request) =>
     relay: () => {
       const read = (name: string) => Deno.env.get(name);
       const apiKey = readSecret(read, API_KEY_SECRET);
-      if (!apiKey)
+      if (apiKey === null)
         return {
           missing: `No API key set in Lovable yet (secret ${API_KEY_SECRET})`,
           link: "api-key",

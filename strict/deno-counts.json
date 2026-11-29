@@ -8,10 +8,5 @@
     "require-await": {
       "count": 1
     }
-  },
-  "supabase/functions/callsling-webhook/index.ts": {
-    "require-await": {
-      "count": 1
-    }
   }
 }

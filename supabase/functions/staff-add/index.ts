@@ -1,11 +1,9 @@
 // The gateway's JWT check also passes the project's public key, so the handler checks the caller.
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { serviceDb } from "../_shared/service-db.ts";
 import { handleStaffAdd } from "../_shared/staff-add.ts";
 import { whoIs } from "../_shared/staff-db.ts";
 
-const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
+const db = serviceDb();
 
 Deno.serve((request) =>
   handleStaffAdd(request, {
@@ -25,7 +23,7 @@ Deno.serve((request) =>
     invite: async (email, redirectTo) => {
       const { error } = await db.auth.admin.inviteUserByEmail(
         email,
-        redirectTo ? { redirectTo } : undefined,
+        redirectTo !== null && redirectTo !== "" ? { redirectTo } : undefined,
       );
       if (error) throw error;
     },

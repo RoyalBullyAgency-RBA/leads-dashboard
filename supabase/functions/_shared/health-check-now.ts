@@ -95,8 +95,8 @@ async function askCallSling(
       said: "Sent CallSling nothing:",
     };
   }
-  const pausedOnly = async (pausedUntil: string) => {
-    const paused = `Paused by CallSling until ${pausedUntil}.`;
+  const pausedOnly = async (until: string) => {
+    const notice = `Paused by CallSling until ${until}.`;
     return {
       results: [
         ...(await probed()),
@@ -104,15 +104,16 @@ async function askCallSling(
           system: "callsling",
           key: "rate-limit",
           status: "warn",
-          message: paused,
-          retry_at: pausedUntil,
+          message: notice,
+          retry_at: until,
         } as const,
       ],
-      said: `${paused} Checked only our server and the relay secret:`,
+      said: `${notice} Checked only our server and the relay secret:`,
     };
   };
-  const { pausedUntil } = await deps.readSync();
-  if (pausing(pausedUntil, deps.now())) return pausedOnly(pausedUntil);
+  const read = await deps.readSync();
+  const readPause = pauseLeft(read.pausedUntil, deps.now());
+  if (readPause !== null) return pausedOnly(readPause);
   const state = await deps.claimSync();
   if (!state) {
     return {
@@ -121,14 +122,18 @@ async function askCallSling(
     };
   }
   // A pause a sync run or another check saved since the read above is kept, and kept to.
-  if (pausing(state.pausedUntil, deps.now())) {
-    await deps.releaseSync({ lastRequestAt: state.lastRequestAt, pausedUntil: state.pausedUntil });
-    return pausedOnly(state.pausedUntil);
+  const claimedPause = pauseLeft(state.pausedUntil, deps.now());
+  if (claimedPause !== null) {
+    await deps.releaseSync({ lastRequestAt: state.lastRequestAt, pausedUntil: claimedPause });
+    return pausedOnly(claimedPause);
   }
   let answer: CallSlingAnswer;
   let paused: string | null = null;
   try {
-    const due = state.lastRequestAt ? Date.parse(state.lastRequestAt) + REQUEST_GAP_MS : 0;
+    const due =
+      state.lastRequestAt !== null && state.lastRequestAt !== ""
+        ? Date.parse(state.lastRequestAt) + REQUEST_GAP_MS
+        : 0;
     if (due > deps.now()) await deps.sleep(due - deps.now());
     state.lastRequestAt = new Date(deps.now()).toISOString();
     answer = await call("all-calls", { page: 1, per_page: 1, date_range: "today" });
@@ -141,14 +146,16 @@ async function askCallSling(
   }
   return {
     results: chainResults({ kind: "answer", answer, retryAt: paused }, secrets),
-    said: paused
-      ? `Asked CallSling once, and it paused us until ${paused}:`
-      : "Asked CallSling once:",
+    said:
+      paused !== null
+        ? `Asked CallSling once, and it paused us until ${paused}:`
+        : "Asked CallSling once:",
   };
 }
 
-function pausing(pausedUntil: string | null, now: number): pausedUntil is string {
-  return pausedUntil !== null && Date.parse(pausedUntil) > now;
+// The pause, while it lasts.
+function pauseLeft(pausedUntil: string | null, now: number): string | null {
+  return pausedUntil !== null && Date.parse(pausedUntil) > now ? pausedUntil : null;
 }
 
 async function tryOneRecording(deps: CheckNowDeps): Promise<string> {
@@ -168,7 +175,7 @@ async function tryOneRecording(deps: CheckNowDeps): Promise<string> {
 
 function summaryOf(results: HealthResult[]): string {
   const failed = results.filter((r) => r.status === "failed");
-  if (!failed.length)
+  if (failed.length === 0)
     return results.some((r) => r.status === "warn") ? "nothing failed." : "all OK.";
   return failed.map((r) => `${labelOf(r.key)}: ${r.message}`).join(" ");
 }

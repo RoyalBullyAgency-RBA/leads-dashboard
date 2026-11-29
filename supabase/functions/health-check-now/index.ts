@@ -1,5 +1,5 @@
 // The gateway's JWT check also passes the project's public key, so the handler checks the caller.
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { serviceDb } from "../_shared/service-db.ts";
 import { callCallSling, probeRelay, readRelay } from "../_shared/callsling-api.ts";
 import { API_KEY_SECRET, SIGNATURE_KEY_SECRET, readSecret } from "../_shared/callsling-keys.ts";
 import { recordRecordingsHealth, recordingsQueue } from "../_shared/callsling-recordings-db.ts";
@@ -7,9 +7,7 @@ import type { SyncState } from "../_shared/callsling-sync.ts";
 import { handleCheckNowRequest } from "../_shared/health-check-now.ts";
 import { whoIs } from "../_shared/staff-db.ts";
 
-const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
+const db = serviceDb();
 
 // The sync's lease (callsling-sync/index.ts) is far longer than one request; one the platform cuts
 // off lets go when it passes.
@@ -43,9 +41,10 @@ Deno.serve((request) =>
         globalThis.fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
       return {
         probe: () => probeRelay({ relay, fetch }),
-        call: apiKey
-          ? (endpoint, body) => callCallSling(endpoint, body, { relay, apiKey, fetch })
-          : null,
+        call:
+          apiKey !== null
+            ? (endpoint, body) => callCallSling(endpoint, body, { relay, apiKey, fetch })
+            : null,
         secrets: [apiKey ?? "", relay.secret],
       };
     },

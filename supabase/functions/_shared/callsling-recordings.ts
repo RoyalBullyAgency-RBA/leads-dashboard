@@ -1,5 +1,7 @@
 // Recording pages need no sign-in and answer Lovable Cloud directly, so not through the relay.
 
+import { objectOf } from "./callsling-api.ts";
+
 export const RECORDING_GAP_MS = 1_000;
 
 // An edge function may run 150 s; this leaves the last recording time to finish.
@@ -65,7 +67,10 @@ export async function runRecordings(
       return end("failed", `The recordings queue couldn't be read: ${reasonOf(cause)}`);
     }
     if (!next)
-      return end("done", run.stored || run.failed ? describe(run) : "No recording was waiting.");
+      return end(
+        "done",
+        run.stored > 0 || run.failed > 0 ? describe(run) : "No recording was waiting.",
+      );
     lastStart = deps.now();
 
     const copied = await copy(next, deps);
@@ -103,7 +108,7 @@ async function copy(
   let audio = page;
   if (!isAudio(page.contentType)) {
     const source = audioSourceOf(new TextDecoder().decode(page.body), recordingUrl);
-    if (!source) return failure("CallSling's recording page has no audio player.");
+    if (source === null) return failure("CallSling's recording page has no audio player.");
     const file = await get(source, "audio file", deps);
     if ("reason" in file) return file;
     if (/^text\/html\b/i.test(file.contentType)) {
@@ -135,7 +140,7 @@ async function get(
     if (!response.ok) {
       await response.body?.cancel();
       return failure(
-        `CallSling's ${what} answered HTTP ${response.status}.`,
+        `CallSling's ${what} answered HTTP ${String(response.status)}.`,
         response.status === 404,
       );
     }
@@ -157,7 +162,7 @@ export function audioSourceOf(html: string, pageUrl: string): string | null {
     for (const [element] of live.matchAll(tag)) {
       const src = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(element);
       const address = src?.[1] ?? src?.[2] ?? src?.[3];
-      if (!address) continue;
+      if (address === undefined || address === "") continue;
       try {
         const url = new URL(address.trim(), pageUrl);
         if (url.protocol === "https:" || url.protocol === "http:") return url.href;
@@ -170,8 +175,8 @@ export function audioSourceOf(html: string, pageUrl: string): string | null {
 }
 
 function describe({ stored, failed }: { stored: number; failed: number }): string {
-  const n = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
-  return `Kept ${n(stored, "recording")}; ${failed} couldn't be copied and will be tried again.`;
+  const n = (count: number, one: string) => `${String(count)} ${one}${count === 1 ? "" : "s"}`;
+  return `Kept ${n(stored, "recording")}; ${String(failed)} couldn't be copied and will be tried again.`;
 }
 
 export type RecordingsRequestDeps = RecordingDeps & {
@@ -186,8 +191,8 @@ export async function handleRecordingsRequest(
 ): Promise<Response> {
   if (request.method !== "POST") return json(405, { error: "Only POST is accepted" });
   const sent: unknown = await request.json().catch(() => null);
-  const ticket = isObject(sent) ? sent["ticket"] : undefined;
-  if (typeof ticket !== "string" || !ticket || !(await deps.redeem(ticket))) {
+  const ticket = objectOf(sent)?.["ticket"];
+  if (typeof ticket !== "string" || ticket === "" || !(await deps.redeem(ticket))) {
     return json(401, { error: "Only the recordings timer may start it" });
   }
   const run = await runRecordings(deps);
@@ -209,10 +214,14 @@ function json(status: number, body: unknown): Response {
 
 function reasonOf(cause: unknown): string {
   if (cause instanceof Error) return cause.message;
-  if (isObject(cause) && typeof cause["message"] === "string") return cause["message"];
+  if (
+    typeof cause === "object" &&
+    cause !== null &&
+    !Array.isArray(cause) &&
+    "message" in cause &&
+    typeof cause.message === "string"
+  ) {
+    return cause.message;
+  }
   return String(cause);
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

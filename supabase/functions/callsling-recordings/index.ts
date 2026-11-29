@@ -1,11 +1,9 @@
 // The one-time ticket is the credential, so JWT checking is off in supabase/config.toml.
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { serviceDb } from "../_shared/service-db.ts";
 import { handleRecordingsRequest } from "../_shared/callsling-recordings.ts";
 import { recordRecordingsHealth, recordingsQueue } from "../_shared/callsling-recordings-db.ts";
 
-const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
+const db = serviceDb();
 
 Deno.serve((request) =>
   handleRecordingsRequest(request, {
