@@ -22,7 +22,7 @@
     "test:e2e": "playwright test",
     "test:e2e:check": "playwright test --forbid-only --reporter=list,./playwright.every-test-runs.ts",
     "typecheck": "node strict/check.ts tsc",
-    "check:migrations": "node scripts/check-migrations.mjs",
+    "check:migrations": "node scripts/check-migrations.ts",
     "check:live-schema": "node scripts/check-live-schema.mjs",
     "proof": "node scripts/proof.ts"
   },

@@ -163,7 +163,7 @@ describe("check-migrations", () => {
     const dir = temp();
     cpSync(path.join(ROOT, "supabase/migrations"), dir, { recursive: true });
     if (probe !== undefined) writeFileSync(path.join(dir, "99999999999999_probe.sql"), probe);
-    return run("check-migrations.mjs", [dir], ROOT);
+    return run("check-migrations.ts", [dir], ROOT);
   }
 
   it("passes the repo's migrations", async () => {

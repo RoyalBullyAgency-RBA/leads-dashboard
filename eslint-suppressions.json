@@ -1,34 +1,16 @@
 {
-  "scripts/check-migrations.mjs": {
+  "scripts/check-migrations.ts": {
     "@typescript-eslint/no-shadow": {
       "count": 27
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 11
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 71
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 7
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 194
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 33
-    },
-    "@typescript-eslint/restrict-plus-operands": {
-      "count": 1
-    },
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 170
+      "count": 31
     },
     "@typescript-eslint/strict-boolean-expressions": {
-      "count": 54
+      "count": 15
     }
   },
   "src/components/app-shell.tsx": {

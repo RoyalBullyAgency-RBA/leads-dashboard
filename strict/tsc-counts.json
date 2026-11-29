@@ -4,41 +4,6 @@
       "count": 1
     }
   },
-  "scripts/check-migrations.mjs": {
-    "TS7034": {
-      "count": 1
-    },
-    "TS7006": {
-      "count": 87
-    },
-    "TS18046": {
-      "count": 57
-    },
-    "TS7019": {
-      "count": 1
-    },
-    "TS18048": {
-      "count": 5
-    },
-    "TS2345": {
-      "count": 13
-    },
-    "TS7053": {
-      "count": 6
-    },
-    "TS2551": {
-      "count": 7
-    },
-    "TS2322": {
-      "count": 2
-    },
-    "TS2339": {
-      "count": 2
-    },
-    "TS7005": {
-      "count": 1
-    }
-  },
   "supabase/functions/health-check-now/index.ts": {
     "TS2739": {
       "count": 1
