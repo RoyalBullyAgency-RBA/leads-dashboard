@@ -286,3 +286,27 @@ test("before Health has recorded anything, the summary says so", async ({ page }
 
   await expect(summary(page)).toHaveText("Health: nothing checked yet");
 });
+
+test("a delivery's summary names its keys, says when it has none, and falls back to its content type", async ({
+  page,
+}) => {
+  await signedInWith(page, [
+    fakeDelivery("keys", { event: "call", id: 1 }, "2026-10-17T15:33:00Z"),
+    fakeDelivery("empty", {}, "2026-10-17T15:32:00Z"),
+    {
+      id: "unread",
+      received_at: "2026-10-17T15:31:00Z",
+      content_type: "text/plain",
+      body: "not json",
+      payload: null,
+    },
+  ]);
+  await page.goto("/callsling");
+
+  const summaries = page.getByRole("region", { name: "Deliveries" }).locator("summary");
+  await expect(summaries).toHaveText([/event, id$/, /empty object$/, /text\/plain$/]);
+  await summaries.last().click();
+  await expect(page.getByRole("region", { name: "Deliveries" }).locator("pre").last()).toHaveText(
+    "not json",
+  );
+});

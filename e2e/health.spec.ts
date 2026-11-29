@@ -326,3 +326,20 @@ test(`"Check now" says why it couldn't check`, async ({ page }) => {
     "Check now couldn't finish: permission denied for function record_health",
   );
 });
+
+test("a row or change recorded with an empty message shows no message line", async ({ page }) => {
+  await signedInWith(page, [], {
+    health: [result("server", "ok", "")],
+    health_changes: [{ ...change(1, 5, "ok"), from_status: null, message: "" }],
+  });
+  await page.goto("/health");
+
+  await expect(row(page, "Our server").locator("p")).toHaveText([
+    "Our server",
+    /^Checked 20 Oct, \d\d:55:00$/,
+  ]);
+  await expect(changeItems(page).locator("p")).toHaveText([
+    "CallSling · CallSling's allowlist OK",
+    /^\d+ Oct, \d\d:\d\d:00$/,
+  ]);
+});

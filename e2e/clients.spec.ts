@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { defined } from "../src/test/defined";
-import { CLIENT_IDS, seededClients, signedInWith } from "./fake-backend";
+import { CLIENT_IDS, seededClients, seededCompanies, signedInWith } from "./fake-backend";
 import { screenshots, switcher, switcherOption } from "./helpers";
 
 const shot = screenshots(29);
@@ -254,4 +254,48 @@ test("on a phone, the config page still works", async ({ page }) => {
   await page.goto(`/clients/${CLIENT_IDS.flyingCow}/config`);
   await expect(page.getByLabel("Name of Flying Cow Roofing")).toBeVisible();
   await shot(page, "7-phone-config");
+});
+
+test("a Client whose flag is empty shows no flag, in the list or on its config page", async ({
+  page,
+}) => {
+  await signedInWith(page, [], {
+    clients: seededClients().map((client) =>
+      client.id === CLIENT_IDS.svi ? { ...client, flag: "" } : client,
+    ),
+  });
+  await page.goto("/clients");
+
+  await expect(
+    page.locator("tbody tr").filter({ hasText: "SVI Insurance Group" }),
+  ).not.toContainText("Needs your answer");
+  await expect(page.locator("tbody tr").filter({ hasText: "Art Electric & HVAC" })).toContainText(
+    "Needs your answer",
+  );
+
+  await page.goto(`/clients/${CLIENT_IDS.svi}/config`);
+  await expect(page.locator("h1")).toHaveText("SVI Insurance Group");
+  await expect(page.locator("header")).not.toContainText("Needs your answer");
+});
+
+test("a CallSling company with an empty campaign ID shows no campaign on its Client's config page", async ({
+  page,
+}) => {
+  await signedInWith(page, [], {
+    callsling_companies: [
+      ...seededCompanies(),
+      {
+        company_id: "50001",
+        company_name: "SVI Insurance Group",
+        campaign_id: "",
+        campaign_name: "SVI Spring",
+        client_id: CLIENT_IDS.svi,
+      },
+    ],
+  });
+  await page.goto(`/clients/${CLIENT_IDS.svi}/config`);
+
+  const callsling = page.getByRole("region", { name: "CallSling" });
+  await expect(callsling.getByRole("listitem")).toHaveText("SVI Insurance Group (Company 50001)");
+  await expect(callsling).not.toContainText("Campaign:");
 });
