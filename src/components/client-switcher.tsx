@@ -48,7 +48,9 @@ export function ClientSwitcher({ clientId }: { clientId: string | null }) {
       key={client.id}
       // The id keeps two Clients of one name apart for cmdk's selection.
       value={`${client.name} ${client.id}`}
-      onSelect={() => go(client.id)}
+      onSelect={() => {
+        go(client.id);
+      }}
       className={cn("gap-2.5 py-1.5", client.id === clientId && "font-medium")}
     >
       <Badge name={client.name} />
@@ -85,7 +87,9 @@ export function ClientSwitcher({ clientId }: { clientId: string | null }) {
               <CommandGroup>
                 <CommandItem
                   value="Agency"
-                  onSelect={() => go(null)}
+                  onSelect={() => {
+                    go(null);
+                  }}
                   className={cn("gap-2.5 py-1.5", !inClient && "font-medium")}
                 >
                   <Badge agency name="Agency" />

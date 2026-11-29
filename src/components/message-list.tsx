@@ -72,7 +72,12 @@ export function MessageList({
         />
       </div>
       {selected ? (
-        <Details row={selected} onClose={() => setSelectedId(null)} />
+        <Details
+          row={selected}
+          onClose={() => {
+            setSelectedId(null);
+          }}
+        />
       ) : (
         aside && <div className="w-full lg:w-72 lg:shrink-0">{aside}</div>
       )}
@@ -114,7 +119,9 @@ function MessageTable({
           {rows.map((row) => (
             <tr
               key={row.id}
-              onClick={() => onSelect(row.id)}
+              onClick={() => {
+                onSelect(row.id);
+              }}
               className={cn(
                 "cursor-pointer transition hover:bg-zinc-50",
                 row.id === selectedId && "bg-zinc-100 hover:bg-zinc-100",

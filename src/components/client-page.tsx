@@ -49,13 +49,13 @@ export function ClientPage({
   const now = useNow();
   const worked = useMemo(() => {
     if (!routing) return null;
-    const work = (source?: string) =>
+    const work = (only?: string) =>
       clientLeads({
         messages,
         sourceOf: routing.sourceOf,
         isOurs: routing.isOurs,
         now,
-        source,
+        source: only,
       });
     const everyone = work();
     const known =
@@ -119,8 +119,12 @@ export function ClientPage({
 function useNow(): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 60_000);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      setNow(new Date());
+    }, 60_000);
+    return () => {
+      clearInterval(timer);
+    };
   }, []);
   return now;
 }

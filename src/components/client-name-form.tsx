@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { useRenameClient } from "@/hooks/use-client-writes";
 import { errorMessage } from "@/hooks/use-routing";
@@ -19,7 +19,7 @@ export function ClientNameForm({
   const [problem, setProblem] = useState<string | null>(null);
   const rename = useRenameClient();
 
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (tidyName(name) === client.name) return onDone?.();
     const refused = clientNameProblem(name, clients, client.id);

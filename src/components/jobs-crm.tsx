@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { LoadError } from "@/components/message-list";
 import { useChangeJobsCrm, useRemoveJobsCrmKey, useSetJobsCrmKey } from "@/hooks/use-client-writes";
@@ -36,7 +36,7 @@ function JobsCrmForm({ client }: { client: Client }) {
   const [problem, setProblem] = useState<string | null>(null);
   const change = useChangeJobsCrm();
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setProblem(null);
     try {
@@ -60,7 +60,9 @@ function JobsCrmForm({ client }: { client: Client }) {
             value={crm}
             placeholder="unknown"
             disabled={change.isPending}
-            onChange={(event) => setCrm(event.target.value)}
+            onChange={(event) => {
+              setCrm(event.target.value);
+            }}
             className={INPUT}
           />
         </label>
@@ -69,7 +71,9 @@ function JobsCrmForm({ client }: { client: Client }) {
           <select
             value={intake}
             disabled={change.isPending}
-            onChange={(event) => setIntake(event.target.value as JobsIntake)}
+            onChange={(event) => {
+              setIntake(event.target.value as JobsIntake);
+            }}
             className={SELECT}
           >
             {JOBS_INTAKES.map((value) => (
@@ -88,7 +92,9 @@ function JobsCrmForm({ client }: { client: Client }) {
           <select
             value={access}
             disabled={change.isPending}
-            onChange={(event) => setAccess(event.target.value as JobsAccess)}
+            onChange={(event) => {
+              setAccess(event.target.value as JobsAccess);
+            }}
             className={SELECT}
           >
             {JOBS_ACCESS.map((value) => (
@@ -121,9 +127,12 @@ function JobsCrmKey({ clientId }: { clientId: string }) {
   const busy = set.isPending || remove.isPending;
   const current = keySet.data ?? null;
 
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (key.trim() === "") return setProblem("Type the Jobs CRM key.");
+    if (key.trim() === "") {
+      setProblem("Type the Jobs CRM key.");
+      return;
+    }
     setProblem(null);
     try {
       await set.mutateAsync({ clientId, key });

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import {
   useAddRecipient,
@@ -196,7 +196,9 @@ function EditableRecipient({
             await change.mutateAsync({ id: r.id, ...input });
             setEditing(false);
           }}
-          cancel={() => setEditing(false)}
+          cancel={() => {
+            setEditing(false);
+          }}
         />
       </li>
     );
@@ -208,7 +210,9 @@ function EditableRecipient({
           type="button"
           aria-label={`Change ${r.name}`}
           disabled={busy}
-          onClick={() => setEditing(true)}
+          onClick={() => {
+            setEditing(true);
+          }}
           className={LINK}
         >
           Change
@@ -279,12 +283,13 @@ function RecipientForm({
     setInput((was) => ({ ...was, ...change }));
     setProblem(null);
   };
-  const toggle = (channel: Channel, on: boolean) =>
+  const toggle = (channel: Channel, on: boolean) => {
     set({
       channels: CHANNELS.filter((c) => (c === channel ? on : input.channels.includes(c))),
     });
+  };
 
-  async function submitIt(event: FormEvent) {
+  async function submitIt(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const refused = recipientProblem(input);
     setProblem(refused);
@@ -310,7 +315,9 @@ function RecipientForm({
           <input
             value={input.name}
             disabled={pending}
-            onChange={(event) => set({ name: event.target.value })}
+            onChange={(event) => {
+              set({ name: event.target.value });
+            }}
             className={INPUT}
           />
         </label>
@@ -319,7 +326,9 @@ function RecipientForm({
           <select
             value={input.how}
             disabled={pending}
-            onChange={(event) => set({ how: event.target.value as RecipientInput["how"] })}
+            onChange={(event) => {
+              set({ how: event.target.value as RecipientInput["how"] });
+            }}
             className={INPUT}
           >
             <option value="email">Email</option>
@@ -334,7 +343,9 @@ function RecipientForm({
             // Text, not type="email": the browser's own check would stop the form before ours says why.
             inputMode={email ? "email" : "tel"}
             placeholder={email ? "copies@example.com" : "(214) 555-0100"}
-            onChange={(event) => set({ address: event.target.value })}
+            onChange={(event) => {
+              set({ address: event.target.value });
+            }}
             className={INPUT}
           />
         </label>
@@ -347,7 +358,9 @@ function RecipientForm({
               type="checkbox"
               checked={input.channels.includes(channel)}
               disabled={pending}
-              onChange={(event) => toggle(channel, event.target.checked)}
+              onChange={(event) => {
+                toggle(channel, event.target.checked);
+              }}
             />
             {channel}
           </label>

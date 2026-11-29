@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type SubmitEvent, type ReactNode } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { useSetBusinessDetail, useSetClientActive } from "@/hooks/use-client-writes";
 import { errorMessage } from "@/hooks/use-routing";
@@ -89,9 +89,12 @@ function DetailLine({ client, detail }: { client: Client; detail: BusinessDetail
   const [problem, setProblem] = useState<string | null>(null);
   const save = useSetBusinessDetail();
 
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (tidyDetail(value) === detail.value) return setEditing(false);
+    if (tidyDetail(value) === detail.value) {
+      setEditing(false);
+      return;
+    }
     setProblem(null);
     try {
       await save.mutateAsync({ id: client.id, key: detail.key, value });

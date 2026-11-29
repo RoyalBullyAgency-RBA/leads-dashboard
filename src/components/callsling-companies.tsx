@@ -77,10 +77,10 @@ function CompanyRowView({ row, clients }: { row: CompanyRow; clients: Client[] |
   const queryClient = useQueryClient();
   // Pending until the links have reloaded, so the picker doesn't flick back to the old Client.
   const save = useMutation({
-    mutationFn: (clientId: string | null) =>
+    mutationFn: (picked: string | null) =>
       known
-        ? linkCallSlingCompany(company.company_id, clientId)
-        : addCallSlingCompany({ ...company, client_id: clientId }),
+        ? linkCallSlingCompany(company.company_id, picked)
+        : addCallSlingCompany({ ...company, client_id: picked }),
     // A link moves its numbers' ring-to numbers.
     onSettled: () =>
       Promise.all([
@@ -121,7 +121,9 @@ function CompanyRowView({ row, clients }: { row: CompanyRow; clients: Client[] |
           aria-label={`Client for ${company.campaign_name ?? `${company.company_name} (${company.company_id})`}`}
           value={clientId ?? ""}
           disabled={!clients || save.isPending}
-          onChange={(event) => save.mutate(event.target.value === "" ? null : event.target.value)}
+          onChange={(event) => {
+            save.mutate(event.target.value === "" ? null : event.target.value);
+          }}
           className={cn(
             "w-full min-w-36 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-sm disabled:opacity-60",
             (clientId ?? "") === "" && "text-amber-900",

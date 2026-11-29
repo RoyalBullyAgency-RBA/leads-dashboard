@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import {
   useAddOwnContact,
@@ -23,7 +23,7 @@ export function OwnContacts({ clientId, field }: { clientId: string; field: Cont
         <p className="text-sm italic text-zinc-500">{field.empty}</p>
       ) : (
         <ul className="space-y-1.5">
-          {field.contacts.map((contact) => (
+          {saved(field.contacts).map((contact) => (
             <OwnContact
               key={contact.id}
               kind={kind}
@@ -39,6 +39,13 @@ export function OwnContacts({ clientId, field }: { clientId: string; field: Cont
   );
 }
 
+type SavedContact = Contact & { id: string };
+
+// Own contacts are the app's own rows, so each has an id.
+function saved(contacts: Contact[]): SavedContact[] {
+  return contacts.flatMap(({ id, ...contact }) => (id === undefined ? [] : [{ ...contact, id }]));
+}
+
 function OwnContact({
   kind,
   label,
@@ -47,7 +54,7 @@ function OwnContact({
 }: {
   kind: OwnKind;
   label: string;
-  contact: Contact;
+  contact: SavedContact;
   others: Contact[];
 }) {
   const [editing, setEditing] = useState(false);
@@ -57,14 +64,17 @@ function OwnContact({
   const remove = useRemoveOwnContact();
   const busy = change.isPending || remove.isPending;
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (value.trim() === contact.value) return setEditing(false);
+    if (value.trim() === contact.value) {
+      setEditing(false);
+      return;
+    }
     const refused = ownContactProblem(kind, value, others, contact.id);
     setProblem(refused);
     if (refused !== null && refused !== "") return;
     try {
-      await change.mutateAsync({ id: contact.id!, value });
+      await change.mutateAsync({ id: contact.id, value });
       setEditing(false);
     } catch (error) {
       setProblem(errorMessage(error));
@@ -74,7 +84,7 @@ function OwnContact({
   async function removeIt() {
     setProblem(null);
     try {
-      await remove.mutateAsync(contact.id!);
+      await remove.mutateAsync(contact.id);
     } catch (error) {
       setProblem(errorMessage(error));
     }
@@ -160,7 +170,7 @@ function AddOwnContact({
   const [problem, setProblem] = useState<string | null>(null);
   const add = useAddOwnContact();
 
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const refused = ownContactProblem(kind, value, others);
     setProblem(refused);

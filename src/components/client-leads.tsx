@@ -119,7 +119,9 @@ function HeadlineBand({
           label="People"
           value={headline.people}
           note="called or texted, or were called"
-          onClick={() => onTab("all")}
+          onClick={() => {
+            onTab("all");
+          }}
         />
         <Tile label="New" value={headline.new} note="first time in touch" />
         <Tile
@@ -127,19 +129,25 @@ function HeadlineBand({
           value={headline.neverReached}
           note={`${String(pct(headline.neverReached))}% · no two-way contact`}
           alert={headline.neverReached > 0}
-          onClick={() => onTab("never-reached")}
+          onClick={() => {
+            onTab("never-reached");
+          }}
         />
         <Tile
           label="Needs follow-up"
           value={headline.needsFollowUp}
           note="reached, and spoke last"
-          onClick={() => onTab("needs-follow-up")}
+          onClick={() => {
+            onTab("needs-follow-up");
+          }}
         />
         <Tile
           label="Reached"
           value={headline.reached}
           note="the Client spoke last"
-          onClick={() => onTab("reached")}
+          onClick={() => {
+            onTab("reached");
+          }}
         />
       </div>
       <div className="mt-5 flex h-3 gap-0.5 overflow-hidden rounded-full bg-zinc-800">
@@ -245,11 +253,14 @@ function WeekBars({ weeks }: { weeks: ClientLeads["weeks"] }) {
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...weeks.map((w) => w.calls));
   const shown = hover ?? weeks.length - 1;
+  const [first] = weeks;
+  const week = weeks[shown];
+  if (!first || !week) return null;
   return (
     <div>
       <p className="h-5 text-sm">
-        <span className="font-semibold tabular-nums">{weeks[shown]!.calls}</span>{" "}
-        <span className="text-zinc-500">calls, week of {weeks[shown]!.label}</span>
+        <span className="font-semibold tabular-nums">{week.calls}</span>{" "}
+        <span className="text-zinc-500">calls, week of {week.label}</span>
       </p>
       <div className="mt-3 flex h-40 items-end gap-0.5 border-b border-zinc-300">
         {weeks.map((w, i) => (
@@ -257,10 +268,18 @@ function WeekBars({ weeks }: { weeks: ClientLeads["weeks"] }) {
             key={w.label}
             type="button"
             aria-label={`Week of ${w.label}: ${String(w.calls)} calls`}
-            onMouseEnter={() => setHover(i)}
-            onMouseLeave={() => setHover(null)}
-            onFocus={() => setHover(i)}
-            onBlur={() => setHover(null)}
+            onMouseEnter={() => {
+              setHover(i);
+            }}
+            onMouseLeave={() => {
+              setHover(null);
+            }}
+            onFocus={() => {
+              setHover(i);
+            }}
+            onBlur={() => {
+              setHover(null);
+            }}
             className="flex h-full flex-1 items-end"
           >
             <span
@@ -271,7 +290,7 @@ function WeekBars({ weeks }: { weeks: ClientLeads["weeks"] }) {
         ))}
       </div>
       <div className="mt-1 flex justify-between text-xs text-zinc-500">
-        <span>{weeks[0]!.label}</span>
+        <span>{first.label}</span>
         <span>This week</span>
       </div>
     </div>
@@ -313,7 +332,9 @@ export function SourcePicker({
       <button
         type="button"
         aria-pressed={source === name}
-        onClick={() => onSource(name)}
+        onClick={() => {
+          onSource(name);
+        }}
         className={cn(
           "w-full rounded-lg px-3 py-2 text-left text-sm",
           source === name ? "bg-zinc-900 text-white" : "hover:bg-zinc-100",
@@ -381,7 +402,9 @@ function LeadList({
               type="button"
               role="tab"
               aria-selected={tab === key}
-              onClick={() => onTab(key)}
+              onClick={() => {
+                onTab(key);
+              }}
               className={cn(
                 "rounded-md px-3 py-1.5 text-sm font-medium",
                 tab === key ? "bg-white shadow" : "text-zinc-600 hover:text-zinc-900",
@@ -399,7 +422,9 @@ function LeadList({
             key={lead.key}
             lead={lead}
             open={lead.key === openKey}
-            onOpen={() => onOpen(lead)}
+            onOpen={() => {
+              onOpen(lead);
+            }}
           />
         ))}
       </ul>

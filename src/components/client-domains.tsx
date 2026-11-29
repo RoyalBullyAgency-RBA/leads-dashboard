@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { useAddDomain, useChangeDomain, useRemoveDomain } from "@/hooks/use-client-writes";
 import { errorMessage } from "@/hooks/use-routing";
@@ -105,7 +105,9 @@ function Domain({
             await change.mutateAsync({ id: row.id, domain: input });
             setEditing(false);
           }}
-          cancel={() => setEditing(false)}
+          cancel={() => {
+            setEditing(false);
+          }}
         />
       ) : (
         <>
@@ -123,7 +125,9 @@ function Domain({
               type="button"
               aria-label={`Change ${domain.name}`}
               disabled={remove.isPending}
-              onClick={() => setEditing(true)}
+              onClick={() => {
+                setEditing(true);
+              }}
               className="text-xs font-medium text-zinc-700 underline-offset-2 hover:underline disabled:opacity-40"
             >
               Change
@@ -174,7 +178,7 @@ function DomainForm({
     setProblem(null);
   };
 
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const refused = problemOf(input);
     setProblem(refused);
@@ -196,7 +200,9 @@ function DomainForm({
             placeholder="flyingcow.com"
             value={input.name}
             disabled={pending}
-            onChange={(event) => set({ name: event.target.value })}
+            onChange={(event) => {
+              set({ name: event.target.value });
+            }}
             className={INPUT}
           />
         </label>
@@ -205,7 +211,9 @@ function DomainForm({
           <select
             value={input.role}
             disabled={pending}
-            onChange={(event) => set({ role: event.target.value as DomainRole })}
+            onChange={(event) => {
+              set({ role: event.target.value as DomainRole });
+            }}
             className={INPUT}
           >
             {Object.entries(DOMAIN_ROLES).map(([role, text]) => (
@@ -222,11 +230,11 @@ function DomainForm({
               <select
                 value={input[party] ?? ""}
                 disabled={pending}
-                onChange={(event) =>
+                onChange={(event) => {
                   set({
                     [party]: (event.target.value === "" ? null : event.target.value) as DomainParty,
-                  })
-                }
+                  });
+                }}
                 className={INPUT}
               >
                 {PARTY_OPTIONS.map(([value, text]) => (
@@ -242,7 +250,9 @@ function DomainForm({
                 placeholder={`Company that ${what}`}
                 value={input[company] ?? ""}
                 disabled={pending}
-                onChange={(event) => set({ [company]: event.target.value })}
+                onChange={(event) => {
+                  set({ [company]: event.target.value });
+                }}
                 className={INPUT}
               />
             )}

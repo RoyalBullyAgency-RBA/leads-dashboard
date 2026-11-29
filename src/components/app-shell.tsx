@@ -103,7 +103,7 @@ export function AppShell({
             <p className="truncate text-sm font-medium">{name}</p>
             <p className="truncate text-xs text-zinc-500">{session.user.email}</p>
           </div>
-          <SignOutButton onClick={signOut} />
+          <SignOutButton onClick={() => void signOut()} />
         </div>
       </nav>
 
@@ -114,7 +114,7 @@ export function AppShell({
             <div className="min-w-0 flex-1">
               <ClientSwitcher clientId={view.kind === "client" ? view.clientId : null} />
             </div>
-            <SignOutButton onClick={signOut} className="md:hidden" />
+            <SignOutButton onClick={() => void signOut()} className="md:hidden" />
           </div>
           <div className="mt-4 min-w-0">
             <h1 className="text-xl font-semibold tracking-tight">{title}</h1>

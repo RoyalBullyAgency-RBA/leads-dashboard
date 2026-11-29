@@ -55,7 +55,9 @@ export function ClientActivityView({
               ["call", "Calls"],
               ["text", "Texts"],
             ]}
-            onChange={(channel) => onFilters({ ...filters, channel })}
+            onChange={(channel) => {
+              onFilters({ ...filters, channel });
+            }}
           />
           <Toggle
             label="From"
@@ -65,7 +67,9 @@ export function ClientActivityView({
               ["person", "The person"],
               ["client", "The Client"],
             ]}
-            onChange={(from) => onFilters({ ...filters, from })}
+            onChange={(from) => {
+              onFilters({ ...filters, from });
+            }}
           />
         </header>
         {days.map((day) => (
@@ -160,7 +164,9 @@ function ActivityRow({
       {leadKey !== null && leadKey !== "" ? (
         <button
           type="button"
-          onClick={() => onOpen(leadKey)}
+          onClick={() => {
+            onOpen(leadKey);
+          }}
           className="w-full px-5 py-3 text-left hover:bg-zinc-50"
         >
           {content}
@@ -190,7 +196,9 @@ function Toggle<T extends string>({
           key={name}
           type="button"
           aria-pressed={value === option}
-          onClick={() => onChange(option)}
+          onClick={() => {
+            onChange(option);
+          }}
           className={cn(
             "rounded-md px-2.5 py-1 text-xs font-medium",
             value === option ? "bg-white shadow" : "text-zinc-600 hover:text-zinc-900",

@@ -476,7 +476,13 @@ function FacadePhones({ contacts }: { contacts: Contact[] }) {
               >
                 <span className="font-mono">{contact.value}</span>
                 {contact.callsling && <NumberStatus place={contact.callsling} />}
-                {contact.ringTo && <RingToNumber phone={contact} />}
+                {contact.callsling && contact.ringTo && (
+                  <RingToNumber
+                    phone={contact.value}
+                    trackingNumberId={contact.callsling.trackingNumberId}
+                    ringTo={contact.ringTo}
+                  />
+                )}
               </li>
             ))}
           </ul>

@@ -16,7 +16,9 @@ export function CallRecording({ call }: { call: Message }) {
   const source = useObjectUrl(audio.data ?? null);
 
   const { reset } = audio;
-  useEffect(() => reset(), [kept, reset]);
+  useEffect(() => {
+    reset();
+  }, [kept, reset]);
 
   if (kept !== null && !audio.error) {
     if (source !== null) {
@@ -36,7 +38,9 @@ export function CallRecording({ call }: { call: Message }) {
         variant="outline"
         size="sm"
         disabled={audio.isPending}
-        onClick={() => audio.mutate(kept)}
+        onClick={() => {
+          audio.mutate(kept);
+        }}
         className="mt-2"
       >
         <Play className="size-3.5" aria-hidden />
@@ -84,10 +88,15 @@ export function CallRecording({ call }: { call: Message }) {
 function useObjectUrl(blob: Blob | null): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    if (!blob) return setUrl(null);
+    if (!blob) {
+      setUrl(null);
+      return;
+    }
     const made = URL.createObjectURL(blob);
     setUrl(made);
-    return () => URL.revokeObjectURL(made);
+    return () => {
+      URL.revokeObjectURL(made);
+    };
   }, [blob]);
   return url;
 }
