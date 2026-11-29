@@ -90,6 +90,7 @@ function ConfigPage() {
     (apiRows.data ? null : apiRows.error) ??
     (numbers.data ? null : numbers.error) ??
     (routing ? null : routingError);
+  const viewErrorText = viewError !== null && viewError !== "" ? errorMessage(viewError) : null;
 
   let body: ReactNode;
   if (clients.error) body = <LoadError message={errorMessage(clients.error)} />;
@@ -120,11 +121,7 @@ function ConfigPage() {
           companies={companies.data?.filter((c) => c.client_id === client.id) ?? null}
           error={companies.error ? errorMessage(companies.error) : null}
         />
-        <ContactsField
-          clientId={client.id}
-          view={view}
-          error={viewError ? errorMessage(viewError) : null}
-        />
+        <ContactsField clientId={client.id} view={view} error={viewErrorText} />
         <RecipientsField
           clientId={client.id}
           view={
@@ -138,10 +135,7 @@ function ConfigPage() {
               : null
           }
         />
-        <FromGlobalField
-          settings={view?.fromGlobal ?? null}
-          error={viewError ? errorMessage(viewError) : null}
-        />
+        <FromGlobalField settings={view?.fromGlobal ?? null} error={viewErrorText} />
         <DomainsField
           clientId={client.id}
           domains={domains.data ?? null}
@@ -183,7 +177,9 @@ function ConfigPage() {
               <span>We no longer work for this Client.</span>
             </span>
           )}
-          {client?.flag && <ClientFlag flag={client.flag} />}
+          {client?.flag !== undefined && client.flag !== null && client.flag !== "" && (
+            <ClientFlag flag={client.flag} />
+          )}
         </>
       }
     >
@@ -213,7 +209,7 @@ function CallSlingField({
   error: string | null;
 }) {
   let shown: ReactNode;
-  if (error) shown = <LoadError message={error} />;
+  if (error !== null && error !== "") shown = <LoadError message={error} />;
   else if (!companies) shown = <p className="text-sm text-zinc-400">Loading…</p>;
   else if (companies.length === 0) shown = <p className="text-sm text-zinc-700">No CallSling</p>;
   else
@@ -227,7 +223,7 @@ function CallSlingField({
                 (Company {company.company_id})
               </span>
             </p>
-            {company.campaign_id && (
+            {company.campaign_id !== null && company.campaign_id !== "" && (
               <p className="text-zinc-500">
                 Campaign: {company.campaign_name}{" "}
                 <span className="tabular-nums text-zinc-400">({company.campaign_id})</span>
@@ -262,7 +258,7 @@ function ContactsField({
   const hint = view ? readFrom(view.asOf) : "Read from our servers.";
 
   let shown: ReactNode;
-  if (error) shown = <LoadError message={error} />;
+  if (error !== null && error !== "") shown = <LoadError message={error} />;
   else if (!view) shown = <p className="text-sm text-zinc-400">Loading…</p>;
   else
     shown = (
@@ -298,7 +294,7 @@ function RecipientsField({
   error: string | null;
 }) {
   let shown: ReactNode;
-  if (error) shown = <LoadError message={error} />;
+  if (error !== null && error !== "") shown = <LoadError message={error} />;
   else if (!view) shown = <p className="text-sm text-zinc-400">Loading…</p>;
   else shown = <ClientRecipients clientId={clientId} view={view} />;
   return (
@@ -319,7 +315,7 @@ function FromGlobalField({
   error: string | null;
 }) {
   let shown: ReactNode;
-  if (error) shown = <LoadError message={error} />;
+  if (error !== null && error !== "") shown = <LoadError message={error} />;
   else if (!settings) shown = <p className="text-sm text-zinc-400">Loading…</p>;
   else shown = <GlobalSettingsList settings={settings} />;
   return (
@@ -345,7 +341,7 @@ function ClientSites({
   error: string | null;
 }) {
   let sites: ReactNode;
-  if (error) sites = <LoadError message={error} />;
+  if (error !== null && error !== "") sites = <LoadError message={error} />;
   else if (!domains) sites = <p className="text-sm text-zinc-400">Loading…</p>;
   else {
     const { clientSites } = clientDomains(domains, clientId);
@@ -384,7 +380,7 @@ function DomainsField({
   error: string | null;
 }) {
   let shown: ReactNode;
-  if (error) shown = <LoadError message={error} />;
+  if (error !== null && error !== "") shown = <LoadError message={error} />;
   else if (!domains) shown = <p className="text-sm text-zinc-400">Loading…</p>;
   else shown = <ClientDomains clientId={clientId} rows={domains} clients={clients} />;
   return (
@@ -430,7 +426,7 @@ function ContactLine({ clientId, field }: { clientId: string; field: ContactFiel
                 )}
                 {field.kind === "facade_email" && (
                   <p className="mt-0.5 text-xs wrap-break-word text-zinc-500">
-                    Forwards to {contact.forwardsTo.join(", ") || "none yet"}
+                    Forwards to {forwardsText(contact.forwardsTo)}
                   </p>
                 )}
               </li>
@@ -439,7 +435,7 @@ function ContactLine({ clientId, field }: { clientId: string; field: ContactFiel
         )}
         {field.empty === "None yet" && <WhenNumbersAppear field={field} />}
       </div>
-      {field.origin && (
+      {field.origin !== null && field.origin !== "" && (
         <span className="w-fit self-start rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-600">
           {field.origin}
         </span>
@@ -448,8 +444,13 @@ function ContactLine({ clientId, field }: { clientId: string; field: ContactFiel
   );
 }
 
+function forwardsText(forwardsTo: string[]): string {
+  const joined = forwardsTo.join(", ");
+  return joined === "" ? "none yet" : joined;
+}
+
 function FacadePhones({ contacts }: { contacts: Contact[] }) {
-  const groups: { place: CallSlingPlace | undefined; phones: Contact[] }[] = [];
+  const groups: { place: CallSlingPlace | undefined; first: Contact; phones: Contact[] }[] = [];
   for (const contact of contacts) {
     const last = groups.at(-1);
     const place = contact.callsling;
@@ -459,12 +460,12 @@ function FacadePhones({ contacts }: { contacts: Contact[] }) {
       last.place?.company.id === place?.company.id
     )
       last.phones.push(contact);
-    else groups.push({ place, phones: [contact] });
+    else groups.push({ place, first: contact, phones: [contact] });
   }
   return (
     <div className="space-y-2.5">
-      {groups.map(({ place, phones }) => (
-        <div key={phones[0]!.callsling?.trackingNumberId ?? phones[0]!.value}>
+      {groups.map(({ place, first, phones }) => (
+        <div key={first.callsling?.trackingNumberId ?? first.value}>
           <p className="text-xs text-zinc-500">
             Campaign {place?.campaign?.name ?? "not known yet"} · Company {place?.company.name}
           </p>

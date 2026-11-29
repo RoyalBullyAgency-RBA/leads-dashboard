@@ -87,7 +87,9 @@ function CheckNow() {
     <div className="flex max-w-sm flex-col items-end gap-1.5 text-right">
       <button
         type="button"
-        onClick={() => check.mutate()}
+        onClick={() => {
+          check.mutate();
+        }}
         disabled={check.isPending}
         className="shrink-0 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-40"
       >
@@ -115,7 +117,7 @@ function HealthRowItem({ label, result }: { label: string; result: HealthRow | n
         <p className="text-sm font-medium">{label}</p>
         {result ? (
           <>
-            {result.message && (
+            {result.message !== null && result.message !== "" && (
               <p
                 className={cn(
                   "mt-0.5 text-sm break-words",
@@ -127,13 +129,15 @@ function HealthRowItem({ label, result }: { label: string; result: HealthRow | n
             )}
             <p className="mt-1 text-xs text-zinc-400">
               Checked {when(result.checked_at)}
-              {result.failing_since && (
+              {result.failing_since !== null && result.failing_since !== "" && (
                 <span className="font-medium text-red-700">
                   {" "}
                   · Failing since {when(result.failing_since)}
                 </span>
               )}
-              {result.retry_at && <> · Retries after {when(result.retry_at)}</>}
+              {result.retry_at !== null && result.retry_at !== "" && (
+                <> · Retries after {when(result.retry_at)}</>
+              )}
             </p>
           </>
         ) : (
@@ -193,7 +197,9 @@ function RecentChanges() {
         {changes.data.more && (
           <button
             type="button"
-            onClick={() => setLimit(limit + CHANGES_PAGE)}
+            onClick={() => {
+              setLimit(limit + CHANGES_PAGE);
+            }}
             disabled={changes.isFetching}
             className="mt-3 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-40"
           >
@@ -227,11 +233,11 @@ function ChangeItem({ change }: { change: HealthChange }) {
         <p>
           <span className="font-medium">{healthRowLabel(change.system, change.key)}</span>{" "}
           <span className="text-zinc-500">
-            {change.from_status ? `${STATUS_NAMES[change.from_status]} → ` : ""}
+            {change.from_status !== null ? `${STATUS_NAMES[change.from_status]} → ` : ""}
             {STATUS_NAMES[change.to_status]}
           </span>
         </p>
-        {change.message && (
+        {change.message !== null && change.message !== "" && (
           <p className="mt-0.5 break-words text-zinc-500">{localTimesIn(change.message, when)}</p>
         )}
         <p className="mt-0.5 text-xs text-zinc-400 tabular-nums">{when(change.changed_at)}</p>

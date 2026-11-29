@@ -16,12 +16,12 @@ function UnassignedPage() {
   const waiting = unassigned ? unassigned.messages.length + unassigned.unread.length : 0;
 
   let body: ReactNode;
-  if (!unassigned && error) body = <LoadError message={error} />;
+  if (!unassigned && error !== null && error !== "") body = <LoadError message={error} />;
   else if (!unassigned) body = <p className="text-sm text-zinc-500">Loading…</p>;
   else
     body = (
       <div className="space-y-4">
-        {error && <LoadError message={error} stale />}
+        {error !== null && error !== "" && <LoadError message={error} stale />}
         {waiting === 0 ? (
           <NothingWaiting />
         ) : (
@@ -37,7 +37,7 @@ function UnassignedPage() {
       title="Unassigned"
       subtitle={
         waiting > 0
-          ? `${waiting} waiting, newest first. Linking a company to a Client on the CallSling page moves its Messages there.`
+          ? `${String(waiting)} waiting, newest first. Linking a company to a Client on the CallSling page moves its Messages there.`
           : "Messages no Client is linked to yet, and deliveries the app couldn't read."
       }
     >

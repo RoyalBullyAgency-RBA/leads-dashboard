@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type ReactNode, type SubmitEvent } from "react";
 import { AppShell } from "@/components/app-shell";
 import { FieldProblem } from "@/components/field-problem";
 import { LoadError } from "@/components/message-list";
@@ -74,7 +74,9 @@ function StaffRow({ member, isMe }: { member: StaffMember; isMe: boolean }) {
             type="button"
             aria-label={`Remove ${member.email}`}
             disabled={remove.isPending}
-            onClick={() => remove.mutate()}
+            onClick={() => {
+              remove.mutate();
+            }}
             className="text-xs font-medium text-red-700 underline-offset-2 hover:underline disabled:opacity-40"
           >
             {remove.isPending ? "Removing…" : "Remove"}
@@ -83,7 +85,7 @@ function StaffRow({ member, isMe }: { member: StaffMember; isMe: boolean }) {
       </div>
       <p className="mt-1 text-xs text-zinc-500">
         Added {added}
-        {member.added_by ? ` by ${member.added_by}` : ""}
+        {member.added_by !== null && member.added_by !== "" ? ` by ${member.added_by}` : ""}
       </p>
       {remove.error && <FieldProblem message={errorMessage(remove.error)} />}
     </li>
@@ -105,7 +107,7 @@ function AddStaffForm() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: STAFF_KEY }),
   });
 
-  function submit(e: FormEvent) {
+  function submit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     setDone(null);
     add.mutate();
@@ -120,7 +122,9 @@ function AddStaffForm() {
           type="email"
           required
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value);
+          }}
           placeholder="name@example.com"
         />
       </div>
@@ -132,7 +136,9 @@ function AddStaffForm() {
           autoComplete="new-password"
           minLength={8}
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(e) => {
+            setPassword(e.target.value);
+          }}
           placeholder="At least 8 characters"
         />
         <p className="text-xs text-zinc-500">
@@ -141,7 +147,7 @@ function AddStaffForm() {
         </p>
       </div>
       {add.error && <FieldProblem message={errorMessage(add.error)} />}
-      {done && (
+      {done !== null && done !== "" && (
         <p role="status" className="text-sm text-emerald-800">
           {done}
         </p>

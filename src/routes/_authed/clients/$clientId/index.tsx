@@ -11,11 +11,11 @@ export const Route = createFileRoute("/_authed/clients/$clientId/")({
   validateSearch: (search: Record<string, unknown>): LeadsSearch => {
     const out: LeadsSearch = {};
     const source = searchText(search["source"]);
-    if (source) out.source = source;
+    if (source !== undefined) out.source = source;
     const tab = LEAD_STATES.find((state) => state === search["tab"]);
-    if (tab) out.tab = tab;
+    if (tab !== undefined) out.tab = tab;
     const lead = searchText(search["lead"]);
-    if (lead) out.lead = lead;
+    if (lead !== undefined) out.lead = lead;
     return out;
   },
   component: LeadsPage,
@@ -26,10 +26,11 @@ function LeadsPage() {
   const { clientId } = Route.useParams();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const set = (change: { [K in keyof LeadsSearch]?: LeadsSearch[K] | undefined }) =>
+  const set = (change: { [K in keyof LeadsSearch]?: LeadsSearch[K] | undefined }) => {
     void navigate({
       search: (prev: LeadsSearch) => withoutDefaults<LeadsSearch>({ ...prev, ...change }),
     });
+  };
 
   return (
     <ClientPage
@@ -37,23 +38,32 @@ function LeadsPage() {
       clientId={clientId}
       page="leads"
       source={search.source}
-      subtitle={`Its Leads, the last ${PERIOD_DAYS} days`}
+      subtitle={`Its Leads, the last ${String(PERIOD_DAYS)} days`}
     >
-      {({ routing, view, source }) => {
-        const chosen = search.lead ? view.byKey.get(search.lead) : undefined;
+      {({ routing, view, source: chosenSource }) => {
+        const chosen =
+          search.lead !== undefined && search.lead !== "" ? view.byKey.get(search.lead) : undefined;
         return (
           <ClientLeadsView
             view={view}
             sourceOf={routing.sourceOf}
-            source={source}
+            source={chosenSource}
             // The router can hand back a value the search check dropped.
             tab={LEAD_STATES.find((state) => state === search.tab) ?? "all"}
             open={chosen ?? view.leads[0]}
             openChosen={chosen !== undefined}
-            onSource={(source) => set({ source })}
-            onTab={(tab) => set({ tab: tab === "all" ? undefined : tab })}
-            onOpen={(lead) => set({ lead: lead.key })}
-            onClose={() => set({ lead: undefined })}
+            onSource={(source) => {
+              set({ source });
+            }}
+            onTab={(tab) => {
+              set({ tab: tab === "all" ? undefined : tab });
+            }}
+            onOpen={(lead) => {
+              set({ lead: lead.key });
+            }}
+            onClose={() => {
+              set({ lead: undefined });
+            }}
           />
         );
       }}

@@ -1,12 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { Check, CircleCheck, CircleDashed, CircleX, Copy } from "lucide-react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { CallSlingCompanies } from "@/components/callsling-companies";
 import { CallSlingNumbers } from "@/components/callsling-numbers";
-import { useHealth } from "@/hooks/use-routing";
-import { recentDeliveries, webhookAddress, type StoredDelivery } from "@/lib/callsling";
+import { useHealth, useRecentDeliveries } from "@/hooks/use-routing";
+import { webhookAddress, type StoredDelivery } from "@/lib/callsling";
 import { failingRows } from "@/lib/health";
 import { cn } from "@/lib/utils";
 
@@ -15,27 +15,9 @@ export const Route = createFileRoute("/_authed/callsling")({
   component: CallSlingPage,
 });
 
-const REFRESH_MS = 10_000;
-
 function CallSlingPage() {
   const { session } = Route.useRouteContext();
-  const [deliveries, setDeliveries] = useState<StoredDelivery[] | null>(null);
-  const [error, setError] = useState<string | undefined>(undefined);
-
-  const refresh = useCallback(async () => {
-    try {
-      setDeliveries(await recentDeliveries());
-      setError(undefined);
-    } catch (cause) {
-      setError(messageOf(cause));
-    }
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-    const timer = setInterval(() => void refresh(), REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [refresh]);
+  const deliveries = useRecentDeliveries();
 
   return (
     <AppShell
@@ -103,7 +85,10 @@ function CallSlingPage() {
             Everything CallSling has sent, newest first, exactly as received.
           </p>
           <div className="mt-4">
-            <DeliveryList deliveries={deliveries} error={error} />
+            <DeliveryList
+              deliveries={deliveries.data ?? null}
+              error={deliveries.error ? messageOf(deliveries.error) : undefined}
+            />
           </div>
         </section>
       </div>
@@ -115,7 +100,12 @@ function HealthSummary() {
   const health = useHealth();
   const rows = health.data?.filter((row) => row.system === "callsling");
   const failing = rows ? failingRows(rows).length : 0;
-  const tone = health.error || failing > 0 ? "bad" : rows?.length ? "good" : "unknown";
+  const tone =
+    health.error || failing > 0
+      ? "bad"
+      : rows !== undefined && rows.length > 0
+        ? "good"
+        : "unknown";
   const text = health.error
     ? "couldn't be read"
     : !rows
@@ -123,7 +113,7 @@ function HealthSummary() {
       : rows.length === 0
         ? "nothing checked yet"
         : failing > 0
-          ? `${failing} failing`
+          ? `${String(failing)} failing`
           : "all OK";
   const Icon = tone === "bad" ? CircleX : tone === "good" ? CircleCheck : CircleDashed;
   return (
@@ -154,7 +144,9 @@ function AddressField({ value }: { value: string }) {
   async function copy() {
     await navigator.clipboard.writeText(value);
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setTimeout(() => {
+      setCopied(false);
+    }, 2000);
   }
 
   return (
@@ -182,7 +174,8 @@ function DeliveryList({
   deliveries: StoredDelivery[] | null;
   error: string | undefined;
 }) {
-  if (error) return <Notice tone="bad">Couldn't load the deliveries: {error}</Notice>;
+  if (error !== undefined && error !== "")
+    return <Notice tone="bad">Couldn't load the deliveries: {error}</Notice>;
   if (deliveries === null) return <p className="text-sm text-zinc-400">Loading…</p>;
   if (deliveries.length === 0) {
     return (
@@ -228,15 +221,17 @@ function Notice({ tone, children }: { tone: "good" | "bad" | "warn"; children: R
 
 function summarize(delivery: StoredDelivery): string {
   const { payload } = delivery;
-  if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+  if (typeof payload === "object" && payload !== null && !Array.isArray(payload)) {
     const keys = Object.keys(payload);
-    return keys.length ? keys.join(", ") : "empty object";
+    return keys.length > 0 ? keys.join(", ") : "empty object";
   }
   return delivery.content_type ?? "no content type";
 }
 
 function pretty(delivery: StoredDelivery): string {
-  return delivery.payload == null ? delivery.body : JSON.stringify(delivery.payload, null, 2);
+  return delivery.payload === null || delivery.payload === undefined
+    ? delivery.body
+    : JSON.stringify(delivery.payload, null, 2);
 }
 
 function when(iso: string): string {
@@ -245,6 +240,7 @@ function when(iso: string): string {
 
 function messageOf(error: unknown): string {
   if (error instanceof Error) return error.message;
-  if (error && typeof error === "object" && "message" in error) return String(error.message);
+  if (typeof error === "object" && error !== null && "message" in error)
+    return String(error.message);
   return String(error);
 }

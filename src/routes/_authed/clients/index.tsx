@@ -1,6 +1,6 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Pencil, Settings } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type ReactNode, type SubmitEvent } from "react";
 import { AppShell } from "@/components/app-shell";
 import { InactiveBadge } from "@/components/business-details";
 import { ClientFlag } from "@/components/client-flag";
@@ -29,7 +29,9 @@ function ClientsPage() {
   else
     body = (
       <div className="space-y-4">
-        {messagesError && <LoadError message={messagesError} stale={!!routing} />}
+        {messagesError !== null && messagesError !== "" && (
+          <LoadError message={messagesError} stale={routing !== null} />
+        )}
         <AddClientForm clients={clients.data} />
         <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white">
           <table className="w-full text-sm">
@@ -68,7 +70,7 @@ function ClientsPage() {
       subtitle={
         count === undefined
           ? "Every business we run leads for, Royal Bully included."
-          : `${count} ${count === 1 ? "Client" : "Clients"}, Royal Bully included. Choose one to see its Messages.`
+          : `${String(count)} ${count === 1 ? "Client" : "Clients"}, Royal Bully included. Choose one to see its Messages.`
       }
     >
       {body}
@@ -95,8 +97,12 @@ function ClientRow({
           <ClientNameForm
             client={client}
             clients={clients}
-            onDone={() => setRenaming(false)}
-            onCancel={() => setRenaming(false)}
+            onDone={() => {
+              setRenaming(false);
+            }}
+            onCancel={() => {
+              setRenaming(false);
+            }}
           />
         ) : (
           <div className="flex items-start gap-2">
@@ -114,11 +120,13 @@ function ClientRow({
                 </Link>
                 {!client.active && <InactiveBadge />}
               </div>
-              {client.flag && <ClientFlag flag={client.flag} />}
+              {client.flag !== null && client.flag !== "" && <ClientFlag flag={client.flag} />}
             </div>
             <button
               type="button"
-              onClick={() => setRenaming(true)}
+              onClick={() => {
+                setRenaming(true);
+              }}
               aria-label={`Rename ${client.name}`}
               title="Rename"
               className={rowActionClass}
@@ -166,11 +174,11 @@ function AddClientForm({ clients }: { clients: Client[] }) {
   const [problem, setProblem] = useState<string | null>(null);
   const add = useAddClient();
 
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const refused = clientNameProblem(name, clients);
     setProblem(refused);
-    if (refused) return;
+    if (refused !== null && refused !== "") return;
     try {
       await add.mutateAsync(name);
       setName("");
@@ -204,7 +212,7 @@ function AddClientForm({ clients }: { clients: Client[] }) {
           {add.isPending ? "Adding…" : "Add Client"}
         </button>
       </div>
-      {problem && <FieldProblem message={problem} />}
+      {problem !== null && problem !== "" && <FieldProblem message={problem} />}
     </form>
   );
 }

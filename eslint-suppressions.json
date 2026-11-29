@@ -151,57 +151,21 @@
     }
   },
   "src/routes/__root.tsx": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    },
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    },
     "react-refresh/only-export-components": {
       "count": 4
     }
   },
   "src/routes/_authed.tsx": {
-    "@typescript-eslint/only-throw-error": {
-      "count": 1
-    },
     "react-refresh/only-export-components": {
       "count": 2
     }
   },
   "src/routes/_authed/callsling.tsx": {
-    "@typescript-eslint/no-confusing-void-expression": {
-      "count": 2
-    },
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 1
-    },
-    "@typescript-eslint/strict-boolean-expressions": {
-      "count": 5
-    },
-    "eqeqeq": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    },
     "react-refresh/only-export-components": {
       "count": 5
     }
   },
   "src/routes/_authed/clients/$clientId/activity.tsx": {
-    "@typescript-eslint/no-confusing-void-expression": {
-      "count": 2
-    },
-    "@typescript-eslint/no-shadow": {
-      "count": 1
-    },
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 1
-    },
-    "@typescript-eslint/strict-boolean-expressions": {
-      "count": 3
-    },
     "react-refresh/only-export-components": {
       "count": 1
     }
@@ -212,53 +176,18 @@
     }
   },
   "src/routes/_authed/clients/$clientId/config.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    },
-    "@typescript-eslint/strict-boolean-expressions": {
-      "count": 12
-    },
     "react-refresh/only-export-components": {
       "count": 13
     }
   },
   "src/routes/_authed/clients/$clientId/index.tsx": {
-    "@typescript-eslint/no-confusing-void-expression": {
-      "count": 4
-    },
-    "@typescript-eslint/no-shadow": {
-      "count": 1
-    },
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 1
-    },
-    "@typescript-eslint/strict-boolean-expressions": {
-      "count": 4
-    },
     "react-refresh/only-export-components": {
       "count": 1
     }
   },
   "src/routes/_authed/clients/index.tsx": {
-    "@typescript-eslint/no-confusing-void-expression": {
-      "count": 3
-    },
-    "@typescript-eslint/no-deprecated": {
-      "count": 1
-    },
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 1
-    },
-    "@typescript-eslint/strict-boolean-expressions": {
-      "count": 4
-    },
     "react-refresh/only-export-components": {
       "count": 3
-    }
-  },
-  "src/routes/_authed/dashboard.tsx": {
-    "@typescript-eslint/only-throw-error": {
-      "count": 1
     }
   },
   "src/routes/_authed/global.tsx": {
@@ -267,60 +196,21 @@
     }
   },
   "src/routes/_authed/health.tsx": {
-    "@typescript-eslint/no-confusing-void-expression": {
-      "count": 2
-    },
-    "@typescript-eslint/strict-boolean-expressions": {
-      "count": 5
-    },
     "react-refresh/only-export-components": {
       "count": 7
     }
   },
   "src/routes/_authed/staff.tsx": {
-    "@typescript-eslint/no-confusing-void-expression": {
-      "count": 3
-    },
-    "@typescript-eslint/no-deprecated": {
-      "count": 1
-    },
-    "@typescript-eslint/strict-boolean-expressions": {
-      "count": 2
-    },
     "react-refresh/only-export-components": {
       "count": 5
     }
   },
   "src/routes/_authed/unassigned.tsx": {
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 1
-    },
-    "@typescript-eslint/strict-boolean-expressions": {
-      "count": 2
-    },
     "react-refresh/only-export-components": {
       "count": 2
     }
   },
   "src/routes/index.tsx": {
-    "@typescript-eslint/no-confusing-void-expression": {
-      "count": 5
-    },
-    "@typescript-eslint/no-deprecated": {
-      "count": 1
-    },
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
-    "@typescript-eslint/only-throw-error": {
-      "count": 1
-    },
-    "@typescript-eslint/strict-boolean-expressions": {
-      "count": 3
-    },
-    "@typescript-eslint/switch-exhaustiveness-check": {
-      "count": 1
-    },
     "react-refresh/only-export-components": {
       "count": 2
     }

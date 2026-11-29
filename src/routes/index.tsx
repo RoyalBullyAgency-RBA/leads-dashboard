@@ -1,6 +1,6 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { CheckCircle2 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +11,7 @@ import { currentSession } from "@/lib/auth";
 export const Route = createFileRoute("/")({
   ssr: false,
   beforeLoad: async () => {
-    if (await currentSession()) throw redirect({ to: "/clients" });
+    if (await currentSession()) redirect({ to: "/clients", throw: true });
   },
   head: () => ({ meta: [{ title: "Sign in · Leads Dashboard" }] }),
   component: EntryPage,
@@ -83,14 +83,17 @@ function SignInForm() {
   const [error, setError] = useState<string | null>(null);
   const [linkSentTo, setLinkSentTo] = useState<string | null>(null);
 
-  async function signIn(e: FormEvent) {
+  async function signIn(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy("password");
     setError(null);
     setLinkSentTo(null);
     const result = await supabase.auth.signInWithPassword({ email, password });
     setBusy(null);
-    if (result.error) return setError(authErrorMessage(result.error));
+    if (result.error) {
+      setError(authErrorMessage(result.error));
+      return;
+    }
     await navigate({ to: "/clients" });
   }
 
@@ -98,19 +101,25 @@ function SignInForm() {
     setError(null);
     setLinkSentTo(null);
     const typed = email.trim();
-    if (!typed) return setError("Type your email first.");
+    if (typed === "") {
+      setError("Type your email first.");
+      return;
+    }
     setBusy("link");
     const result = await supabase.auth.signInWithOtp({
       email: typed,
       options: { shouldCreateUser: false, emailRedirectTo: window.location.origin },
     });
     setBusy(null);
-    if (result.error) return setError(authErrorMessage(result.error));
+    if (result.error) {
+      setError(authErrorMessage(result.error));
+      return;
+    }
     setLinkSentTo(typed);
   }
 
   return (
-    <form className="space-y-5" onSubmit={signIn}>
+    <form className="space-y-5" onSubmit={(e) => void signIn(e)}>
       <div>
         <h2 className="text-2xl font-semibold tracking-tight text-zinc-900">Sign in</h2>
         <p className="mt-1 text-sm text-zinc-500">
@@ -125,7 +134,9 @@ function SignInForm() {
           required
           autoComplete="email"
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value);
+          }}
           placeholder="you@example.com"
           className="h-11"
         />
@@ -138,17 +149,19 @@ function SignInForm() {
           required
           autoComplete="current-password"
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(e) => {
+            setPassword(e.target.value);
+          }}
           placeholder="••••••••"
           className="h-11"
         />
       </div>
-      {error && (
+      {error !== null && error !== "" && (
         <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}
         </p>
       )}
-      {linkSentTo && (
+      {linkSentTo !== null && (
         <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
           A sign-in link is on its way to {linkSentTo}. Open it on this device.
         </p>
@@ -191,6 +204,7 @@ function authErrorMessage(error: { code?: string | undefined; message: string })
       return "That email has an invite that hasn't been accepted yet. Open the link in your invite email, or ask a Royal Bully staff member to send it again from the Staff page.";
     case "over_email_send_rate_limit":
       return "Too many links asked for just now. Wait a minute and try again.";
+    case undefined:
     default:
       return error.message;
   }

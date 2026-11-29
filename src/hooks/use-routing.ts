@@ -1,6 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { allApiRows, allDeliveries, allRecordings, type StoredApiRow } from "@/lib/callsling";
+import {
+  allApiRows,
+  allDeliveries,
+  allRecordings,
+  recentDeliveries,
+  type StoredApiRow,
+} from "@/lib/callsling";
 import {
   listCallSlingCompanies,
   listCallSlingNumbers,
@@ -24,6 +30,7 @@ export const queryKeys = {
   callslingCompanies: ["callsling_companies"],
   callslingNumbers: ["callsling_numbers"],
   deliveries: ["callsling_deliveries"],
+  recentDeliveries: ["callsling_recent_deliveries"],
   apiRows: ["callsling_api_rows"],
   recordings: ["callsling_recordings"],
   clientContacts: ["client_contacts"],
@@ -125,6 +132,15 @@ export function useDeliveries() {
   return useQuery({
     queryKey: queryKeys.deliveries,
     queryFn: allDeliveries,
+    refetchInterval: REFRESH_MS,
+    retry: false,
+  });
+}
+
+export function useRecentDeliveries() {
+  return useQuery({
+    queryKey: queryKeys.recentDeliveries,
+    queryFn: () => recentDeliveries(),
     refetchInterval: REFRESH_MS,
     retry: false,
   });
