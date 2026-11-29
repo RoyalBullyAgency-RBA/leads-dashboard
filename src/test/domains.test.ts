@@ -102,13 +102,13 @@ describe("domainProblem", () => {
   });
 
   it("refuses a domain name another Client already has, naming that Client", () => {
-    expect(domainProblem(typed("NuSunn.example"), rows, clients, FLYING_COW)).toBe(
+    expect(domainProblem(typed("NuSunn.example"), rows, clients)).toBe(
       "nusunn.example is already Nu Sunn's domain.",
     );
   });
 
   it("refuses a domain name the Client already has", () => {
-    expect(domainProblem(typed("flyingcow.example"), rows, clients, FLYING_COW)).toBe(
+    expect(domainProblem(typed("flyingcow.example"), rows, clients)).toBe(
       "flyingcow.example is already Flying Cow Roofing's domain.",
     );
   });
@@ -119,21 +119,18 @@ describe("domainProblem", () => {
         typed("flyingcow.example", { owner: "client" }),
         rows,
         clients,
-        FLYING_COW,
         `${FLYING_COW}-flyingcow.example`,
       ),
     ).toBeNull();
   });
 
   it("takes a new domain name written as an address, and refuses one that isn't a domain", () => {
-    expect(
-      domainProblem(typed("https://www.FlyingCowRoofing.example/"), rows, clients, FLYING_COW),
-    ).toBeNull();
+    expect(domainProblem(typed("https://www.FlyingCowRoofing.example/"), rows, clients)).toBeNull();
     expect(domainName("https://www.FlyingCowRoofing.example/")).toBe(
       "www.flyingcowroofing.example",
     );
-    expect(domainProblem(typed(""), rows, clients, FLYING_COW)).toBe("Type a domain name.");
-    expect(domainProblem(typed("flying cow"), rows, clients, FLYING_COW)).toBe(
+    expect(domainProblem(typed(""), rows, clients)).toBe("Type a domain name.");
+    expect(domainProblem(typed("flying cow"), rows, clients)).toBe(
       "That isn't a domain name, such as flyingcow.com.",
     );
   });
@@ -144,7 +141,6 @@ describe("domainProblem", () => {
         typed("new.example", { owner: "other", owner_company: "Royal  bully" }),
         rows,
         clients,
-        FLYING_COW,
       ),
     ).toBe("Royal  bully is one of the choices: pick it instead of Another company.");
     expect(
@@ -152,7 +148,6 @@ describe("domainProblem", () => {
         typed("new.example", { dns_control: "other", dns_company: "THE CLIENT" }),
         rows,
         clients,
-        FLYING_COW,
       ),
     ).toBe("THE CLIENT is one of the choices: pick it instead of Another company.");
     expect(
@@ -160,7 +155,6 @@ describe("domainProblem", () => {
         typed("new.example", { mail_host: "other", mail_company: "none yet" }),
         rows,
         clients,
-        FLYING_COW,
       ),
     ).toBe("none yet is one of the choices: pick it instead of Another company.");
     expect(
@@ -168,7 +162,6 @@ describe("domainProblem", () => {
         typed("new.example", { owner: "other", owner_company: "Royal Bully Hosting" }),
         rows,
         clients,
-        FLYING_COW,
       ),
     ).toBeNull();
   });
@@ -179,15 +172,14 @@ describe("domainProblem", () => {
         typed("new.example", { dns_control: "other", dns_company: " " }),
         rows,
         clients,
-        FLYING_COW,
       ),
     ).toBe("Name the company that controls its DNS.");
-    expect(domainProblem(typed("new.example", { owner: "other" }), rows, clients, FLYING_COW)).toBe(
+    expect(domainProblem(typed("new.example", { owner: "other" }), rows, clients)).toBe(
       "Name the company that owns it.",
     );
-    expect(
-      domainProblem(typed("new.example", { mail_host: "other" }), rows, clients, FLYING_COW),
-    ).toBe("Name the company that hosts its mail.");
+    expect(domainProblem(typed("new.example", { mail_host: "other" }), rows, clients)).toBe(
+      "Name the company that hosts its mail.",
+    );
   });
 });
 

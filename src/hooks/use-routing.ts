@@ -209,6 +209,8 @@ export function useRouting(): { routing: Routing | null; error: string | null } 
 
 export function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
-  const message = (error as { message?: unknown } | null)?.message;
-  return typeof message === "string" ? message : String(error);
+  if (typeof error === "object" && error !== null && "message" in error) {
+    if (typeof error.message === "string") return error.message;
+  }
+  return String(error);
 }

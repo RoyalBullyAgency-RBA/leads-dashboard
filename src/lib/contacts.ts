@@ -426,7 +426,6 @@ export function domainProblem(
   input: DomainInput,
   rows: DomainRow[],
   clients: { id: string; name: string }[],
-  clientId: string,
   changing?: string,
 ): string | null {
   const name = domainName(input.name);

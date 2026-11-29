@@ -1,20 +1,13 @@
 import "./lib/error-capture";
 
+import type { ServerEntry } from "@tanstack/react-start/server-entry";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
-
-type ServerEntry = {
-  fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
-};
 
 let serverEntryPromise: Promise<ServerEntry> | undefined;
 
 async function getServerEntry(): Promise<ServerEntry> {
-  if (!serverEntryPromise) {
-    serverEntryPromise = import("@tanstack/react-start/server-entry").then(
-      (m) => (m.default ?? m) as ServerEntry,
-    );
-  }
+  serverEntryPromise ??= import("@tanstack/react-start/server-entry").then((m) => m.default);
   return serverEntryPromise;
 }
 
@@ -37,18 +30,26 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
 
 function isH3SwallowedErrorBody(body: string): boolean {
   try {
-    const payload = JSON.parse(body) as { unhandled?: unknown; message?: unknown };
-    return payload.unhandled === true && payload.message === "HTTPError";
+    const payload: unknown = JSON.parse(body);
+    return (
+      typeof payload === "object" &&
+      payload !== null &&
+      "unhandled" in payload &&
+      payload.unhandled === true &&
+      "message" in payload &&
+      payload.message === "HTTPError"
+    );
   } catch {
     return false;
   }
 }
 
+// Start's handler reads only the request and its options.
 export default {
-  async fetch(request: Request, env: unknown, ctx: unknown) {
+  async fetch(request, opts) {
     try {
       const handler = await getServerEntry();
-      const response = await handler.fetch(request, env, ctx);
+      const response = await handler.fetch(request, opts);
       return await normalizeCatastrophicSsrResponse(response);
     } catch (error) {
       console.error(error);
@@ -58,4 +59,4 @@ export default {
       });
     }
   },
-};
+} satisfies ServerEntry;

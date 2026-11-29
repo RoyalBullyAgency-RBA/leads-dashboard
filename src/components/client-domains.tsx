@@ -52,7 +52,7 @@ export function ClientDomains({
             <Domain
               key={domain.row.id}
               domain={domain}
-              problemOf={(input) => domainProblem(input, rows, clients, clientId, domain.row.id)}
+              problemOf={(input) => domainProblem(input, rows, clients, domain.row.id)}
             />
           ))}
         </ul>
@@ -62,7 +62,7 @@ export function ClientDomains({
         initial={EMPTY_DOMAIN}
         submitLabel="Add domain"
         pending={add.isPending}
-        problemOf={(input) => domainProblem(input, rows, clients, clientId)}
+        problemOf={(input) => domainProblem(input, rows, clients)}
         save={(domain) => add.mutateAsync({ clientId, domain })}
         clearOnSave
       />

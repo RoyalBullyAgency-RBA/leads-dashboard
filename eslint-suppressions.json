@@ -35,11 +35,6 @@
       "count": 1
     }
   },
-  "src/hooks/use-routing.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
   "src/lib/auth.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
@@ -138,22 +133,6 @@
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 2
-    }
-  },
-  "src/server.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "@typescript-eslint/prefer-nullish-coalescing": {
-      "count": 1
-    }
-  },
-  "src/start.ts": {
-    "eqeqeq": {
-      "count": 1
     }
   },
   "supabase/functions/_shared/callsling-api.ts": {
