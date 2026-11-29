@@ -1,9 +1,10 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import type { CallSlingAnswer } from "../../supabase/functions/_shared/callsling-api";
 import type { HealthResult } from "../../supabase/functions/_shared/callsling-health";
-import type { ApiRow } from "../../supabase/functions/_shared/callsling-rows";
+import type { ApiRow, Endpoint } from "../../supabase/functions/_shared/callsling-rows";
 import {
   PER_PAGE,
   emptySyncState,
@@ -14,23 +15,30 @@ import {
   type SyncResult,
   type SyncState,
 } from "../../supabase/functions/_shared/callsling-sync";
+import { defined } from "./defined";
 
 const START = Date.parse("2026-10-22T15:00:00Z");
 
 type Rows = Record<string, unknown>[];
 type Answer = CallSlingAnswer | "page";
 
+// A date_range or page the sync sent, as the tests name a read.
+function textOf(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value === "string" || typeof value === "number") return String(value);
+  throw new Error(`Expected a string or a number, got ${JSON.stringify(value)}`);
+}
+
 function fakeCallSling(data: Record<string, Rows>, answer: (n: number) => Answer = () => "page") {
   const requests: { at: number; endpoint: string; body: Record<string, unknown> }[] = [];
   let clock = START;
-  const call: SyncDeps["call"] = async (endpoint, body) => {
-    const sent = body as Record<string, unknown>;
-    requests.push({ at: clock, endpoint, body: sent });
+  const answerTo = (endpoint: Endpoint, body: Record<string, unknown>): CallSlingAnswer => {
+    requests.push({ at: clock, endpoint, body });
     const instead = answer(requests.length);
     if (instead !== "page") return instead;
-    const all = data[`${endpoint} ${sent["date_range"] ?? ""}`.trim()] ?? [];
-    const page = Number(sent["page"]);
-    const perPage = Number(sent["per_page"]);
+    const all = data[`${endpoint} ${textOf(body["date_range"]) ?? ""}`.trim()] ?? [];
+    const page = Number(body["page"]);
+    const perPage = Number(body["per_page"]);
     const list = {
       "all-calls": "calls",
       "all-text": "text",
@@ -54,17 +62,23 @@ function fakeCallSling(data: Record<string, Rows>, answer: (n: number) => Answer
       }),
     };
   };
+  const call: SyncDeps["call"] = (endpoint, body) =>
+    new Promise((resolve) => {
+      resolve(answerTo(endpoint, body));
+    });
   return {
     requests,
     deps: (store: SyncDeps["store"], saved: SyncState[] = []): SyncDeps => ({
       call,
       store,
-      save: async (state) => {
+      save: (state) => {
         saved.push(structuredClone(state));
+        return Promise.resolve();
       },
       now: () => clock,
-      sleep: async (ms) => {
+      sleep: (ms) => {
         clock += ms;
+        return Promise.resolve();
       },
     }),
     wait: (ms: number) => {
@@ -77,17 +91,17 @@ function fakeStore() {
   const stored: ApiRow[] = [];
   return {
     stored,
-    store: async (rows: ApiRow[]) => {
+    store: (rows: ApiRow[]) => {
       let fresh = 0;
       for (const row of rows) {
         const before = stored
           .filter((v) => v.kind === row.kind && v.callsling_id === row.callsling_id)
           .at(-1);
-        if (before && before.body === row.body) continue;
+        if (before?.body === row.body) continue;
         stored.push(row);
         fresh++;
       }
-      return fresh;
+      return Promise.resolve(fresh);
     },
   };
 }
@@ -160,7 +174,9 @@ describe("a sync run", () => {
 
     await runSync(first.state, callsling.deps(store));
 
-    const gaps = callsling.requests.slice(1).map((r, i) => r.at - callsling.requests[i]!.at);
+    const gaps = callsling.requests
+      .slice(1)
+      .map((r, i) => r.at - defined(callsling.requests[i]).at);
     // Five requests a run: two pages of today's calls, then one page of each other read.
     expect(gaps).toHaveLength(2 * 5 - 1);
     expect(gaps.every((gap) => gap >= 10_000)).toBe(true);
@@ -183,7 +199,10 @@ describe("a sync run", () => {
 
     expect(changed).toMatchObject({ rows: 2, stored: 1 });
     expect(
-      stored.map((row) => [row.callsling_id, (row.payload as { call_status: string }).call_status]),
+      stored.map((row) => [
+        row.callsling_id,
+        z.object({ call_status: z.string() }).parse(row.payload).call_status,
+      ]),
     ).toEqual([
       ["1", "Recording"],
       ["2", "Recording"],
@@ -211,7 +230,7 @@ describe("a sync run", () => {
     const read = (from: number, to?: number) =>
       callsling.requests
         .slice(from, to)
-        .map((r) => `${r.endpoint} ${r.body["date_range"] ?? ""}`.trim());
+        .map((r) => `${r.endpoint} ${textOf(r.body["date_range"]) ?? ""}`.trim());
     expect(read(0, 9)).toEqual([
       "all-calls today",
       "all-calls yesterday",
@@ -249,7 +268,9 @@ const DAILY_DATA = (): Record<string, Rows> => ({
   "all-companies": [{ company_id: "43639", company_name: "Drainiacz" }],
 });
 const readOf = (r: { endpoint: string; body: Record<string, unknown> }) =>
-  [r.endpoint, r.body["date_range"], r.body["page"]].filter((part) => part !== undefined).join(" ");
+  [r.endpoint, textOf(r.body["date_range"]), textOf(r.body["page"])]
+    .filter((part) => part !== undefined)
+    .join(" ");
 const RECENT_READS = [
   "all-calls today 1",
   "all-calls yesterday 1",
@@ -310,7 +331,7 @@ describe("a run's time limit", () => {
     }
 
     const todays = (from: number, to: number) =>
-      range(from, to - from + 1).map((page) => `all-calls today ${page}`);
+      range(from, to - from + 1).map((page) => `all-calls today ${String(page)}`);
     expect(callsling.requests.map(readOf)).toEqual([
       ...todays(1, 9),
       "all-calls last_30_days 1",
@@ -326,8 +347,8 @@ describe("a run's time limit", () => {
       "all-text yesterday 1",
     ]);
     expect(runs).toEqual(["out-of-time", "out-of-time", "done"]);
-    const held = new Set(stored.map((row) => `${row.kind} ${row.callsling_id}`));
-    expect(range(1, PER_PAGE * 9 + 5).every((id) => held.has(`call ${id}`))).toBe(true);
+    const held = new Set(stored.map((row) => `${row.kind} ${String(row.callsling_id)}`));
+    expect(range(1, PER_PAGE * 9 + 5).every((id) => held.has(`call ${String(id)}`))).toBe(true);
     expect(["call 2000", "text 7", "text 8"].every((row) => held.has(row))).toBe(true);
     expect(state).toMatchObject({ recent: null, daily: null });
   });
@@ -348,7 +369,7 @@ describe("a run's time limit", () => {
     const second = await runSync(first.state, callsling.deps(store));
 
     expect(callsling.requests.map(readOf)).toEqual([
-      ...range(1, 6).map((page) => `all-calls today ${page}`),
+      ...range(1, 6).map((page) => `all-calls today ${String(page)}`),
       "all-calls yesterday 1",
       "all-text today 1",
       "all-text yesterday 1",
@@ -575,21 +596,24 @@ describe("the sync function", () => {
     const health: HealthResult[][] = [];
     let clock = START;
     const deps: SyncRequestDeps = {
-      redeem: async (ticket) => open.delete(ticket),
-      record: async (results) => {
+      redeem: (ticket) => Promise.resolve(open.delete(ticket)),
+      record: (results) => {
         health.push(results);
+        return Promise.resolve();
       },
       signatureKeySet: () => true,
-      claim: async () => (held ? null : state),
+      claim: () => Promise.resolve(held ? null : state),
       relay: () => ({ call, secrets: [API_KEY, RELAY_SECRET] }),
       store: fakeStore().store,
-      save: async () => {},
-      finish: async (state, result) => {
-        recorded.push({ state, result });
+      save: () => Promise.resolve(),
+      finish: (finished, result) => {
+        recorded.push({ state: finished, result });
+        return Promise.resolve();
       },
       now: () => clock,
-      sleep: async (ms) => {
+      sleep: (ms) => {
         clock += ms;
+        return Promise.resolve();
       },
     };
     const statuses = () => Object.fromEntries(health.flat().map((r) => [r.key, r.status] as const));
@@ -611,12 +635,12 @@ describe("the sync function", () => {
       stored: 1,
     });
     expect(recorded).toHaveLength(1);
-    expect(recorded[0]!.result).toMatchObject({
+    expect(recorded[0]?.result).toMatchObject({
       outcome: "done",
       startedAt: new Date(START).toISOString(),
       message: "Read 4 pages: 1 rows, 1 new or changed.",
     });
-    expect(recorded[0]!.state.daily).toBeNull();
+    expect(recorded[0]?.state.daily).toBeNull();
   });
 
   it.each([
@@ -660,7 +684,7 @@ describe("the sync function", () => {
 
     await handleSyncRequest(post({ ticket: "ticket-1" }), deps);
 
-    expect(recorded[0]!.result).toMatchObject({
+    expect(recorded[0]?.result).toMatchObject({
       outcome: "failed",
       requests: 0,
       message: "No API key set in Lovable yet (secret CALLSLING_API_KEY)",
@@ -673,23 +697,22 @@ describe("the sync function", () => {
       { state: emptySyncState() },
     );
     let saves = 0;
-    deps.save = async () => {
-      if (++saves === 6) throw new Error("the database went away");
-    };
+    deps.save = () =>
+      ++saves === 6 ? Promise.reject(new Error("the database went away")) : Promise.resolve();
 
     await handleSyncRequest(post({ ticket: "ticket-1" }), deps);
 
-    expect(recorded[0]!.result).toMatchObject({
+    expect(recorded[0]?.result).toMatchObject({
       outcome: "failed",
       message: "the database went away",
     });
-    expect(recorded[0]!.state.daily?.next).toEqual({ read: 0, page: 2 });
+    expect(recorded[0]?.state.daily?.next).toEqual({ read: 0, page: 2 });
   });
 
   describe("when the database stops answering", () => {
     // The platform ends an edge function at 150 s (Supabase's lowest plan).
     const PLATFORM_LIMIT_MS = 150_000;
-    const never = () => new Promise<never>(() => {});
+    const never = () => new Promise<never>(() => undefined);
 
     function heldUp() {
       vi.useFakeTimers({ now: START });
@@ -735,19 +758,20 @@ describe("the sync function", () => {
   });
 
   it("never records the API key or the relay secret, even when an answer echoes them", async () => {
-    const echo: SyncDeps["call"] = async () => ({
-      kind: "answered",
-      status: 401,
-      body: JSON.stringify({
-        status: "error",
-        message: `Bad token ${API_KEY} via ${RELAY_SECRET}`,
-      }),
-    });
+    const echo: SyncDeps["call"] = () =>
+      Promise.resolve({
+        kind: "answered",
+        status: 401,
+        body: JSON.stringify({
+          status: "error",
+          message: `Bad token ${API_KEY} via ${RELAY_SECRET}`,
+        }),
+      });
     const { deps, recorded } = fakeDatabase(echo);
 
     const response = await handleSyncRequest(post({ ticket: "ticket-1" }), deps);
 
-    const message = recorded[0]!.result.message;
+    const message = defined(recorded[0]).result.message;
     expect(message).toContain("Bad token");
     expect(message).not.toContain(API_KEY);
     expect(message).not.toContain(RELAY_SECRET);
@@ -882,22 +906,21 @@ describe("the sync function", () => {
 
     it("keeps the run's result when Health can't be recorded", async () => {
       const { deps, recorded } = fakeDatabase(fakeCallSling({}).deps(fakeStore().store).call);
-      deps.record = async () => {
-        throw new Error("Health is unreachable");
-      };
+      deps.record = () => Promise.reject(new Error("Health is unreachable"));
 
       const response = await handleSyncRequest(post({ ticket: "ticket-1" }), deps);
 
       expect(response.status).toBe(200);
-      expect(recorded[0]!.result.outcome).toBe("done");
+      expect(recorded[0]?.result.outcome).toBe("done");
     });
 
     it("never records the API key or the relay secret in Health", async () => {
-      const echo: SyncDeps["call"] = async () => ({
-        kind: "refused",
-        status: 401,
-        reason: `Wrong secret ${RELAY_SECRET} for ${API_KEY}`,
-      });
+      const echo: SyncDeps["call"] = () =>
+        Promise.resolve({
+          kind: "refused",
+          status: 401,
+          reason: `Wrong secret ${RELAY_SECRET} for ${API_KEY}`,
+        });
       const { deps, health } = fakeDatabase(echo);
 
       const response = await handleSyncRequest(post({ ticket: "ticket-1" }), deps);

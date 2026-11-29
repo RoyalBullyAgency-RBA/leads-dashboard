@@ -5,16 +5,20 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { defined } from "./defined";
+import { anyString } from "./matchers";
+
 const RELAY = path.resolve(__dirname, "../../relay");
 const SECRET = "relay-secret-0123456789abcdef";
 const IMAGE = "php:8.3-apache";
 
 const docker = (...args: string[]) => spawnSync("docker", args, { encoding: "utf8" });
 const dockerRunning = docker("info").status === 0;
+const inCi = (process.env["CI"] ?? "") !== "";
 
-describe.skipIf(!dockerRunning && !process.env["CI"])("the relay under Apache", () => {
-  const name = `callsling-relay-apache-${process.pid}`;
-  let home: string;
+describe.skipIf(!dockerRunning && !inCi)("the relay under Apache", () => {
+  const name = `callsling-relay-apache-${String(process.pid)}`;
+  let home: string | undefined;
   let url: string;
 
   beforeAll(async () => {
@@ -45,7 +49,7 @@ describe.skipIf(!dockerRunning && !process.env["CI"])("the relay under Apache", 
         "/etc/apache2/apache2.conf && exec apache2-foreground",
     );
     if (started.status !== 0) throw new Error(`docker run failed: ${started.stderr}`);
-    const port = docker("port", name, "80/tcp").stdout.trim().split(":").pop();
+    const port = defined(docker("port", name, "80/tcp").stdout.trim().split(":").pop());
     url = `http://127.0.0.1:${port}`;
     for (let tries = 0; ; tries++) {
       try {
@@ -60,13 +64,13 @@ describe.skipIf(!dockerRunning && !process.env["CI"])("the relay under Apache", 
 
   afterAll(() => {
     docker("rm", "-f", name);
-    if (home) rmSync(home, { recursive: true, force: true });
+    if (home !== undefined) rmSync(home, { recursive: true, force: true });
   });
 
   async function expectRefused(response: Response, status: number) {
     expect(response.status).toBe(status);
     expect(response.headers.get("x-callsling-relay")).toBe("refused");
-    expect(await response.json()).toMatchObject({ relay: "refused", reason: expect.any(String) });
+    expect(await response.json()).toMatchObject({ relay: "refused", reason: anyString });
   }
 
   it("refuses an endpoint request without the secret, as under PHP's own server", async () => {

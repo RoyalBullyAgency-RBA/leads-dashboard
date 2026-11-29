@@ -1,5 +1,7 @@
 // Every Supabase request is answered here; nothing reaches the live backend.
 import type { Page, Route } from "@playwright/test";
+import { z } from "zod";
+import { defined } from "../src/test/defined";
 import { FAKE_PROJECT_REF, FAKE_SUPABASE_URL } from "./fake-project";
 
 export type FakeDelivery = {
@@ -24,7 +26,7 @@ export type FakeClient = {
   jobs_access: "none" | "asked" | "have access";
 };
 
-export type FakeJobsCrmKey = {
+type FakeJobsCrmKey = {
   client_id: string;
   key: string;
   set_at: string;
@@ -77,7 +79,7 @@ export function fakeApiRow(
   };
 }
 
-export type FakeSync = {
+type FakeSync = {
   last_run_started_at: string | null;
   last_run_ended_at: string | null;
   last_run_outcome: "done" | "out-of-time" | "waiting" | "rate-limited" | "failed" | null;
@@ -134,7 +136,7 @@ export type FakeContact = {
   origin_date: string;
 };
 
-export type FakeConfigChange = {
+type FakeConfigChange = {
   id: number;
   client_id: string | null;
   table_name: string;
@@ -147,7 +149,7 @@ export type FakeConfigChange = {
   changed_at: string;
 };
 
-export type FakeRingTo = {
+type FakeRingTo = {
   tracking_number_id: string;
   ring_to: string | null;
 };
@@ -159,7 +161,7 @@ function ringTosByClient(tables: FakeTables): Row[] {
     const clientId = tables.callsling_companies.find(
       (c) => c.company_id === n.company_id,
     )?.client_id;
-    if (!clientId) return [];
+    if ((clientId ?? "") === "") return [];
     const ringTo = tables.facade_phone_ring_tos.find(
       (r) => r.tracking_number_id === n.tracking_number_id,
     );
@@ -193,7 +195,7 @@ export type FakeGlobalSettings = {
   origin_date: string;
 };
 
-export type FakeRecipient = {
+type FakeRecipient = {
   id: string;
   client_id: string | null;
   name: string;
@@ -204,7 +206,7 @@ export type FakeRecipient = {
   created_at: string;
 };
 
-export type FakeGlobalRecipientOff = { client_id: string; recipient_id: string };
+type FakeGlobalRecipientOff = { client_id: string; recipient_id: string };
 
 export type FakeHealth = {
   system: string;
@@ -227,6 +229,28 @@ export type FakeHealthChange = {
 };
 
 type Row = Record<string, unknown>;
+const RowSchema = z.record(z.string(), z.unknown());
+const Channels = z.array(z.string());
+
+// The rows a write sends: one object, or an array of them.
+function rowsIn(body: unknown): Row[] {
+  return z.array(RowSchema).parse(Array.isArray(body) ? body : [body]);
+}
+
+// The text Postgres compares and logs for a column's value. No column here holds an object.
+function textOf(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return JSON.stringify(value);
+}
+
+const isNull = (value: unknown) => value === null || value === undefined;
+const textOrNull = (value: unknown) => (isNull(value) ? null : textOf(value));
+
+// A table's own rows, so a write to them changes the table.
+function tableRows(tables: FakeTables, table: string): Row[] | undefined {
+  return Object.entries(tables).find(([name]) => name === table)?.[1];
+}
 
 export type FakeTables = {
   callsling_deliveries: FakeDelivery[];
@@ -256,7 +280,7 @@ export type FakeStaff = {
   added_by: string | null;
 };
 
-export type FakeWrite = {
+type FakeWrite = {
   table: string;
   method: "POST" | "PATCH" | "DELETE";
   filters: Record<string, string>;
@@ -293,14 +317,14 @@ export function fakeCall(
     call: {
       call_id: id,
       call_duration: 95,
-      caller_phone_number: `+1555010030${id}`,
+      caller_phone_number: `+1555010030${String(id)}`,
       call_date: "2026-10-17 12:31:09",
       call_status: "completed",
       caller_city: null,
       caller_country: null,
       caller_state: null,
       direction: "Inbound",
-      tracking_phone_number: `+1555010080${id}`,
+      tracking_phone_number: `+1555010080${String(id)}`,
       recording_url: null,
       tracking_number_id: 70000 + id,
       company: { company_name: company[0], company_id: company[1] },
@@ -419,7 +443,7 @@ const SIGNED_IN_EMAIL = "stefan@example.com";
 export const SIGNED_IN_USER_ID = "00000000-0000-4000-8000-000000000001";
 
 // The database stamps with its own clock, not the browser's fixed now.
-export const E2E_CHANGED_AT = new Date("2026-11-04T18:00:00Z");
+const E2E_CHANGED_AT = new Date("2026-11-04T18:00:00Z");
 
 // The most rows the database returns for one request (Supabase's max rows).
 const MAX_ROWS = 1000;
@@ -446,7 +470,8 @@ const CHANNELS = ["call", "text", "email", "form", "chat"];
 
 function seededRecipients(global: FakeGlobalSettings[]): FakeRecipient[] {
   const read = global[0];
-  return (read?.forward_to ?? []).map((address) => ({
+  if (read === undefined) return [];
+  return read.forward_to.map((address) => ({
     id: crypto.randomUUID(),
     client_id: null,
     name: "Michael",
@@ -454,13 +479,13 @@ function seededRecipients(global: FakeGlobalSettings[]): FakeRecipient[] {
     address,
     channels: [...CHANNELS],
     switched_on: true,
-    created_at: `${read!.origin_date}T18:00:00Z`,
+    created_at: `${read.origin_date}T18:00:00Z`,
   }));
 }
 
 function recipientText(r: Row): string {
-  const on = r["switched_on"] ? "on" : "off";
-  const channels = (r["channels"] as string[]).join(", ");
+  const on = r["switched_on"] === true ? "on" : "off";
+  const channels = Channels.parse(r["channels"]).join(", ");
   return `${String(r["name"])} · ${String(r["how"])} ${String(r["address"])} · ${channels} · ${on}`;
 }
 
@@ -481,7 +506,7 @@ function seededRecipientsHistory(recipients: FakeRecipient[]): FakeConfigChange[
 
 function logConfigChange(backend: FakeBackend, table: string, before?: Row, after?: Row) {
   const log = backend.tables.config_changes;
-  const row = (after ?? before)!;
+  const row = defined(after ?? before);
   const entry = (
     clientId: unknown,
     field: string,
@@ -491,7 +516,7 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
   ) =>
     log.push({
       id: Math.max(0, ...log.map((e) => e.id)) + 1,
-      client_id: clientId == null ? null : String(clientId),
+      client_id: textOrNull(clientId),
       table_name: table,
       row_id: String(
         row["id"] ??
@@ -502,22 +527,26 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       ),
       field,
       change,
-      before: from == null ? null : String(from),
-      after: to == null ? null : String(to),
+      before: textOrNull(from),
+      after: textOrNull(to),
       changed_by: SIGNED_IN_EMAIL,
       changed_at: E2E_CHANGED_AT.toISOString(),
     });
   if (table === "client_contacts") {
     const kind = String(row["kind"]);
-    if (!before) entry(row["client_id"], kind, "added", null, after!["value"]);
+    if (!before) entry(row["client_id"], kind, "added", null, row["value"]);
     else if (!after) entry(row["client_id"], kind, "removed", before["value"], null);
     else if (before["value"] !== after["value"])
       entry(row["client_id"], kind, "changed", before["value"], after["value"]);
   }
   if (table === "clients") {
     const logged = (r: Row | undefined, field: string) =>
-      field === "active" && r ? (r["active"] ? "active" : "inactive") : (r?.[field] ?? null);
-    if (!before) entry(row["id"], "name", "added", null, after!["name"]);
+      field === "active" && r
+        ? r["active"] === true
+          ? "active"
+          : "inactive"
+        : (r?.[field] ?? null);
+    if (!before) entry(row["id"], "name", "added", null, row["name"]);
     for (const field of CLIENT_LOGGED) {
       if (!before && field === "name") continue;
       const from = before ? logged(before, field) : field === "active" ? "active" : null;
@@ -526,7 +555,7 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
     }
     for (const field of JOBS_CRM_LOGGED) {
       const from = before ? (before[field] ?? null) : JOBS_CRM_UNKNOWN[field];
-      const to = after![field] ?? null;
+      const to = after?.[field] ?? null;
       if (from !== to) entry(row["id"], field, "changed", from, to);
     }
   }
@@ -538,7 +567,7 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
   }
   if (table === "client_domains") {
     const name = (r: Row) => String(r["name"]);
-    if (!before) entry(row["client_id"], "domain", "added", null, domainText(after!));
+    if (!before) entry(row["client_id"], "domain", "added", null, domainText(row));
     else if (!after) entry(row["client_id"], "domain", "removed", domainText(before), null);
     else {
       if (before["name"] !== after["name"])
@@ -556,16 +585,17 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
   }
   if (table === "callsling_companies" && before?.["client_id"] !== row["client_id"]) {
     const company = `${String(row["company_name"])} (Company ${String(row["company_id"])})`;
-    if (before?.["client_id"])
-      entry(before["client_id"], "callsling_company", "removed", company, null);
-    if (row["client_id"]) entry(row["client_id"], "callsling_company", "added", null, company);
+    const from = before?.["client_id"] ?? "";
+    const to = row["client_id"] ?? "";
+    if (from !== "") entry(from, "callsling_company", "removed", company, null);
+    if (to !== "") entry(to, "callsling_company", "added", null, company);
   }
   if (table === "facade_phone_ring_tos") {
     const at = ringTosByClient(backend.tables).find(
       (r) => r["tracking_number_id"] === row["tracking_number_id"],
     );
     const rings = (ringTo: unknown) =>
-      `${String(at?.["phone_number"])} → ${ringTo == null ? "not set" : String(ringTo)}`;
+      `${String(at?.["phone_number"])} → ${textOrNull(ringTo) ?? "not set"}`;
     const from = before?.["ring_to"] ?? null;
     const to = after?.["ring_to"] ?? null;
     if (at && from !== to) entry(at["client_id"], "ring_to", "changed", rings(from), rings(to));
@@ -581,17 +611,18 @@ function logConfigChange(backend: FakeBackend, table: string, before?: Row, afte
       name,
       how: (r) => `${name(r)} (${String(r["how"])})`,
       address: (r) => `${name(r)} (${String(r["address"])})`,
-      channels: (r) => `${name(r)} (${(r["channels"] as string[]).join(", ")})`,
-      switched_on: (r) => `${name(r)} (${r["switched_on"] ? "on" : "off"})`,
+      channels: (r) => `${name(r)} (${Channels.parse(r["channels"]).join(", ")})`,
+      switched_on: (r) => `${name(r)} (${r["switched_on"] === true ? "on" : "off"})`,
     };
     for (const [field, show] of Object.entries(shown))
-      if (JSON.stringify(before[field]) !== JSON.stringify(after![field]))
-        entry(row["client_id"], field, "changed", show(before), show(after!));
+      if (JSON.stringify(before[field]) !== JSON.stringify(after[field]))
+        entry(row["client_id"], field, "changed", show(before), show(after));
   }
   if (table === "global_recipients_off") {
     const name = backend.tables.recipients.find((r) => r.id === row["recipient_id"])?.name;
     const [from, to] = before ? ["off", "on"] : ["on", "off"];
-    entry(row["client_id"], "from_global", "changed", `${name} (${from})`, `${name} (${to})`);
+    const named = String(name);
+    entry(row["client_id"], "from_global", "changed", `${named} (${from})`, `${named} (${to})`);
   }
 }
 
@@ -631,20 +662,23 @@ const party = (column: string, company: string) => (r: Row) =>
   ({ royal_bully: "Royal Bully", client: "the Client", other: String(r[company]) })[
     String(r[column])
   ] ?? "none yet";
+const role = (r: Row) => defined(ROLE_TEXT[String(r["role"])]);
+const owner = party("owner", "owner_company");
+const dns = party("dns_control", "dns_company");
+const mail = party("mail_host", "mail_company");
 const DOMAIN_FIELDS: [string, (r: Row) => string, string[]][] = [
-  ["domain_role", (r) => ROLE_TEXT[String(r["role"])]!, ["role"]],
-  ["domain_owner", party("owner", "owner_company"), ["owner", "owner_company"]],
-  ["domain_dns", party("dns_control", "dns_company"), ["dns_control", "dns_company"]],
-  ["domain_mail", party("mail_host", "mail_company"), ["mail_host", "mail_company"]],
+  ["domain_role", role, ["role"]],
+  ["domain_owner", owner, ["owner", "owner_company"]],
+  ["domain_dns", dns, ["dns_control", "dns_company"]],
+  ["domain_mail", mail, ["mail_host", "mail_company"]],
 ];
 function domainText(r: Row): string {
-  const [role, owner, dns, mail] = DOMAIN_FIELDS.map(([, text]) => text(r));
-  return `${String(r["name"])} (${role}; owner: ${owner}; DNS: ${dns}; mail: ${mail})`;
+  return `${String(r["name"])} (${role(r)}; owner: ${owner(r)}; DNS: ${dns(r)}; mail: ${mail(r)})`;
 }
 
 // Postgres hides a row the browser may not write.
 const browserWrites = (table: string, row: Row, method: string) => {
-  if (table === "recipients") return method !== "DELETE" || row["client_id"] != null;
+  if (table === "recipients") return method !== "DELETE" || !isNull(row["client_id"]);
   if (table === "staff") return row["user_id"] !== SIGNED_IN_USER_ID;
   return (
     table !== "client_contacts" ||
@@ -685,8 +719,9 @@ function refusedByGrant(table: string, method: string, body: unknown): boolean {
   if (table === "staff") return method !== "DELETE";
   const granted = GRANTED_COLUMNS[table]?.[method];
   if (!granted) return false;
-  const rows = (Array.isArray(body) ? body : [body ?? {}]) as Row[];
-  return rows.some((row) => Object.keys(row).some((c) => !granted.includes(c)));
+  return rowsIn(Array.isArray(body) ? body : (body ?? {})).some((row) =>
+    Object.keys(row).some((c) => !granted.includes(c)),
+  );
 }
 
 export async function signedInWith(
@@ -736,11 +771,13 @@ export async function signedInWith(
     functions: {},
     functionCalls: [],
     holdWrites: () => {
-      let release = () => {};
-      held = new Promise((resolve) => (release = resolve));
+      let release: (() => void) | undefined;
+      held = new Promise((resolve) => {
+        release = resolve;
+      });
       return () => {
         held = null;
-        release();
+        release?.();
       };
     },
   };
@@ -768,12 +805,13 @@ export async function signedInWith(
     if (held && !reading && !["GET", "HEAD"].includes(route.request().method())) await held;
     if (table === RING_TOS_BY_CLIENT) return answerView(route, backend, url);
     const rpc = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(url.pathname)?.[1];
-    if (rpc) return answerRpc(route, backend, rpc);
-    if (table && table in backend.tables) return answerTable(route, backend, table, url);
+    if (rpc !== undefined) return answerRpc(route, backend, rpc);
+    const rows = table === undefined ? undefined : tableRows(backend.tables, table);
+    if (table !== undefined && rows) return answerTable(route, backend, table, url, rows);
     if (url.pathname.startsWith("/storage/v1/")) return answerStorage(route, backend, url);
     if (url.pathname === "/auth/v1/user") return route.fulfill({ json: user });
     const fn = /^\/functions\/v1\/([a-z-]+)$/.exec(url.pathname)?.[1];
-    if (fn && route.request().method() !== "OPTIONS") {
+    if (fn !== undefined && route.request().method() !== "OPTIONS") {
       backend.functionCalls.push(fn);
       const answer = backend.functions[fn];
       if (answer) return route.fulfill(answer());
@@ -795,10 +833,12 @@ export async function signedInWith(
     refresh_token: "fake",
     user,
   };
-  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [
-    `sb-${FAKE_PROJECT_REF}-auth-token`,
-    JSON.stringify(session),
-  ] as const);
+  await page.addInitScript(
+    ([key, value]) => {
+      localStorage.setItem(key, value);
+    },
+    [`sb-${FAKE_PROJECT_REF}-auth-token`, JSON.stringify(session)] as const,
+  );
   return backend;
 }
 
@@ -806,9 +846,11 @@ const RECORDING_READ = /^\/storage\/v1\/object\/callsling-recordings\/([^/]+)$/;
 
 function answerStorage(route: Route, backend: FakeBackend, url: URL) {
   const callId = RECORDING_READ.exec(url.pathname)?.[1];
-  const kept = backend.tables.callsling_recordings.some((r) => r.call_id === callId && r.stored_at);
+  const kept = backend.tables.callsling_recordings.some(
+    (r) => r.call_id === callId && (r.stored_at ?? "") !== "",
+  );
   const staff = backend.tables.staff.some((s) => s.user_id === SIGNED_IN_USER_ID);
-  if (!callId || !kept || !staff || route.request().method() !== "GET") {
+  if ((callId ?? "") === "" || !kept || !staff || route.request().method() !== "GET") {
     return route.fulfill({
       status: 400,
       json: { statusCode: "404", error: "not_found", message: "Object not found" },
@@ -827,13 +869,7 @@ function answerView(route: Route, backend: FakeBackend, url: URL) {
 }
 
 // An unsupported filter is refused, so a test can't pass on rows the real database wouldn't send.
-function answerTable(
-  route: Route,
-  backend: FakeBackend,
-  table: string,
-  url: URL,
-  rows = backend.tables[table as keyof FakeTables] as Row[],
-) {
+function answerTable(route: Route, backend: FakeBackend, table: string, url: URL, rows: Row[]) {
   const filters: Record<string, string> = {};
   for (const [key, value] of url.searchParams) {
     if (!["select", "order", "offset", "limit", "columns", "on_conflict"].includes(key))
@@ -850,7 +886,7 @@ function answerTable(
   }
   const matches = (row: Row) =>
     Object.entries(filters).every(([column, filter]) => {
-      if (filter === "is.null") return row[column] == null;
+      if (filter === "is.null") return isNull(row[column]);
       if (filter.startsWith("eq.")) return String(row[column]) === filter.slice(3);
       if (filter.startsWith("gt.")) return String(row[column]) > filter.slice(3);
       return filter.slice(4, -1).split(",").includes(String(row[column]));
@@ -888,8 +924,7 @@ function answerTable(
   if (clash) return route.fulfill({ status: 409, json: clash });
   if (table === "facade_phone_ring_tos" && method === "POST") {
     const known = new Set(backend.tables.callsling_numbers.map((n) => n.tracking_number_id));
-    const rows = (Array.isArray(body) ? body : [body]) as Row[];
-    if (rows.some((r) => !known.has(String(r["tracking_number_id"]))))
+    if (rowsIn(body).some((r) => !known.has(String(r["tracking_number_id"]))))
       return route.fulfill({
         status: 409,
         json: { code: "23503", message: "insert or update violates foreign key constraint" },
@@ -899,8 +934,8 @@ function answerTable(
     backend.writes.push({ table, method, filters, body });
     const conflict = url.searchParams.get("on_conflict");
     const merge = (request.headers()["prefer"] ?? "").includes("resolution=merge-duplicates");
-    if (conflict && merge) {
-      const upserted = (Array.isArray(body) ? body : [body]).map((row: Row) => {
+    if (conflict !== null && conflict !== "" && merge) {
+      const upserted = rowsIn(body).map((row) => {
         const existing = rows.find((r) => r[conflict] === row[conflict]);
         if (existing) {
           const before = { ...existing };
@@ -914,7 +949,7 @@ function answerTable(
       });
       return answer(upserted);
     }
-    const added = (Array.isArray(body) ? body : [body]).map((row: Row) => ({
+    const added = rowsIn(body).map((row) => ({
       ...(table === "clients"
         ? {
             id: crypto.randomUUID(),
@@ -1003,7 +1038,7 @@ function answerRpc(route: Route, backend: FakeBackend, name: string) {
     return route.fulfill({
       json: backend.tables.staff.some((s) => s.user_id === SIGNED_IN_USER_ID),
     });
-  const args = (route.request().postDataJSON() ?? {}) as Row;
+  const args = RowSchema.parse(route.request().postDataJSON() ?? {});
   const keys = backend.tables.jobs_crm_keys;
   const client = String(args["client"]);
   const held = () => keys.find((k) => k.client_id === client);
@@ -1014,8 +1049,8 @@ function answerRpc(route: Route, backend: FakeBackend, name: string) {
   if (name === "jobs_crm_key_set") return route.fulfill({ json: keySet() });
   if (name === "set_jobs_crm_key") {
     backend.writes.push({ table: `rpc/${name}`, method: "POST", filters: {}, body: args });
-    const typed = String(args["jobs_crm_key"] ?? "").trim();
-    if (!typed)
+    const typed = textOf(args["jobs_crm_key"] ?? "").trim();
+    if (typed === "")
       return route.fulfill({
         status: 400,
         json: { code: "22023", message: "Type the Jobs CRM key." },
@@ -1046,7 +1081,7 @@ function answerRpc(route: Route, backend: FakeBackend, name: string) {
 }
 
 function ordered(rows: Row[], order: string | null): Row[] {
-  if (!order) return rows;
+  if (order === null || order === "") return rows;
   const keys = order.split(",").map((part) => {
     const [column = "", direction] = part.split(".");
     return { column, sign: direction === "desc" ? -1 : 1 };
@@ -1056,10 +1091,10 @@ function ordered(rows: Row[], order: string | null): Row[] {
       const x = a[column];
       const y = b[column];
       if (x === y) continue;
-      if (x == null) return sign;
-      if (y == null) return -sign;
+      if (isNull(x)) return sign;
+      if (isNull(y)) return -sign;
       const diff =
-        typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+        typeof x === "number" && typeof y === "number" ? x - y : textOf(x).localeCompare(textOf(y));
       if (diff !== 0) return diff * sign;
     }
     return 0;
@@ -1074,9 +1109,9 @@ function uniqueClash(
 ) {
   if (table === "client_domains") return takenDomain(tables, body, updating);
   if (table !== "clients") return null;
-  const rows = tables.clients as Row[];
-  const names = (Array.isArray(body) ? body : [body])
-    .map((row: Row) => row["name"])
+  const rows: Row[] = tables.clients;
+  const names = rowsIn(body)
+    .map((row) => row["name"])
     .filter((name) => typeof name === "string")
     .map(nameKey);
   const taken = rows.some((row) => names.includes(nameKey(row["name"])) && !updating(row));
@@ -1088,14 +1123,15 @@ function uniqueClash(
 }
 
 function takenDomain(tables: FakeTables, body: unknown, updating: (row: Row) => boolean) {
-  for (const row of (Array.isArray(body) ? body : [body]) as (Row | null)[]) {
-    if (typeof row?.["name"] !== "string") continue;
-    const taken = (tables.client_domains as Row[]).find(
-      (r) => r["name"] === row["name"] && !updating(r),
-    );
+  const domains: Row[] = tables.client_domains;
+  const sent: unknown[] = Array.isArray(body) ? body : [body];
+  for (const row of sent) {
+    const name = RowSchema.safeParse(row).data?.["name"];
+    if (typeof name !== "string") continue;
+    const taken = domains.find((r) => r["name"] === name && !updating(r));
     if (!taken) continue;
     const holder = tables.clients.find((c) => c.id === taken["client_id"])?.name;
-    return { code: "23505", message: `${String(row["name"])} is already ${holder}'s domain.` };
+    return { code: "23505", message: `${name} is already ${String(holder)}'s domain.` };
   }
   return null;
 }

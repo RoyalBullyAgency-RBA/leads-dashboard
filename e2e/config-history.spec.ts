@@ -240,7 +240,7 @@ test("a History longer than one read shows every entry", async ({ page }) => {
     field: "flag",
     change: "changed" as const,
     before: null,
-    after: `Flag ${i + 1}`,
+    after: `Flag ${String(i + 1)}`,
     changed_by: null,
     changed_at: at(i),
   }));

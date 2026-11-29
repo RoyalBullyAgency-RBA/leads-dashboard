@@ -296,7 +296,7 @@ describe("configHistory", () => {
       before: null,
       after: null,
       changed_by: "stefan@example.com",
-      changed_at: `2026-11-04T15:0${id}:00Z`,
+      changed_at: `2026-11-04T15:0${String(id)}:00Z`,
       ...more,
     };
   }
@@ -548,10 +548,10 @@ function company(companyId: string, clientId: string | null): CallSlingCompany {
 
 function call(id: number, companyId: number, trackingNumberId: number, phone: string) {
   return delivery(
-    `d${id}`,
+    `d${String(id)}`,
     callPayload({
       call_id: id,
-      company: { company_name: `Company ${companyId}`, company_id: companyId },
+      company: { company_name: `Company ${String(companyId)}`, company_id: companyId },
       tracking_number_id: trackingNumberId,
       tracking_phone_number: phone,
     }),
@@ -565,7 +565,7 @@ function trackingNumber(
   phone: string,
   status: "Active" | "Inactive" = "Active",
 ) {
-  return apiRow(`tn-${id}`, "tracking_number", {
+  return apiRow(`tn-${String(id)}`, "tracking_number", {
     campaign_id: campaignId,
     company_id: companyId,
     tracking_number_id: id,
@@ -575,7 +575,7 @@ function trackingNumber(
 }
 
 function campaign(id: number, name: string) {
-  return apiRow(`camp-${id}`, "campaign", {
+  return apiRow(`camp-${String(id)}`, "campaign", {
     campaign_id: id,
     campaign_name: name,
     status: "active",
@@ -874,7 +874,7 @@ describe("clientContacts' ring-to numbers", () => {
   const ringTo = (id: number, value: string | null, clientId = FLYING_COW): RingToRow => ({
     tracking_number_id: String(id),
     client_id: clientId,
-    phone_number: `+1555010000${id % 10}`,
+    phone_number: `+1555010000${String(id % 10)}`,
     ring_to: value,
   });
   const ringTosOf = (rows: ContactRow[], ringTos: RingToRow[]) =>

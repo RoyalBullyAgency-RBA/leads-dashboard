@@ -18,11 +18,11 @@ function trackingNumber(
   campaignId: string,
   status: "Active" | "Inactive",
 ): FakeApiRow {
-  return fakeApiRow(`tn-${id}`, "tracking_number", String(id), {
+  return fakeApiRow(`tn-${String(id)}`, "tracking_number", String(id), {
     campaign_id: campaignId,
     company_id: companyId,
     tracking_number_id: id,
-    tracking_phone_number: `+155501009${id % 100}`,
+    tracking_phone_number: `+155501009${String(id % 100)}`,
     number_status: status,
   });
 }

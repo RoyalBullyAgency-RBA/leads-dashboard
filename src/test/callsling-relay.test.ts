@@ -11,10 +11,11 @@ import {
 } from "node:fs";
 import { rm } from "node:fs/promises";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { anyString } from "./matchers";
 
 const SECRET = "relay-secret-0123456789abcdef";
 const KEY_HEADER = "Token api_key=CS-ABCDEFGHIJKLMNOP12";
@@ -23,16 +24,17 @@ type Received = { method: string; url: string; headers: IncomingHttpHeaders; bod
 type Answer = { status: number; contentType: string; body: string; drop?: boolean };
 type Relay = { url: string; home: string; log: () => string; stop: () => Promise<void> };
 
-let fake: Server;
+let fake: Server | undefined;
 let upstream: string;
 let received: Received[] = [];
 let answer: Answer = goodAnswer();
 let relay: Relay;
+let stopRelay: Relay["stop"] | undefined;
 
 beforeAll(async () => {
-  fake = createServer((request, response) => {
+  const server = createServer((request, response) => {
     let body = "";
-    request.on("data", (chunk) => (body += chunk));
+    request.on("data", (chunk: Buffer) => (body += chunk.toString()));
     request.on("end", () => {
       received.push({
         method: request.method ?? "",
@@ -40,18 +42,20 @@ beforeAll(async () => {
         headers: request.headers,
         body,
       });
-      if (answer.drop) return void request.socket.destroy();
+      if (answer.drop === true) return void request.socket.destroy();
       response.writeHead(answer.status, { "content-type": answer.contentType });
       response.end(answer.body);
     });
   });
-  await new Promise<void>((resolve) => fake.listen(0, "127.0.0.1", resolve));
-  upstream = `http://127.0.0.1:${(fake.address() as AddressInfo).port}/api/`;
+  fake = server;
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  upstream = `http://127.0.0.1:${String(portOf(server))}/api/`;
   relay = await startRelay(`${SECRET}\n`);
+  stopRelay = relay.stop;
 }, 20_000);
 
 afterAll(async () => {
-  await relay?.stop();
+  await stopRelay?.();
   fake?.closeAllConnections();
   await new Promise((resolve) => fake?.close(resolve));
 });
@@ -114,7 +118,7 @@ describe("a good request", () => {
     expect(response.headers.get("x-callsling-relay")).toBe("unreachable");
     expect(await response.json()).toMatchObject({
       relay: "unreachable",
-      reason: expect.any(String),
+      reason: anyString,
     });
   });
 });
@@ -123,12 +127,13 @@ describe("what the relay refuses", () => {
   async function expectRefused(response: Response, status: number) {
     expect(response.status).toBe(status);
     expect(response.headers.get("x-callsling-relay")).toBe("refused");
-    expect(await response.json()).toMatchObject({ relay: "refused", reason: expect.any(String) });
+    expect(await response.json()).toMatchObject({ relay: "refused", reason: anyString });
     expect(received).toHaveLength(0);
   }
 
   it("refuses a request without the relay secret", async () => {
-    const { "x-callsling-relay-secret": _, ...noSecret } = goodHeaders();
+    const noSecret = goodHeaders();
+    delete noSecret["x-callsling-relay-secret"];
     await expectRefused(await send(relay, "/all-calls", { headers: noSecret, body: "{}" }), 401);
   });
 
@@ -238,16 +243,16 @@ async function startRelay(secretFile: string, { plainHttp = true } = {}): Promis
   copyFileSync(path.resolve("relay/index.php"), path.join(home, DOCROOT, "index.php"));
   writeFileSync(path.join(home, "callsling-relay.secret"), secretFile);
 
-  const port = await freePort();
+  const host = `127.0.0.1:${String(await freePort())}`;
   // PHP's own server doesn't read.user.ini, so its settings are passed as on our server.
   const settings = readFileSync(path.resolve("relay/.user.ini"), "utf8")
     .split("\n")
     .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith(";"))
+    .filter((line) => line !== "" && !line.startsWith(";"))
     .flatMap((line) => ["-d", line.replace(/\s*=\s*/, "=")]);
   const php: ChildProcess = spawn(
     findPhp(),
-    [...settings, "-S", `127.0.0.1:${port}`, "-t", DOCROOT, path.join(DOCROOT, "index.php")],
+    [...settings, "-S", host, "-t", DOCROOT, path.join(DOCROOT, "index.php")],
     {
       cwd: home,
       env: {
@@ -258,9 +263,9 @@ async function startRelay(secretFile: string, { plainHttp = true } = {}): Promis
     },
   );
   let log = "";
-  php.stdout?.on("data", (chunk) => (log += chunk));
-  php.stderr?.on("data", (chunk) => (log += chunk));
-  const url = `http://127.0.0.1:${port}`;
+  php.stdout?.on("data", (chunk: Buffer) => (log += chunk.toString()));
+  php.stderr?.on("data", (chunk: Buffer) => (log += chunk.toString()));
+  const url = `http://${host}`;
 
   const stop = async () => {
     // PHP must have exited before its folder can go (Windows holds a running process's folder).
@@ -289,16 +294,24 @@ async function startRelay(secretFile: string, { plainHttp = true } = {}): Promis
 async function freePort(): Promise<number> {
   const probe = createServer();
   await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
-  const { port } = probe.address() as AddressInfo;
+  const port = portOf(probe);
   await new Promise((resolve) => probe.close(resolve));
   return port;
 }
 
 function filesUnder(dir: string): Record<string, string> {
   const files: Record<string, string> = {};
-  for (const name of readdirSync(dir, { recursive: true }) as string[]) {
+  for (const name of readdirSync(dir, { recursive: true, encoding: "utf8" })) {
     const stat = statSync(path.join(dir, name));
-    files[name] = `${stat.size}:${stat.mtimeMs}`;
+    files[name] = `${String(stat.size)}:${String(stat.mtimeMs)}`;
   }
   return files;
+}
+
+function portOf(server: Server): number {
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    throw new Error(`The server isn't listening on a port: ${String(address)}`);
+  }
+  return address.port;
 }

@@ -7,8 +7,11 @@ const SCREENS_DIR =
 export function screenshots(ticket: number) {
   return async (page: Page, name: string, scrollTo?: Locator) => {
     await scrollTo?.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(300); // let colour transitions finish
-    await page.screenshot({ path: `${SCREENS_DIR}/${ticket}/${name}.png` });
+    // Transitions and animations jump to their end, so a shot never catches a colour mid-change.
+    await page.screenshot({
+      path: `${SCREENS_DIR}/${String(ticket)}/${name}.png`,
+      animations: "disabled",
+    });
   };
 }
 

@@ -1,17 +1,21 @@
 import { createRequire } from "node:module";
 import type { FullResult, Reporter, Suite, TestCase, TestResult } from "@playwright/test/reporter";
+import { z } from "zod";
 
-type LoadedSuite = Suite & {
-  _staticAnnotations: { type: string }[];
-  _modifiers: { type: string }[];
-};
+// The annotations Playwright keeps on a loaded suite, where the reporter API doesn't show them.
+const Annotations = z.array(z.object({ type: z.string() }));
+const LoadedSuite = z.object({ _staticAnnotations: Annotations, _modifiers: Annotations });
+
+function property(value: unknown, key: string): unknown {
+  if (typeof value !== "object" && typeof value !== "function") return undefined;
+  return value === null ? undefined : Reflect.get(value, key);
+}
 
 // The copy of Playwright that runs the tests.
-const { test: internals } = createRequire(
+const playwrightCommon: unknown = createRequire(
   createRequire(import.meta.url).resolve("@playwright/test/package.json"),
-)("playwright/lib/common") as {
-  test: { Suite: { prototype: { _deepClone: (this: LoadedSuite) => LoadedSuite } } };
-};
+)("playwright/lib/common");
+const suitePrototype = ["test", "Suite", "prototype"].reduce(property, playwrightCommon);
 
 const keepsTestsFromRunning = ({ type }: { type: string }) =>
   ["skip", "fixme", "fail"].includes(type);
@@ -27,22 +31,26 @@ export default class EveryTestRuns implements Reporter {
 
   constructor() {
     // Playwright drops suites with no tests before a reporter sees them, so a skipped one is
-    // looked for as Playwright copies each loaded file.
-    const original = internals.Suite.prototype._deepClone;
-    const onFile = (file: LoadedSuite) => {
+    // looked for as Playwright copies each loaded file. Where it can't be, onEnd fails the run.
+    const original = property(suitePrototype, "_deepClone");
+    if (typeof suitePrototype !== "object" || suitePrototype === null) return;
+    if (typeof original !== "function") return;
+    const onFile = (file: Suite) => {
       this.sawFile = true;
       this.collectEmptySkipped(file);
     };
-    internals.Suite.prototype._deepClone = function () {
+    Reflect.set(suitePrototype, "_deepClone", function (this: Suite) {
       if (this.type === "file") onFile(this);
-      return original.call(this);
-    };
+      const clone: unknown = Reflect.apply(original, this, []);
+      return clone;
+    });
   }
 
-  private collectEmptySkipped(suite: LoadedSuite) {
-    const skipped = [...suite._staticAnnotations, ...suite._modifiers].some(keepsTestsFromRunning);
+  private collectEmptySkipped(suite: Suite) {
+    const { _staticAnnotations, _modifiers } = LoadedSuite.parse(suite);
+    const skipped = [..._staticAnnotations, ..._modifiers].some(keepsTestsFromRunning);
     if (skipped && suite.allTests().length === 0) this.unrun.add(nameOf(suite));
-    for (const child of suite.suites) this.collectEmptySkipped(child as LoadedSuite);
+    for (const child of suite.suites) this.collectEmptySkipped(child);
   }
 
   onBegin(_config: unknown, root: Suite) {

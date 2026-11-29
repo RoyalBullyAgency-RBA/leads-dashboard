@@ -22,7 +22,7 @@ function company(
   return {
     company_id: companyId,
     company_name: `Company ${companyId}`,
-    campaign_id: `${Number(companyId) + 1000}`,
+    campaign_id: String(Number(companyId) + 1000),
     campaign_name: `Campaign ${companyId}`,
     client_id: clientId,
     ...names,
@@ -36,12 +36,15 @@ function call(
   extra: Record<string, unknown> = {},
 ) {
   return delivery(
-    `d${id}`,
+    `d${String(id)}`,
     callPayload(
       {
         call_id: id,
-        company: { company_name: `CallSling company ${companyId}`, company_id: companyId },
-        campaign: { campaign_name: `CallSling campaign ${campaignId}`, campaign_id: campaignId },
+        company: { company_name: `CallSling company ${String(companyId)}`, company_id: companyId },
+        campaign: {
+          campaign_name: `CallSling campaign ${String(campaignId)}`,
+          campaign_id: campaignId,
+        },
         ...extra,
       },
       1792254678 - id * 60,
@@ -165,24 +168,36 @@ describe("routeMessages", () => {
   });
 });
 
-function callTo(id: number, companyId: number, numberId: number, phone = `+1555019${numberId}`) {
+function callTo(
+  id: number,
+  companyId: number,
+  numberId: number,
+  phone = `+1555019${String(numberId)}`,
+) {
   const campaignId = companyId + 1000;
   return delivery(
-    `d${id}`,
+    `d${String(id)}`,
     callPayload(
       {
         call_id: id,
         tracking_number_id: numberId,
         tracking_phone_number: phone,
-        company: { company_name: `CallSling company ${companyId}`, company_id: companyId },
-        campaign: { campaign_name: `CallSling campaign ${campaignId}`, campaign_id: campaignId },
+        company: { company_name: `CallSling company ${String(companyId)}`, company_id: companyId },
+        campaign: {
+          campaign_name: `CallSling campaign ${String(campaignId)}`,
+          campaign_id: campaignId,
+        },
       },
       1792254678 - id * 60,
     ),
   );
 }
 
-function number(id: number, source: string | null, phone = `+1555019${id}`): CallSlingNumber {
+function number(
+  id: number,
+  source: string | null,
+  phone = `+1555019${String(id)}`,
+): CallSlingNumber {
   return { tracking_number_id: String(id), phone_number: phone, company_id: null, source };
 }
 
@@ -356,10 +371,13 @@ describe("discovery from every delivery", () => {
         callPayload({
           call_id: 5,
           tracking_number_id: numberId,
-          tracking_phone_number: `+1555019${numberId}`,
-          company: { company_name: `CallSling company ${companyId}`, company_id: companyId },
+          tracking_phone_number: `+1555019${String(numberId)}`,
+          company: {
+            company_name: `CallSling company ${String(companyId)}`,
+            company_id: companyId,
+          },
           campaign: {
-            campaign_name: `CallSling campaign ${companyId + 1000}`,
+            campaign_name: `CallSling campaign ${String(companyId + 1000)}`,
             campaign_id: companyId + 1000,
           },
         }),
@@ -389,17 +407,17 @@ describe("discovery from every delivery", () => {
 describe("routeMessages with API calls", () => {
   const apiCall = (id: number, numberId: number) =>
     apiRow(
-      `a${id}`,
+      `a${String(id)}`,
       "call",
       apiCallPayload({
         call_id: id,
         tracking_number_id: numberId,
-        tracking_phone_number: `+1555019${numberId}`,
+        tracking_phone_number: `+1555019${String(numberId)}`,
       }),
     );
   const numberOf = (id: number, companyId: string | null): CallSlingNumber => ({
     tracking_number_id: String(id),
-    phone_number: `+1555019${id}`,
+    phone_number: `+1555019${String(id)}`,
     company_id: companyId,
     source: null,
   });
@@ -413,7 +431,7 @@ describe("routeMessages with API calls", () => {
     });
 
     expect(keys(routed.messagesFor(FLYING_COW))).toEqual(["a1"]);
-    expect(routed.messagesFor(FLYING_COW)[0]!.company).toEqual({ id: "20", name: "Company 20" });
+    expect(routed.messagesFor(FLYING_COW)[0]?.company).toEqual({ id: "20", name: "Company 20" });
     expect(routed.unassigned.messages).toEqual([]);
   });
 
@@ -460,12 +478,12 @@ describe("routeMessages with API calls", () => {
   describe("texts", () => {
     const apiText = (id: number, numberId: number, companyId = "0") =>
       apiRow(
-        `t${id}`,
+        `t${String(id)}`,
         "text",
         apiTextPayload({
           text_id: id,
           tracking_number_id: numberId,
-          tracking_phone_number: `+1555019${numberId}`,
+          tracking_phone_number: `+1555019${String(numberId)}`,
           company_id: companyId,
         }),
       );
@@ -479,7 +497,7 @@ describe("routeMessages with API calls", () => {
       });
 
       expect(keys(routed.messagesFor(FLYING_COW)).sort()).toEqual(["t1", "t2"]);
-      expect(routed.messagesFor(FLYING_COW)[0]!.company).toEqual({
+      expect(routed.messagesFor(FLYING_COW)[0]?.company).toEqual({
         id: "20",
         name: "Flying Cow Roofing",
       });
@@ -572,7 +590,7 @@ describe("our tracking numbers on an outbound call that names the person as its 
     const routed = routeMessages({
       deliveries: [reply, missed],
       companies,
-      numbers: [{ tracking_number_id: `${T}`, phone_number: N, company_id: "1", source: null }],
+      numbers: [{ tracking_number_id: String(T), phone_number: N, company_id: "1", source: null }],
     });
 
     expect(routed.isOurs(A)).toBe(false);
