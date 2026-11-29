@@ -1,42 +1,24 @@
 // Run by hand: node scripts/load-callsling-history.mjs [copy folder]
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { createClient } from "@supabase/supabase-js";
-import { MAX_PAGES, isEndpoint } from "../supabase/functions/_shared/callsling-rows.ts";
+import { MAX_PAGES } from "../supabase/functions/_shared/callsling-rows.ts";
+import { ask, readEnv } from "./by-hand.ts";
+import { LoadTally, readCopy, whyNotLoaded } from "./callsling-copy.ts";
 
 const folder = process.argv[2] ?? ".scratch/leads-dashboard/callsling-history-2026-10-21/server";
 
-const pages = [];
-const problems = [];
-for (const line of readFileSync(join(folder, "manifest.jsonl"), "utf8").split(/\r?\n/)) {
-  if (!line.trim()) continue;
-  const entry = JSON.parse(line);
-  if (!isEndpoint(entry.endpoint)) continue;
-  if (entry.http !== 200) {
-    problems.push(`${entry.file}: CallSling answered HTTP ${entry.http}`);
-    continue;
-  }
-  const bytes = readFileSync(join(folder, entry.file));
-  if (createHash("sha256").update(bytes).digest("hex") !== entry.sha256) {
-    problems.push(`${entry.file}: its sha256 doesn't match the manifest`);
-    continue;
-  }
-  pages.push({ endpoint: entry.endpoint, read_at: entry.fetched_at, body: bytes.toString("utf8") });
-}
-if (problems.length) {
+const { pages, problems } = readCopy(folder);
+if (problems.length > 0) {
   console.error(
-    `Nothing was loaded. The copy has ${problems.length} problem(s):\n- ${problems.join("\n- ")}`,
+    `Nothing was loaded. The copy has ${String(problems.length)} problem(s):\n- ${problems.join("\n- ")}`,
   );
   process.exit(1);
 }
-console.log(`${pages.length} pages to load from ${folder}.`);
+console.log(`${String(pages.length)} pages to load from ${folder}.`);
 
 const env = { ...readEnv(".env"), ...readEnv(".env.local") };
-const url = env["VITE_SUPABASE_URL"];
-const key = env["VITE_SUPABASE_PUBLISHABLE_KEY"];
-if (!url || !key) {
+const url = env["VITE_SUPABASE_URL"] ?? "";
+const key = env["VITE_SUPABASE_PUBLISHABLE_KEY"] ?? "";
+if (url === "" || key === "") {
   console.error(
     "load-callsling-history: .env needs VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY",
   );
@@ -53,68 +35,27 @@ if (signInError) {
   process.exit(1);
 }
 
-const totals = new Map();
+const tally = new LoadTally();
 for (let i = 0; i < pages.length; i += MAX_PAGES) {
   const batch = pages.slice(i, i + MAX_PAGES);
-  const { data, error } = await supabase.functions.invoke("callsling-history-load", {
+  const which = `${String(i + 1)}-${String(i + batch.length)}`;
+  const answer = await supabase.functions.invoke("callsling-history-load", {
     body: { pages: batch },
   });
-  if (error) {
-    const body = await error.context?.json?.().catch(() => null);
+  if (answer.error !== null) {
     console.error(
-      `Pages ${i + 1}-${i + batch.length} weren't loaded: ${body?.error ?? error.message}. ` +
+      `Pages ${which} weren't loaded: ${await whyNotLoaded(answer.error, answer.response)}. ` +
         "Running it again is safe: what was stored stays, and stores nothing twice.",
     );
     report();
     process.exit(1);
   }
-  for (const page of data.pages) {
-    const total = totals.get(page.endpoint) ?? { pages: 0, rows: 0, stored: 0 };
-    total.pages++;
-    total.rows += page.rows;
-    total.stored += page.stored;
-    totals.set(page.endpoint, total);
-  }
-  console.log(`Loaded pages ${i + 1}-${i + batch.length} of ${pages.length}.`);
+  tally.add(answer.data);
+  console.log(`Loaded pages ${which} of ${String(pages.length)}.`);
 }
 report();
 await supabase.auth.signOut();
 
 function report() {
-  console.log("\nendpoint           pages   rows  stored now");
-  for (const [endpoint, t] of totals) {
-    console.log(
-      `${endpoint.padEnd(18)} ${String(t.pages).padStart(5)} ${String(t.rows).padStart(6)} ${String(t.stored).padStart(11)}`,
-    );
-  }
-}
-
-function readEnv(file) {
-  try {
-    return Object.fromEntries(
-      readFileSync(file, "utf8")
-        .split(/\r?\n/)
-        .map((line) => line.match(/^\s*([A-Z_]+)\s*=\s*"?([^"]*)"?\s*$/))
-        .filter(Boolean)
-        .map((m) => [m[1], m[2]]),
-    );
-  } catch {
-    return {};
-  }
-}
-
-function ask(question, { hidden = false } = {}) {
-  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-  if (hidden) {
-    rl._writeToOutput = (text) => {
-      if (text.includes(question)) rl.output.write(text);
-    };
-  }
-  return new Promise((resolve) =>
-    rl.question(question, (answer) => {
-      rl.close();
-      if (hidden) process.stdout.write("\n");
-      resolve(answer.trim());
-    }),
-  );
+  for (const line of tally.report()) console.log(line);
 }

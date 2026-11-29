@@ -61,18 +61,24 @@ export function apiRow(
   }[kind];
   const callslingId =
     typeof payload === "object" && payload !== null
-      ? (payload as Record<string, unknown>)[idField]
+      ? idText(new Map(Object.entries(payload)).get(idField))
       : null;
   return {
     id,
     kind,
-    callsling_id: callslingId === null || callslingId === undefined ? null : String(callslingId),
+    callsling_id: callslingId,
     feed,
     read_at: readAt,
     stored_at: storedAt,
     body: JSON.stringify(payload),
     payload,
   };
+}
+
+function idText(id: unknown): string | null {
+  if (id === null || id === undefined) return null;
+  if (typeof id === "string" || typeof id === "number") return String(id);
+  throw new Error(`A CallSling ID is a number or a string, not ${JSON.stringify(id)}`);
 }
 
 export function apiCallPayload(overrides: Record<string, unknown> = {}) {
@@ -104,7 +110,7 @@ export function numberAndCampaign(
       company_id: companyId,
       tracking_number_id: trackingNumberId,
       tracking_phone_number: "+15550000002",
-      number_status: companyId ? "Active" : "Inactive",
+      number_status: companyId === null ? "Inactive" : "Active",
     }),
     apiRow(`camp-${campaignId}`, "campaign", {
       campaign_id: campaignId,

@@ -8,7 +8,10 @@ export function screenshots(ticket: number) {
   return async (page: Page, name: string, scrollTo?: Locator) => {
     await scrollTo?.scrollIntoViewIfNeeded();
     // Transitions and animations jump to their end, so a shot never catches a colour mid-change.
-    await page.screenshot({ path: `${SCREENS_DIR}/${ticket}/${name}.png`, animations: "disabled" });
+    await page.screenshot({
+      path: `${SCREENS_DIR}/${String(ticket)}/${name}.png`,
+      animations: "disabled",
+    });
   };
 }
 

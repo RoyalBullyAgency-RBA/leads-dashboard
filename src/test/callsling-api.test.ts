@@ -14,11 +14,11 @@ type Sent = { url: string; init: RequestInit };
 
 function fakeRelay(answer: () => Response | Promise<Response>) {
   const sent: Sent[] = [];
-  const fetch = async (url: string | URL | Request, init?: RequestInit) => {
-    sent.push({ url: String(url), init: init ?? {} });
+  const fetch: typeof globalThis.fetch = async (url, init) => {
+    sent.push({ url: url instanceof Request ? url.url : String(url), init: init ?? {} });
     return answer();
   };
-  return { sent, fetch: fetch as typeof globalThis.fetch };
+  return { sent, fetch };
 }
 
 function marked(marker: string, status: number, body: unknown) {

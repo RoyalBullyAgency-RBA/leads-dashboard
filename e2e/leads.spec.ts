@@ -27,12 +27,16 @@ function call(
     caller_phone_number: caller,
     call_status: status,
     call_duration: status === "completed" ? 60 : null,
-    tracking_phone_number: `+155501008${number}`,
+    tracking_phone_number: `+155501008${String(number)}`,
     tracking_number_id: 70000 + number,
     ...extra,
   });
   const at = E2E_NOW.getTime() / 1000 - daysAgo * DAY;
-  return fakeDelivery(`d${id}`, { ...payload, timestamp: Math.round(at) }, "2026-10-17T00:00:00Z");
+  return fakeDelivery(
+    `d${String(id)}`,
+    { ...payload, timestamp: Math.round(at) },
+    "2026-10-17T00:00:00Z",
+  );
 }
 
 const A = "+15550100401";
@@ -66,7 +70,7 @@ const labels: FakeNumber[] = [
 const shot = screenshots(51);
 const band = (page: Page) => page.getByRole("region", { name: "Last 30 days" });
 const tile = (page: Page, label: string, count: number) =>
-  band(page).getByRole("button", { name: `${label}: ${count}, show them` });
+  band(page).getByRole("button", { name: `${label}: ${String(count)}, show them` });
 const list = (page: Page) => page.getByRole("region", { name: "Leads", exact: true });
 const sources = (page: Page) => page.getByRole("group", { name: "Sources" });
 const tab = (page: Page, name: RegExp) => list(page).getByRole("tab", { name });

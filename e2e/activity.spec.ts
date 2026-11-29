@@ -39,13 +39,17 @@ function call(
     tracking_number_id: tracking[1],
     direction,
   });
-  return fakeDelivery(`d${id}`, { ...payload, timestamp: at(daysAgo) }, "2026-10-17T00:00:00Z");
+  return fakeDelivery(
+    `d${String(id)}`,
+    { ...payload, timestamp: at(daysAgo) },
+    "2026-10-17T00:00:00Z",
+  );
 }
 
 function text(person: string, daysAgo: number, body: string, direction: string) {
   const id = nextId++;
   return fakeDelivery(
-    `t${id}`,
+    `t${String(id)}`,
     {
       event: "user.text",
       timestamp: at(daysAgo),

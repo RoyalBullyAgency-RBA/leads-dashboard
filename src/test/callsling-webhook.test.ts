@@ -13,12 +13,14 @@ function setup(key: string | null = KEY) {
   const stored: Delivery[] = [];
   const refusals: string[] = [];
   const deps = {
-    signatureKey: async () => key,
-    store: async (delivery: Delivery) => {
+    signatureKey: () => Promise.resolve(key),
+    store: (delivery: Delivery) => {
       stored.push(delivery);
+      return Promise.resolve();
     },
-    refused: async (reason: string) => {
+    refused: (reason: string) => {
       refusals.push(reason);
+      return Promise.resolve();
     },
   };
   return { stored, refusals, send: (request: Request) => handleCallSlingWebhook(request, deps) };

@@ -16,6 +16,7 @@ import {
   numberAndCampaign,
   textPayload,
 } from "./fixtures/deliveries";
+import { defined } from "./defined";
 
 describe("toMessages", () => {
   it("reads a call delivery into a Message", () => {
@@ -23,7 +24,7 @@ describe("toMessages", () => {
 
     expect(unread).toEqual([]);
     expect(messages).toHaveLength(1);
-    expect(messages[0]!).toMatchObject({
+    expect(messages[0]).toMatchObject({
       key: "call:111",
       channel: "call",
       direction: "Outbound",
@@ -37,11 +38,11 @@ describe("toMessages", () => {
       campaign: { id: "10", name: "RoyalBully Agency" },
       shown: { recordId: "d1", feed: "webhook" },
     });
-    expect(messages[0]!.at.toISOString()).toBe("2026-10-17T16:31:18.000Z");
+    expect(messages[0]?.at.toISOString()).toBe("2026-10-17T16:31:18.000Z");
   });
 
   it("lists every field CallSling sent, nested ones included", () => {
-    const message = toMessages([delivery("d1", callPayload())]).messages[0]!;
+    const message = defined(toMessages([delivery("d1", callPayload())]).messages[0]);
 
     expect(message.shown.fields).toContainEqual(["event", "user.call"]);
     expect(message.shown.fields).toContainEqual(["call.call_duration", null]);
@@ -56,15 +57,15 @@ describe("toMessages", () => {
     ]);
 
     expect(messages).toHaveLength(1);
-    expect(messages[0]!).toMatchObject({
+    expect(messages[0]).toMatchObject({
       shown: { recordId: "later", feed: "webhook" },
       durationSec: 42,
       status: "completed",
     });
-    expect(messages[0]!.others).toEqual([
+    expect(messages[0]?.others).toEqual([
       expect.objectContaining({ recordId: "first", feed: "webhook" }),
     ]);
-    expect(messages[0]!.others[0]!.fields).toContainEqual(["call.call_status", "in-progress"]);
+    expect(messages[0]?.others[0]?.fields).toContainEqual(["call.call_status", "in-progress"]);
   });
 
   it("picks the later delivery when two arrive in the same millisecond", () => {
@@ -73,23 +74,25 @@ describe("toMessages", () => {
       delivery("first", callPayload({ call_status: "ringing" }), "2026-10-17T16:31:19.123100Z"),
     ]);
 
-    expect(messages[0]!.shown.recordId).toBe("later");
+    expect(messages[0]?.shown.recordId).toBe("later");
   });
 
   it("falls back to when the delivery arrived for a timestamp a date can't hold", () => {
-    const message = toMessages([delivery("d1", callPayload({}, 1e20))]).messages[0]!;
+    const message = defined(toMessages([delivery("d1", callPayload({}, 1e20))]).messages[0]);
 
     expect(message.at.toISOString()).toBe("2026-10-17T16:31:19.000Z");
   });
 
   it("leaves the length blank for an empty duration", () => {
-    const message = toMessages([delivery("d1", callPayload({ call_duration: " " }))]).messages[0]!;
+    const message = defined(
+      toMessages([delivery("d1", callPayload({ call_duration: " " }))]).messages[0],
+    );
 
     expect(message.durationSec).toBeNull();
   });
 
   it("lists an empty object CallSling sent as a field", () => {
-    const message = toMessages([delivery("d1", callPayload({ extra: {} }))]).messages[0]!;
+    const message = defined(toMessages([delivery("d1", callPayload({ extra: {} }))]).messages[0]);
 
     expect(message.shown.fields).toContainEqual(["call.extra", {}]);
   });
@@ -115,18 +118,20 @@ describe("toMessages", () => {
       expect.objectContaining({ deliveryId: "text", event: "user.sms", reason: "Not a call" }),
       expect.objectContaining({ deliveryId: "junk", event: null, reason: "Not JSON" }),
     ]);
-    expect(unread[0]!.fields).toContainEqual(["sms.body", "hi"]);
+    expect(unread[0]?.fields).toContainEqual(["sms.body", "hi"]);
   });
 
   it("keeps a call missing its company or campaign as unread", () => {
     const { messages, unread } = toMessages([delivery("d1", callPayload({ company: null }))]);
 
     expect(messages).toEqual([]);
-    expect(unread[0]!.reason).toBe("No company or campaign");
+    expect(unread[0]?.reason).toBe("No company or campaign");
   });
 
   it("reads a duration CallSling sends as text", () => {
-    const message = toMessages([delivery("d1", callPayload({ call_duration: "75" }))]).messages[0]!;
+    const message = defined(
+      toMessages([delivery("d1", callPayload({ call_duration: "75" }))]).messages[0],
+    );
 
     expect(message.durationSec).toBe(75);
   });
@@ -150,7 +155,7 @@ describe("toMessages from deliveries and API rows together", () => {
 
     expect(unread).toEqual([]);
     expect(messages).toHaveLength(1);
-    expect(messages[0]!).toMatchObject({
+    expect(messages[0]).toMatchObject({
       key: "call:111",
       channel: "call",
       direction: null,
@@ -166,19 +171,21 @@ describe("toMessages from deliveries and API rows together", () => {
       others: [],
     });
     // Winter: Central standard time, six hours behind UTC.
-    expect(messages[0]!.at.toISOString()).toBe("2026-01-19T18:57:24.000Z");
-    expect(messages[0]!.shown.fields).toContainEqual(["caller_city", "Dallas"]);
+    expect(messages[0]?.at.toISOString()).toBe("2026-01-19T18:57:24.000Z");
+    expect(messages[0]?.shown.fields).toContainEqual(["caller_city", "Dallas"]);
   });
 
   it("reads call_date in an Eastern campaign's zone, and in Central for an unknown campaign", () => {
-    const eastern = toMessages(
-      [],
-      [
-        ...numberAndCampaign("222", "10", "America/New_York"),
-        apiRow("a1", "call", apiCallPayload()),
-      ],
-    ).messages[0]!;
-    const unknown = toMessages([], [apiRow("a1", "call", apiCallPayload())]).messages[0]!;
+    const eastern = defined(
+      toMessages(
+        [],
+        [
+          ...numberAndCampaign("222", "10", "America/New_York"),
+          apiRow("a1", "call", apiCallPayload()),
+        ],
+      ).messages[0],
+    );
+    const unknown = defined(toMessages([], [apiRow("a1", "call", apiCallPayload())]).messages[0]);
 
     expect(eastern.at.toISOString()).toBe("2026-10-17T15:30:44.000Z");
     expect(unknown.at.toISOString()).toBe("2026-10-17T16:30:44.000Z");
@@ -200,7 +207,7 @@ describe("toMessages from deliveries and API rows together", () => {
     );
 
     expect(messages).toHaveLength(1);
-    expect(messages[0]!).toMatchObject({
+    expect(messages[0]).toMatchObject({
       status: "Missed",
       durationSec: 0,
       direction: "Outbound",
@@ -209,9 +216,9 @@ describe("toMessages from deliveries and API rows together", () => {
       others: [expect.objectContaining({ recordId: "d1", feed: "webhook" })],
     });
     // The webhook's timestamp is exact, so it stays the call's time.
-    expect(messages[0]!.at.toISOString()).toBe("2026-10-17T16:31:18.000Z");
-    expect(messages[0]!.others[0]!.fields).toContainEqual(["call.call_status", "completed"]);
-    expect(feedsOf(messages[0]!)).toEqual(["webhook", "history"]);
+    expect(messages[0]?.at.toISOString()).toBe("2026-10-17T16:31:18.000Z");
+    expect(messages[0]?.others[0]?.fields).toContainEqual(["call.call_status", "completed"]);
+    expect(feedsOf(defined(messages[0]))).toEqual(["webhook", "history"]);
   });
 
   it("shows the newest API read, keeping every older one", () => {
@@ -229,9 +236,9 @@ describe("toMessages from deliveries and API rows together", () => {
     );
 
     expect(messages).toHaveLength(1);
-    expect(messages[0]!.shown).toMatchObject({ recordId: "new", feed: "sync" });
-    expect(messages[0]!.recordingUrl).toBe("https://callsling.com/r-111");
-    expect(messages[0]!.others.map((v) => [v.recordId, v.feed])).toEqual([["old", "history"]]);
+    expect(messages[0]?.shown).toMatchObject({ recordId: "new", feed: "sync" });
+    expect(messages[0]?.recordingUrl).toBe("https://callsling.com/r-111");
+    expect(messages[0]?.others.map((v) => [v.recordId, v.feed])).toEqual([["old", "history"]]);
   });
 
   it("of two versions read at once, shows the one stored last", () => {
@@ -247,7 +254,7 @@ describe("toMessages from deliveries and API rows together", () => {
       ],
     );
 
-    expect(messages[0]!.shown.recordId).toBe("second");
+    expect(messages[0]?.shown.recordId).toBe("second");
   });
 
   it("finds an API call's company through its tracking number", () => {
@@ -256,7 +263,7 @@ describe("toMessages from deliveries and API rows together", () => {
       company: (id) => ({ id, name: `Company ${id}` }),
     });
 
-    expect(messages[0]!.company).toEqual({ id: "42140", name: "Anderson Plumbing" });
+    expect(messages[0]?.company).toEqual({ id: "42140", name: "Anderson Plumbing" });
   });
 
   it("keeps tracking numbers and campaigns out of the Messages", () => {
@@ -277,7 +284,7 @@ describe("toMessages from deliveries and API rows together", () => {
 
     expect(unread).toEqual([]);
     expect(messages).toHaveLength(1);
-    expect(messages[0]!).toMatchObject({
+    expect(messages[0]).toMatchObject({
       key: "text:4727866",
       channel: "text",
       direction: "Incoming",
@@ -292,8 +299,8 @@ describe("toMessages from deliveries and API rows together", () => {
       shown: { recordId: "t1", feed: "history" },
       others: [],
     });
-    expect(messages[0]!.at.toISOString()).toBe("2026-10-19T13:05:00.000Z");
-    expect(messages[0]!.shown.fields).toContainEqual(["sender_city", "Dallas"]);
+    expect(messages[0]?.at.toISOString()).toBe("2026-10-19T13:05:00.000Z");
+    expect(messages[0]?.shown.fields).toContainEqual(["sender_city", "Dallas"]);
   });
 
   it("shows a text read twice once, as its newest read", () => {
@@ -309,8 +316,8 @@ describe("toMessages from deliveries and API rows together", () => {
     );
 
     expect(messages).toHaveLength(1);
-    expect(messages[0]!.body).toBe("Hi there");
-    expect(messages[0]!.others.map((v) => v.recordId)).toEqual(["t1"]);
+    expect(messages[0]?.body).toBe("Hi there");
+    expect(messages[0]?.others.map((v) => v.recordId)).toEqual(["t1"]);
   });
 
   it("keeps a text and a call with the same CallSling ID apart", () => {
@@ -348,7 +355,7 @@ describe("toMessages from deliveries and API rows together", () => {
       ],
       lookups,
     );
-    const companyOf = (key: string) => messages.find((m) => m.key === key)!.company;
+    const companyOf = (key: string) => messages.find((m) => m.key === key)?.company;
 
     expect(companyOf("text:1")).toEqual({ id: "42140", name: "Anderson Plumbing" });
     expect(companyOf("text:2")).toEqual({ id: "99", name: "Company 99" });
@@ -422,13 +429,13 @@ describe("direction and the webhook's texts", () => {
     ["Incoming", "inbound"],
     [null, "inbound"],
   ] as const)("reads a delivery's direction %s as %s", (direction, expected) => {
-    const message = toMessages([delivery("d1", callPayload({ direction }))]).messages[0]!;
+    const message = defined(toMessages([delivery("d1", callPayload({ direction }))]).messages[0]);
 
     expect(directionOf(message)).toBe(expected);
   });
 
   it("reads an API call row, which names no direction, as inbound", () => {
-    const message = toMessages([], [apiRow("r1", "call", apiCallPayload())]).messages[0]!;
+    const message = defined(toMessages([], [apiRow("r1", "call", apiCallPayload())]).messages[0]);
 
     expect(message.direction).toBeNull();
     expect(directionOf(message)).toBe("inbound");
@@ -445,7 +452,7 @@ describe("direction and the webhook's texts", () => {
     );
 
     expect(unread).toEqual([]);
-    expect(messages[0]!).toMatchObject({
+    expect(messages[0]).toMatchObject({
       key: "text:4727866",
       channel: "text",
       direction: "outbound",
@@ -456,8 +463,8 @@ describe("direction and the webhook's texts", () => {
       company: { id: "1", name: "RoyalBully Agency" },
       shown: { recordId: "d1", feed: "webhook" },
     });
-    expect(messages[0]!.at.toISOString()).toBe("2026-10-31T00:23:55.000Z");
-    expect(directionOf(messages[0]!)).toBe("outbound");
+    expect(messages[0]?.at.toISOString()).toBe("2026-10-31T00:23:55.000Z");
+    expect(directionOf(defined(messages[0]))).toBe("outbound");
   });
 
   it("shows a text the webhook and the API both have once, by the webhook's direction", () => {
@@ -467,8 +474,8 @@ describe("direction and the webhook's texts", () => {
     );
 
     expect(messages).toHaveLength(1);
-    expect(messages[0]!).toMatchObject({ key: "text:4727866", shown: { feed: "history" } });
-    expect(directionOf(messages[0]!)).toBe("outbound");
+    expect(messages[0]).toMatchObject({ key: "text:4727866", shown: { feed: "history" } });
+    expect(directionOf(defined(messages[0]))).toBe("outbound");
   });
 
   it("keeps a webhook text with no id as unread", () => {

@@ -2,7 +2,6 @@
 import { spawn } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -24,9 +23,14 @@ function run(script: string, args: string[], cwd: string) {
   return new Promise<{ code: number | null; output: string }>((resolve) => {
     const child = spawn(process.execPath, [path.join(ROOT, "scripts", script), ...args], { cwd });
     let output = "";
-    child.stdout.on("data", (chunk) => (output += chunk));
-    child.stderr.on("data", (chunk) => (output += chunk));
-    child.on("close", (code) => resolve({ code, output }));
+    const read = (chunk: Buffer) => {
+      output += chunk.toString();
+    };
+    child.stdout.on("data", read);
+    child.stderr.on("data", read);
+    child.on("close", (code) => {
+      resolve({ code, output });
+    });
   });
 }
 
@@ -57,12 +61,15 @@ describe("check-live-schema", () => {
       response.end(answer.body);
     });
     await new Promise<void>((resolve) => api.listen(0, "127.0.0.1", resolve));
-    url = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
+    const address = api.address();
+    if (address === null || typeof address === "string")
+      throw new Error(`The stand-in API isn't on a port: ${String(address)}`);
+    url = `http://127.0.0.1:${String(address.port)}`;
   });
 
   afterAll(async () => {
-    api?.closeAllConnections();
-    await new Promise((resolve) => api?.close(resolve));
+    api.closeAllConnections();
+    await new Promise((resolve) => api.close(resolve));
   });
 
   function project() {
@@ -84,6 +91,25 @@ describe("check-live-schema", () => {
     const { code, output } = await run("check-live-schema.mjs", [], project());
 
     expect(output).toContain("all 2 tables are live");
+    expect(code).toBe(0);
+  });
+
+  it("asks only for the tables the migrations leave, in the order they were first made", async () => {
+    const dir = project();
+    const migration = (name: string, sql: string) => {
+      writeFileSync(path.join(dir, "supabase/migrations", name), sql);
+    };
+    migration(
+      "20260102000000_more.sql",
+      "CREATE TABLE IF NOT EXISTS public.gamma (id int);\ncreate table public.delta (id int);\n" +
+        "drop table public.beta;\ndrop table if exists public.delta;\n" +
+        "create table public.epsilon (id int);\ndrop table public.epsilon;\n",
+    );
+    migration("20260103000000_again.sql", "create table public.delta (id int);\n");
+    answers = { alpha: empty, gamma: empty, delta: denied("delta") };
+    const { code, output } = await run("check-live-schema.mjs", [], dir);
+
+    expect(output).toContain("all 3 tables are live (alpha, gamma, delta)");
     expect(code).toBe(0);
   });
 
@@ -136,7 +162,7 @@ describe("check-migrations", () => {
   async function check(probe?: string) {
     const dir = temp();
     cpSync(path.join(ROOT, "supabase/migrations"), dir, { recursive: true });
-    if (probe) writeFileSync(path.join(dir, "99999999999999_probe.sql"), probe);
+    if (probe !== undefined) writeFileSync(path.join(dir, "99999999999999_probe.sql"), probe);
     return run("check-migrations.mjs", [dir], ROOT);
   }
 

@@ -46,8 +46,8 @@ function madeUpCall(id: number, company: [string, number], campaign: [string, nu
       ...realCall.call,
       call_id: id,
       direction: "Inbound",
-      caller_phone_number: `+1555010020${id}`,
-      tracking_phone_number: `+1555010090${id}`,
+      caller_phone_number: `+1555010020${String(id)}`,
+      tracking_phone_number: `+1555010090${String(id)}`,
       company: { company_name: company[0], company_id: company[1] },
       campaign: { campaign_name: campaign[0], campaign_id: campaign[1] },
       ...extra,
@@ -269,7 +269,7 @@ test("on a phone, the switcher still opens a Client's view", async ({ page }) =>
 test("more than one page of deliveries all show", async ({ page }) => {
   const many = Array.from({ length: 1001 }, (_, i) =>
     fakeDelivery(
-      `d${i}`,
+      `d${String(i)}`,
       madeUpCall(i + 10, ["RoyalBully Agency", 36147], ["RoyalBully Agency", 13074392]),
       new Date(Date.UTC(2026, 9, 17) - i * 60_000).toISOString(),
     ),

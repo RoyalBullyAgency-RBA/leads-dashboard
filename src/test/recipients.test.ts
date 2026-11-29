@@ -141,7 +141,7 @@ describe("configHistory for Global", () => {
       before: null,
       after: null,
       changed_by: "stefan@example.com",
-      changed_at: `2026-11-05T15:0${id}:00Z`,
+      changed_at: `2026-11-05T15:0${String(id)}:00Z`,
       ...more,
     };
   }

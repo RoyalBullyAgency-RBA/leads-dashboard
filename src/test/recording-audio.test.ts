@@ -2,7 +2,7 @@
 import { expect, it, vi } from "vitest";
 import { recordingAudio } from "@/lib/callsling";
 
-const reached = vi.hoisted(() => [] as { url: URL; cache: RequestCache | undefined }[]);
+const reached = vi.hoisted((): { url: URL; cache: RequestCache | undefined }[] => []);
 
 vi.mock("@/integrations/supabase/client", async () => {
   const { createClient } = await import("@supabase/supabase-js");
@@ -10,12 +10,17 @@ vi.mock("@/integrations/supabase/client", async () => {
     supabase: createClient("https://local-review.invalid", "local-test-key", {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       global: {
-        fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
-          reached.push({ url: new URL(String(input)), cache: init?.cache });
-          return new Response(new Uint8Array([1, 2, 3]), {
-            status: 200,
-            headers: { "content-type": "audio/mpeg" },
+        fetch: (input: RequestInfo | URL, init?: RequestInit) => {
+          reached.push({
+            url: new URL(input instanceof Request ? input.url : input),
+            cache: init?.cache,
           });
+          return Promise.resolve(
+            new Response(new Uint8Array([1, 2, 3]), {
+              status: 200,
+              headers: { "content-type": "audio/mpeg" },
+            }),
+          );
         },
       },
     }),

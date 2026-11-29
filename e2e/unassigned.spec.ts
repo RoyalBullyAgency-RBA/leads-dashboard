@@ -10,7 +10,9 @@ import {
 import { leadRows, screenshots } from "./helpers";
 
 const call = (id: number, company: [string, number], campaign: [string, number]) =>
-  fakeCall(id, company, campaign, { recording_url: `https://callsling.com/recording-${id}` });
+  fakeCall(id, company, campaign, {
+    recording_url: `https://callsling.com/recording-${String(id)}`,
+  });
 
 // Flying Cow is linked; Drainiacz is in the table but its link is taken off below; "Someone new"
 // isn't in the table at all; and a text the app can't read yet.
@@ -40,8 +42,8 @@ const navLink = (page: Page, name: string) =>
   page.locator("nav").getByRole("link", { name: new RegExp(`^${name}`) });
 
 const badge = (link: Locator) => link.locator("span").last();
-const background = (badge: Locator) =>
-  badge.evaluate((element) => getComputedStyle(element).backgroundColor);
+const background = (of: Locator) =>
+  of.evaluate((element) => getComputedStyle(element).backgroundColor);
 
 test("Unassigned lists unlinked and unknown companies' Messages and unread deliveries, with its count highlighted", async ({
   page,
@@ -81,10 +83,9 @@ test("Unassigned lists unlinked and unknown companies' Messages and unread deliv
   await expect(page.locator("aside")).toContainText("sms.body");
   const widths = await page.locator("table").evaluate((table) => ({
     header: table.querySelectorAll("thead th").length,
-    row: [...table.querySelectorAll("tbody tr:last-child td")].reduce(
-      (sum, cell) => sum + (cell as HTMLTableCellElement).colSpan,
-      0,
-    ),
+    row: [...table.querySelectorAll("tbody tr:last-child td")]
+      .filter((cell) => cell instanceof HTMLTableCellElement)
+      .reduce((sum, cell) => sum + cell.colSpan, 0),
   }));
   expect(widths.row).toBe(widths.header);
   await shot(page, "3-unread-delivery");
