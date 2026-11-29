@@ -10,16 +10,16 @@ import type { Message } from "@/lib/messages";
 export function CallRecording({ call }: { call: Message }) {
   const callId = call.key.startsWith("call:") ? call.key.slice("call:".length) : null;
   const recordings = useRecordings();
-  const recording = callId ? recordings.data?.get(callId) : undefined;
-  const kept = recording?.stored_at ? callId : null;
+  const recording = callId !== null && callId !== "" ? recordings.data?.get(callId) : undefined;
+  const kept = (recording?.stored_at ?? "") !== "" ? callId : null;
   const audio = useMutation({ mutationFn: (id: string) => recordingAudio(id) });
   const source = useObjectUrl(audio.data ?? null);
 
   const { reset } = audio;
   useEffect(() => reset(), [kept, reset]);
 
-  if (kept && !audio.error) {
-    if (source) {
+  if (kept !== null && !audio.error) {
+    if (source !== null) {
       return (
         <audio
           controls
@@ -45,7 +45,7 @@ export function CallRecording({ call }: { call: Message }) {
     );
   }
 
-  if (!call.recordingUrl)
+  if (call.recordingUrl === null || call.recordingUrl === "")
     return audio.error ? (
       <p className="mt-2 text-xs text-rose-700">
         The app's copy couldn't be loaded: {errorMessage(audio.error)}
@@ -65,9 +65,11 @@ export function CallRecording({ call }: { call: Message }) {
         <p className="text-xs text-rose-700">
           The app's copy couldn't be loaded: {errorMessage(audio.error)}
         </p>
-      ) : recording?.gone_at ? (
+      ) : (recording?.gone_at ?? "") !== "" ? (
         <p className="text-xs text-zinc-500">CallSling no longer has this recording.</p>
-      ) : recording?.last_error ? (
+      ) : recording !== undefined &&
+        recording.last_error !== null &&
+        recording.last_error !== "" ? (
         <p className="text-xs text-amber-700">
           Not copied into the app yet: {recording.last_error} Tried {tries(recording.attempts)}; the
           app tries again later.
@@ -91,5 +93,5 @@ function useObjectUrl(blob: Blob | null): string | null {
 }
 
 function tries(attempts: number): string {
-  return attempts === 1 ? "once" : attempts === 2 ? "twice" : `${attempts} times`;
+  return attempts === 1 ? "once" : attempts === 2 ? "twice" : `${String(attempts)} times`;
 }

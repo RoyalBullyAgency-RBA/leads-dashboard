@@ -94,7 +94,7 @@ function Summary({
   recipient: RecipientRow;
   offLabel?: string | undefined;
 }) {
-  const on = r.switched_on && !offLabel;
+  const on = r.switched_on && (offLabel === undefined || offLabel === "");
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
       <span className="font-medium">{r.name}</span>
@@ -156,7 +156,7 @@ function FromGlobal({
               : "Switch off for this Client"}
         </button>
       </div>
-      {problem && <FieldProblem message={problem} />}
+      {problem !== null && problem !== "" && <FieldProblem message={problem} />}
     </li>
   );
 }
@@ -234,7 +234,7 @@ function EditableRecipient({
           </button>
         )}
       </div>
-      {problem && <FieldProblem message={problem} />}
+      {problem !== null && problem !== "" && <FieldProblem message={problem} />}
     </li>
   );
 }
@@ -288,7 +288,7 @@ function RecipientForm({
     event.preventDefault();
     const refused = recipientProblem(input);
     setProblem(refused);
-    if (refused) return;
+    if (refused !== null && refused !== "") return;
     try {
       await save(input);
     } catch (error) {
@@ -363,7 +363,7 @@ function RecipientForm({
           </button>
         )}
       </div>
-      {problem && <FieldProblem message={problem} />}
+      {problem !== null && problem !== "" && <FieldProblem message={problem} />}
     </form>
   );
 }

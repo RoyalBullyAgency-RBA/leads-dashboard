@@ -10,7 +10,7 @@ export function CallSlingNumbers() {
   const { routing, error } = useRouting();
 
   if (!routing) {
-    return error ? (
+    return error !== null && error !== "" ? (
       <LoadError message={error} />
     ) : (
       <p className="text-sm text-zinc-400">Loading…</p>
@@ -32,12 +32,12 @@ export function CallSlingNumbers() {
 
   return (
     <div className="space-y-4">
-      {error && <LoadError message={error} stale />}
+      {error !== null && error !== "" && <LoadError message={error} stale />}
       {[...groups.entries()].map(([key, numbers]) => (
         <div key={key}>
           <h3 className="text-sm font-medium">
             {numbers[0]!.companyName}
-            {numbers[0]!.campaignName && (
+            {(numbers[0]?.campaignName ?? "") !== "" && (
               <span className="font-normal text-zinc-500">
                 {" "}
                 · Campaign {numbers[0]!.campaignName}
@@ -106,7 +106,7 @@ function NumberRow({ number }: { number: SeenNumber }) {
           onChange={(event) => setDraft(event.target.value)}
           className={cn(
             "min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-sm disabled:opacity-60 sm:w-56 sm:flex-none",
-            !draft && "placeholder:text-amber-800/70",
+            draft === "" && "placeholder:text-amber-800/70",
           )}
         />
         <button

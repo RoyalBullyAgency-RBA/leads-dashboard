@@ -78,7 +78,7 @@ function ActiveLine({ client }: { client: Client }) {
           We no longer work for this Client. Its Messages are still captured and kept.
         </p>
       )}
-      {problem && <FieldProblem message={problem} />}
+      {problem !== null && problem !== "" && <FieldProblem message={problem} />}
     </Line>
   );
 }
@@ -150,7 +150,7 @@ function DetailLine({ client, detail }: { client: Client; detail: BusinessDetail
         </div>
       )}
       {editing && <p className="mt-1 text-xs text-zinc-500">Leave it blank for None yet.</p>}
-      {problem && <FieldProblem message={problem} />}
+      {problem !== null && problem !== "" && <FieldProblem message={problem} />}
     </Line>
   );
 }

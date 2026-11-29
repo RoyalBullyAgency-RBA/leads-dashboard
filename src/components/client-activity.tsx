@@ -79,7 +79,9 @@ export function ClientActivityView({
                   key={item.message.key}
                   item={item}
                   phoneNumber={
-                    item.leadKey ? (view.byKey.get(item.leadKey)?.phoneNumber ?? null) : null
+                    item.leadKey !== null && item.leadKey !== ""
+                      ? (view.byKey.get(item.leadKey)?.phoneNumber ?? null)
+                      : null
                   }
                   onOpen={onOpen}
                 />
@@ -90,13 +92,13 @@ export function ClientActivityView({
         {days.length === 0 && (
           <p className="p-8 text-center text-sm text-zinc-500">
             {view.activity.length === 0
-              ? `Nothing came in the last ${PERIOD_DAYS} days.`
+              ? `Nothing came in the last ${String(PERIOD_DAYS)} days.`
               : "Nothing here."}
           </p>
         )}
       </section>
       <div className="w-full lg:w-80 lg:shrink-0">
-        <Panel title="Calls and texts by Source" note={`Last ${PERIOD_DAYS} days`}>
+        <Panel title="Calls and texts by Source" note={`Last ${String(PERIOD_DAYS)} days`}>
           <SourcePicker view={view} source={source} onSource={onSource} by="messages" />
         </Panel>
       </div>
@@ -123,7 +125,7 @@ function ActivityRow({
         </span>
         <Icon className="size-4 shrink-0 text-zinc-400" aria-hidden />
         <span className="font-semibold tabular-nums">
-          {leadKey ? formatPhone(phoneNumber) : "No Lead"}
+          {leadKey !== null && leadKey !== "" ? formatPhone(phoneNumber) : "No Lead"}
         </span>
         <span
           className={cn(
@@ -141,12 +143,12 @@ function ActivityRow({
         )}
         <span className="ml-auto truncate text-xs text-zinc-500">{source}</span>
       </span>
-      {message.channel === "text" && message.body && (
+      {message.channel === "text" && message.body !== null && message.body !== "" && (
         <span className="mt-1 block truncate text-sm text-zinc-700 sm:pl-[4.75rem]">
           {message.body}
         </span>
       )}
-      {!leadKey && (
+      {(leadKey === null || leadKey === "") && (
         <span className="mt-1 block text-xs text-zinc-500 sm:pl-[4.75rem]">
           Between our own numbers, or with no number told apart: it joins no Lead.
         </span>
@@ -155,7 +157,7 @@ function ActivityRow({
   );
   return (
     <li>
-      {leadKey ? (
+      {leadKey !== null && leadKey !== "" ? (
         <button
           type="button"
           onClick={() => onOpen(leadKey)}

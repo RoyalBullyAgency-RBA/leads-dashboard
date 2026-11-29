@@ -114,7 +114,7 @@ function Domain({
             <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-700">
               {domain.role}
             </span>
-            {domain.catchAll && (
+            {domain.catchAll === "on" && (
               <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-xs text-emerald-900 ring-1 ring-emerald-100">
                 catch-all {domain.catchAll}
               </span>
@@ -141,7 +141,7 @@ function Domain({
           <p className="mt-1 text-xs text-zinc-500">
             Owner: {domain.owner} · DNS: {domain.dnsControl} · Mail: {domain.mailHost}
           </p>
-          {problem && <FieldProblem message={problem} />}
+          {problem !== null && problem !== "" && <FieldProblem message={problem} />}
         </>
       )}
     </li>
@@ -178,7 +178,7 @@ function DomainForm({
     event.preventDefault();
     const refused = problemOf(input);
     setProblem(refused);
-    if (refused) return;
+    if (refused !== null && refused !== "") return;
     try {
       await save(input);
       if (clearOnSave) setInput(EMPTY_DOMAIN);
@@ -222,7 +222,11 @@ function DomainForm({
               <select
                 value={input[party] ?? ""}
                 disabled={pending}
-                onChange={(event) => set({ [party]: (event.target.value || null) as DomainParty })}
+                onChange={(event) =>
+                  set({
+                    [party]: (event.target.value === "" ? null : event.target.value) as DomainParty,
+                  })
+                }
                 className={INPUT}
               >
                 {PARTY_OPTIONS.map(([value, text]) => (
@@ -255,7 +259,7 @@ function DomainForm({
           </button>
         )}
       </div>
-      {problem && <FieldProblem message={problem} />}
+      {problem !== null && problem !== "" && <FieldProblem message={problem} />}
     </form>
   );
 }

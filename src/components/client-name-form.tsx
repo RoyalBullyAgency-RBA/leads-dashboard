@@ -24,7 +24,7 @@ export function ClientNameForm({
     if (tidyName(name) === client.name) return onDone?.();
     const refused = clientNameProblem(name, clients, client.id);
     setProblem(refused);
-    if (refused) return;
+    if (refused !== null && refused !== "") return;
     try {
       await rename.mutateAsync({ id: client.id, name });
       onDone?.();
@@ -64,7 +64,7 @@ export function ClientNameForm({
           </button>
         )}
       </div>
-      {problem && <FieldProblem message={problem} />}
+      {problem !== null && problem !== "" && <FieldProblem message={problem} />}
     </form>
   );
 }

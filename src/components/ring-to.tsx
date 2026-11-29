@@ -14,6 +14,7 @@ const SECONDARY =
 
 export function RingToNumber({ phone }: { phone: Contact }) {
   const ringTo = phone.ringTo!;
+  const rings = (ringTo.value ?? "") !== "";
   const [editing, setEditing] = useState(false);
   // Taken when the editor opens: a refresh may bring another session's change.
   const [opened, setOpened] = useState("");
@@ -28,7 +29,7 @@ export function RingToNumber({ phone }: { phone: Contact }) {
       return setEditing(false);
     const refused = ringToProblem(value);
     setProblem(refused);
-    if (refused) return;
+    if (refused !== null && refused !== "") return;
     try {
       await set.mutateAsync({ trackingNumberId: phone.callsling!.trackingNumberId, ringTo: value });
       setEditing(false);
@@ -71,23 +72,23 @@ export function RingToNumber({ phone }: { phone: Contact }) {
         <p className="mt-1 text-xs text-zinc-500">
           The number CallSling rings for {phone.value}. Save it empty to clear it.
         </p>
-        {problem && <FieldProblem message={problem} />}
+        {problem !== null && problem !== "" && <FieldProblem message={problem} />}
       </div>
     );
   return (
     <div className="flex w-full flex-wrap items-center gap-2 pl-0.5 text-xs text-zinc-600">
       <span>
         Rings:{" "}
-        {ringTo.value ? (
+        {rings ? (
           <span className="font-mono text-zinc-800">{ringTo.value}</span>
         ) : (
           <span className="italic">not set</span>
         )}
       </span>
-      {ringTo.value && <RingToCheck check={ringTo.check} />}
+      {rings && <RingToCheck check={ringTo.check} />}
       <button
         type="button"
-        aria-label={`${ringTo.value ? "Change" : "Set"} the ring-to number for ${phone.value}`}
+        aria-label={`${rings ? "Change" : "Set"} the ring-to number for ${phone.value}`}
         onClick={() => {
           setOpened(ringTo.value ?? "");
           setValue(ringTo.value ?? "");
@@ -96,7 +97,7 @@ export function RingToNumber({ phone }: { phone: Contact }) {
         }}
         className="font-medium text-zinc-700 underline-offset-2 hover:underline"
       >
-        {ringTo.value ? "Change" : "Set"}
+        {rings ? "Change" : "Set"}
       </button>
     </div>
   );

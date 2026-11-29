@@ -21,7 +21,7 @@ export function JobsCrmSettings({ client }: { client: Client }) {
   return (
     <div className="space-y-4">
       <JobsCrmForm
-        key={`${client.jobs_crm}|${client.jobs_intake}|${client.jobs_access}`}
+        key={`${String(client.jobs_crm)}|${client.jobs_intake}|${client.jobs_access}`}
         client={client}
       />
       <JobsCrmKey clientId={client.id} />
@@ -42,7 +42,7 @@ function JobsCrmForm({ client }: { client: Client }) {
     try {
       await change.mutateAsync({
         id: client.id,
-        jobs_crm: crm.trim() || null,
+        jobs_crm: crm.trim() === "" ? null : crm.trim(),
         jobs_intake: intake,
         jobs_access: access,
       });
@@ -107,7 +107,7 @@ function JobsCrmForm({ client }: { client: Client }) {
       >
         {change.isPending ? "Saving…" : "Save"}
       </button>
-      {problem && <FieldProblem message={problem} />}
+      {problem !== null && problem !== "" && <FieldProblem message={problem} />}
     </form>
   );
 }
@@ -123,7 +123,7 @@ function JobsCrmKey({ clientId }: { clientId: string }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!key.trim()) return setProblem("Type the Jobs CRM key.");
+    if (key.trim() === "") return setProblem("Type the Jobs CRM key.");
     setProblem(null);
     try {
       await set.mutateAsync({ clientId, key });
@@ -151,7 +151,9 @@ function JobsCrmKey({ clientId }: { clientId: string }) {
           <>
             Key set on{" "}
             <time dateTime={current.set_at}>{format(new Date(current.set_at), "d MMM yyyy")}</time>{" "}
-            {current.set_by ? `by ${current.set_by}` : "outside the app"}
+            {current.set_by !== null && current.set_by !== ""
+              ? `by ${current.set_by}`
+              : "outside the app"}
           </>
         ) : (
           <span className="italic text-zinc-500">No key set</span>
@@ -186,7 +188,7 @@ function JobsCrmKey({ clientId }: { clientId: string }) {
           </button>
         )}
       </form>
-      {problem && <FieldProblem message={problem} />}
+      {problem !== null && problem !== "" && <FieldProblem message={problem} />}
     </div>
   );
 }

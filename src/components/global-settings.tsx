@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, type ReactElement, type ReactNode } from "react";
 import type { GlobalSettings } from "@/lib/contacts";
 
 const SPAM_CHECK: Record<GlobalSettings["spamCheck"], { shown: string; note: string }> = {
@@ -10,7 +10,7 @@ export function GlobalSettingsList({
   recipients,
 }: {
   settings: GlobalSettings;
-  recipients?: ReactNode;
+  recipients?: ReactElement;
 }) {
   return (
     <div className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">

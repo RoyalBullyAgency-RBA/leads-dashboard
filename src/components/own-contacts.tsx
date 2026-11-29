@@ -62,7 +62,7 @@ function OwnContact({
     if (value.trim() === contact.value) return setEditing(false);
     const refused = ownContactProblem(kind, value, others, contact.id);
     setProblem(refused);
-    if (refused) return;
+    if (refused !== null && refused !== "") return;
     try {
       await change.mutateAsync({ id: contact.id!, value });
       setEditing(false);
@@ -110,7 +110,7 @@ function OwnContact({
             Cancel
           </button>
         </form>
-        {problem && <FieldProblem message={problem} />}
+        {problem !== null && problem !== "" && <FieldProblem message={problem} />}
       </li>
     );
   return (
@@ -140,7 +140,7 @@ function OwnContact({
           {remove.isPending ? "Removing…" : "Remove"}
         </button>
       </div>
-      {problem && <FieldProblem message={problem} />}
+      {problem !== null && problem !== "" && <FieldProblem message={problem} />}
     </li>
   );
 }
@@ -164,7 +164,7 @@ function AddOwnContact({
     event.preventDefault();
     const refused = ownContactProblem(kind, value, others);
     setProblem(refused);
-    if (refused) return;
+    if (refused !== null && refused !== "") return;
     try {
       await add.mutateAsync({ clientId, kind, value });
       setValue("");
@@ -193,7 +193,7 @@ function AddOwnContact({
           {add.isPending ? "Adding…" : "Add"}
         </button>
       </div>
-      {problem && <FieldProblem message={problem} />}
+      {problem !== null && problem !== "" && <FieldProblem message={problem} />}
     </form>
   );
 }
