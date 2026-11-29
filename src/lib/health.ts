@@ -27,7 +27,7 @@ export type HealthChange = {
   message: string | null;
 };
 
-export const HEALTH_SYSTEMS: {
+const HEALTH_SYSTEMS: {
   system: string;
   label: string;
   rows: { key: string; label: string }[];

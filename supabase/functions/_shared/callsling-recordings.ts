@@ -5,10 +5,10 @@ import { objectOf } from "./callsling-api.ts";
 export const RECORDING_GAP_MS = 1_000;
 
 // An edge function may run 150 s; this leaves the last recording time to finish.
-export const RECORDINGS_BUDGET_MS = 80_000;
+const RECORDINGS_BUDGET_MS = 80_000;
 
 // A recording CallSling hasn't finished yet also answers 404, so a day passes before giving up.
-export const GONE_AFTER_TRIES = 3;
+const GONE_AFTER_TRIES = 3;
 export const GONE_AFTER_MS = 24 * 3_600_000;
 
 export type Queued = {

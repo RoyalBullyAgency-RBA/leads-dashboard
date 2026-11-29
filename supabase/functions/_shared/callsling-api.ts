@@ -4,8 +4,8 @@
 
 import { nonEmpty, readSecret } from "./callsling-keys.ts";
 
-export const RELAY_URL_SECRET = "CALLSLING_RELAY_URL";
-export const RELAY_SECRET_SECRET = "CALLSLING_RELAY_SECRET";
+const RELAY_URL_SECRET = "CALLSLING_RELAY_URL";
+const RELAY_SECRET_SECRET = "CALLSLING_RELAY_SECRET";
 
 export type Relay = { url: string; secret: string };
 

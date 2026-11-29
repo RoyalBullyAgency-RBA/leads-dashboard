@@ -1,7 +1,7 @@
 import { objectOf, parse } from "./callsling-api.ts";
 import { isRefusal, staffCaller, type WhoIs } from "./staff.ts";
 
-export type ApiRowKind = "call" | "text" | "tracking_number" | "company" | "campaign";
+type ApiRowKind = "call" | "text" | "tracking_number" | "company" | "campaign";
 export type Feed = "history" | "sync";
 
 export type ApiRow = {
@@ -23,7 +23,7 @@ export const ENDPOINT_NAMES = [
 
 export type Endpoint = (typeof ENDPOINT_NAMES)[number];
 
-export const ENDPOINTS = {
+const ENDPOINTS = {
   "all-calls": { kind: "call", list: "calls", id: "call_id" },
   "all-text": { kind: "text", list: "text", id: "text_id" },
   "tracking-numbers": { kind: "tracking_number", list: "numbers", id: "tracking_number_id" },
@@ -84,7 +84,7 @@ export type HistoryLoadDeps = {
   store: (rows: ApiRow[]) => Promise<number>;
 };
 
-export type PageCount = { endpoint: Endpoint; rows: number; stored: number };
+type PageCount = { endpoint: Endpoint; rows: number; stored: number };
 
 export const MAX_PAGES = 10;
 

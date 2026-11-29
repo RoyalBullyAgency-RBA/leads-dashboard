@@ -439,7 +439,7 @@ function LeadList({
   );
 }
 
-export function StateChip({ state }: { state: LeadState }) {
+function StateChip({ state }: { state: LeadState }) {
   return (
     <span
       className={cn(

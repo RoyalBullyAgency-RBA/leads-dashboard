@@ -1,7 +1,7 @@
 // Relative imports only: scripts/build-oak-point-jobs.mjs runs this under Node.
 import { phoneMatchDigits } from "./phone-match.ts";
 
-export const HOUSECALL_PRO = "Housecall Pro";
+const HOUSECALL_PRO = "Housecall Pro";
 
 export type StoredJob = {
   id: string;
@@ -18,7 +18,7 @@ export type StoredJob = {
 
 export type JobToStore = Omit<StoredJob, "id" | "stored_at">;
 
-export type JobPhone = {
+type JobPhone = {
   kind: "mobile" | "home" | "work";
   given: string;
   tenDigits: string | null;

@@ -10,7 +10,7 @@ import {
   type UnreadDelivery,
 } from "@/lib/messages";
 
-export type UnknownCompany = {
+type UnknownCompany = {
   companyId: string;
   companyName: string;
   campaignId: string | null;
@@ -18,7 +18,7 @@ export type UnknownCompany = {
   callCount: number;
 };
 
-export type Source = { name: string; labelled: boolean; count: number };
+type Source = { name: string; labelled: boolean; count: number };
 
 export type SeenNumber = {
   trackingNumberId: string;

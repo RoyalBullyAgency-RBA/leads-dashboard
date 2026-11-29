@@ -49,7 +49,7 @@ const NO_LOOKUPS: CallLookups = {
   company: (id) => ({ id, name: `Company ${id}` }),
 };
 
-export const DEFAULT_ZONE = "US/Central";
+const DEFAULT_ZONE = "US/Central";
 
 export function toMessages(
   deliveries: StoredDelivery[],

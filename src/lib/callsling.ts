@@ -102,7 +102,7 @@ export type StoredRecording = {
   gone_at: string | null;
 };
 
-export const RECORDINGS_BUCKET = "callsling-recordings";
+const RECORDINGS_BUCKET = "callsling-recordings";
 
 export async function allRecordings(): Promise<StoredRecording[]> {
   const page = 1000;

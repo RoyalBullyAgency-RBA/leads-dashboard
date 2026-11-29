@@ -128,7 +128,7 @@ export function useGlobalRecipientsOff() {
   });
 }
 
-export function useDeliveries() {
+function useDeliveries() {
   return useQuery({
     queryKey: queryKeys.deliveries,
     queryFn: allDeliveries,

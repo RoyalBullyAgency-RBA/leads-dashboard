@@ -1,7 +1,7 @@
 import { objectOf, parse, relayFailureOf, type CallSlingAnswer } from "./callsling-api.ts";
 import { SIGNATURE_KEY_SECRET, redactKey } from "./callsling-keys.ts";
 
-export type HealthStatus = "ok" | "failed" | "warn" | "info" | "not-reached";
+type HealthStatus = "ok" | "failed" | "warn" | "info" | "not-reached";
 
 export type HealthResult = {
   system: "callsling";

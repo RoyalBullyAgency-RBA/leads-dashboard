@@ -358,7 +358,7 @@ function versionLabel(version: Version): string {
   return `${FEED_LABEL[version.feed]} · ${how} ${formatCentral(version.at)}`;
 }
 
-export function FieldList({ fields }: { fields: Field[] }) {
+function FieldList({ fields }: { fields: Field[] }) {
   return (
     <dl className="mt-2 divide-y divide-zinc-100 text-xs">
       {fields.map(([path, value]) => (

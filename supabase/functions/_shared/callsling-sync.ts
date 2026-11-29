@@ -19,15 +19,15 @@ export const REQUEST_GAP_MS = 10_000;
 export const RATE_LIMIT_PAUSE_MS = 10 * 60_000;
 
 // An edge function may run 150 s; this leaves the last request time to finish.
-export const RUN_BUDGET_MS = 90_000;
+const RUN_BUDGET_MS = 90_000;
 
 // Past this, a held-up database ends the run with a reason, inside the 150 s.
-export const STORE_DEADLINE_MS = 135_000;
-export const FINISH_DEADLINE_MS = 145_000;
+const STORE_DEADLINE_MS = 135_000;
+const FINISH_DEADLINE_MS = 145_000;
 
-export type Read = { endpoint: Endpoint; body: Record<string, unknown> };
+type Read = { endpoint: Endpoint; body: Record<string, unknown> };
 
-export type Cycle = { plannedAt: string; reads: Read[]; next: { read: number; page: number } };
+type Cycle = { plannedAt: string; reads: Read[]; next: { read: number; page: number } };
 
 export type SyncState = {
   recent: Cycle | null;
@@ -57,7 +57,7 @@ export type SyncDeps = {
   sleep: (ms: number) => Promise<void>;
 };
 
-export type SyncOutcome = "done" | "out-of-time" | "waiting" | "rate-limited" | "failed";
+type SyncOutcome = "done" | "out-of-time" | "waiting" | "rate-limited" | "failed";
 
 export type SyncRun = {
   outcome: SyncOutcome;

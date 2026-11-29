@@ -10,9 +10,7 @@ export type StaffAddDeps = {
   invite: (email: string, redirectTo: string | null) => Promise<void>;
 };
 
-export type StaffAddOutcome = "added" | "already" | "created" | "invited" | "reinvited";
-
-export const MIN_PASSWORD = 8;
+const MIN_PASSWORD = 8;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function handleStaffAdd(request: Request, deps: StaffAddDeps): Promise<Response> {

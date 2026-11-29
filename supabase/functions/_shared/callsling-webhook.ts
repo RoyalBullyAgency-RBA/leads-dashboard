@@ -49,7 +49,7 @@ export async function handleCallSlingWebhook(
   return text(200, "Webhook received successfully.");
 }
 
-export async function hmacHex(key: string, data: BufferSource): Promise<string> {
+async function hmacHex(key: string, data: BufferSource): Promise<string> {
   const cryptoKey = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(key),

@@ -9,7 +9,7 @@ import type { SeenNumber } from "@/lib/routing";
 // The generated Database types aren't kept in step with the migrations.
 const db = () => supabase as unknown as SupabaseClient;
 
-export type ContactKind = "facade_email" | "own_email" | "facade_phone" | "own_phone";
+type ContactKind = "facade_email" | "own_email" | "facade_phone" | "own_phone";
 
 export type ContactRow = {
   id: string;

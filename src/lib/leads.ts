@@ -224,7 +224,7 @@ export function filterActivity(
     .filter((day) => day.items.length > 0);
 }
 
-export function sideOf(message: Message): Side {
+function sideOf(message: Message): Side {
   return directionOf(message) === "outbound" ? "client" : "person";
 }
 
