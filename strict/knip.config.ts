@@ -23,6 +23,8 @@ const config: KnipConfig = {
   ],
   project: [
     "src/**/*.{ts,tsx}",
+    // knip's Tailwind plugin reads each @import in the app's CSS as a package it uses.
+    "src/**/*.css",
     "scripts/**/*.{mjs,ts}",
     "e2e/**/*.ts",
     "strict/**/*.{ts,js}",
@@ -32,6 +34,8 @@ const config: KnipConfig = {
   ],
   ignore: generatedFiles,
   // knip reads Deno's `npm:` imports as a package named npm. deno check resolves them.
-  ignoreDependencies: ["npm"],
+  // drizzle-orm and postgres: Lovable added them with drizzle-kit and drizzle.config.ts for its own
+  // migration tooling, which runs drizzle-kit outside the repo against LOVABLE_DB_MIGRATION_URL.
+  ignoreDependencies: ["npm", "drizzle-orm", "postgres"],
 };
 export default config;
