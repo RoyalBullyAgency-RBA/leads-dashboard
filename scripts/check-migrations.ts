@@ -289,12 +289,13 @@ if (failures.length === 0) {
   for (const [name, payload] of Object.entries(payloads)) {
     const json = payload === null ? null : JSON.stringify(payload);
     try {
-      const before = await deliveries();
+      const deliveriesBefore = await deliveries();
       await db.query(
         `insert into public.callsling_deliveries (headers, body, payload) values ('{}', $1, $2::jsonb)`,
         [json ?? "", json],
       );
-      if ((await deliveries()) !== before + 1) fail(`a delivery with ${name} wasn't stored`);
+      if ((await deliveries()) !== deliveriesBefore + 1)
+        fail(`a delivery with ${name} wasn't stored`);
     } catch (error) {
       fail(`a delivery with ${name} was refused: ${messageOf(error)}`);
     }
@@ -318,7 +319,7 @@ if (failures.length === 0) {
   const apiRowCount = async () =>
     (await selectFirst(count, `select count(*)::int as n from public.callsling_api_rows`)).n;
   const storeApiRows = async (rows: object[]) => {
-    const before = await apiRowCount();
+    const rowsBefore = await apiRowCount();
     const reported = (
       await selectFirst(
         storedCount,
@@ -326,7 +327,7 @@ if (failures.length === 0) {
         [JSON.stringify(rows)],
       )
     ).stored;
-    const added = (await apiRowCount()) - before;
+    const added = (await apiRowCount()) - rowsBefore;
     if (added !== reported)
       fail(`store_callsling_api_rows reported ${reported} row(s) stored, but ${added} were`);
     return added;
@@ -417,11 +418,11 @@ if (failures.length === 0) {
   }));
   try {
     await db.query(`select public.store_callsling_api_rows($1::jsonb)`, [JSON.stringify(synced)]);
-    const company = await select(
+    const syncedCompany = await select(
       z.object({ client_id: z.string().nullable() }),
       `select client_id from public.callsling_companies where company_id = '990001'`,
     );
-    if (company.length !== 1 || company[0]?.client_id !== null)
+    if (syncedCompany.length !== 1 || syncedCompany[0]?.client_id !== null)
       fail("a company the sync read wasn't added as Not assigned");
     const after = await linked();
     if (
@@ -550,7 +551,8 @@ if (failures.length === 0) {
         )
       ).map((r) => r.call_id);
     const handedNow: string[] = [];
-    for (let got = await claimNow(); got.length > 0; got = await claimNow()) handedNow.push(...got);
+    for (let batch = await claimNow(); batch.length > 0; batch = await claimNow())
+      handedNow.push(...batch);
     if (!handedNow.includes("880001"))
       fail(`"Check now" wasn't handed a recording waiting out its retry delay`);
     if ((await claimNow()).includes("880001"))
@@ -562,7 +564,7 @@ if (failures.length === 0) {
   try {
     const record = (results: object[]) =>
       db.query(`select public.record_health($1::jsonb)`, [JSON.stringify(results)]);
-    const row = async (key: string) =>
+    const row = async (healthKey: string) =>
       (
         await select(
           z.object({
@@ -572,21 +574,21 @@ if (failures.length === 0) {
           }),
           `select status, failing_since, message from public.health
            where system = 'made-up' and key = $1`,
-          [key],
+          [healthKey],
         )
       )[0];
-    const changes = async (key: string) =>
+    const changes = async (healthKey: string) =>
       (
         await select(
           z.object({ from_status: z.string().nullable(), to_status: z.string() }),
           `select from_status, to_status from public.health_changes
            where system = 'made-up' and key = $1 order by id`,
-          [key],
+          [healthKey],
         )
       ).map((c) => `${c.from_status ?? "-"}>${c.to_status}`);
-    const result = (key: string, status: string, message = status) => ({
+    const result = (healthKey: string, status: string, message = status) => ({
       system: "made-up",
-      key,
+      key: healthKey,
       status,
       message,
     });
@@ -630,11 +632,11 @@ if (failures.length === 0) {
   try {
     const check = async () => {
       await db.query(`select public.check_callsling_health()`);
-      const rows = await select(
+      const healthRows = await select(
         healthRow.extend({ key: z.string() }),
         `select key, status, message from public.health where system = 'callsling'`,
       );
-      return Object.fromEntries(rows.map((r) => [r.key, r]));
+      return Object.fromEntries(healthRows.map((r) => [r.key, r]));
     };
     const lastRun = (
       minutesAgo: number,
@@ -650,16 +652,16 @@ if (failures.length === 0) {
         [minutesAgo, outcome, message],
       );
     const expectRow = (
-      rows: Record<string, { status: string; message: string | null } | undefined>,
-      key: string,
+      healthRows: Record<string, { status: string; message: string | null } | undefined>,
+      healthKey: string,
       status: string,
       text: string,
       when: string,
     ) => {
-      const found = rows[key];
+      const found = healthRows[healthKey];
       if (found?.status !== status || !found.message?.includes(text))
         fail(
-          `Health's ${key} row ${when} is ${JSON.stringify(found)}, not ${status} with "${text}"`,
+          `Health's ${healthKey} row ${when} is ${JSON.stringify(found)}, not ${status} with "${text}"`,
         );
     };
 
@@ -1297,16 +1299,16 @@ if (failures.length === 0) {
   ) =>
     `insert into public.client_contacts (client_id, kind, value, forwards_to, status)
      values ('${A}', '${kind}', '${value}', '${forwards}', '${status}')`;
-  const company = (id: string, client: string | null) =>
+  const company = (id: string, clientId: string | null) =>
     `insert into public.callsling_companies (company_id, company_name, client_id)
-     values ('${id}', 'H${id}', ${client ? `'${client}'` : "null"})`;
-  const facade = (id: string, client: string | null) => [
-    company(`c${id}`, client),
+     values ('${id}', 'H${id}', ${clientId ? `'${clientId}'` : "null"})`;
+  const facade = (id: string, clientId: string | null) => [
+    company(`c${id}`, clientId),
     `insert into public.callsling_numbers (tracking_number_id, phone_number, company_id)
      values ('${id}', '+1555${id}', 'c${id}')`,
   ];
-  const relinked = (id: string, client: string | null) =>
-    `update public.callsling_companies set client_id = ${client ? `'${client}'` : "null"}
+  const relinked = (id: string, clientId: string | null) =>
+    `update public.callsling_companies set client_id = ${clientId ? `'${clientId}'` : "null"}
      where company_id = 'c${id}'`;
   const ringTo = (id: string, ring: string | null) =>
     `insert into public.facade_phone_ring_tos (tracking_number_id, ring_to)
@@ -1927,8 +1929,8 @@ if (failures.length === 0) {
           `Health's ring-to row ${when} is ${JSON.stringify(found)}, not ${status} with "${text}"`,
         );
     };
-    const typed = async (id: string, ring: string | null, client = A) => {
-      for (const sql of facade(id, client)) await db.query(sql);
+    const typed = async (id: string, ring: string | null, clientId = A) => {
+      for (const sql of facade(id, clientId)) await db.query(sql);
       await db.query(ringTo(id, ring));
     };
     await db.query(`delete from public.facade_phone_ring_tos`);
@@ -2008,9 +2010,9 @@ if (failures.length === 0) {
 
   const domain = (name: string, more: Record<string, string | null> = {}) => {
     const row = { client_id: A, role: "client_site", ...more };
-    const columns = ["name", ...Object.keys(row)];
+    const domainColumns = ["name", ...Object.keys(row)];
     const values = [name, ...Object.values(row)].map((v) => (v === null ? "null" : `'${v}'`));
-    return `insert into public.client_domains (${columns.join(", ")}) values (${values.join(", ")})`;
+    return `insert into public.client_domains (${domainColumns.join(", ")}) values (${values.join(", ")})`;
   };
   const unknown = "owner: none yet; DNS: none yet; mail: none yet";
   const domainWrites: [what: string, setup: string[], write: string, want: string[]][] = [
@@ -2413,8 +2415,8 @@ if (failures.length === 0) {
     fail(`a signed-in user couldn't edit the Jobs CRM: ${messageOf(error)}`);
   }
 
-  const key = (client: string, value = "sk-1") =>
-    `insert into public.jobs_crm_keys (client_id, key) values ('${client}', '${value}')`;
+  const key = (clientId: string, value = "sk-1") =>
+    `insert into public.jobs_crm_keys (client_id, key) values ('${clientId}', '${value}')`;
   const jobsWrites: [what: string, setup: string[], write: string, want: string[]][] = [
     [
       "a Client added with its Jobs CRM, how Jobs come in and our access",
@@ -2636,9 +2638,9 @@ if (failures.length === 0) {
     }
   }
 
-  const recipient = (name: string, client: string | null = null) =>
+  const recipient = (name: string, clientId: string | null = null) =>
     `insert into public.recipients (client_id, name, how, address, channels)
-     values (${client ? `'${client}'` : "null"}, '${name}', 'email', '${name}@r.example', '{form}')`;
+     values (${clientId ? `'${clientId}'` : "null"}, '${name}', 'email', '${name}@r.example', '{form}')`;
   const recipientWrites: [what: string, setup: string[], write: string, want: string[]][] = [
     [
       "a Global recipient added",
@@ -2816,12 +2818,12 @@ if (failures.length === 0) {
          where id > $1 and table_name in ('recipients', 'global_recipients_off') order by id`,
       [since],
     );
-  const ownRecipients = async (client: string) =>
+  const ownRecipients = async (clientId: string) =>
     await select(
       recipientRow,
       `select name, how, address, channels, switched_on from public.recipients
          where client_id = $1 order by created_at, name`,
-      [client],
+      [clientId],
     );
   const theClient = (address: string) => ({
     name: "the Client",
@@ -2955,8 +2957,9 @@ if (failures.length === 0) {
        values ($1, 'own_email', 'owner.client.example')`,
       [F],
     );
-    const before = JSON.stringify(await ownRecipients(F));
-    if (before !== "[]") fail(`an Own email that isn't an address gave the recipients ${before}`);
+    const recipientsBefore = JSON.stringify(await ownRecipients(F));
+    if (recipientsBefore !== "[]")
+      fail(`an Own email that isn't an address gave the recipients ${recipientsBefore}`);
     const since = await lastEntry();
     await signedIn(
       `update public.client_contacts set value = 'owner@client.example'
@@ -3101,9 +3104,9 @@ if (failures.length === 0) {
 
   const global = (name: string) =>
     `insert into public.recipients (name, how, address) values ('${name}', 'email', '${name}@g.example')`;
-  const off = (client: string, name: string) =>
+  const off = (clientId: string, name: string) =>
     `insert into public.global_recipients_off (client_id, recipient_id)
-     select '${client}', id from public.recipients where name = '${name}'`;
+     select '${clientId}', id from public.recipients where name = '${name}'`;
   const offWrites: [what: string, setup: string[], write: string, want: string[]][] = [
     [
       "a Global recipient switched off for a Client",
@@ -3248,13 +3251,13 @@ if (failures.length === 0) {
   const jobCount = async () =>
     (await selectFirst(count, `select count(*)::int as n from public.jobs`)).n;
   const storeJobs = async (rows: object[]) => {
-    const before = await jobCount();
+    const jobsBefore = await jobCount();
     const reported = (
       await selectFirst(storedCount, `select public.store_jobs($1::jsonb) as stored`, [
         JSON.stringify(rows),
       ])
     ).stored;
-    const added = (await jobCount()) - before;
+    const added = (await jobCount()) - jobsBefore;
     if (added !== reported)
       fail(`store_jobs reported ${reported} Job(s) stored, but ${added} were`);
     return added;
@@ -3345,11 +3348,15 @@ if (failures.length === 0) {
     body: JSON.stringify(payload),
     payload,
   });
-  const numberRow = (id: string, company: number, readAt?: string) =>
+  const numberRow = (id: string, companyId: number, readAt?: string) =>
     syncRow(
       "tracking_number",
       id,
-      { tracking_number_id: Number(id), tracking_phone_number: `+1555${id}`, company_id: company },
+      {
+        tracking_number_id: Number(id),
+        tracking_phone_number: `+1555${id}`,
+        company_id: companyId,
+      },
       readAt,
     );
   const companyRow = (id: string, name: string, readAt?: string) =>
@@ -3364,7 +3371,7 @@ if (failures.length === 0) {
     ).stored;
   const deliver = (
     number: string,
-    company: string,
+    companyId: string,
     companyName: string | null,
     { phone = true, receivedAt = null }: { phone?: boolean; receivedAt?: string | null } = {},
   ) => {
@@ -3373,7 +3380,7 @@ if (failures.length === 0) {
       call: {
         tracking_number_id: Number(number),
         ...(phone ? { tracking_phone_number: `+1555${number}` } : {}),
-        company: { company_name: companyName, company_id: Number(company) },
+        company: { company_name: companyName, company_id: Number(companyId) },
       },
     });
     return db.query(
@@ -3415,22 +3422,22 @@ if (failures.length === 0) {
       numberRow("1570003", 43639),
     ]);
     if (stored !== 3) fail(`tracking numbers naming companies stored ${stored} of 3`);
-    const unknown = JSON.stringify(await companyOf("157001"));
-    if (unknown !== JSON.stringify({ company_name: "Company 157001", client_id: null }))
-      fail(`a tracking number's unknown company was added as ${unknown}`);
+    const unknownCompany = JSON.stringify(await companyOf("157001"));
+    if (unknownCompany !== JSON.stringify({ company_name: "Company 157001", client_id: null }))
+      fail(`a tracking number's unknown company was added as ${unknownCompany}`);
     const delivered = JSON.stringify(await companyOf("157002"));
     if (delivered !== JSON.stringify({ company_name: "Delivered Co", client_id: null }))
       fail(`a company a delivery named was added as ${delivered}`);
-    const linked = await companyOf("43639");
-    if (linked?.company_name !== "Drainiacz" || linked.client_id === null)
-      fail(`a tracking number changed a linked company: ${JSON.stringify(linked)}`);
+    const linkedCompany = await companyOf("43639");
+    if (linkedCompany?.company_name !== "Drainiacz" || linkedCompany.client_id === null)
+      fail(`a tracking number changed a linked company: ${JSON.stringify(linkedCompany)}`);
     if ((await numberOf("1570001"))?.company_id !== "157001")
       fail("a tracking number wasn't given its company");
 
     await storeSynced([companyRow("157001", "Listed Co", "2026-11-06T10:00:00Z")]);
-    const named = JSON.stringify(await companyOf("157001"));
-    if (named !== JSON.stringify({ company_name: "Listed Co", client_id: null }))
-      fail(`CallSling's company list didn't replace the stand-in name: ${named}`);
+    const listedCompany = JSON.stringify(await companyOf("157001"));
+    if (listedCompany !== JSON.stringify({ company_name: "Listed Co", client_id: null }))
+      fail(`CallSling's company list didn't replace the stand-in name: ${listedCompany}`);
     await storeSynced([companyRow("157002", "Other Name", "2026-11-06T10:00:00Z")]);
     if ((await companyOf("157002"))?.company_name !== "Delivered Co")
       fail("a company's recorded name was overwritten");
@@ -3612,8 +3619,8 @@ if (failures.length === 0) {
     }
   }
   for (const [name, sql] of Object.entries(STAFF_FUNCTIONS)) {
-    const call = await tried(sql);
-    const refusal = "error" in call ? messageOf(call.error) : undefined;
+    const attempt = await tried(sql);
+    const refusal = "error" in attempt ? messageOf(attempt.error) : undefined;
     if (refusal === undefined) fail(`an account not on the staff list can call public.${name}`);
     else if (!refusal.includes("Only Royal Bully staff"))
       fail(

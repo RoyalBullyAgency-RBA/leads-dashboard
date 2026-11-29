@@ -1,8 +1,5 @@
 {
   "scripts/check-migrations.ts": {
-    "@typescript-eslint/no-shadow": {
-      "count": 27
-    },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     },
