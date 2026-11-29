@@ -11,7 +11,12 @@ import {
 } from "./callsling-health.ts";
 import { API_KEY_SECRET } from "./callsling-keys.ts";
 import { runRecordings, type RecordingDeps } from "./callsling-recordings.ts";
-import { RATE_LIMIT_PAUSE_MS, REQUEST_GAP_MS, type SyncDeps, type SyncState } from "./callsling-sync.ts";
+import {
+  RATE_LIMIT_PAUSE_MS,
+  REQUEST_GAP_MS,
+  type SyncDeps,
+  type SyncState,
+} from "./callsling-sync.ts";
 import { isRefusal, staffCaller, type WhoIs } from "./staff.ts";
 
 export type CheckNowDeps = {
@@ -35,7 +40,10 @@ export type CheckNowDeps = {
   sleep: (ms: number) => Promise<void>;
 };
 
-export async function handleCheckNowRequest(request: Request, deps: CheckNowDeps): Promise<Response> {
+export async function handleCheckNowRequest(
+  request: Request,
+  deps: CheckNowDeps,
+): Promise<Response> {
   if (request.method === "OPTIONS") return new Response(null, { headers: cors });
   try {
     const caller = await staffCaller(request, deps.whoIs);
@@ -77,7 +85,10 @@ async function askCallSling(
       results: [
         ...(await probed()),
         ...chainResults(
-          { kind: "no-api-key", reason: `No API key set in Lovable yet (secret ${API_KEY_SECRET})` },
+          {
+            kind: "no-api-key",
+            reason: `No API key set in Lovable yet (secret ${API_KEY_SECRET})`,
+          },
           secrets,
         ),
       ],
@@ -89,7 +100,13 @@ async function askCallSling(
     return {
       results: [
         ...(await probed()),
-        { system: "callsling", key: "rate-limit", status: "warn", message: paused, retry_at: pausedUntil } as const,
+        {
+          system: "callsling",
+          key: "rate-limit",
+          status: "warn",
+          message: paused,
+          retry_at: pausedUntil,
+        } as const,
       ],
       said: `${paused} Checked only our server and the relay secret:`,
     };
@@ -124,7 +141,9 @@ async function askCallSling(
   }
   return {
     results: chainResults({ kind: "answer", answer, retryAt: paused }, secrets),
-    said: paused ? `Asked CallSling once, and it paused us until ${paused}:` : "Asked CallSling once:",
+    said: paused
+      ? `Asked CallSling once, and it paused us until ${paused}:`
+      : "Asked CallSling once:",
   };
 }
 
@@ -149,7 +168,8 @@ async function tryOneRecording(deps: CheckNowDeps): Promise<string> {
 
 function summaryOf(results: HealthResult[]): string {
   const failed = results.filter((r) => r.status === "failed");
-  if (!failed.length) return results.some((r) => r.status === "warn") ? "nothing failed." : "all OK.";
+  if (!failed.length)
+    return results.some((r) => r.status === "warn") ? "nothing failed." : "all OK.";
   return failed.map((r) => `${labelOf(r.key)}: ${r.message}`).join(" ");
 }
 
@@ -159,7 +179,11 @@ function labelOf(key: string): string {
 
 function reasonOf(cause: unknown): string {
   if (cause instanceof Error) return cause.message;
-  if (typeof cause === "object" && cause !== null && typeof (cause as { message?: unknown }).message === "string") {
+  if (
+    typeof cause === "object" &&
+    cause !== null &&
+    typeof (cause as { message?: unknown }).message === "string"
+  ) {
     return (cause as { message: string }).message;
   }
   return String(cause);
@@ -171,5 +195,8 @@ const cors = {
 };
 
 function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json" } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...cors, "content-type": "application/json" },
+  });
 }

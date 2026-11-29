@@ -13,7 +13,9 @@ Deno.serve((request) =>
     addExisting: async (email, addedBy) => {
       const { data, error } = await db.rpc("add_staff", { person_email: email, added_by: addedBy });
       if (error) throw error;
-      const row = (data as { staff_user: string; added: boolean; confirmed: boolean }[] | null)?.[0];
+      const row = (
+        data as { staff_user: string; added: boolean; confirmed: boolean }[] | null
+      )?.[0];
       return row ? { added: row.added, confirmed: row.confirmed } : null;
     },
     create: async (email, password) => {
@@ -21,7 +23,10 @@ Deno.serve((request) =>
       if (error) throw error;
     },
     invite: async (email, redirectTo) => {
-      const { error } = await db.auth.admin.inviteUserByEmail(email, redirectTo ? { redirectTo } : undefined);
+      const { error } = await db.auth.admin.inviteUserByEmail(
+        email,
+        redirectTo ? { redirectTo } : undefined,
+      );
       if (error) throw error;
     },
   }),

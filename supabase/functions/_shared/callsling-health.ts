@@ -44,7 +44,9 @@ export function chainResults(check: ChainCheck, secrets: string[]): HealthResult
   const results = resultsOf(check);
   return results.map((result) => ({
     ...result,
-    message: secrets.filter(Boolean).reduce((text, secret) => redactKey(text, secret), result.message),
+    message: secrets
+      .filter(Boolean)
+      .reduce((text, secret) => redactKey(text, secret), result.message),
   }));
 }
 
@@ -52,7 +54,11 @@ function resultsOf(check: ChainCheck): HealthResult[] {
   switch (check.kind) {
     case "relay-missing":
       return [
-        result("server", "not-reached", "Not reached: nothing was sent, as the relay isn't set up in Lovable."),
+        result(
+          "server",
+          "not-reached",
+          "Not reached: nothing was sent, as the relay isn't set up in Lovable.",
+        ),
         ...failAt("relay-secret", check.reason).slice(1),
       ];
     case "no-api-key":
@@ -75,7 +81,8 @@ function resultsOf(check: ChainCheck): HealthResult[] {
   const said = messageIn(parsed);
   const told = `CallSling answered ${answer.status}${said ? `: ${said}` : ""}`;
   const code = codeIn(parsed);
-  if (answer.status === 403 && /IP is not authori[sz]ed/i.test(said ?? answer.body)) return failAt("allowlist", told);
+  if (answer.status === 403 && /IP is not authori[sz]ed/i.test(said ?? answer.body))
+    return failAt("allowlist", told);
   if (code !== null && API_KEY_CODES.includes(code)) return failAt("api-key", told);
   if (code !== null && RATE_LIMIT_CODES.includes(code)) {
     return [
@@ -98,7 +105,9 @@ export function relayProbeResults(answer: CallSlingAnswer, secrets: string[]): H
         : failAt("allowlist", "");
   return results.slice(0, CHAIN.indexOf("allowlist")).map((result) => ({
     ...result,
-    message: secrets.filter(Boolean).reduce((text, secret) => redactKey(text, secret), result.message),
+    message: secrets
+      .filter(Boolean)
+      .reduce((text, secret) => redactKey(text, secret), result.message),
   }));
 }
 

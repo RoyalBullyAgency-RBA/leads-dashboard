@@ -63,7 +63,9 @@ function withoutNul(value: unknown): unknown {
   if (typeof value === "string") return value.replaceAll("\u0000", "�");
   if (Array.isArray(value)) return value.map(withoutNul);
   if (isObject(value)) {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [withoutNul(k) as string, withoutNul(v)]));
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [withoutNul(k) as string, withoutNul(v)]),
+    );
   }
   return value;
 }
@@ -77,7 +79,10 @@ export type PageCount = { endpoint: Endpoint; rows: number; stored: number };
 
 export const MAX_PAGES = 10;
 
-export async function handleHistoryLoad(request: Request, deps: HistoryLoadDeps): Promise<Response> {
+export async function handleHistoryLoad(
+  request: Request,
+  deps: HistoryLoadDeps,
+): Promise<Response> {
   if (request.method === "OPTIONS") return new Response(null, { headers: cors });
   if (request.method !== "POST") return json(405, { error: "Only POST is accepted" });
 
@@ -99,7 +104,8 @@ export async function handleHistoryLoad(request: Request, deps: HistoryLoadDeps)
     const where = `Page ${i + 1}`;
     if (!isObject(page)) return json(400, { error: `${where} isn't an object` });
     const { endpoint, read_at: readAt, body } = page;
-    if (!isEndpoint(endpoint)) return json(400, { error: `${where} names no endpoint the app keeps` });
+    if (!isEndpoint(endpoint))
+      return json(400, { error: `${where} names no endpoint the app keeps` });
     if (typeof readAt !== "string" || Number.isNaN(Date.parse(readAt))) {
       return json(400, { error: `${where} has no time it was read` });
     }
@@ -113,10 +119,20 @@ export async function handleHistoryLoad(request: Request, deps: HistoryLoadDeps)
   const counts: PageCount[] = [];
   for (const { endpoint, rows } of read) {
     try {
-      counts.push({ endpoint, rows: rows.length, stored: rows.length ? await deps.store(rows) : 0 });
+      counts.push({
+        endpoint,
+        rows: rows.length,
+        stored: rows.length ? await deps.store(rows) : 0,
+      });
     } catch (cause) {
-      const reason = cause instanceof Error ? cause.message : String((cause as { message?: unknown })?.message ?? cause);
-      return json(500, { error: `Page ${counts.length + 1} wasn't stored: ${reason}`, pages: counts });
+      const reason =
+        cause instanceof Error
+          ? cause.message
+          : String((cause as { message?: unknown })?.message ?? cause);
+      return json(500, {
+        error: `Page ${counts.length + 1} wasn't stored: ${reason}`,
+        pages: counts,
+      });
     }
   }
   return json(200, { pages: counts });
@@ -128,11 +144,16 @@ const cors = {
 };
 
 function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json" } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...cors, "content-type": "application/json" },
+  });
 }
 
 function idOf(value: unknown): string | null {
-  return typeof value === "number" || (typeof value === "string" && value.trim()) ? String(value).trim() : null;
+  return typeof value === "number" || (typeof value === "string" && value.trim())
+    ? String(value).trim()
+    : null;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

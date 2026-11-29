@@ -1,7 +1,10 @@
 export const SIGNATURE_KEY_SECRET = "CALLSLING_SIGNATURE_KEY";
 export const API_KEY_SECRET = "CALLSLING_API_KEY";
 
-export function readSecret(read: (name: string) => string | undefined, name: string): string | null {
+export function readSecret(
+  read: (name: string) => string | undefined,
+  name: string,
+): string | null {
   return read(name)?.trim() || null;
 }
 

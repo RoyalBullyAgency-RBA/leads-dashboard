@@ -43,18 +43,24 @@ Deno.serve((request) =>
         globalThis.fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
       return {
         probe: () => probeRelay({ relay, fetch }),
-        call: apiKey ? (endpoint, body) => callCallSling(endpoint, body, { relay, apiKey, fetch }) : null,
+        call: apiKey
+          ? (endpoint, body) => callCallSling(endpoint, body, { relay, apiKey, fetch })
+          : null,
         secrets: [apiKey ?? "", relay.secret],
       };
     },
     signatureKeySet: () => readSecret((name) => Deno.env.get(name), SIGNATURE_KEY_SECRET) !== null,
     readSync: async () => {
-      const { data, error } = await db.from("callsling_sync").select("last_request_at, paused_until").limit(1);
+      const { data, error } = await db
+        .from("callsling_sync")
+        .select("last_request_at, paused_until")
+        .limit(1);
       if (error) throw error;
       return stateOf((data as SyncRow[] | null)?.[0]);
     },
     claimSync: async () => {
-      const rows = (await rpc("claim_callsling_sync", { lease_seconds: LEASE_SECONDS })) as SyncRow[] | null;
+      const rows = (await rpc("claim_callsling_sync", { lease_seconds: LEASE_SECONDS })) as
+        SyncRow[] | null;
       return rows?.[0] ? stateOf(rows[0]) : null;
     },
     releaseSync: async ({ lastRequestAt, pausedUntil }) => {

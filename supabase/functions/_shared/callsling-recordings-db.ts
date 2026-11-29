@@ -27,7 +27,12 @@ export function recordingsQueue(
       if (error) throw error;
       const row = (
         data as
-          | { call_id: string; recording_url: string; attempts: number; first_404_at: string | null }[]
+          | {
+              call_id: string;
+              recording_url: string;
+              attempts: number;
+              first_404_at: string | null;
+            }[]
           | null
       )?.[0];
       return row
@@ -39,7 +44,8 @@ export function recordingsQueue(
           }
         : null;
     },
-    fetch: (url) => fetch(url, { redirect: "follow", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
+    fetch: (url) =>
+      fetch(url, { redirect: "follow", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
     keep: async (callId, audio, contentType) => {
       // The SDK prefixes "max-age=". Uncached, so every Play reaches Storage's staff check.
       const { error } = await db.storage

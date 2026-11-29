@@ -16,9 +16,13 @@ export type WebhookDeps = {
 
 const MAX_BODY_BYTES = 1_000_000;
 
-export async function handleCallSlingWebhook(request: Request, deps: WebhookDeps): Promise<Response> {
+export async function handleCallSlingWebhook(
+  request: Request,
+  deps: WebhookDeps,
+): Promise<Response> {
   // Answered without storing, in case CallSling checks the address when it is saved.
-  if (request.method === "GET" || request.method === "HEAD") return text(200, "CallSling webhook receiver");
+  if (request.method === "GET" || request.method === "HEAD")
+    return text(200, "CallSling webhook receiver");
   if (request.method !== "POST") return text(405, "Only POST is accepted");
 
   const raw = new Uint8Array(await request.arrayBuffer());
@@ -61,7 +65,10 @@ export async function hmacHex(key: string, data: BufferSource): Promise<string> 
 // as base64, since the text then can't hold it exactly.
 function decodeBody(raw: Uint8Array): { body: string; bodyBase64: string | null } {
   try {
-    return { body: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw), bodyBase64: null };
+    return {
+      body: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw),
+      bodyBase64: null,
+    };
   } catch {
     let binary = "";
     for (const byte of raw) binary += String.fromCharCode(byte);

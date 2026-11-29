@@ -51,7 +51,10 @@ export async function runRecordings(
   for (;;) {
     const due = lastStart === null ? 0 : lastStart + RECORDING_GAP_MS;
     if (Math.max(due, deps.now()) - startedAt >= budgetMs) {
-      return end("out-of-time", `Stopped at the run's time limit after ${describe(run)} The next run carries on.`);
+      return end(
+        "out-of-time",
+        `Stopped at the run's time limit after ${describe(run)} The next run carries on.`,
+      );
     }
     if (due > deps.now()) await deps.sleep(due - deps.now());
 
@@ -61,7 +64,8 @@ export async function runRecordings(
     } catch (cause) {
       return end("failed", `The recordings queue couldn't be read: ${reasonOf(cause)}`);
     }
-    if (!next) return end("done", run.stored || run.failed ? describe(run) : "No recording was waiting.");
+    if (!next)
+      return end("done", run.stored || run.failed ? describe(run) : "No recording was waiting.");
     lastStart = deps.now();
 
     const copied = await copy(next, deps);
@@ -82,7 +86,8 @@ export async function runRecordings(
 function markOf(queued: Queued, notFound: boolean, now: number): FailureMark {
   if (!notFound) return { firstNotFoundAt: null, gone: false };
   const firstNotFoundAt = queued.firstNotFoundAt ?? new Date(now).toISOString();
-  const gone = queued.attempts >= GONE_AFTER_TRIES && now - Date.parse(firstNotFoundAt) >= GONE_AFTER_MS;
+  const gone =
+    queued.attempts >= GONE_AFTER_TRIES && now - Date.parse(firstNotFoundAt) >= GONE_AFTER_MS;
   return { firstNotFoundAt, gone };
 }
 
@@ -129,7 +134,10 @@ async function get(
     const response = await deps.fetch(url);
     if (!response.ok) {
       await response.body?.cancel();
-      return failure(`CallSling's ${what} answered HTTP ${response.status}.`, response.status === 404);
+      return failure(
+        `CallSling's ${what} answered HTTP ${response.status}.`,
+        response.status === 404,
+      );
     }
     const contentType = response.headers.get("content-type") ?? "audio/wav";
     return { body: await response.arrayBuffer(), contentType };
@@ -172,7 +180,10 @@ export type RecordingsRequestDeps = RecordingDeps & {
 };
 
 // The address is public, so the one-time ticket is its credential.
-export async function handleRecordingsRequest(request: Request, deps: RecordingsRequestDeps): Promise<Response> {
+export async function handleRecordingsRequest(
+  request: Request,
+  deps: RecordingsRequestDeps,
+): Promise<Response> {
   if (request.method !== "POST") return json(405, { error: "Only POST is accepted" });
   const sent: unknown = await request.json().catch(() => null);
   const ticket = isObject(sent) ? sent["ticket"] : undefined;
@@ -190,7 +201,10 @@ export async function handleRecordingsRequest(request: Request, deps: Recordings
 }
 
 function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
 }
 
 function reasonOf(cause: unknown): string {

@@ -44,7 +44,9 @@ Deno.serve((request) =>
       return data === true;
     },
     claim: async () => {
-      const { data, error } = await db.rpc("claim_callsling_sync", { lease_seconds: LEASE_SECONDS });
+      const { data, error } = await db.rpc("claim_callsling_sync", {
+        lease_seconds: LEASE_SECONDS,
+      });
       if (error) throw error;
       const row = (data as SyncRow[] | null)?.[0];
       if (!row) return null;
@@ -60,7 +62,11 @@ Deno.serve((request) =>
     relay: () => {
       const read = (name: string) => Deno.env.get(name);
       const apiKey = readSecret(read, API_KEY_SECRET);
-      if (!apiKey) return { missing: `No API key set in Lovable yet (secret ${API_KEY_SECRET})`, link: "api-key" };
+      if (!apiKey)
+        return {
+          missing: `No API key set in Lovable yet (secret ${API_KEY_SECRET})`,
+          link: "api-key",
+        };
       const relay = readRelay(read);
       if ("missing" in relay) return { missing: relay.missing, link: "relay-secret" };
       return {
@@ -68,7 +74,8 @@ Deno.serve((request) =>
           callCallSling(endpoint, body, {
             relay,
             apiKey,
-            fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
+            fetch: (url, init) =>
+              fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
           }),
         secrets: [apiKey, relay.secret],
       };

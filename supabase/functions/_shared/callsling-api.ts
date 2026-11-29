@@ -36,14 +36,18 @@ export function readRelay(read: (name: string) => string | undefined): Relay | {
   const url = read(RELAY_URL_SECRET)?.trim().replace(/\/+$/, "") || null;
   const secret = read(RELAY_SECRET_SECRET)?.trim() || null;
   if (!url || !secret) {
-    const unset = [url ? null : RELAY_URL_SECRET, secret ? null : RELAY_SECRET_SECRET].filter(Boolean);
+    const unset = [url ? null : RELAY_URL_SECRET, secret ? null : RELAY_SECRET_SECRET].filter(
+      Boolean,
+    );
     return {
       missing: `No relay set up in Lovable yet (${unset.length > 1 ? "secrets" : "secret"} ${unset.join(", ")})`,
     };
   }
   // The request carries the API key and the relay secret.
   if (!url.startsWith("https://")) {
-    return { missing: `The relay's address in Lovable (${RELAY_URL_SECRET}) must start with https://` };
+    return {
+      missing: `The relay's address in Lovable (${RELAY_URL_SECRET}) must start with https://`,
+    };
   }
   return { url, secret };
 }
@@ -51,7 +55,11 @@ export function readRelay(read: (name: string) => string | undefined): Relay | {
 export function callCallSling(
   endpoint: string,
   body: unknown,
-  { relay, apiKey, fetch = globalThis.fetch }: { relay: Relay; apiKey: string; fetch?: typeof globalThis.fetch },
+  {
+    relay,
+    apiKey,
+    fetch = globalThis.fetch,
+  }: { relay: Relay; apiKey: string; fetch?: typeof globalThis.fetch },
 ): Promise<CallSlingAnswer> {
   return send(fetch, `${relay.url}/${endpoint}`, {
     method: "POST",
@@ -78,7 +86,11 @@ export function probeRelay({
   });
 }
 
-async function send(fetch: typeof globalThis.fetch, url: string, init: RequestInit): Promise<CallSlingAnswer> {
+async function send(
+  fetch: typeof globalThis.fetch,
+  url: string,
+  init: RequestInit,
+): Promise<CallSlingAnswer> {
   let response: Response;
   let text: string;
   try {
@@ -87,7 +99,10 @@ async function send(fetch: typeof globalThis.fetch, url: string, init: RequestIn
     response = await fetch(url, { ...init, redirect: "manual" });
     text = await response.text();
   } catch (cause) {
-    return { kind: "no-relay", reason: `Our server didn't answer: ${cause instanceof Error ? cause.message : String(cause)}` };
+    return {
+      kind: "no-relay",
+      reason: `Our server didn't answer: ${cause instanceof Error ? cause.message : String(cause)}`,
+    };
   }
 
   switch (response.headers.get("x-callsling-relay")) {
@@ -98,7 +113,10 @@ async function send(fetch: typeof globalThis.fetch, url: string, init: RequestIn
     case "unreachable":
       return { kind: "unreachable", reason: reasonIn(text) };
     default:
-      return { kind: "no-relay", reason: `Our server answered HTTP ${response.status}, but not from the relay` };
+      return {
+        kind: "no-relay",
+        reason: `Our server answered HTTP ${response.status}, but not from the relay`,
+      };
   }
 }
 

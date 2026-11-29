@@ -39,7 +39,14 @@ export type SyncState = {
 };
 
 export function emptySyncState(): SyncState {
-  return { recent: null, daily: null, dailyFirst: false, dailyReadAt: null, lastRequestAt: null, pausedUntil: null };
+  return {
+    recent: null,
+    daily: null,
+    dailyFirst: false,
+    dailyReadAt: null,
+    lastRequestAt: null,
+    pausedUntil: null,
+  };
 }
 
 export type SyncDeps = {
@@ -95,7 +102,8 @@ export async function runSync(
   const run = { requests: 0, rows: 0, stored: 0 };
   let dailyPages = 0;
   const dailyDue = () =>
-    !state.dailyReadAt || state.dailyReadAt.slice(0, 10) < new Date(deps.now()).toISOString().slice(0, 10);
+    !state.dailyReadAt ||
+    state.dailyReadAt.slice(0, 10) < new Date(deps.now()).toISOString().slice(0, 10);
   let lastAnswer: CallSlingAnswer | null = null;
   const end = (outcome: SyncOutcome, message: string): SyncRun => ({
     outcome,
@@ -117,7 +125,10 @@ export async function runSync(
       if (Math.max(due, deps.now()) - startedAt >= budgetMs) {
         // Otherwise a busy day would hold the daily read up for good.
         state.dailyFirst = dailyPages === 0 && (state.daily !== null || dailyDue());
-        return end("out-of-time", `Stopped at the run's time limit after ${describeRun(run)} The next run resumes there.`);
+        return end(
+          "out-of-time",
+          `Stopped at the run's time limit after ${describeRun(run)} The next run resumes there.`,
+        );
       }
       if (due > deps.now()) await deps.sleep(due - deps.now());
       state.lastRequestAt = new Date(deps.now()).toISOString();
@@ -136,14 +147,22 @@ export async function runSync(
       if (limited) {
         state.pausedUntil = new Date(deps.now() + RATE_LIMIT_PAUSE_MS).toISOString();
         await deps.save(state);
-        return end("rate-limited", `CallSling's rate limit: ${limited} The sync resumes after ${state.pausedUntil}.`);
+        return end(
+          "rate-limited",
+          `CallSling's rate limit: ${limited} The sync resumes after ${state.pausedUntil}.`,
+        );
       }
-      const where = [read.endpoint, read.body["date_range"], "page", page].filter(Boolean).join(" ");
+      const where = [read.endpoint, read.body["date_range"], "page", page]
+        .filter(Boolean)
+        .join(" ");
       const rows = rowsOfPage({ endpoint: read.endpoint, page: parsed, readAt, feed: "sync" });
       if ("problem" in rows) {
         await deps.save(state);
         const said = messageIn(parsed);
-        return end("failed", `CallSling answered ${answer.status}${said ? `: ${said}` : `, but ${where} ${rows.problem}`}`);
+        return end(
+          "failed",
+          `CallSling answered ${answer.status}${said ? `: ${said}` : `, but ${where} ${rows.problem}`}`,
+        );
       }
       run.rows += rows.rows.length;
       try {
@@ -153,7 +172,9 @@ export async function runSync(
         return end("failed", `${where} wasn't stored: ${reasonOf(cause)}`);
       }
       const more = page < totalPages(parsed) && rows.rows.length > 0;
-      cycle.next = more ? { read: cycle.next.read, page: page + 1 } : { read: cycle.next.read + 1, page: 1 };
+      cycle.next = more
+        ? { read: cycle.next.read, page: page + 1 }
+        : { read: cycle.next.read + 1, page: 1 };
       await deps.save(state);
     }
     return null;
@@ -187,7 +208,15 @@ export async function runSync(
   return end("done", `Read ${describeRun(run)}`);
 }
 
-function describeRun({ requests, rows, stored }: { requests: number; rows: number; stored: number }): string {
+function describeRun({
+  requests,
+  rows,
+  stored,
+}: {
+  requests: number;
+  rows: number;
+  stored: number;
+}): string {
   return `${requests} ${requests === 1 ? "page" : "pages"}: ${rows} rows, ${stored} new or changed.`;
 }
 
@@ -205,7 +234,10 @@ export type SyncRequestDeps = Omit<SyncDeps, "call"> & {
 };
 
 // The address is public, so the one-time ticket is its credential.
-export async function handleSyncRequest(request: Request, deps: SyncRequestDeps): Promise<Response> {
+export async function handleSyncRequest(
+  request: Request,
+  deps: SyncRequestDeps,
+): Promise<Response> {
   const calledAt = deps.now();
   const storeBy = <T>(work: Promise<T>) => answerBy(calledAt + STORE_DEADLINE_MS, deps.now, work);
   const finishBy = <T>(work: Promise<T>) => answerBy(calledAt + FINISH_DEADLINE_MS, deps.now, work);
@@ -224,7 +256,15 @@ export async function handleSyncRequest(request: Request, deps: SyncRequestDeps)
   let run: SyncRun;
   let secrets: string[] = [];
   if ("missing" in relay) {
-    run = { outcome: "failed", message: relay.missing, requests: 0, rows: 0, stored: 0, state, lastAnswer: null };
+    run = {
+      outcome: "failed",
+      message: relay.missing,
+      requests: 0,
+      rows: 0,
+      stored: 0,
+      state,
+      lastAnswer: null,
+    };
   } else {
     secrets = relay.secrets;
     // What was last kept, so a run that breaks off doesn't undo its progress.
@@ -249,7 +289,11 @@ export async function handleSyncRequest(request: Request, deps: SyncRequestDeps)
     }
   }
   const { state: left, lastAnswer: _, ...rest } = run;
-  const result = { ...rest, message: secrets.reduce((text, secret) => redactKey(text, secret), rest.message), startedAt };
+  const result = {
+    ...rest,
+    message: secrets.reduce((text, secret) => redactKey(text, secret), rest.message),
+    startedAt,
+  };
   try {
     await finishBy(deps.finish(left, result));
   } catch (cause) {
@@ -257,16 +301,25 @@ export async function handleSyncRequest(request: Request, deps: SyncRequestDeps)
   }
   // Health is a report on the run: failing to record it doesn't fail the run.
   try {
-    await finishBy(deps.record([...healthOf(run, relay, secrets), signatureKeyResult(deps.signatureKeySet())]));
+    await finishBy(
+      deps.record([...healthOf(run, relay, secrets), signatureKeyResult(deps.signatureKeySet())]),
+    );
   } catch (cause) {
     console.error("Could not record Health", cause);
   }
   return json(200, result);
 }
 
-function healthOf(run: SyncRun, relay: ReturnType<SyncRequestDeps["relay"]>, secrets: string[]): HealthResult[] {
+function healthOf(
+  run: SyncRun,
+  relay: ReturnType<SyncRequestDeps["relay"]>,
+  secrets: string[],
+): HealthResult[] {
   if ("missing" in relay) {
-    return chainResults({ kind: relay.link === "api-key" ? "no-api-key" : "relay-missing", reason: relay.missing }, secrets);
+    return chainResults(
+      { kind: relay.link === "api-key" ? "no-api-key" : "relay-missing", reason: relay.missing },
+      secrets,
+    );
   }
   if (run.outcome === "waiting") {
     return [
@@ -285,7 +338,10 @@ function healthOf(run: SyncRun, relay: ReturnType<SyncRequestDeps["relay"]>, sec
 }
 
 function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
 }
 
 function answerBy<T>(at: number, now: () => number, work: Promise<T>): Promise<T> {
