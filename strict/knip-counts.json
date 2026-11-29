@@ -12,11 +12,6 @@
       "count": 1
     }
   },
-  "src/lib/error-capture.ts": {
-    "exports": {
-      "count": 1
-    }
-  },
   "supabase/functions/_shared/callsling-api.ts": {
     "exports": {
       "count": 2

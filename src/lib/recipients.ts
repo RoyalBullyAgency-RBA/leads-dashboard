@@ -25,7 +25,10 @@ export function globalRecipients(rows: RecipientRow[]): RecipientRow[] {
 
 function oldestFirst(rows: RecipientRow[]): RecipientRow[] {
   return [...rows]
-    .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.name.localeCompare(b.name))
+    .sort((a, b) => {
+      const byCreated = a.created_at.localeCompare(b.created_at);
+      return byCreated !== 0 ? byCreated : a.name.localeCompare(b.name);
+    })
     .map((r) => ({ ...r, channels: inOrder(r.channels) }));
 }
 
@@ -61,13 +64,13 @@ export function channelsText(channels: readonly Channel[]): string {
 }
 
 export function recipientProblem({ name, how, address, channels }: RecipientInput): string | null {
-  if (!name.trim()) return "Type a name.";
+  if (name.trim() === "") return "Type a name.";
   const typed = address.trim();
   if (how === "email") {
-    if (!typed) return "Type an email address.";
+    if (typed === "") return "Type an email address.";
     if (!isEmailAddress(typed)) return "That isn't an email address.";
   } else {
-    if (!typed) return "Type a phone number.";
+    if (typed === "") return "Type a phone number.";
     if (digits(typed).length < 10) return "A phone number needs at least 10 digits.";
   }
   if (channels.length === 0) return "Pick at least one Channel, or switch the recipient off.";

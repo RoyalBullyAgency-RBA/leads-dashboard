@@ -30,7 +30,7 @@ export async function listStaff(): Promise<StaffMember[]> {
 export async function removeStaff(userId: string): Promise<void> {
   const { data, error } = await db().from("staff").delete().eq("user_id", userId).select("user_id");
   if (error) throw error;
-  if (!data?.length) throw new Error("Nobody was removed. You can't remove yourself.");
+  if (data.length === 0) throw new Error("Nobody was removed. You can't remove yourself.");
 }
 
 export type StaffAddOutcome = "added" | "already" | "created" | "invited" | "reinvited";
@@ -38,11 +38,12 @@ export type StaffAddOutcome = "added" | "already" | "created" | "invited" | "rei
 export async function addStaff(email: string, password: string): Promise<StaffAddOutcome> {
   const { data, error } = await db().functions.invoke<{ outcome: StaffAddOutcome }>("staff-add", {
     method: "POST",
-    body: password ? { email, password } : { email },
+    body: password === "" ? { email } : { email, password },
   });
-  if (error) throw await functionError("staff-add", error);
-  if (!data?.outcome) throw new Error("The staff-add function answered with nothing");
-  return data.outcome;
+  if (error !== null) throw await functionError("staff-add", error);
+  const outcome = data?.outcome ?? "";
+  if (outcome === "") throw new Error("The staff-add function answered with nothing");
+  return outcome;
 }
 
 export function addedMessage(email: string, outcome: StaffAddOutcome): string {

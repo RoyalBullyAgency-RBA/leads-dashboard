@@ -127,9 +127,9 @@ export async function checkNow(): Promise<string> {
     method: "POST",
   });
   if (error !== null) throw await functionError("health-check-now", error);
-  if ((data?.message ?? "") === "")
-    throw new Error("The health-check-now function answered with nothing");
-  return data.message;
+  const message = data?.message ?? "";
+  if (message === "") throw new Error("The health-check-now function answered with nothing");
+  return message;
 }
 
 const ISO_TIME = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\b/g;

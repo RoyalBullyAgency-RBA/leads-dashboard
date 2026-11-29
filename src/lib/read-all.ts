@@ -24,7 +24,8 @@ export async function readAll<T>(
     if (error) throw error;
     const rows = (data as T[] | null) ?? [];
     all.push(...rows);
-    if (rows.length < PAGE) return all;
-    after = rows[rows.length - 1]![key];
+    const last = rows.at(-1);
+    if (rows.length < PAGE || last === undefined || last === null) return all;
+    after = last[key];
   }
 }
