@@ -55,19 +55,23 @@ test("a cycle between handwritten files fails, at run time or in types alone", a
   });
   const found = await violated(["src/cycle"]);
   expect(found).toContain("src/cycle/value-a.ts no-circular");
-  expect(found).toContain("src/cycle/type-a.ts no-circular-types");
+  expect(found).toContain("src/cycle/type-a.ts no-circular");
 });
 
-test("TanStack Start's type import of the router back from the route tree is no cycle", async () => {
+// TanStack Start's route tree always imports the router's type back, so that one cycle stays in
+// dependency-cruiser-known.json. A rule that let type cycles through generated files pass would
+// also let a handwritten route's type import of the router through.
+test("a handwritten type import of the router back through the route tree fails", async () => {
   write({
     "src/router.tsx":
       'import { routeTree } from "./routeTree.gen";\nexport const getRouter = () => routeTree;\n',
     "src/routeTree.gen.ts":
-      "export const routeTree = {};\n" +
-      "import type { getRouter } from './router.tsx'\n" +
-      "export type Router = ReturnType<typeof getRouter>;\n",
+      'import { page } from "./routes/page";\nexport const routeTree = { page };\n',
+    "src/routes/page.tsx":
+      'import type { getRouter } from "../router";\nexport type Router = ReturnType<typeof getRouter>;\nexport const page = 1;\n',
   });
-  expect(await violated(["src/router.tsx", "src/routeTree.gen.ts"])).toEqual([]);
+  const found = await violated(["src/router.tsx", "src/routeTree.gen.ts", "src/routes/page.tsx"]);
+  expect(found.some((line) => line.endsWith(" no-circular"))).toBe(true);
 });
 
 test("a run-time cycle through a generated file fails", async () => {

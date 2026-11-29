@@ -11,23 +11,7 @@ const production = { path: "^(src|supabase/functions)/", pathNot: tests };
 type Rule = Omit<IRegularForbiddenRuleType, "severity"> & { name: string };
 
 const rules: Rule[] = [
-  {
-    name: "no-circular",
-    comment: "Modules that load each other at run time.",
-    from: {},
-    to: { circular: true, viaOnly: { dependencyTypesNot: ["type-only"] } },
-  },
-  {
-    name: "no-circular-types",
-    comment:
-      "Modules whose types import each other. TanStack Start always writes routeTree.gen.ts with a type import of getRouter from the router, which builds from its routeTree, so a type cycle through a generated file is its tool's.",
-    from: {},
-    to: {
-      circular: true,
-      via: { dependencyTypes: ["type-only"] },
-      viaOnly: { pathNot: generated.join("|") },
-    },
-  },
+  { name: "no-circular", from: {}, to: { circular: true } },
   { name: "no-unresolved", from: {}, to: { couldNotResolve: true } },
   {
     name: "no-orphans",
