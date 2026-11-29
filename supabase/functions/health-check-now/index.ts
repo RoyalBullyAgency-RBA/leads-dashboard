@@ -3,8 +3,7 @@ import { serviceDb } from "../_shared/service-db.ts";
 import { callCallSling, probeRelay, readRelay } from "../_shared/callsling-api.ts";
 import { API_KEY_SECRET, SIGNATURE_KEY_SECRET, readSecret } from "../_shared/callsling-keys.ts";
 import { recordRecordingsHealth, recordingsQueue } from "../_shared/callsling-recordings-db.ts";
-import type { SyncState } from "../_shared/callsling-sync.ts";
-import { handleCheckNowRequest } from "../_shared/health-check-now.ts";
+import { handleCheckNowRequest, type SyncTimes } from "../_shared/health-check-now.ts";
 import { whoIs } from "../_shared/staff-db.ts";
 
 const db = serviceDb();
@@ -16,9 +15,7 @@ const REQUEST_TIMEOUT_MS = 30_000;
 
 type SyncRow = { last_request_at: string | null; paused_until: string | null };
 
-const stateOf = (row: SyncRow | undefined): SyncState => ({
-  daily: null,
-  dailyReadAt: null,
+const stateOf = (row: SyncRow | undefined): SyncTimes => ({
   lastRequestAt: row?.last_request_at ?? null,
   pausedUntil: row?.paused_until ?? null,
 });

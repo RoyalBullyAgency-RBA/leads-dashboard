@@ -19,6 +19,9 @@ import {
 } from "./callsling-sync.ts";
 import { isRefusal, staffCaller, type WhoIs } from "./staff.ts";
 
+/** The part of the sync's state a check reads and saves: it never runs a sync cycle. */
+export type SyncTimes = Pick<SyncState, "lastRequestAt" | "pausedUntil">;
+
 export type CheckNowDeps = {
   whoIs: WhoIs;
   connection: () =>
@@ -29,9 +32,9 @@ export type CheckNowDeps = {
         secrets: string[];
       };
   signatureKeySet: () => boolean;
-  readSync: () => Promise<SyncState>;
-  claimSync: () => Promise<SyncState | null>;
-  releaseSync: (state: Pick<SyncState, "lastRequestAt" | "pausedUntil">) => Promise<void>;
+  readSync: () => Promise<SyncTimes>;
+  claimSync: () => Promise<SyncTimes | null>;
+  releaseSync: (state: SyncTimes) => Promise<void>;
   recordings: Omit<RecordingDeps, "now" | "sleep">;
   recordRecordingsHealth: () => Promise<void>;
   checkDatabase: () => Promise<void>;
@@ -162,8 +165,8 @@ async function tryOneRecording(deps: CheckNowDeps): Promise<string> {
   let claimed = false;
   const run = await runRecordings({
     ...deps.recordings,
-    claim: async () => {
-      if (claimed) return null;
+    claim: () => {
+      if (claimed) return Promise.resolve(null);
       claimed = true;
       return deps.recordings.claim();
     },

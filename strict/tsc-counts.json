@@ -3,10 +3,5 @@
     "TS6133": {
       "count": 1
     }
-  },
-  "supabase/functions/health-check-now/index.ts": {
-    "TS2739": {
-      "count": 1
-    }
   }
 }
