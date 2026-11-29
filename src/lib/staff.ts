@@ -11,7 +11,7 @@ export type StaffMember = {
   added_by: string | null;
 };
 
-export async function isStaff(): Promise<boolean> {
+async function isStaff(): Promise<boolean> {
   const { data, error } = await db().rpc("is_staff");
   if (error) throw error;
   return data === true;
