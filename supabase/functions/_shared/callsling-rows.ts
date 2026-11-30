@@ -68,15 +68,19 @@ export function rowsOfPage({
 
 // Postgres's jsonb can't hold a NUL. `body` keeps it, so rows are told apart by `body`.
 function withoutNul(value: unknown): unknown {
-  if (typeof value === "string") return value.replaceAll("\u0000", "�");
+  if (typeof value === "string") return textWithoutNul(value);
   if (Array.isArray(value)) return value.map(withoutNul);
   const fields = objectOf(value);
   if (fields !== null) {
     return Object.fromEntries(
-      Object.entries(fields).map(([k, v]) => [withoutNul(k) as string, withoutNul(v)]),
+      Object.entries(fields).map(([k, v]) => [textWithoutNul(k), withoutNul(v)]),
     );
   }
   return value;
+}
+
+function textWithoutNul(text: string): string {
+  return text.replaceAll("\u0000", "�");
 }
 
 export type HistoryLoadDeps = {

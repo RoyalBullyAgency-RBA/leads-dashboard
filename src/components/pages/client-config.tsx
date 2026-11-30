@@ -38,6 +38,7 @@ import {
   type ContactField,
   type DomainRow,
   type GlobalSettings,
+  isOwnKind,
 } from "@/lib/contacts";
 import { clientRecipients, type ClientRecipients as ClientRecipientsView } from "@/lib/recipients";
 import { cn } from "@/lib/utils";
@@ -405,8 +406,8 @@ function ContactLine({ clientId, field }: { clientId: string; field: ContactFiel
         <Ownership ownership={field.ownership} />
       </div>
       <div className="min-w-0">
-        {field.editable ? (
-          <OwnContacts clientId={clientId} field={field} />
+        {field.editable && isOwnKind(field.kind) ? (
+          <OwnContacts clientId={clientId} kind={field.kind} field={field} />
         ) : field.contacts.length === 0 ? (
           <p className="text-sm italic text-zinc-500">{field.empty}</p>
         ) : field.kind === "facade_phone" ? (

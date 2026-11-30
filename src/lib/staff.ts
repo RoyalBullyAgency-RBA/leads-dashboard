@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
-import { functionError } from "@/lib/callsling";
+import { invokeFunction, textIn } from "@/lib/callsling";
+import { oneOf } from "@/lib/one-of";
 
 export type StaffMember = {
   user_id: string;
@@ -46,20 +47,17 @@ export async function removeStaff(userId: string): Promise<void> {
   if (data.length === 0) throw new Error("Nobody was removed. You can't remove yourself.");
 }
 
-export type StaffAddOutcome = "added" | "already" | "created" | "invited" | "reinvited";
+const STAFF_ADD_OUTCOMES = ["added", "already", "created", "invited", "reinvited"] as const;
+export type StaffAddOutcome = (typeof STAFF_ADD_OUTCOMES)[number];
 
 export async function addStaff(email: string, password: string): Promise<StaffAddOutcome> {
-  const { data, error } = await supabase.functions.invoke<{ outcome: StaffAddOutcome }>(
-    "staff-add",
-    {
-      method: "POST",
-      body: password === "" ? { email } : { email, password },
-    },
-  );
-  if (error !== null) throw await functionError("staff-add", error);
-  const outcome = data?.outcome ?? "";
+  const answer = await invokeFunction("staff-add", {
+    method: "POST",
+    body: password === "" ? { email } : { email, password },
+  });
+  const outcome = textIn(answer, "outcome");
   if (outcome === "") throw new Error("The staff-add function answered with nothing");
-  return outcome;
+  return oneOf(STAFF_ADD_OUTCOMES, outcome);
 }
 
 export function addedMessage(email: string, outcome: StaffAddOutcome): string {

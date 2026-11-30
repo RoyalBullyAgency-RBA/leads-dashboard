@@ -1,3 +1,4 @@
+import { objectOf } from "./callsling-api.ts";
 import { isRefusal, staffCaller, type WhoIs } from "./staff.ts";
 
 export type StaffAddDeps = {
@@ -26,7 +27,7 @@ export async function handleStaffAdd(request: Request, deps: StaffAddDeps): Prom
   } catch {
     return json(400, { error: "The request isn't JSON" });
   }
-  const fields = typeof sent === "object" && sent !== null ? (sent as Record<string, unknown>) : {};
+  const fields = objectOf(sent) ?? {};
   const email = typeof fields["email"] === "string" ? fields["email"].trim() : "";
   const password = typeof fields["password"] === "string" ? fields["password"] : "";
   if (!EMAIL.test(email)) return json(400, { error: "Type their email address." });

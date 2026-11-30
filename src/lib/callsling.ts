@@ -2,6 +2,7 @@ import {
   FunctionsFetchError,
   FunctionsHttpError,
   FunctionsRelayError,
+  type FunctionInvokeOptions,
 } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { oneOf } from "@/lib/one-of";
@@ -31,6 +32,26 @@ export type StoredApiRow = {
 export function webhookAddress(): string {
   const base = String(import.meta.env["VITE_SUPABASE_URL"] ?? "").replace(/\/+$/, "");
   return `${base}/functions/v1/callsling-webhook`;
+}
+
+// The SDK types a failure as any and takes the caller's word for the answer's shape, so both are
+// read here as unknown.
+export async function invokeFunction(
+  name: string,
+  options: FunctionInvokeOptions,
+): Promise<unknown> {
+  const answer = await supabase.functions.invoke(name, options);
+  const failure: unknown = answer.error;
+  if (failure !== null) throw await functionError(name, failure);
+  const data: unknown = answer.data;
+  return data;
+}
+
+/** The answer's text field `key`, or "" when the answer has none. */
+export function textIn(answer: unknown, key: string): string {
+  if (typeof answer !== "object" || answer === null) return "";
+  const value: unknown = Object.entries(answer).find(([name]) => name === key)?.[1];
+  return typeof value === "string" ? value : "";
 }
 
 // A function that isn't deployed fails the CORS preflight, which reaches us as a failed request

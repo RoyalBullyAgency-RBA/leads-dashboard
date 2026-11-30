@@ -6,6 +6,7 @@ import { useChangeJobsCrm, useRemoveJobsCrmKey, useSetJobsCrmKey } from "@/hooks
 import { errorMessage, useJobsCrmKeySet } from "@/hooks/use-routing";
 import type { Client } from "@/lib/clients";
 import { JOBS_ACCESS, JOBS_INTAKES, type JobsAccess, type JobsIntake } from "@/lib/jobs-crm";
+import { oneOf } from "@/lib/one-of";
 
 const INPUT =
   "min-w-0 flex-1 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm outline-none focus:border-zinc-400 disabled:opacity-60";
@@ -72,7 +73,7 @@ function JobsCrmForm({ client }: { client: Client }) {
             value={intake}
             disabled={change.isPending}
             onChange={(event) => {
-              setIntake(event.target.value as JobsIntake);
+              setIntake(oneOf(JOBS_INTAKES, event.target.value));
             }}
             className={SELECT}
           >
@@ -93,7 +94,7 @@ function JobsCrmForm({ client }: { client: Client }) {
             value={access}
             disabled={change.isPending}
             onChange={(event) => {
-              setAccess(event.target.value as JobsAccess);
+              setAccess(oneOf(JOBS_ACCESS, event.target.value));
             }}
             className={SELECT}
           >

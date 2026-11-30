@@ -5,16 +5,18 @@ import { errorMessage } from "@/hooks/use-routing";
 import type { Client } from "@/lib/clients";
 import {
   DOMAIN_PARTIES,
+  DOMAIN_PARTY_VALUES,
   DOMAIN_ROLES,
+  DOMAIN_ROLE_VALUES,
   EMPTY_DOMAIN,
   clientDomains,
   domainProblem,
   type DomainInput,
   type DomainParty,
-  type DomainRole,
   type DomainRow,
   type DomainView,
 } from "@/lib/contacts";
+import { oneOf } from "@/lib/one-of";
 
 const INPUT =
   "min-w-0 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm font-normal text-zinc-900 outline-none focus:border-zinc-400 disabled:opacity-60";
@@ -212,7 +214,7 @@ function DomainForm({
             value={input.role}
             disabled={pending}
             onChange={(event) => {
-              set({ role: event.target.value as DomainRole });
+              set({ role: oneOf(DOMAIN_ROLE_VALUES, event.target.value) });
             }}
             className={INPUT}
           >
@@ -232,7 +234,10 @@ function DomainForm({
                 disabled={pending}
                 onChange={(event) => {
                   set({
-                    [party]: (event.target.value === "" ? null : event.target.value) as DomainParty,
+                    [party]:
+                      event.target.value === ""
+                        ? null
+                        : oneOf(DOMAIN_PARTY_VALUES, event.target.value),
                   });
                 }}
                 className={INPUT}

@@ -28,7 +28,10 @@ export type ContactRow = {
 };
 
 export type OwnKind = "own_email" | "own_phone";
-const OWN_KINDS: ContactKind[] = ["own_email", "own_phone"];
+
+export function isOwnKind(kind: string) {
+  return kind === "own_email" || kind === "own_phone";
+}
 
 export type Contact = {
   id?: string;
@@ -154,7 +157,7 @@ export function clientContacts({
       return { contacts, origin: "CallSling" };
     }
     const kindRows = clientRows.filter((r) => r.kind === kind);
-    if (OWN_KINDS.includes(kind))
+    if (isOwnKind(kind))
       return {
         contacts: kindRows.map((r) => ({
           id: r.id,
@@ -180,7 +183,7 @@ export function clientContacts({
       const { contacts, origin } = valuesOf(field.kind);
       return {
         ...field,
-        editable: OWN_KINDS.includes(field.kind),
+        editable: isOwnKind(field.kind),
         origin,
         empty: field.kind === "facade_phone" && linked.size === 0 ? "No CallSling" : "None yet",
         contacts: contacts.sort((a, b) => {
@@ -320,9 +323,9 @@ export function ringToProblem(value: string): string | null {
     : null;
 }
 
-const DOMAIN_ROLE_VALUES = ["client_site", "facade_domain", "both"] as const;
+export const DOMAIN_ROLE_VALUES = ["client_site", "facade_domain", "both"] as const;
 export type DomainRole = (typeof DOMAIN_ROLE_VALUES)[number];
-const DOMAIN_PARTY_VALUES = ["royal_bully", "client", "other"] as const;
+export const DOMAIN_PARTY_VALUES = ["royal_bully", "client", "other"] as const;
 export type DomainParty = (typeof DOMAIN_PARTY_VALUES)[number];
 
 export type DomainRow = {

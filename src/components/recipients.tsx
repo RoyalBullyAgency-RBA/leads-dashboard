@@ -10,12 +10,14 @@ import {
 import { errorMessage } from "@/hooks/use-routing";
 import { CHANNELS, type Channel } from "@/lib/channels";
 import {
+  HOWS,
   channelsText,
   recipientProblem,
   type ClientRecipients as ClientRecipientsView,
   type RecipientInput,
   type RecipientRow,
 } from "@/lib/recipients";
+import { oneOf } from "@/lib/one-of";
 import { cn } from "@/lib/utils";
 
 const INPUT =
@@ -327,7 +329,7 @@ function RecipientForm({
             value={input.how}
             disabled={pending}
             onChange={(event) => {
-              set({ how: event.target.value as RecipientInput["how"] });
+              set({ how: oneOf(HOWS, event.target.value) });
             }}
             className={INPUT}
           >

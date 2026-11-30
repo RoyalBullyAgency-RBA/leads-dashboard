@@ -1,8 +1,9 @@
 // The one-time ticket is the credential, so JWT checking is off in supabase/config.toml.
-import { serviceDb } from "../_shared/service-db.ts";
+import { rpc, serviceDb } from "../_shared/service-db.ts";
 import { callCallSling, readRelay } from "../_shared/callsling-api.ts";
 import { API_KEY_SECRET, SIGNATURE_KEY_SECRET, readSecret } from "../_shared/callsling-keys.ts";
-import { handleSyncRequest, type SyncState } from "../_shared/callsling-sync.ts";
+import { handleSyncRequest, syncColumnsOf, syncStateOf } from "../_shared/callsling-sync.ts";
+import { firstRowOf } from "../_shared/rows.ts";
 
 const db = serviceDb();
 
@@ -11,24 +12,6 @@ const db = serviceDb();
 const LEASE_SECONDS = 300;
 const REQUEST_TIMEOUT_MS = 30_000;
 
-type SyncRow = {
-  recent_cycle: SyncState["recent"];
-  daily_cycle: SyncState["daily"];
-  daily_first: boolean;
-  daily_read_at: string | null;
-  last_request_at: string | null;
-  paused_until: string | null;
-};
-
-const columnsOf = (state: SyncState) => ({
-  recent_cycle: state.recent,
-  daily_cycle: state.daily,
-  daily_first: state.dailyFirst,
-  daily_read_at: state.dailyReadAt,
-  last_request_at: state.lastRequestAt,
-  paused_until: state.pausedUntil,
-});
-
 async function update(columns: Record<string, unknown>): Promise<void> {
   const { error } = await db.from("callsling_sync").update(columns).eq("id", true);
   if (error) throw error;
@@ -36,26 +19,12 @@ async function update(columns: Record<string, unknown>): Promise<void> {
 
 Deno.serve((request) =>
   handleSyncRequest(request, {
-    redeem: async (ticket) => {
-      const { data, error } = await db.rpc("redeem_callsling_sync_ticket", { ticket });
-      if (error) throw error;
-      return data === true;
-    },
+    redeem: async (ticket) => (await rpc(db, "redeem_callsling_sync_ticket", { ticket })) === true,
     claim: async () => {
-      const { data, error } = await db.rpc("claim_callsling_sync", {
-        lease_seconds: LEASE_SECONDS,
-      });
-      if (error) throw error;
-      const row = (data as SyncRow[] | null)?.[0];
-      if (!row) return null;
-      return {
-        recent: row.recent_cycle,
-        daily: row.daily_cycle,
-        dailyFirst: row.daily_first,
-        dailyReadAt: row.daily_read_at,
-        lastRequestAt: row.last_request_at,
-        pausedUntil: row.paused_until,
-      };
+      const row = firstRowOf(
+        await rpc(db, "claim_callsling_sync", { lease_seconds: LEASE_SECONDS }),
+      );
+      return row ? syncStateOf(row) : null;
     },
     relay: () => {
       const read = (name: string) => Deno.env.get(name);
@@ -78,15 +47,11 @@ Deno.serve((request) =>
         secrets: [apiKey, relay.secret],
       };
     },
-    store: async (rows) => {
-      const { data, error } = await db.rpc("store_callsling_api_rows", { rows });
-      if (error) throw error;
-      return Number(data);
-    },
-    save: (state) => update(columnsOf(state)),
+    store: async (rows) => Number(await rpc(db, "store_callsling_api_rows", { rows })),
+    save: (state) => update(syncColumnsOf(state)),
     finish: (state, result) =>
       update({
-        ...columnsOf(state),
+        ...syncColumnsOf(state),
         running_until: null,
         last_run_started_at: result.startedAt,
         last_run_ended_at: new Date().toISOString(),

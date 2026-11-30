@@ -1,5 +1,6 @@
 // The gateway's JWT check also passes the project's public key, so the handler checks the caller.
-import { serviceDb } from "../_shared/service-db.ts";
+import { rpc, serviceDb } from "../_shared/service-db.ts";
+import { firstRowOf, textOrNullIn, type Row } from "../_shared/rows.ts";
 import { callCallSling, probeRelay, readRelay } from "../_shared/callsling-api.ts";
 import { API_KEY_SECRET, SIGNATURE_KEY_SECRET, readSecret } from "../_shared/callsling-keys.ts";
 import { recordRecordingsHealth, recordingsQueue } from "../_shared/callsling-recordings-db.ts";
@@ -13,18 +14,10 @@ const db = serviceDb();
 const LEASE_SECONDS = 60;
 const REQUEST_TIMEOUT_MS = 30_000;
 
-type SyncRow = { last_request_at: string | null; paused_until: string | null };
-
-const stateOf = (row: SyncRow | undefined): SyncTimes => ({
-  lastRequestAt: row?.last_request_at ?? null,
-  pausedUntil: row?.paused_until ?? null,
+const timesOf = (row: Row): SyncTimes => ({
+  lastRequestAt: textOrNullIn(row, "last_request_at"),
+  pausedUntil: textOrNullIn(row, "paused_until"),
 });
-
-async function rpc(name: string, args?: Record<string, unknown>): Promise<unknown> {
-  const { data, error } = await db.rpc(name, args);
-  if (error) throw error;
-  return data;
-}
 
 Deno.serve((request) =>
   handleCheckNowRequest(request, {
@@ -52,12 +45,14 @@ Deno.serve((request) =>
         .select("last_request_at, paused_until")
         .limit(1);
       if (error) throw error;
-      return stateOf((data as SyncRow[] | null)?.[0]);
+      const row = firstRowOf(data);
+      return row ? timesOf(row) : { lastRequestAt: null, pausedUntil: null };
     },
     claimSync: async () => {
-      const rows = (await rpc("claim_callsling_sync", { lease_seconds: LEASE_SECONDS })) as
-        SyncRow[] | null;
-      return rows?.[0] ? stateOf(rows[0]) : null;
+      const row = firstRowOf(
+        await rpc(db, "claim_callsling_sync", { lease_seconds: LEASE_SECONDS }),
+      );
+      return row ? timesOf(row) : null;
     },
     releaseSync: async ({ lastRequestAt, pausedUntil }) => {
       const { error } = await db
@@ -69,10 +64,10 @@ Deno.serve((request) =>
     recordings: recordingsQueue(db, { nowPlease: true }),
     recordRecordingsHealth: () => recordRecordingsHealth(db),
     checkDatabase: async () => {
-      await rpc("check_callsling_health");
+      await rpc(db, "check_callsling_health");
     },
     record: async (results) => {
-      await rpc("record_health", { results });
+      await rpc(db, "record_health", { results });
     },
     now: () => Date.now(),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),

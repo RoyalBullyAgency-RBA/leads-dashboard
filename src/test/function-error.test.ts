@@ -4,7 +4,7 @@ import {
   FunctionsRelayError,
 } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { functionError } from "@/lib/callsling";
+import { functionError, textIn } from "@/lib/callsling";
 
 const answered = (body: string | null, status: number) =>
   new FunctionsHttpError(new Response(body, { status }));
@@ -48,5 +48,15 @@ describe("functionError", () => {
 
     expect(await functionError("staff-add", other)).toBe(other);
     expect((await functionError("staff-add", "offline")).message).toBe("offline");
+  });
+});
+
+describe("textIn", () => {
+  it("reads a function's text answer, and nothing from any other shape", () => {
+    expect(textIn({ message: "all OK." }, "message")).toBe("all OK.");
+    expect(textIn({ message: 42 }, "message")).toBe("");
+    expect(textIn({}, "message")).toBe("");
+    expect(textIn(null, "message")).toBe("");
+    expect(textIn("all OK.", "message")).toBe("");
   });
 });

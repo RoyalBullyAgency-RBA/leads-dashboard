@@ -9,7 +9,8 @@ import {
   type HealthResult,
 } from "./callsling-health.ts";
 import { redactKey } from "./callsling-keys.ts";
-import { rowsOfPage, type ApiRow, type Endpoint } from "./callsling-rows.ts";
+import { ENDPOINT_NAMES, rowsOfPage, type ApiRow, type Endpoint } from "./callsling-rows.ts";
+import { booleanIn, numberIn, textIn, textOrNullIn, type Row } from "./rows.ts";
 
 export const PER_PAGE = 100;
 
@@ -47,6 +48,55 @@ export function emptySyncState(): SyncState {
     lastRequestAt: null,
     pausedUntil: null,
   };
+}
+
+/** The columns of callsling_sync that keep `state`. */
+export function syncColumnsOf(state: SyncState) {
+  return {
+    recent_cycle: state.recent,
+    daily_cycle: state.daily,
+    daily_first: state.dailyFirst,
+    daily_read_at: state.dailyReadAt,
+    last_request_at: state.lastRequestAt,
+    paused_until: state.pausedUntil,
+  };
+}
+
+/** The state a callsling_sync row keeps, read back from its columns. */
+export function syncStateOf(row: Row): SyncState {
+  return {
+    recent: savedCycleOf(row["recent_cycle"]),
+    daily: savedCycleOf(row["daily_cycle"]),
+    dailyFirst: booleanIn(row, "daily_first"),
+    dailyReadAt: textOrNullIn(row, "daily_read_at"),
+    lastRequestAt: textOrNullIn(row, "last_request_at"),
+    pausedUntil: textOrNullIn(row, "paused_until"),
+  };
+}
+
+function savedCycleOf(value: unknown): Cycle | null {
+  if (value === null) return null;
+  const cycle = objectOf(value);
+  const reads: unknown = cycle?.["reads"];
+  const next = objectOf(cycle?.["next"]);
+  if (cycle === null || !Array.isArray(reads) || next === null) {
+    throw new Error("The sync's saved cycle isn't one it wrote");
+  }
+  return {
+    plannedAt: textIn(cycle, "plannedAt"),
+    reads: reads.map(savedReadOf),
+    next: { read: numberIn(next, "read"), page: numberIn(next, "page") },
+  };
+}
+
+function savedReadOf(value: unknown): Read {
+  const read = objectOf(value);
+  const body = objectOf(read?.["body"]);
+  const endpoint = ENDPOINT_NAMES.find((name) => name === read?.["endpoint"]);
+  if (body === null || endpoint === undefined) {
+    throw new Error("The sync's saved cycle has a read it didn't write");
+  }
+  return { endpoint, body };
 }
 
 export type SyncDeps = {

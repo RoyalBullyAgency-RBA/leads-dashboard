@@ -3,7 +3,7 @@ import { CHANNELS, type Channel } from "@/lib/channels";
 import { digits, isEmailAddress } from "@/lib/contacts";
 import { oneOf } from "@/lib/one-of";
 
-const HOWS = ["email", "text"] as const;
+export const HOWS = ["email", "text"] as const;
 
 export type RecipientRow = {
   id: string;

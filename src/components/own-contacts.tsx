@@ -15,8 +15,15 @@ const PRIMARY =
 const SECONDARY =
   "shrink-0 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-40";
 
-export function OwnContacts({ clientId, field }: { clientId: string; field: ContactField }) {
-  const kind = field.kind as OwnKind;
+export function OwnContacts({
+  clientId,
+  kind,
+  field,
+}: {
+  clientId: string;
+  kind: OwnKind;
+  field: ContactField;
+}) {
   return (
     <div className="space-y-2">
       {field.contacts.length === 0 ? (

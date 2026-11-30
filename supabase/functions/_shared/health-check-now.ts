@@ -1,12 +1,12 @@
 import { parse, type CallSlingAnswer } from "./callsling-api.ts";
 import {
+  CHAIN,
   LABELS,
   RATE_LIMIT_CODES,
   chainResults,
   codeIn,
   relayProbeResults,
   signatureKeyResult,
-  type ChainLink,
   type HealthResult,
 } from "./callsling-health.ts";
 import { API_KEY_SECRET } from "./callsling-keys.ts";
@@ -184,7 +184,8 @@ function summaryOf(results: HealthResult[]): string {
 }
 
 function labelOf(key: string): string {
-  return key in LABELS ? LABELS[key as ChainLink] : key === "signature-key" ? "Signature key" : key;
+  const link = CHAIN.find((each) => each === key);
+  return link !== undefined ? LABELS[link] : key === "signature-key" ? "Signature key" : key;
 }
 
 function reasonOf(cause: unknown): string {
@@ -192,9 +193,10 @@ function reasonOf(cause: unknown): string {
   if (
     typeof cause === "object" &&
     cause !== null &&
-    typeof (cause as { message?: unknown }).message === "string"
+    "message" in cause &&
+    typeof cause.message === "string"
   ) {
-    return (cause as { message: string }).message;
+    return cause.message;
   }
   return String(cause);
 }

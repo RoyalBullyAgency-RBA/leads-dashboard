@@ -132,7 +132,7 @@ async function send(
 
 function reasonIn(text: string): string {
   try {
-    const reason = (JSON.parse(text) as { reason?: unknown }).reason;
+    const reason = objectOf(JSON.parse(text))?.["reason"];
     if (typeof reason === "string") return reason;
   } catch {
     // not JSON

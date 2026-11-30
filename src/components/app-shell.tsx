@@ -135,7 +135,7 @@ function ViewLinks({ view }: { view: ShellView }) {
   const counts = useAgencyCounts();
   const failing = useFailingCount();
   const { data: companies } = useCallSlingCompanies();
-  const { source } = useSearch({ strict: false }) as { source?: unknown };
+  const { source } = useSearch({ strict: false });
   const keep = typeof source === "string" && source !== "" ? { source } : {};
   if (view.kind === "client") {
     const { clientId, page } = view;

@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import { functionError } from "@/lib/callsling";
+import { invokeFunction, textIn } from "@/lib/callsling";
 import { oneOf, oneOrNullOf } from "@/lib/one-of";
 
 const HEALTH_STATUSES = ["ok", "failed", "warn", "info", "not-reached"] as const;
@@ -125,11 +125,8 @@ export async function healthChanges(
 }
 
 export async function checkNow(): Promise<string> {
-  const { data, error } = await supabase.functions.invoke<{ message: string }>("health-check-now", {
-    method: "POST",
-  });
-  if (error !== null) throw await functionError("health-check-now", error);
-  const message = data?.message ?? "";
+  const answer = await invokeFunction("health-check-now", { method: "POST" });
+  const message = textIn(answer, "message");
   if (message === "") throw new Error("The health-check-now function answered with nothing");
   return message;
 }
