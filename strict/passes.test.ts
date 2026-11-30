@@ -9,6 +9,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -106,6 +107,22 @@ test.concurrent("a file checked out with CRLF and written with LF give the same 
 
   repo.write("strict/counts.ts", "export const counts = 1;\nexport const more = 2;\n");
   expect(await repo.key()).toBe(checkedOut);
+});
+
+test.concurrent("a same-size edit in the second git wrote its index changes the key", async () => {
+  const repo = new Repo();
+  // Only the file's size and time then tell git it changed.
+  repo.git("config", "core.trustctime", "false");
+  const counts = join(repo.root, "strict/counts.ts");
+  const second = new Date("2026-01-01T00:00:00Z");
+  utimesSync(counts, second, second);
+  repo.commit();
+  // As if git wrote its index in that second, and the file changed again within it.
+  utimesSync(join(repo.root, ".git/index"), second, second);
+  const committed = await repo.key();
+  repo.write("strict/counts.ts", "export const counts = 3;\nexport const more = 4;\n");
+  utimesSync(counts, second, second);
+  expect(await repo.key()).not.toBe(committed);
 });
 
 test.concurrent(
