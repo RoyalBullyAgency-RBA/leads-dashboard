@@ -78,6 +78,15 @@ function resultsOf(check: ChainCheck): HealthResult[] {
       break;
   }
   const parsed = parse(answer.body);
+  // CallSling refuses a key or an address in JSON, so an answer that isn't says nothing about
+  // the key.
+  if (parsed === undefined) {
+    const body = answer.body.trim() === "" ? "an empty body" : "a body that isn't JSON";
+    return failAt(
+      "api-key",
+      `CallSling answered ${String(answer.status)} with ${body}, so its API is broken at CallSling's end and the key can't be checked.`,
+    );
+  }
   const said = messageIn(parsed);
   const told = `CallSling answered ${String(answer.status)}${said !== null ? `: ${said}` : ""}`;
   const code = codeIn(parsed);
