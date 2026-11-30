@@ -78,6 +78,7 @@ const affectsNoCheck = (path: string) =>
   /^(docs|\.lovable|\.scratch)\//u.test(path) ||
   /^[^/]+\.md$/u.test(path) ||
   path === ".github/dependabot.yml" ||
+  path === ".github/workflows/dependabot-automerge.yml" ||
   // shadcn's config, read only by its CLI when adding a component.
   path === "components.json";
 
@@ -159,6 +160,18 @@ export async function partKey(
   return keyFrom(part, everyPart, await objectIds(root), root);
 }
 
+/** The files no part claims. While one is there, every part's key covers every file (`keyFrom`). */
+export function unclaimedPaths(everyPart: readonly Claim[], files: readonly RepoFile[]): string[] {
+  return files
+    .map(({ path }) => path)
+    .filter(
+      (path) =>
+        !isGlobalInput(path) &&
+        !affectsNoCheck(path) &&
+        !everyPart.some(({ reads }) => reads(path)),
+    );
+}
+
 /** The key of `partKey`, from the files `objectIds` read, so many parts can share one read. */
 export function keyFrom(
   part: ReusedPart,
@@ -171,10 +184,8 @@ export function keyFrom(
     for (const field of fields) hash.update(`${field}\0`);
   };
   add("part", part.name, "command", part.run.shown, ...part.run.args);
-  const unclaimed = ({ path }: { path: string }) =>
-    !isGlobalInput(path) && !affectsNoCheck(path) && !everyPart.some(({ reads }) => reads(path));
   // A file no part claims may be read by any of them, so while one is there every part reads all.
-  const readsAll = files.some(unclaimed);
+  const readsAll = unclaimedPaths(everyPart, files).length > 0;
   for (const { path, entry } of files) {
     if (readsAll || isGlobalInput(path) || part.reads(path)) add("file", entry);
   }

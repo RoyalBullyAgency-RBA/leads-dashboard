@@ -17,7 +17,7 @@ import { delimiter, dirname, join } from "node:path";
 import { afterAll, expect, test } from "vitest";
 import { type SpecMap, specRuns } from "./browser-specs.ts";
 import { parts, strictTestsNeverRead, strictToolingTests } from "./parts.ts";
-import { type Claim, type ReusedPart, partKey } from "./passes.ts";
+import { type Claim, type ReusedPart, objectIds, partKey, unclaimedPaths } from "./passes.ts";
 import { repoRoot } from "./process.ts";
 
 const created: string[] = [];
@@ -221,6 +221,18 @@ test.concurrent(
     const unclaimedThere = await keys();
     repo.write("supabase/migrations/1_tables.sql", "create table leads ();\n");
     expect(await changed(unclaimedThere)).toEqual(everyName);
+  },
+);
+
+test.concurrent(
+  "a file no part claims is found, and the Dependabot automerge workflow is claimed",
+  { timeout: 60_000 },
+  async () => {
+    const { repo } = makePartsRepo();
+    repo.write(".github/workflows/dependabot-automerge.yml", "on: pull_request\n");
+    expect(unclaimedPaths(everyPart, await objectIds(repo.root))).toEqual([]);
+    repo.write("deploy.toml", "region = 1\n");
+    expect(unclaimedPaths(everyPart, await objectIds(repo.root))).toEqual(["deploy.toml"]);
   },
 );
 

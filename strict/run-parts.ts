@@ -7,7 +7,17 @@ import { spawn } from "node:child_process";
 import { repeats, specRunsVariable } from "../e2e/spec-runs.ts";
 import { type SpecRun, specRuns, specRunsFor, unmappedSpecs } from "./browser-specs.ts";
 import type { Part } from "./parts.ts";
-import { type Claim, type Command, full, hasPass, partKey, recordPass, trusted } from "./passes.ts";
+import {
+  type Claim,
+  type Command,
+  full,
+  hasPass,
+  objectIds,
+  partKey,
+  recordPass,
+  trusted,
+  unclaimedPaths,
+} from "./passes.ts";
 import { repoRoot } from "./process.ts";
 
 const tailLines = 45;
@@ -57,6 +67,24 @@ function describeSpecRuns(toRun: readonly SpecRun[]): string {
   return ["Browser specs without a pass:", ...said].join("\n");
 }
 
+const claimsOf = (every: readonly Part[]): Claim[] =>
+  every.flatMap((part) =>
+    part.kind === "reused" ? [part] : part.kind === "per spec" ? [{ reads: part.claims }] : [],
+  );
+
+/**
+ * Whether a file no part of the whole check claims is there, saying which. While one is, every
+ * part reads every file, so no edit could reuse a pass.
+ */
+export async function anyUnclaimed(every: readonly Part[]): Promise<boolean> {
+  const unclaimed = unclaimedPaths(claimsOf(every), await objectIds(repoRoot));
+  if (unclaimed.length === 0) return false;
+  console.error(
+    `No part reads ${unclaimed.join(", ")}: add each to a part's reads in strict/parts.ts, or to affectsNoCheck in strict/passes.ts.`,
+  );
+  return true;
+}
+
 /**
  * Whether every part passed or had passed before. A part's key is made with what every part of the
  * check claims, so running some of them keys each as the whole check would.
@@ -64,9 +92,7 @@ function describeSpecRuns(toRun: readonly SpecRun[]): string {
 export async function runParts(parts: Part[], every: readonly Part[] = parts): Promise<boolean> {
   const started = Date.now();
   const skipped: string[] = [];
-  const claims: Claim[] = every.flatMap((part) =>
-    part.kind === "reused" ? [part] : part.kind === "per spec" ? [{ reads: part.claims }] : [],
-  );
+  const claims = claimsOf(every);
 
   /** Why each part that failed did, printed again last. */
   const failures: string[] = [];

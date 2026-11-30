@@ -3,7 +3,7 @@
 // Usage: npm run check:job -- <job>
 import { ciJob, ciJobs, partsOf } from "./ci-jobs.ts";
 import { parts } from "./parts.ts";
-import { runParts } from "./run-parts.ts";
+import { anyUnclaimed, runParts } from "./run-parts.ts";
 
 const [name = "", ...rest] = process.argv.slice(2);
 const job = ciJob(name);
@@ -13,4 +13,4 @@ if (job === undefined || rest.length > 0) {
   process.exit(2);
 }
 
-if (!(await runParts(partsOf(job, parts), parts))) process.exit(1);
+if ((await anyUnclaimed(parts)) || !(await runParts(partsOf(job, parts), parts))) process.exit(1);
