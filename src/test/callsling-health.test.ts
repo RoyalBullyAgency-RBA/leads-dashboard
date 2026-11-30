@@ -144,6 +144,24 @@ describe("the chain from the app to CallSling", () => {
     expect(results[3]?.message).toBe("CallSling answered 200: HTTP Token: Access denied");
   });
 
+  // CallSling did this from 2026-11-26 for any key from any address, while the page said the key
+  // was accepted.
+  it("fails the API key, as CallSling's own fault, when CallSling answers with an empty or non-JSON body", () => {
+    for (const [body, said] of [
+      ["", "an empty body"],
+      ["<html>", "a body that isn't JSON"],
+    ] as const) {
+      const results = chainResults(
+        { kind: "answer", answer: { kind: "answered", status: 200, body } },
+        secrets,
+      );
+      expect(results.map((r) => r.status)).toEqual(["ok", "ok", "ok", "failed", "not-reached"]);
+      expect(results[3]?.message).toBe(
+        `CallSling answered 200 with ${said}, so its API is broken at CallSling's end and the key can't be checked.`,
+      );
+    }
+  });
+
   it("fails the API key, and checks nothing before it, when no key is set in Lovable", () => {
     const results = chainResults(
       { kind: "no-api-key", reason: "No API key set in Lovable yet (secret CALLSLING_API_KEY)" },
