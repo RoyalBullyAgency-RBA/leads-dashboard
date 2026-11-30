@@ -13,6 +13,8 @@ import {
   readdirSync,
   renameSync,
   rmSync,
+  statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -98,14 +100,22 @@ export type RepoFile = { path: string; entry: string };
 /**
  * Each file on disk git has or would add, with the mode and object ID git would store for it, so
  * CRLF and LF copies of one file have one ID. Added to a copy of the index, leaving the real one
- * alone; the copy's file times let git rehash only the files that changed.
+ * alone; the copy's file times let git rehash only the files that changed. The copy keeps the real
+ * index's second, or an earlier time: git rehashes a file whose time isn't older than its index's, as an edit in the
+ * second the index was written may leave its size and time unchanged, and a copy timed now would
+ * make git trust that stale entry.
  */
 export async function objectIds(root: string): Promise<RepoFile[]> {
   const directory = mkdtempSync(join(tmpdir(), "check-index-"));
   try {
     const index = join(directory, "index");
     const realIndex = resolve(root, (await git(root, ["rev-parse", "--git-path", "index"])).trim());
-    if (existsSync(realIndex)) copyFileSync(realIndex, index);
+    if (existsSync(realIndex)) {
+      copyFileSync(realIndex, index);
+      // Down to its whole second: Node's times round to the millisecond, which may carry them later.
+      const second = Math.floor(statSync(realIndex).mtimeMs / 1000);
+      utimesSync(index, second, second);
+    }
     const env = { ...gitEnvironment(), GIT_INDEX_FILE: index };
     await git(root, ["-c", "core.safecrlf=false", "add", "--all"], env);
     const staged = await git(root, ["ls-files", "--stage", "-z"], env);
