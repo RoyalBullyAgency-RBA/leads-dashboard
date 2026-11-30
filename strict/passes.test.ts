@@ -114,14 +114,16 @@ test.concurrent("a same-size edit in the second git wrote its index changes the 
   // Only the file's size and time then tell git it changed.
   repo.git("config", "core.trustctime", "false");
   const counts = join(repo.root, "strict/counts.ts");
-  const second = new Date("2026-01-01T00:00:00Z");
-  utimesSync(counts, second, second);
+  // The second's last moments, where a time rounded to the millisecond falls in the next second.
+  const second = Date.parse("2026-01-01T00:00:00Z") / 1000;
+  const edited = second + 0.9998;
+  utimesSync(counts, edited, edited);
   repo.commit();
   // As if git wrote its index in that second, and the file changed again within it.
-  utimesSync(join(repo.root, ".git/index"), second, second);
+  utimesSync(join(repo.root, ".git/index"), second + 0.9996, second + 0.9996);
   const committed = await repo.key();
   repo.write("strict/counts.ts", "export const counts = 3;\nexport const more = 4;\n");
-  utimesSync(counts, second, second);
+  utimesSync(counts, edited, edited);
   expect(await repo.key()).not.toBe(committed);
 });
 
