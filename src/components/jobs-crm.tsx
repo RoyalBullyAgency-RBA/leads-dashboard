@@ -1,11 +1,12 @@
 import { format } from "date-fns";
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { LoadError } from "@/components/message-list";
 import { useChangeJobsCrm, useRemoveJobsCrmKey, useSetJobsCrmKey } from "@/hooks/use-client-writes";
 import { errorMessage, useJobsCrmKeySet } from "@/hooks/use-routing";
 import type { Client } from "@/lib/clients";
 import { JOBS_ACCESS, JOBS_INTAKES, type JobsAccess, type JobsIntake } from "@/lib/jobs-crm";
+import { oneOf } from "@/lib/one-of";
 
 const INPUT =
   "min-w-0 flex-1 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm outline-none focus:border-zinc-400 disabled:opacity-60";
@@ -21,7 +22,7 @@ export function JobsCrmSettings({ client }: { client: Client }) {
   return (
     <div className="space-y-4">
       <JobsCrmForm
-        key={`${client.jobs_crm}|${client.jobs_intake}|${client.jobs_access}`}
+        key={`${String(client.jobs_crm)}|${client.jobs_intake}|${client.jobs_access}`}
         client={client}
       />
       <JobsCrmKey clientId={client.id} />
@@ -36,13 +37,13 @@ function JobsCrmForm({ client }: { client: Client }) {
   const [problem, setProblem] = useState<string | null>(null);
   const change = useChangeJobsCrm();
 
-  async function save(event: FormEvent) {
+  async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setProblem(null);
     try {
       await change.mutateAsync({
         id: client.id,
-        jobs_crm: crm.trim() || null,
+        jobs_crm: crm.trim() === "" ? null : crm.trim(),
         jobs_intake: intake,
         jobs_access: access,
       });
@@ -60,7 +61,9 @@ function JobsCrmForm({ client }: { client: Client }) {
             value={crm}
             placeholder="unknown"
             disabled={change.isPending}
-            onChange={(event) => setCrm(event.target.value)}
+            onChange={(event) => {
+              setCrm(event.target.value);
+            }}
             className={INPUT}
           />
         </label>
@@ -69,7 +72,9 @@ function JobsCrmForm({ client }: { client: Client }) {
           <select
             value={intake}
             disabled={change.isPending}
-            onChange={(event) => setIntake(event.target.value as JobsIntake)}
+            onChange={(event) => {
+              setIntake(oneOf(JOBS_INTAKES, event.target.value));
+            }}
             className={SELECT}
           >
             {JOBS_INTAKES.map((value) => (
@@ -88,7 +93,9 @@ function JobsCrmForm({ client }: { client: Client }) {
           <select
             value={access}
             disabled={change.isPending}
-            onChange={(event) => setAccess(event.target.value as JobsAccess)}
+            onChange={(event) => {
+              setAccess(oneOf(JOBS_ACCESS, event.target.value));
+            }}
             className={SELECT}
           >
             {JOBS_ACCESS.map((value) => (
@@ -107,7 +114,7 @@ function JobsCrmForm({ client }: { client: Client }) {
       >
         {change.isPending ? "Saving…" : "Save"}
       </button>
-      {problem && <FieldProblem message={problem} />}
+      {problem !== null && problem !== "" && <FieldProblem message={problem} />}
     </form>
   );
 }
@@ -121,9 +128,12 @@ function JobsCrmKey({ clientId }: { clientId: string }) {
   const busy = set.isPending || remove.isPending;
   const current = keySet.data ?? null;
 
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!key.trim()) return setProblem("Type the Jobs CRM key.");
+    if (key.trim() === "") {
+      setProblem("Type the Jobs CRM key.");
+      return;
+    }
     setProblem(null);
     try {
       await set.mutateAsync({ clientId, key });
@@ -151,7 +161,9 @@ function JobsCrmKey({ clientId }: { clientId: string }) {
           <>
             Key set on{" "}
             <time dateTime={current.set_at}>{format(new Date(current.set_at), "d MMM yyyy")}</time>{" "}
-            {current.set_by ? `by ${current.set_by}` : "outside the app"}
+            {current.set_by !== null && current.set_by !== ""
+              ? `by ${current.set_by}`
+              : "outside the app"}
           </>
         ) : (
           <span className="italic text-zinc-500">No key set</span>
@@ -186,7 +198,7 @@ function JobsCrmKey({ clientId }: { clientId: string }) {
           </button>
         )}
       </form>
-      {problem && <FieldProblem message={problem} />}
+      {problem !== null && problem !== "" && <FieldProblem message={problem} />}
     </div>
   );
 }

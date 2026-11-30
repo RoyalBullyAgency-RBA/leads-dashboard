@@ -1,3 +1,4 @@
+import { objectOf } from "./callsling-api.ts";
 import { isRefusal, staffCaller, type WhoIs } from "./staff.ts";
 
 export type StaffAddDeps = {
@@ -10,9 +11,7 @@ export type StaffAddDeps = {
   invite: (email: string, redirectTo: string | null) => Promise<void>;
 };
 
-export type StaffAddOutcome = "added" | "already" | "created" | "invited" | "reinvited";
-
-export const MIN_PASSWORD = 8;
+const MIN_PASSWORD = 8;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function handleStaffAdd(request: Request, deps: StaffAddDeps): Promise<Response> {
@@ -28,38 +27,47 @@ export async function handleStaffAdd(request: Request, deps: StaffAddDeps): Prom
   } catch {
     return json(400, { error: "The request isn't JSON" });
   }
-  const fields = typeof sent === "object" && sent !== null ? (sent as Record<string, unknown>) : {};
+  const fields = objectOf(sent) ?? {};
   const email = typeof fields["email"] === "string" ? fields["email"].trim() : "";
   const password = typeof fields["password"] === "string" ? fields["password"] : "";
   if (!EMAIL.test(email)) return json(400, { error: "Type their email address." });
-  if (password && password.length < MIN_PASSWORD)
-    return json(400, { error: `A password needs at least ${MIN_PASSWORD} characters.` });
+  if (password !== "" && password.length < MIN_PASSWORD)
+    return json(400, {
+      error: `A password needs at least ${String(MIN_PASSWORD)} characters.`,
+    });
 
   try {
     const existing = await deps.addExisting(email, caller.email);
-    if (existing?.confirmed) return json(200, { outcome: existing.added ? "added" : "already" });
+    if (existing?.confirmed === true)
+      return json(200, { outcome: existing.added ? "added" : "already" });
     if (existing) {
       // On the list now, but never accepted its invite: send it again.
       try {
         await deps.invite(email, request.headers.get("origin"));
       } catch (cause) {
-        return json(500, { error: `${email} is on the staff list, but the invite wasn't sent: ${reasonOf(cause)}` });
+        return json(500, {
+          error: `${email} is on the staff list, but the invite wasn't sent: ${reasonOf(cause)}`,
+        });
       }
       return json(200, { outcome: existing.added ? "invited" : "reinvited" });
     }
 
-    if (password) await deps.create(email, password);
+    if (password !== "") await deps.create(email, password);
     else await deps.invite(email, request.headers.get("origin"));
     const added = await deps.addExisting(email, caller.email);
-    if (!added) return json(500, { error: `The account for ${email} was made but couldn't be found.` });
-    return json(200, { outcome: password ? "created" : "invited" });
+    if (!added)
+      return json(500, { error: `The account for ${email} was made but couldn't be found.` });
+    return json(200, { outcome: password !== "" ? "created" : "invited" });
   } catch (cause) {
     return json(500, { error: `${email} wasn't added: ${reasonOf(cause)}` });
   }
 }
 
 function reasonOf(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String((cause as { message?: unknown })?.message ?? cause);
+  if (cause instanceof Error) return cause.message;
+  const message =
+    typeof cause === "object" && cause !== null && "message" in cause ? cause.message : undefined;
+  return String(message ?? cause);
 }
 
 const cors = {
@@ -68,5 +76,8 @@ const cors = {
 };
 
 function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json" } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...cors, "content-type": "application/json" },
+  });
 }

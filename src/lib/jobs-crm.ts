@@ -1,8 +1,5 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-
-// The generated Database types aren't kept in step with the migrations.
-const db = () => supabase as unknown as SupabaseClient;
+import { oneOf } from "@/lib/one-of";
 
 export const JOBS_INTAKES = ["API", "manual export", "unknown"] as const;
 export type JobsIntake = (typeof JOBS_INTAKES)[number];
@@ -16,24 +13,37 @@ export type JobsCrm = {
   jobs_access: JobsAccess;
 };
 
+export function jobsCrmOf(row: {
+  jobs_crm: string | null;
+  jobs_intake: string;
+  jobs_access: string;
+}): JobsCrm {
+  return {
+    jobs_crm: row.jobs_crm,
+    jobs_intake: oneOf(JOBS_INTAKES, row.jobs_intake),
+    jobs_access: oneOf(JOBS_ACCESS, row.jobs_access),
+  };
+}
+
 export type JobsCrmKeySet = { set_at: string; set_by: string | null };
 
 export async function changeJobsCrm({ id, ...crm }: JobsCrm & { id: string }) {
-  const { error } = await db()
+  const jobsCrm = crm.jobs_crm?.trim() ?? "";
+  const { error } = await supabase
     .from("clients")
-    .update({ ...crm, jobs_crm: crm.jobs_crm?.trim() || null })
+    .update({ ...crm, jobs_crm: jobsCrm === "" ? null : jobsCrm })
     .eq("id", id);
   if (error) throw error;
 }
 
 export async function getJobsCrmKeySet(clientId: string): Promise<JobsCrmKeySet | null> {
-  const { data, error } = await db().rpc("jobs_crm_key_set", { client: clientId });
+  const { data, error } = await supabase.rpc("jobs_crm_key_set", { client: clientId });
   if (error) throw error;
-  return (data as JobsCrmKeySet[] | null)?.[0] ?? null;
+  return data[0] ?? null;
 }
 
 export async function setJobsCrmKey({ clientId, key }: { clientId: string; key: string }) {
-  const { error } = await db().rpc("set_jobs_crm_key", {
+  const { error } = await supabase.rpc("set_jobs_crm_key", {
     client: clientId,
     jobs_crm_key: key.trim(),
   });
@@ -41,6 +51,6 @@ export async function setJobsCrmKey({ clientId, key }: { clientId: string; key: 
 }
 
 export async function removeJobsCrmKey(clientId: string) {
-  const { error } = await db().rpc("remove_jobs_crm_key", { client: clientId });
+  const { error } = await supabase.rpc("remove_jobs_crm_key", { client: clientId });
   if (error) throw error;
 }

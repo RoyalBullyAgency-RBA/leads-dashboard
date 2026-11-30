@@ -1,6 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { allApiRows, allDeliveries, allRecordings, type StoredApiRow } from "@/lib/callsling";
+import {
+  allApiRows,
+  allDeliveries,
+  allRecordings,
+  recentDeliveries,
+  type StoredApiRow,
+} from "@/lib/callsling";
 import {
   listCallSlingCompanies,
   listCallSlingNumbers,
@@ -24,6 +30,7 @@ export const queryKeys = {
   callslingCompanies: ["callsling_companies"],
   callslingNumbers: ["callsling_numbers"],
   deliveries: ["callsling_deliveries"],
+  recentDeliveries: ["callsling_recent_deliveries"],
   apiRows: ["callsling_api_rows"],
   recordings: ["callsling_recordings"],
   clientContacts: ["client_contacts"],
@@ -121,10 +128,19 @@ export function useGlobalRecipientsOff() {
   });
 }
 
-export function useDeliveries() {
+function useDeliveries() {
   return useQuery({
     queryKey: queryKeys.deliveries,
     queryFn: allDeliveries,
+    refetchInterval: REFRESH_MS,
+    retry: false,
+  });
+}
+
+export function useRecentDeliveries() {
+  return useQuery({
+    queryKey: queryKeys.recentDeliveries,
+    queryFn: () => recentDeliveries(),
     refetchInterval: REFRESH_MS,
     retry: false,
   });
@@ -193,6 +209,8 @@ export function useRouting(): { routing: Routing | null; error: string | null } 
 
 export function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
-  const message = (error as { message?: unknown } | null)?.message;
-  return typeof message === "string" ? message : String(error);
+  if (typeof error === "object" && error !== null && "message" in error) {
+    if (typeof error.message === "string") return error.message;
+  }
+  return String(error);
 }

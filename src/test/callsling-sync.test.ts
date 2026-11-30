@@ -10,6 +10,8 @@ import {
   emptySyncState,
   handleSyncRequest,
   runSync,
+  syncColumnsOf,
+  syncStateOf,
   type SyncDeps,
   type SyncRequestDeps,
   type SyncResult,
@@ -930,5 +932,36 @@ describe("the sync function", () => {
       expect(text).not.toContain(API_KEY);
       expect(text).not.toContain(RELAY_SECRET);
     });
+  });
+});
+
+describe("the sync's saved state", () => {
+  // callsling_sync keeps the cycles as jsonb, so they come back as parsed JSON.
+  const keptAndReadBack = (state: SyncState) =>
+    syncStateOf(
+      z.record(z.string(), z.unknown()).parse(JSON.parse(JSON.stringify(syncColumnsOf(state)))),
+    );
+
+  it("reads back the state a run stopped part way through saved", async () => {
+    const callsling = fakeCallSling(DAILY_DATA());
+    const { store } = fakeStore();
+    const run = await runSync(emptySyncState(), callsling.deps(store), { budgetMs: 55_000 });
+    expect(run.state.daily?.reads.length).toBeGreaterThan(0);
+
+    expect(keptAndReadBack(run.state)).toEqual(run.state);
+    expect(keptAndReadBack(emptySyncState())).toEqual(emptySyncState());
+  });
+
+  it("refuses a saved cycle it didn't write", () => {
+    const columns = { ...syncColumnsOf(emptySyncState()), daily_cycle: { plannedAt: "x" } };
+    expect(() => syncStateOf(columns)).toThrow("The sync's saved cycle isn't one it wrote");
+    const read = { endpoint: "all-everything", body: {} };
+    const cycle = { plannedAt: "x", reads: [read], next: { read: 0, page: 1 } };
+    expect(() => syncStateOf({ ...columns, daily_cycle: cycle })).toThrow(
+      "The sync's saved cycle has a read it didn't write",
+    );
+    expect(() => syncStateOf({ ...columns, daily_cycle: null, daily_first: "no" })).toThrow(
+      "The database sent daily_first as string",
+    );
   });
 });

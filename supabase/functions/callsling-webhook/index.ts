@@ -1,15 +1,14 @@
 // The signature is the credential, so JWT checking is off in supabase/config.toml.
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { serviceDb } from "../_shared/service-db.ts";
 import { SIGNATURE_KEY_SECRET, readSecret } from "../_shared/callsling-keys.ts";
 import { handleCallSlingWebhook } from "../_shared/callsling-webhook.ts";
 
-const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
+const db = serviceDb();
 
 Deno.serve((request) =>
   handleCallSlingWebhook(request, {
-    signatureKey: async () => readSecret((name) => Deno.env.get(name), SIGNATURE_KEY_SECRET),
+    signatureKey: () =>
+      Promise.resolve(readSecret((name) => Deno.env.get(name), SIGNATURE_KEY_SECRET)),
     store: async (delivery) => {
       const { error } = await db.from("callsling_deliveries").insert({
         content_type: delivery.contentType,

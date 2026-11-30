@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import {
   useAddRecipient,
@@ -10,12 +10,14 @@ import {
 import { errorMessage } from "@/hooks/use-routing";
 import { CHANNELS, type Channel } from "@/lib/channels";
 import {
+  HOWS,
   channelsText,
   recipientProblem,
   type ClientRecipients as ClientRecipientsView,
   type RecipientInput,
   type RecipientRow,
 } from "@/lib/recipients";
+import { oneOf } from "@/lib/one-of";
 import { cn } from "@/lib/utils";
 
 const INPUT =
@@ -94,7 +96,7 @@ function Summary({
   recipient: RecipientRow;
   offLabel?: string | undefined;
 }) {
-  const on = r.switched_on && !offLabel;
+  const on = r.switched_on && (offLabel === undefined || offLabel === "");
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
       <span className="font-medium">{r.name}</span>
@@ -156,7 +158,7 @@ function FromGlobal({
               : "Switch off for this Client"}
         </button>
       </div>
-      {problem && <FieldProblem message={problem} />}
+      {problem !== null && problem !== "" && <FieldProblem message={problem} />}
     </li>
   );
 }
@@ -196,7 +198,9 @@ function EditableRecipient({
             await change.mutateAsync({ id: r.id, ...input });
             setEditing(false);
           }}
-          cancel={() => setEditing(false)}
+          cancel={() => {
+            setEditing(false);
+          }}
         />
       </li>
     );
@@ -208,7 +212,9 @@ function EditableRecipient({
           type="button"
           aria-label={`Change ${r.name}`}
           disabled={busy}
-          onClick={() => setEditing(true)}
+          onClick={() => {
+            setEditing(true);
+          }}
           className={LINK}
         >
           Change
@@ -234,7 +240,7 @@ function EditableRecipient({
           </button>
         )}
       </div>
-      {problem && <FieldProblem message={problem} />}
+      {problem !== null && problem !== "" && <FieldProblem message={problem} />}
     </li>
   );
 }
@@ -279,16 +285,17 @@ function RecipientForm({
     setInput((was) => ({ ...was, ...change }));
     setProblem(null);
   };
-  const toggle = (channel: Channel, on: boolean) =>
+  const toggle = (channel: Channel, on: boolean) => {
     set({
       channels: CHANNELS.filter((c) => (c === channel ? on : input.channels.includes(c))),
     });
+  };
 
-  async function submitIt(event: FormEvent) {
+  async function submitIt(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const refused = recipientProblem(input);
     setProblem(refused);
-    if (refused) return;
+    if (refused !== null && refused !== "") return;
     try {
       await save(input);
     } catch (error) {
@@ -310,7 +317,9 @@ function RecipientForm({
           <input
             value={input.name}
             disabled={pending}
-            onChange={(event) => set({ name: event.target.value })}
+            onChange={(event) => {
+              set({ name: event.target.value });
+            }}
             className={INPUT}
           />
         </label>
@@ -319,7 +328,9 @@ function RecipientForm({
           <select
             value={input.how}
             disabled={pending}
-            onChange={(event) => set({ how: event.target.value as RecipientInput["how"] })}
+            onChange={(event) => {
+              set({ how: oneOf(HOWS, event.target.value) });
+            }}
             className={INPUT}
           >
             <option value="email">Email</option>
@@ -334,7 +345,9 @@ function RecipientForm({
             // Text, not type="email": the browser's own check would stop the form before ours says why.
             inputMode={email ? "email" : "tel"}
             placeholder={email ? "copies@example.com" : "(214) 555-0100"}
-            onChange={(event) => set({ address: event.target.value })}
+            onChange={(event) => {
+              set({ address: event.target.value });
+            }}
             className={INPUT}
           />
         </label>
@@ -347,7 +360,9 @@ function RecipientForm({
               type="checkbox"
               checked={input.channels.includes(channel)}
               disabled={pending}
-              onChange={(event) => toggle(channel, event.target.checked)}
+              onChange={(event) => {
+                toggle(channel, event.target.checked);
+              }}
             />
             {channel}
           </label>
@@ -363,7 +378,7 @@ function RecipientForm({
           </button>
         )}
       </div>
-      {problem && <FieldProblem message={problem} />}
+      {problem !== null && problem !== "" && <FieldProblem message={problem} />}
     </form>
   );
 }

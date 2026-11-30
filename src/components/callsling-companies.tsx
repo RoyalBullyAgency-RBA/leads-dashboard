@@ -48,7 +48,7 @@ export function CallSlingCompanies() {
 
   return (
     <div className="space-y-3">
-      {loadError && <LoadError message={loadError} stale />}
+      {loadError !== null && loadError !== "" && <LoadError message={loadError} stale />}
       <div className="overflow-x-auto rounded-lg border border-zinc-200">
         <table aria-label="CallSling companies" className="w-full text-sm">
           <thead className="bg-zinc-50 text-left text-xs text-zinc-500">
@@ -77,10 +77,10 @@ function CompanyRowView({ row, clients }: { row: CompanyRow; clients: Client[] |
   const queryClient = useQueryClient();
   // Pending until the links have reloaded, so the picker doesn't flick back to the old Client.
   const save = useMutation({
-    mutationFn: (clientId: string | null) =>
+    mutationFn: (picked: string | null) =>
       known
-        ? linkCallSlingCompany(company.company_id, clientId)
-        : addCallSlingCompany({ ...company, client_id: clientId }),
+        ? linkCallSlingCompany(company.company_id, picked)
+        : addCallSlingCompany({ ...company, client_id: picked }),
     // A link moves its numbers' ring-to numbers.
     onSettled: () =>
       Promise.all([
@@ -95,7 +95,7 @@ function CompanyRowView({ row, clients }: { row: CompanyRow; clients: Client[] |
       <td className="px-4 py-3">
         <p className="font-medium">{company.company_name}</p>
         <p className="text-xs tabular-nums text-zinc-400">Company {company.company_id}</p>
-        {company.campaign_id && (
+        {company.campaign_id !== null && company.campaign_id !== "" && (
           <p className="text-xs text-zinc-500 sm:hidden">
             Campaign {company.campaign_name} · {company.campaign_id}
           </p>
@@ -107,7 +107,7 @@ function CompanyRowView({ row, clients }: { row: CompanyRow; clients: Client[] |
         )}
       </td>
       <td className="hidden px-4 py-3 sm:table-cell">
-        {company.campaign_id ? (
+        {company.campaign_id !== null && company.campaign_id !== "" ? (
           <>
             <p>{company.campaign_name}</p>
             <p className="text-xs tabular-nums text-zinc-400">{company.campaign_id}</p>
@@ -121,10 +121,12 @@ function CompanyRowView({ row, clients }: { row: CompanyRow; clients: Client[] |
           aria-label={`Client for ${company.campaign_name ?? `${company.company_name} (${company.company_id})`}`}
           value={clientId ?? ""}
           disabled={!clients || save.isPending}
-          onChange={(event) => save.mutate(event.target.value || null)}
+          onChange={(event) => {
+            save.mutate(event.target.value === "" ? null : event.target.value);
+          }}
           className={cn(
             "w-full min-w-36 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-sm disabled:opacity-60",
-            !clientId && "text-amber-900",
+            (clientId ?? "") === "" && "text-amber-900",
           )}
         >
           <option value="">Not assigned</option>

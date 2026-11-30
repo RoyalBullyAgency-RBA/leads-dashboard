@@ -10,7 +10,7 @@ import {
   type UnreadDelivery,
 } from "@/lib/messages";
 
-export type UnknownCompany = {
+type UnknownCompany = {
   companyId: string;
   companyName: string;
   campaignId: string | null;
@@ -18,7 +18,7 @@ export type UnknownCompany = {
   callCount: number;
 };
 
-export type Source = { name: string; labelled: boolean; count: number };
+type Source = { name: string; labelled: boolean; count: number };
 
 export type SeenNumber = {
   trackingNumberId: string;
@@ -57,12 +57,16 @@ export function routeMessages({
   // API calls name no company, so theirs is their tracking number's.
   const linkOf = new Map(companies.map((c) => [c.company_id, c]));
   const companyOfNumber = new Map(
-    numbers.flatMap((n) => (n.company_id ? [[n.tracking_number_id, n.company_id] as const] : [])),
+    numbers.flatMap((n) =>
+      n.company_id === null || n.company_id === ""
+        ? []
+        : [[n.tracking_number_id, n.company_id] as const],
+    ),
   );
   const { messages, unread } = toMessages(deliveries, apiRows, {
     companyOfNumber: (trackingNumberId) => {
       const id = companyOfNumber.get(trackingNumberId);
-      if (!id) return null;
+      if (id === undefined) return null;
       return { id, name: linkOf.get(id)?.company_name ?? `Company ${id}` };
     },
     company: (id) => ({ id, name: linkOf.get(id)?.company_name ?? `Company ${id}` }),
@@ -70,7 +74,7 @@ export function routeMessages({
   const labelOf = new Map(
     numbers.flatMap((n) => {
       const label = n.source?.trim();
-      return label ? [[n.tracking_number_id, label] as const] : [];
+      return label === undefined || label === "" ? [] : [[n.tracking_number_id, label] as const];
     }),
   );
   const byClient = new Map<string, Message[]>();
@@ -78,8 +82,8 @@ export function routeMessages({
 
   // Messages arrive newest first, so each list stays newest first.
   for (const message of messages) {
-    const clientId = message.company ? linkOf.get(message.company.id)?.client_id : undefined;
-    if (clientId) {
+    const clientId = (message.company && linkOf.get(message.company.id)?.client_id) ?? "";
+    if (clientId !== "") {
       const mine = byClient.get(clientId) ?? [];
       mine.push(message);
       byClient.set(clientId, mine);
@@ -111,11 +115,11 @@ export function routeMessages({
   );
 
   const labelFor = (message: Message) =>
-    message.trackingNumberId ? labelOf.get(message.trackingNumberId) : undefined;
+    message.trackingNumberId === null ? undefined : labelOf.get(message.trackingNumberId);
   // An outbound call may name the person as its tracking number.
   const ourPhoneOf = new Map(seenNumbers.map((n) => [n.trackingNumberId, n.phoneNumber]));
   const ourNumberOf = (message: Message) =>
-    directionOf(message) === "outbound" && message.trackingNumberId
+    directionOf(message) === "outbound" && message.trackingNumberId !== null
       ? ourPhoneOf.get(message.trackingNumberId)
       : undefined;
   const sourceOf = (message: Message) =>
@@ -138,18 +142,18 @@ export function routeMessages({
         source.count++;
         sources.set(name, source);
       }
-      return [...sources.values()].sort(
-        (a, b) => b.count - a.count || a.name.localeCompare(b.name),
+      return [...sources.values()].sort((a, b) =>
+        a.count === b.count ? a.name.localeCompare(b.name) : b.count - a.count,
       );
     },
     sourceOf,
     isOurs: (phoneNumber) => ours.has(digitsOf(phoneNumber)),
     unassigned: { messages: unassigned, unread },
     unknownCompanies: unknownCompanies.sort((a, b) => a.companyName.localeCompare(b.companyName)),
-    numbers: seenNumbers.sort(
-      (a, b) =>
-        a.companyName.localeCompare(b.companyName) || a.phoneNumber.localeCompare(b.phoneNumber),
-    ),
+    numbers: seenNumbers.sort((a, b) => {
+      const byCompany = a.companyName.localeCompare(b.companyName);
+      return byCompany !== 0 ? byCompany : a.phoneNumber.localeCompare(b.phoneNumber);
+    }),
   };
 }
 
@@ -162,7 +166,9 @@ function discover(
 ) {
   const delivered = deliveries.flatMap((delivery) => {
     const fields = readCallFields(delivery);
-    return fields ? [{ ...fields, receivedAt: delivery.received_at, deliveryId: delivery.id }] : [];
+    return fields === null
+      ? []
+      : [{ ...fields, receivedAt: delivery.received_at, deliveryId: delivery.id }];
   });
   const webhookCalls = new Set(delivered.map((call) => call.callKey));
   const apiOnly = messages
@@ -179,23 +185,27 @@ function discover(
       receivedAt: "",
       deliveryId: message.shown.recordId,
     }));
-  const calls = [...delivered, ...apiOnly].sort(
-    (a, b) => b.at.getTime() - a.at.getTime() || newerFirst(a.receivedAt, b.receivedAt),
-  );
+  const calls = [...delivered, ...apiOnly].sort((a, b) => {
+    // An invalid time gives NaN, and falls to the time received.
+    const byTime = b.at.getTime() - a.at.getTime();
+    return byTime !== 0 && !Number.isNaN(byTime) ? byTime : newerFirst(a.receivedAt, b.receivedAt);
+  });
   const unknown = new Map<string, { found: UnknownCompany; calls: Set<string> }>();
   const numbers = new Map<string, { found: SeenNumber; calls: Set<string> }>();
 
   const knownPhoneOf = new Map(listedPhoneOf);
   for (const call of calls) {
     const { trackingNumberId, trackingNumber } = call;
-    if (!trackingNumberId || !trackingNumber || directionOf(call) !== "inbound") continue;
+    if (trackingNumberId === null || trackingNumber === null || directionOf(call) !== "inbound")
+      continue;
     if (!knownPhoneOf.has(trackingNumberId)) knownPhoneOf.set(trackingNumberId, trackingNumber);
   }
   const oursOf = (call: (typeof calls)[number]): string | null => {
     const { trackingNumberId, trackingNumber, callerNumber } = call;
-    if (directionOf(call) === "inbound" || !trackingNumberId) return trackingNumber;
-    const known = knownPhoneOf.get(trackingNumberId);
-    if (known && callerNumber && digitsOf(callerNumber) === digitsOf(known)) return callerNumber;
+    if (directionOf(call) === "inbound" || trackingNumberId === null) return trackingNumber;
+    const known = knownPhoneOf.get(trackingNumberId) ?? "";
+    if (known !== "" && callerNumber !== null && digitsOf(callerNumber) === digitsOf(known))
+      return callerNumber;
     return trackingNumber;
   };
 
@@ -220,10 +230,12 @@ function discover(
     }
     const { trackingNumberId } = call;
     const trackingNumber = oursOf(call);
-    if (trackingNumberId && trackingNumber) {
-      const linkCampaign = link?.campaign_id
-        ? { id: link.campaign_id, name: link.campaign_name ?? `Campaign ${link.campaign_id}` }
-        : null;
+    if (trackingNumberId !== null && trackingNumber !== null) {
+      const linkCampaignId = link?.campaign_id ?? "";
+      const linkCampaign =
+        linkCampaignId === ""
+          ? null
+          : { id: linkCampaignId, name: link?.campaign_name ?? `Campaign ${linkCampaignId}` };
       const seen = numbers.get(trackingNumberId) ?? {
         found: {
           trackingNumberId,

@@ -1,32 +1,16 @@
-type LovableErrorOptions = {
-  mechanism?: "manual" | "onerror" | "unhandledrejection" | "react_error_boundary";
-  handled?: boolean;
-  severity?: "error" | "warning" | "info";
-};
-
-type LovableEvents = {
-  track?: (event: string, properties?: Record<string, unknown>) => string | null;
-  captureException?: (
-    error: unknown,
-    context?: Record<string, unknown>,
-    options?: LovableErrorOptions,
-  ) => void;
-};
-
-declare global {
-  interface Window {
-    __lovableEvents?: LovableEvents;
-    __lovableReportRuntimeError?: (payload: {
-      message: string;
-      stack?: string;
-      filename?: string;
-    }) => void;
-  }
+// lovable.js sets these hooks on window, and only inside the editor preview. Nothing types them, so
+// each is called only once it is there and is a function.
+function callHook(owner: unknown, name: string, ...args: unknown[]): void {
+  if (typeof owner !== "object" || owner === null) return;
+  const hook: unknown = Reflect.get(owner, name);
+  if (typeof hook === "function") Reflect.apply(hook, owner, args);
 }
 
 export function reportLovableError(error: unknown, context: Record<string, unknown> = {}) {
   if (typeof window === "undefined") return;
-  window.__lovableEvents?.captureException?.(
+  callHook(
+    Reflect.get(window, "__lovableEvents"),
+    "captureException",
     error,
     {
       source: "react_error_boundary",
@@ -43,7 +27,7 @@ export function reportLovableError(error: unknown, context: Record<string, unkno
   // editor's telemetry never sees them. Forward to lovable.js's reporting hook,
   // which is present only inside the editor preview.
   const stack = error instanceof Error ? error.stack : undefined;
-  window.__lovableReportRuntimeError?.({
+  callHook(window, "__lovableReportRuntimeError", {
     message: describeThrown(error),
     ...(stack !== undefined && { stack }),
     filename: window.location.pathname,
@@ -54,16 +38,20 @@ const MAX_SERIALIZED_LENGTH = 2000;
 
 // Loaders and server fns throw raw Responses and plain objects (a Supabase `{ message, code,
 // details }`), which String() reduces to "[object...]".
+// JSON.stringify answers undefined for undefined, a function or a symbol, which its type leaves out.
+const stringify: (value: unknown) => string | undefined = JSON.stringify;
+
 function describeThrown(error: unknown): string {
   if (error instanceof Response) {
-    return `Response ${error.status}${error.url ? ` at ${error.url}` : ""}`;
+    return `Response ${String(error.status)}${error.url === "" ? "" : ` at ${error.url}`}`;
   }
   if (error instanceof Error) return error.message;
   if (typeof error === "string") return error;
-  const { message } = (error ?? {}) as { message?: unknown };
+  const message =
+    typeof error === "object" && error !== null && "message" in error ? error.message : undefined;
   if (typeof message === "string" && message.length > 0) return message;
   try {
-    return JSON.stringify(error)?.slice(0, MAX_SERIALIZED_LENGTH) ?? String(error);
+    return stringify(error)?.slice(0, MAX_SERIALIZED_LENGTH) ?? String(error);
   } catch {
     return String(error);
   }

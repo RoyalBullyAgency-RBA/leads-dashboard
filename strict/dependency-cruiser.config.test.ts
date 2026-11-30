@@ -45,3 +45,43 @@ test("an import of .scratch fails, from the app and from a script", async () => 
   expect(found).toContain("src/a.ts not-to-scratch");
   expect(found).toContain("scripts/run.mjs not-to-scratch");
 });
+
+test("a cycle between handwritten files fails, at run time or in types alone", async () => {
+  write({
+    "src/cycle/value-a.ts": 'import { b } from "./value-b";\nexport const a = () => b;\n',
+    "src/cycle/value-b.ts": 'import { a } from "./value-a";\nexport const b = () => a;\n',
+    "src/cycle/type-a.ts": 'import type { B } from "./type-b";\nexport type A = { b: B };\n',
+    "src/cycle/type-b.ts": 'import type { A } from "./type-a";\nexport type B = { a: A };\n',
+  });
+  const found = await violated(["src/cycle"]);
+  expect(found).toContain("src/cycle/value-a.ts no-circular");
+  expect(found).toContain("src/cycle/type-a.ts no-circular");
+});
+
+// TanStack Start's route tree always imports the router's type back, so that one cycle stays in
+// dependency-cruiser-known.json. A rule that let type cycles through generated files pass would
+// also let a handwritten route's type import of the router through.
+test("a handwritten type import of the router back through the route tree fails", async () => {
+  write({
+    "src/router.tsx":
+      'import { routeTree } from "./routeTree.gen";\nexport const getRouter = () => routeTree;\n',
+    "src/routeTree.gen.ts":
+      'import { page } from "./routes/page";\nexport const routeTree = { page };\n',
+    "src/routes/page.tsx":
+      'import type { getRouter } from "../router";\nexport type Router = ReturnType<typeof getRouter>;\nexport const page = 1;\n',
+  });
+  const found = await violated(["src/router.tsx", "src/routeTree.gen.ts", "src/routes/page.tsx"]);
+  expect(found.some((line) => line.endsWith(" no-circular"))).toBe(true);
+});
+
+test("a run-time cycle through a generated file fails", async () => {
+  write({
+    "src/integrations/supabase/client.ts":
+      'import { url } from "../../config";\nexport const client = url;\n',
+    "src/config.ts":
+      'import { client } from "./integrations/supabase/client";\nexport const url = "";\nexport const both = () => client;\n',
+  });
+  expect(await violated(["src/config.ts", "src/integrations/supabase/client.ts"])).toContain(
+    "src/config.ts no-circular",
+  );
+});

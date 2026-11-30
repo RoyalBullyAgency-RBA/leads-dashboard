@@ -103,7 +103,7 @@ export function AppShell({
             <p className="truncate text-sm font-medium">{name}</p>
             <p className="truncate text-xs text-zinc-500">{session.user.email}</p>
           </div>
-          <SignOutButton onClick={signOut} />
+          <SignOutButton onClick={() => void signOut()} />
         </div>
       </nav>
 
@@ -114,7 +114,7 @@ export function AppShell({
             <div className="min-w-0 flex-1">
               <ClientSwitcher clientId={view.kind === "client" ? view.clientId : null} />
             </div>
-            <SignOutButton onClick={signOut} className="md:hidden" />
+            <SignOutButton onClick={() => void signOut()} className="md:hidden" />
           </div>
           <div className="mt-4 min-w-0">
             <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
@@ -135,8 +135,8 @@ function ViewLinks({ view }: { view: ShellView }) {
   const counts = useAgencyCounts();
   const failing = useFailingCount();
   const { data: companies } = useCallSlingCompanies();
-  const { source } = useSearch({ strict: false }) as { source?: unknown };
-  const keep = typeof source === "string" && source ? { source } : {};
+  const { source } = useSearch({ strict: false });
+  const keep = typeof source === "string" && source !== "" ? { source } : {};
   if (view.kind === "client") {
     const { clientId, page } = view;
     const params = { clientId };
@@ -238,9 +238,9 @@ function SideLabel({
           className={cn(
             "rounded-full px-2 py-0.5 text-xs tabular-nums",
             // Stays on the open page, so it isn't mistaken for dealt with.
-            count.failing
+            count.failing === true
               ? "bg-red-600 font-semibold text-white"
-              : count.alert
+              : count.alert === true
                 ? "bg-amber-100 font-semibold text-amber-900"
                 : active
                   ? "bg-white/15"
@@ -248,7 +248,7 @@ function SideLabel({
           )}
         >
           {count.count}
-          {count.failing && <span className="sr-only"> failing</span>}
+          {count.failing === true && <span className="sr-only"> failing</span>}
         </span>
       )}
     </>

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { listClientDomains, type DomainRow } from "@/lib/contacts";
 
 type Store = {
-  rows: { id: string; client_id: string; name: string }[];
+  rows: DomainRow[];
   afterRequest: (request: number) => void;
 };
 
@@ -36,7 +36,18 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 let requests = 0;
 
-const stored = (id: string, clientId: string, name: string) => ({ id, client_id: clientId, name });
+const stored = (id: string, clientId: string, name: string): DomainRow => ({
+  id,
+  client_id: clientId,
+  name,
+  role: "facade_domain",
+  owner: null,
+  owner_company: null,
+  dns_control: null,
+  dns_company: null,
+  mail_host: null,
+  mail_company: null,
+});
 const names = (rows: DomainRow[]) => rows.map((row) => row.name);
 
 describe("every Client's domains", () => {

@@ -163,7 +163,7 @@ describe("check-migrations", () => {
     const dir = temp();
     cpSync(path.join(ROOT, "supabase/migrations"), dir, { recursive: true });
     if (probe !== undefined) writeFileSync(path.join(dir, "99999999999999_probe.sql"), probe);
-    return run("check-migrations.mjs", [dir], ROOT);
+    return run("check-migrations.ts", [dir], ROOT);
   }
 
   it("passes the repo's migrations", async () => {
@@ -273,6 +273,22 @@ describe("check-migrations", () => {
       grant select on public.client_names to authenticated;`);
 
     expect(output).toMatch(/an account not on the staff list reads \d+ of public\.client_names'/);
+    expect(code).toBe(1);
+  }, 60_000);
+
+  // A row's schema that names fewer columns than the query returns would hide the new one.
+  it("fails when a function returns a column the check doesn't read", async () => {
+    const { code, output } = await check(`
+      drop function public.add_staff(text, text);
+      create function public.add_staff(person_email text, added_by text)
+      returns table (staff_user uuid, added boolean, confirmed boolean, note text)
+      language sql volatile security definer set search_path = '' as $$
+        select u.id, true, u.email_confirmed_at is not null, 'extra' from auth.users u
+          where lower(u.email) = lower(btrim(person_email)) $$;`);
+
+    expect(output).toContain(
+      "returned columns (added, confirmed, note, staff_user), its schema read (added, confirmed, staff_user)",
+    );
     expect(code).toBe(1);
   }, 60_000);
 

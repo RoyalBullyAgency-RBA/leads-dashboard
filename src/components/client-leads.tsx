@@ -73,7 +73,7 @@ export function ClientLeadsView({
           <Panel title="Calls per week" note="Last 26 weeks">
             <WeekBars weeks={view.weeks} />
           </Panel>
-          <Panel title="People by Source" note={`Last ${PERIOD_DAYS} days`}>
+          <Panel title="People by Source" note={`Last ${String(PERIOD_DAYS)} days`}>
             <SourcePicker view={view} source={source} onSource={onSource} />
           </Panel>
         </div>
@@ -101,7 +101,7 @@ function HeadlineBand({
   onTab: (tab: LeadsTab) => void;
 }) {
   const { headline } = view;
-  const pct = (n: number) => (headline.people ? Math.round((n / headline.people) * 100) : 0);
+  const pct = (n: number) => (headline.people !== 0 ? Math.round((n / headline.people) * 100) : 0);
   const counts: Record<LeadState, number> = {
     "never-reached": headline.neverReached,
     "needs-follow-up": headline.needsFollowUp,
@@ -111,35 +111,43 @@ function HeadlineBand({
   return (
     <section aria-label="Last 30 days" className="bg-zinc-900 px-4 pb-7 pt-6 text-white md:px-8">
       <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
-        Last {PERIOD_DAYS} days{source ? ` · ${source}` : ""} · who reached out, and whose move is
-        it?
+        Last {PERIOD_DAYS} days{source !== undefined && source !== "" ? ` · ${source}` : ""} · who
+        reached out, and whose move is it?
       </p>
       <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <Tile
           label="People"
           value={headline.people}
           note="called or texted, or were called"
-          onClick={() => onTab("all")}
+          onClick={() => {
+            onTab("all");
+          }}
         />
         <Tile label="New" value={headline.new} note="first time in touch" />
         <Tile
           label="Never reached"
           value={headline.neverReached}
-          note={`${pct(headline.neverReached)}% · no two-way contact`}
+          note={`${String(pct(headline.neverReached))}% · no two-way contact`}
           alert={headline.neverReached > 0}
-          onClick={() => onTab("never-reached")}
+          onClick={() => {
+            onTab("never-reached");
+          }}
         />
         <Tile
           label="Needs follow-up"
           value={headline.needsFollowUp}
           note="reached, and spoke last"
-          onClick={() => onTab("needs-follow-up")}
+          onClick={() => {
+            onTab("needs-follow-up");
+          }}
         />
         <Tile
           label="Reached"
           value={headline.reached}
           note="the Client spoke last"
-          onClick={() => onTab("reached")}
+          onClick={() => {
+            onTab("reached");
+          }}
         />
       </div>
       <div className="mt-5 flex h-3 gap-0.5 overflow-hidden rounded-full bg-zinc-800">
@@ -148,9 +156,9 @@ function HeadlineBand({
           .map((s) => (
             <span
               key={s}
-              title={`${STATE_LABEL[s]}: ${counts[s]}`}
+              title={`${STATE_LABEL[s]}: ${String(counts[s])}`}
               className={STATE_BAR[s]}
-              style={{ width: `${pct(counts[s])}%` }}
+              style={{ width: `${String(pct(counts[s]))}%` }}
             />
           ))}
       </div>
@@ -186,16 +194,18 @@ function Tile({
 }) {
   const className = cn(
     "rounded-xl p-4 text-left",
-    alert ? "bg-rose-600" : "bg-zinc-800 ring-1 ring-inset ring-zinc-700",
-    onClick && (alert ? "hover:bg-rose-500" : "hover:bg-zinc-700"),
+    alert === true ? "bg-rose-600" : "bg-zinc-800 ring-1 ring-inset ring-zinc-700",
+    onClick && (alert === true ? "hover:bg-rose-500" : "hover:bg-zinc-700"),
   );
   const inner = (
     <>
-      <span className={cn("block text-sm", alert ? "text-rose-100" : "text-zinc-400")}>
+      <span className={cn("block text-sm", alert === true ? "text-rose-100" : "text-zinc-400")}>
         {label}
       </span>
       <span className="mt-1 block text-3xl font-semibold tabular-nums">{value}</span>
-      <span className={cn("mt-1 block text-xs", alert ? "text-rose-100" : "text-zinc-400")}>
+      <span
+        className={cn("mt-1 block text-xs", alert === true ? "text-rose-100" : "text-zinc-400")}
+      >
         {note}
       </span>
     </>
@@ -204,7 +214,7 @@ function Tile({
     <button
       type="button"
       onClick={onClick}
-      aria-label={`${label}: ${value}, show them`}
+      aria-label={`${label}: ${String(value)}, show them`}
       className={className}
     >
       {inner}
@@ -232,7 +242,7 @@ export function Panel({
     >
       <header className="flex items-baseline justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-5 py-3">
         <h2 className="font-semibold tracking-tight">{title}</h2>
-        {note && <span className="text-xs text-zinc-500">{note}</span>}
+        {note !== undefined && note !== "" && <span className="text-xs text-zinc-500">{note}</span>}
       </header>
       <div className="p-5">{children}</div>
     </section>
@@ -243,33 +253,44 @@ function WeekBars({ weeks }: { weeks: ClientLeads["weeks"] }) {
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...weeks.map((w) => w.calls));
   const shown = hover ?? weeks.length - 1;
+  const [first] = weeks;
+  const week = weeks[shown];
+  if (!first || !week) return null;
   return (
     <div>
       <p className="h-5 text-sm">
-        <span className="font-semibold tabular-nums">{weeks[shown]!.calls}</span>{" "}
-        <span className="text-zinc-500">calls, week of {weeks[shown]!.label}</span>
+        <span className="font-semibold tabular-nums">{week.calls}</span>{" "}
+        <span className="text-zinc-500">calls, week of {week.label}</span>
       </p>
       <div className="mt-3 flex h-40 items-end gap-0.5 border-b border-zinc-300">
         {weeks.map((w, i) => (
           <button
             key={w.label}
             type="button"
-            aria-label={`Week of ${w.label}: ${w.calls} calls`}
-            onMouseEnter={() => setHover(i)}
-            onMouseLeave={() => setHover(null)}
-            onFocus={() => setHover(i)}
-            onBlur={() => setHover(null)}
+            aria-label={`Week of ${w.label}: ${String(w.calls)} calls`}
+            onMouseEnter={() => {
+              setHover(i);
+            }}
+            onMouseLeave={() => {
+              setHover(null);
+            }}
+            onFocus={() => {
+              setHover(i);
+            }}
+            onBlur={() => {
+              setHover(null);
+            }}
             className="flex h-full flex-1 items-end"
           >
             <span
               className={cn("w-full rounded-t", i === shown ? "bg-sky-700" : "bg-sky-500")}
-              style={{ height: `${Math.max(2, (w.calls / max) * 100)}%` }}
+              style={{ height: `${String(Math.max(2, (w.calls / max) * 100))}%` }}
             />
           </button>
         ))}
       </div>
       <div className="mt-1 flex justify-between text-xs text-zinc-500">
-        <span>{weeks[0]!.label}</span>
+        <span>{first.label}</span>
         <span>This week</span>
       </div>
     </div>
@@ -311,7 +332,9 @@ export function SourcePicker({
       <button
         type="button"
         aria-pressed={source === name}
-        onClick={() => onSource(name)}
+        onClick={() => {
+          onSource(name);
+        }}
         className={cn(
           "w-full rounded-lg px-3 py-2 text-left text-sm",
           source === name ? "bg-zinc-900 text-white" : "hover:bg-zinc-100",
@@ -327,10 +350,10 @@ export function SourcePicker({
           <span
             className={cn(
               "block text-xs",
-              source === name ? "text-zinc-300" : never ? "text-rose-700" : "text-zinc-500",
+              source === name ? "text-zinc-300" : never !== 0 ? "text-rose-700" : "text-zinc-500",
             )}
           >
-            {never ? `${never} never reached` : "everyone reached"}
+            {never !== 0 ? `${String(never)} never reached` : "everyone reached"}
           </span>
         )}
       </button>
@@ -379,7 +402,9 @@ function LeadList({
               type="button"
               role="tab"
               aria-selected={tab === key}
-              onClick={() => onTab(key)}
+              onClick={() => {
+                onTab(key);
+              }}
               className={cn(
                 "rounded-md px-3 py-1.5 text-sm font-medium",
                 tab === key ? "bg-white shadow" : "text-zinc-600 hover:text-zinc-900",
@@ -397,14 +422,16 @@ function LeadList({
             key={lead.key}
             lead={lead}
             open={lead.key === openKey}
-            onOpen={() => onOpen(lead)}
+            onOpen={() => {
+              onOpen(lead);
+            }}
           />
         ))}
       </ul>
       {leads.length === 0 && (
         <p className="p-8 text-center text-sm text-zinc-500">
           {view.counts.all === 0
-            ? `Nobody called or texted in the last ${PERIOD_DAYS} days.`
+            ? `Nobody called or texted in the last ${String(PERIOD_DAYS)} days.`
             : "Nobody here."}
         </p>
       )}
@@ -412,7 +439,7 @@ function LeadList({
   );
 }
 
-export function StateChip({ state }: { state: LeadState }) {
+function StateChip({ state }: { state: LeadState }) {
   return (
     <span
       className={cn(
@@ -599,7 +626,7 @@ export function KindPill({ message }: { message: Message }) {
     >
       <Icon className="size-3.5" aria-hidden />
       {label}
-      {word && word.toLowerCase() !== kind && (
+      {word !== "" && word.toLowerCase() !== kind && (
         <span className="font-normal opacity-70">({word})</span>
       )}
     </span>

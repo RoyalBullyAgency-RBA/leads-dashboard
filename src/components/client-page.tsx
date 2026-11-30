@@ -49,13 +49,13 @@ export function ClientPage({
   const now = useNow();
   const worked = useMemo(() => {
     if (!routing) return null;
-    const work = (source?: string) =>
+    const work = (only?: string) =>
       clientLeads({
         messages,
         sourceOf: routing.sourceOf,
         isOurs: routing.isOurs,
         now,
-        source,
+        source: only,
       });
     const everyone = work();
     const known =
@@ -69,7 +69,7 @@ export function ClientPage({
   if (clients.error) body = <LoadError message={errorMessage(clients.error)} />;
   else if (!clients.data) body = <p className="text-sm text-zinc-500">Loading…</p>;
   else if (!client) body = <NotAClient />;
-  else if (!routing && error) body = <LoadError message={error} />;
+  else if (!routing && error !== null && error !== "") body = <LoadError message={error} />;
   else if (!routing || !worked) body = <p className="text-sm text-zinc-500">Loading…</p>;
   else if (messages.length === 0)
     body = (
@@ -87,7 +87,7 @@ export function ClientPage({
   else
     body = (
       <>
-        {error && (
+        {error !== null && error !== "" && (
           <div className="mb-4">
             <LoadError message={error} stale />
           </div>
@@ -104,8 +104,10 @@ export function ClientPage({
       title={client?.name ?? "Client"}
       subtitle={
         <>
-          {`${subtitle}${names ? ` · CallSling: ${names}` : ""}`}
-          {client?.flag && <ClientFlag flag={client.flag} />}
+          {`${subtitle}${names !== "" ? ` · CallSling: ${names}` : ""}`}
+          {client !== undefined && client.flag !== null && client.flag !== "" && (
+            <ClientFlag flag={client.flag} />
+          )}
         </>
       }
     >
@@ -117,8 +119,12 @@ export function ClientPage({
 function useNow(): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 60_000);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      setNow(new Date());
+    }, 60_000);
+    return () => {
+      clearInterval(timer);
+    };
   }, []);
   return now;
 }
@@ -203,7 +209,13 @@ function Channels({ linked, routing }: { linked: CallSlingCompany[]; routing: Ro
                         className="flex flex-wrap justify-between gap-x-3"
                       >
                         <span className="tabular-nums">{number.phoneNumber}</span>
-                        <span className={number.source ? "text-zinc-700" : "text-zinc-400"}>
+                        <span
+                          className={
+                            number.source !== null && number.source !== ""
+                              ? "text-zinc-700"
+                              : "text-zinc-400"
+                          }
+                        >
                           {number.source ?? "No Source yet"}
                         </span>
                       </li>

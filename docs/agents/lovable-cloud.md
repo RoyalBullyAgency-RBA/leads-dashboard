@@ -36,7 +36,7 @@ Supabase connector can't reach it. `.env` holds only public values and must stay
 - A new table needs its own "Staff only" policy (copy `*_staff_only.sql`). A function that runs as
   its owner and that the browser may call checks `is_staff()` itself.
 - A table the browser mustn't write or read goes in `READ_ONLY` or `HIDDEN` in
-  `scripts/check-migrations.mjs`.
+  `scripts/check-migrations.ts`.
 
 ## Checking a timer
 

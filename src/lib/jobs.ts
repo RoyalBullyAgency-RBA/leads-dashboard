@@ -1,14 +1,16 @@
 // Relative imports only: scripts/build-oak-point-jobs.mjs runs this under Node.
 import { phoneMatchDigits } from "./phone-match.ts";
 
-export const HOUSECALL_PRO = "Housecall Pro";
+const HOUSECALL_PRO = "Housecall Pro";
+
+export const JOB_SOURCES = ["API", "file"] as const;
 
 export type StoredJob = {
   id: string;
   client_id: string;
   jobs_crm: string;
   crm_job_id: string;
-  source: "API" | "file";
+  source: (typeof JOB_SOURCES)[number];
   source_name: string;
   read_at: string;
   stored_at: string;
@@ -18,7 +20,7 @@ export type StoredJob = {
 
 export type JobToStore = Omit<StoredJob, "id" | "stored_at">;
 
-export type JobPhone = {
+type JobPhone = {
   kind: "mobile" | "home" | "work";
   given: string;
   tenDigits: string | null;
@@ -48,8 +50,8 @@ export type ClientJob = { job: Job; reads: Job[] };
 const CENTRAL_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" });
 const DOLLARS = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
-export function formatDollars(cents: number | null): string {
-  return cents === null ? "" : DOLLARS.format(cents / 100);
+export function formatDollars(amountCents: number | null): string {
+  return amountCents === null ? "" : DOLLARS.format(amountCents / 100);
 }
 
 export function readJob(stored: StoredJob): Job {
@@ -75,25 +77,32 @@ export function readJob(stored: StoredJob): Job {
 }
 
 export function readJobs(stored: StoredJob[]): ClientJob[] {
-  const byJob = new Map<string, StoredJob[]>();
+  const byJob = new Map<string, [StoredJob, ...StoredJob[]]>();
   for (const row of stored) {
     const key = JSON.stringify([row.client_id, row.jobs_crm, row.crm_job_id]);
-    byJob.set(key, [...(byJob.get(key) ?? []), row]);
+    const versions = byJob.get(key);
+    if (versions === undefined) byJob.set(key, [row]);
+    else versions.push(row);
   }
   // A Date would cut the database's microseconds.
-  const newestFirst = (a: StoredJob, b: StoredJob) =>
-    compare(exactInstant(b.read_at), exactInstant(a.read_at)) ||
-    compare(exactInstant(b.stored_at), exactInstant(a.stored_at));
+  const newestFirst = (a: StoredJob, b: StoredJob) => {
+    const byRead = compare(exactInstant(b.read_at), exactInstant(a.read_at));
+    return byRead !== 0 ? byRead : compare(exactInstant(b.stored_at), exactInstant(a.stored_at));
+  };
   return [...byJob.values()]
     .map((versions) => {
-      const reads = versions.sort(newestFirst).map(readJob);
-      return { job: reads[0]!, reads };
+      const [newest, ...older] = versions.sort(newestFirst);
+      const job = readJob(newest);
+      return { job, reads: [job, ...older.map(readJob)] };
     })
-    .sort(
-      (a, b) =>
-        (b.job.createdAt?.getTime() ?? -Infinity) - (a.job.createdAt?.getTime() ?? -Infinity) ||
-        a.job.crmJobId.localeCompare(b.job.crmJobId),
-    );
+    .sort((a, b) => {
+      // Two Jobs with no creation time give NaN, and fall to their IDs.
+      const byCreated =
+        (b.job.createdAt?.getTime() ?? -Infinity) - (a.job.createdAt?.getTime() ?? -Infinity);
+      return byCreated !== 0 && !Number.isNaN(byCreated)
+        ? byCreated
+        : a.job.crmJobId.localeCompare(b.job.crmJobId);
+    });
 }
 
 const compare = (a: bigint, b: bigint) => (a > b ? 1 : a < b ? -1 : 0);
@@ -133,12 +142,12 @@ function housecallPro(payload: unknown): Partial<Job> {
   const phones: JobPhone[] = [];
   for (const kind of ["mobile", "home", "work"] as const) {
     const given = text(customer[`${kind}_number`]);
-    if (given) phones.push({ kind, given, tenDigits: phoneMatchDigits(given) });
+    if (given !== null) phones.push({ kind, given, tenDigits: phoneMatchDigits(given) });
   }
   const name = [text(customer["first_name"]), text(customer["last_name"])].filter(Boolean);
   return {
     crmCustomerId: text(customer["id"]),
-    customerName: name.length ? name.join(" ") : text(customer["company"]),
+    customerName: name.length > 0 ? name.join(" ") : text(customer["company"]),
     phones,
     email: text(customer["email"]),
     address: addressLine(record(job["address"])),
@@ -157,20 +166,19 @@ function addressLine(address: Record<string, unknown>): string | null {
     text(address["street"]),
     text(address["street_line_2"]),
     text(address["city"]),
-    stateZip || null,
+    stateZip === "" ? null : stateZip,
   ].filter(Boolean);
-  return parts.length ? parts.join(", ") : null;
+  return parts.length > 0 ? parts.join(", ") : null;
 }
 
 function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value));
 }
 
 function text(value: unknown): string | null {
   if (typeof value === "number") return String(value);
-  return typeof value === "string" && value.trim() ? value.trim() : null;
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
 }
 
 function date(value: unknown): Date | null {
@@ -195,7 +203,8 @@ export function jobsOfReportsCopy(
     const job = record(row.job_data);
     const id = text(job["id"]) ?? text(row.job_id);
     const readAt = date(row.synced_at);
-    if (!id || !readAt) throw new Error(`Row ${i + 1} of the copy has no job ID or no time read`);
+    if (id === null || readAt === null)
+      throw new Error(`Row ${String(i + 1)} of the copy has no job ID or no time read`);
     return {
       client_id: clientId,
       jobs_crm: HOUSECALL_PRO,
@@ -211,7 +220,7 @@ export function jobsOfReportsCopy(
 }
 
 export function monthTotals(jobs: Job[], month: string) {
-  const inMonth = jobs.filter((job) => job.createdDay?.startsWith(`${month}-`));
+  const inMonth = jobs.filter((job) => job.createdDay?.startsWith(`${month}-`) === true);
   const sum = (of: (job: Job) => number | null) =>
     inMonth.reduce((total, job) => total + (of(job) ?? 0), 0);
   return {

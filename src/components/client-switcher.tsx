@@ -22,8 +22,9 @@ export function ClientSwitcher({ clientId }: { clientId: string | null }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const current = clientId ? clients?.find((c) => c.id === clientId) : null;
-  const label = clientId ? (current?.name ?? "Client") : "Agency";
+  const inClient = clientId !== null && clientId !== "";
+  const current = inClient ? clients?.find((c) => c.id === clientId) : null;
+  const label = inClient ? (current?.name ?? "Client") : "Agency";
   const listed = switcherClients(clients ?? [], companies ?? []);
   const kept = (c: Client) => switcherMatches(c.name, query);
   const active = listed.active.filter(kept);
@@ -38,7 +39,7 @@ export function ClientSwitcher({ clientId }: { clientId: string | null }) {
   };
   const go = (id: string | null) => {
     show(false);
-    void (id
+    void (id !== null && id !== ""
       ? navigate({ to: "/clients/$clientId", params: { clientId: id } })
       : navigate({ to: "/clients" }));
   };
@@ -47,7 +48,9 @@ export function ClientSwitcher({ clientId }: { clientId: string | null }) {
       key={client.id}
       // The id keeps two Clients of one name apart for cmdk's selection.
       value={`${client.name} ${client.id}`}
-      onSelect={() => go(client.id)}
+      onSelect={() => {
+        go(client.id);
+      }}
       className={cn("gap-2.5 py-1.5", client.id === clientId && "font-medium")}
     >
       <Badge name={client.name} />
@@ -62,11 +65,11 @@ export function ClientSwitcher({ clientId }: { clientId: string | null }) {
         aria-label={`Switch Client (now ${label})`}
         className="flex min-w-0 max-w-full items-center gap-2.5 rounded-lg border border-zinc-200 bg-white py-1.5 pl-1.5 pr-3 text-left hover:bg-zinc-50 data-[state=open]:bg-zinc-50"
       >
-        <Badge agency={!clientId} name={label} />
+        <Badge agency={!inClient} name={label} />
         <span className="min-w-0 leading-tight">
           <span className="block truncate text-sm font-semibold">{label}</span>
           <span className="block text-xs text-zinc-500">
-            {clientId ? "Client" : "Setup and connections"}
+            {inClient ? "Client" : "Setup and connections"}
           </span>
         </span>
         <ChevronsUpDown className="ml-1 size-4 shrink-0 text-zinc-400" />
@@ -84,15 +87,17 @@ export function ClientSwitcher({ clientId }: { clientId: string | null }) {
               <CommandGroup>
                 <CommandItem
                   value="Agency"
-                  onSelect={() => go(null)}
-                  className={cn("gap-2.5 py-1.5", !clientId && "font-medium")}
+                  onSelect={() => {
+                    go(null);
+                  }}
+                  className={cn("gap-2.5 py-1.5", !inClient && "font-medium")}
                 >
                   <Badge agency name="Agency" />
                   <span className="min-w-0 flex-1 leading-tight">
                     <span className="block font-semibold">Agency</span>
                     <span className="block text-xs text-zinc-500">Clients and connections</span>
                   </span>
-                  {!clientId && <Check className="size-4 shrink-0" aria-label="Open now" />}
+                  {!inClient && <Check className="size-4 shrink-0" aria-label="Open now" />}
                 </CommandItem>
               </CommandGroup>
             )}
@@ -116,10 +121,10 @@ function Badge({ agency, name }: { agency?: boolean; name: string }) {
       aria-hidden
       className={cn(
         "flex size-8 shrink-0 items-center justify-center rounded-md text-xs font-semibold",
-        agency ? "bg-zinc-900 text-white" : "bg-zinc-200 text-zinc-700",
+        agency === true ? "bg-zinc-900 text-white" : "bg-zinc-200 text-zinc-700",
       )}
     >
-      {agency ? <Building2 className="size-4" /> : initials(name)}
+      {agency === true ? <Building2 className="size-4" /> : initials(name)}
     </span>
   );
 }

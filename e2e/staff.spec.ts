@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { defined } from "../src/test/defined";
 import { SIGNED_IN_USER_ID, signedInWith, type FakeStaff } from "./fake-backend";
 import { screenshots } from "./helpers";
 
@@ -125,4 +126,21 @@ test("an account not on the staff list sees no page, only that it isn't staff", 
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+});
+
+test("a staff member added by nobody recorded, or by an empty name, says only when", async ({
+  page,
+}) => {
+  const [me, jamie] = staffList();
+  await signedInWith(page, [], {
+    staff: [defined(me), { ...defined(jamie), added_by: "" }],
+  });
+  await page.goto("/staff");
+
+  await expect(page.getByRole("group", { name: "stefan@example.com" }).locator("p")).toHaveText(
+    "Added Nov 20, 2026",
+  );
+  await expect(page.getByRole("group", { name: "jamie@example.com" }).locator("p")).toHaveText(
+    "Added Nov 20, 2026",
+  );
 });

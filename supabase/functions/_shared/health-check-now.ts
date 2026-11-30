@@ -1,18 +1,26 @@
 import { parse, type CallSlingAnswer } from "./callsling-api.ts";
 import {
+  CHAIN,
   LABELS,
   RATE_LIMIT_CODES,
   chainResults,
   codeIn,
   relayProbeResults,
   signatureKeyResult,
-  type ChainLink,
   type HealthResult,
 } from "./callsling-health.ts";
 import { API_KEY_SECRET } from "./callsling-keys.ts";
 import { runRecordings, type RecordingDeps } from "./callsling-recordings.ts";
-import { RATE_LIMIT_PAUSE_MS, REQUEST_GAP_MS, type SyncDeps, type SyncState } from "./callsling-sync.ts";
+import {
+  RATE_LIMIT_PAUSE_MS,
+  REQUEST_GAP_MS,
+  type SyncDeps,
+  type SyncState,
+} from "./callsling-sync.ts";
 import { isRefusal, staffCaller, type WhoIs } from "./staff.ts";
+
+/** The part of the sync's state a check reads and saves: it never runs a sync cycle. */
+export type SyncTimes = Pick<SyncState, "lastRequestAt" | "pausedUntil">;
 
 export type CheckNowDeps = {
   whoIs: WhoIs;
@@ -24,9 +32,9 @@ export type CheckNowDeps = {
         secrets: string[];
       };
   signatureKeySet: () => boolean;
-  readSync: () => Promise<SyncState>;
-  claimSync: () => Promise<SyncState | null>;
-  releaseSync: (state: Pick<SyncState, "lastRequestAt" | "pausedUntil">) => Promise<void>;
+  readSync: () => Promise<SyncTimes>;
+  claimSync: () => Promise<SyncTimes | null>;
+  releaseSync: (state: SyncTimes) => Promise<void>;
   recordings: Omit<RecordingDeps, "now" | "sleep">;
   recordRecordingsHealth: () => Promise<void>;
   checkDatabase: () => Promise<void>;
@@ -35,7 +43,10 @@ export type CheckNowDeps = {
   sleep: (ms: number) => Promise<void>;
 };
 
-export async function handleCheckNowRequest(request: Request, deps: CheckNowDeps): Promise<Response> {
+export async function handleCheckNowRequest(
+  request: Request,
+  deps: CheckNowDeps,
+): Promise<Response> {
   if (request.method === "OPTIONS") return new Response(null, { headers: cors });
   try {
     const caller = await staffCaller(request, deps.whoIs);
@@ -77,25 +88,35 @@ async function askCallSling(
       results: [
         ...(await probed()),
         ...chainResults(
-          { kind: "no-api-key", reason: `No API key set in Lovable yet (secret ${API_KEY_SECRET})` },
+          {
+            kind: "no-api-key",
+            reason: `No API key set in Lovable yet (secret ${API_KEY_SECRET})`,
+          },
           secrets,
         ),
       ],
       said: "Sent CallSling nothing:",
     };
   }
-  const pausedOnly = async (pausedUntil: string) => {
-    const paused = `Paused by CallSling until ${pausedUntil}.`;
+  const pausedOnly = async (until: string) => {
+    const notice = `Paused by CallSling until ${until}.`;
     return {
       results: [
         ...(await probed()),
-        { system: "callsling", key: "rate-limit", status: "warn", message: paused, retry_at: pausedUntil } as const,
+        {
+          system: "callsling",
+          key: "rate-limit",
+          status: "warn",
+          message: notice,
+          retry_at: until,
+        } as const,
       ],
-      said: `${paused} Checked only our server and the relay secret:`,
+      said: `${notice} Checked only our server and the relay secret:`,
     };
   };
-  const { pausedUntil } = await deps.readSync();
-  if (pausing(pausedUntil, deps.now())) return pausedOnly(pausedUntil);
+  const read = await deps.readSync();
+  const readPause = pauseLeft(read.pausedUntil, deps.now());
+  if (readPause !== null) return pausedOnly(readPause);
   const state = await deps.claimSync();
   if (!state) {
     return {
@@ -104,14 +125,18 @@ async function askCallSling(
     };
   }
   // A pause a sync run or another check saved since the read above is kept, and kept to.
-  if (pausing(state.pausedUntil, deps.now())) {
-    await deps.releaseSync({ lastRequestAt: state.lastRequestAt, pausedUntil: state.pausedUntil });
-    return pausedOnly(state.pausedUntil);
+  const claimedPause = pauseLeft(state.pausedUntil, deps.now());
+  if (claimedPause !== null) {
+    await deps.releaseSync({ lastRequestAt: state.lastRequestAt, pausedUntil: claimedPause });
+    return pausedOnly(claimedPause);
   }
   let answer: CallSlingAnswer;
   let paused: string | null = null;
   try {
-    const due = state.lastRequestAt ? Date.parse(state.lastRequestAt) + REQUEST_GAP_MS : 0;
+    const due =
+      state.lastRequestAt !== null && state.lastRequestAt !== ""
+        ? Date.parse(state.lastRequestAt) + REQUEST_GAP_MS
+        : 0;
     if (due > deps.now()) await deps.sleep(due - deps.now());
     state.lastRequestAt = new Date(deps.now()).toISOString();
     answer = await call("all-calls", { page: 1, per_page: 1, date_range: "today" });
@@ -124,20 +149,24 @@ async function askCallSling(
   }
   return {
     results: chainResults({ kind: "answer", answer, retryAt: paused }, secrets),
-    said: paused ? `Asked CallSling once, and it paused us until ${paused}:` : "Asked CallSling once:",
+    said:
+      paused !== null
+        ? `Asked CallSling once, and it paused us until ${paused}:`
+        : "Asked CallSling once:",
   };
 }
 
-function pausing(pausedUntil: string | null, now: number): pausedUntil is string {
-  return pausedUntil !== null && Date.parse(pausedUntil) > now;
+// The pause, while it lasts.
+function pauseLeft(pausedUntil: string | null, now: number): string | null {
+  return pausedUntil !== null && Date.parse(pausedUntil) > now ? pausedUntil : null;
 }
 
 async function tryOneRecording(deps: CheckNowDeps): Promise<string> {
   let claimed = false;
   const run = await runRecordings({
     ...deps.recordings,
-    claim: async () => {
-      if (claimed) return null;
+    claim: () => {
+      if (claimed) return Promise.resolve(null);
       claimed = true;
       return deps.recordings.claim();
     },
@@ -149,18 +178,25 @@ async function tryOneRecording(deps: CheckNowDeps): Promise<string> {
 
 function summaryOf(results: HealthResult[]): string {
   const failed = results.filter((r) => r.status === "failed");
-  if (!failed.length) return results.some((r) => r.status === "warn") ? "nothing failed." : "all OK.";
+  if (failed.length === 0)
+    return results.some((r) => r.status === "warn") ? "nothing failed." : "all OK.";
   return failed.map((r) => `${labelOf(r.key)}: ${r.message}`).join(" ");
 }
 
 function labelOf(key: string): string {
-  return key in LABELS ? LABELS[key as ChainLink] : key === "signature-key" ? "Signature key" : key;
+  const link = CHAIN.find((each) => each === key);
+  return link !== undefined ? LABELS[link] : key === "signature-key" ? "Signature key" : key;
 }
 
 function reasonOf(cause: unknown): string {
   if (cause instanceof Error) return cause.message;
-  if (typeof cause === "object" && cause !== null && typeof (cause as { message?: unknown }).message === "string") {
-    return (cause as { message: string }).message;
+  if (
+    typeof cause === "object" &&
+    cause !== null &&
+    "message" in cause &&
+    typeof cause.message === "string"
+  ) {
+    return cause.message;
   }
   return String(cause);
 }
@@ -171,5 +207,8 @@ const cors = {
 };
 
 function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json" } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...cors, "content-type": "application/json" },
+  });
 }

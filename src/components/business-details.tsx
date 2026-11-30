@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type SubmitEvent, type ReactNode } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { useSetBusinessDetail, useSetClientActive } from "@/hooks/use-client-writes";
 import { errorMessage } from "@/hooks/use-routing";
@@ -78,7 +78,7 @@ function ActiveLine({ client }: { client: Client }) {
           We no longer work for this Client. Its Messages are still captured and kept.
         </p>
       )}
-      {problem && <FieldProblem message={problem} />}
+      {problem !== null && problem !== "" && <FieldProblem message={problem} />}
     </Line>
   );
 }
@@ -89,9 +89,12 @@ function DetailLine({ client, detail }: { client: Client; detail: BusinessDetail
   const [problem, setProblem] = useState<string | null>(null);
   const save = useSetBusinessDetail();
 
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (tidyDetail(value) === detail.value) return setEditing(false);
+    if (tidyDetail(value) === detail.value) {
+      setEditing(false);
+      return;
+    }
     setProblem(null);
     try {
       await save.mutateAsync({ id: client.id, key: detail.key, value });
@@ -150,7 +153,7 @@ function DetailLine({ client, detail }: { client: Client; detail: BusinessDetail
         </div>
       )}
       {editing && <p className="mt-1 text-xs text-zinc-500">Leave it blank for None yet.</p>}
-      {problem && <FieldProblem message={problem} />}
+      {problem !== null && problem !== "" && <FieldProblem message={problem} />}
     </Line>
   );
 }

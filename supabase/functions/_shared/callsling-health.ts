@@ -1,7 +1,7 @@
-import { parse, relayFailureOf, type CallSlingAnswer } from "./callsling-api.ts";
+import { objectOf, parse, relayFailureOf, type CallSlingAnswer } from "./callsling-api.ts";
 import { SIGNATURE_KEY_SECRET, redactKey } from "./callsling-keys.ts";
 
-export type HealthStatus = "ok" | "failed" | "warn" | "info" | "not-reached";
+type HealthStatus = "ok" | "failed" | "warn" | "info" | "not-reached";
 
 export type HealthResult = {
   system: "callsling";
@@ -42,9 +42,11 @@ const OK: Record<ChainLink, string> = {
 
 export function chainResults(check: ChainCheck, secrets: string[]): HealthResult[] {
   const results = resultsOf(check);
-  return results.map((result) => ({
-    ...result,
-    message: secrets.filter(Boolean).reduce((text, secret) => redactKey(text, secret), result.message),
+  return results.map((each) => ({
+    ...each,
+    message: secrets
+      .filter(Boolean)
+      .reduce((text, secret) => redactKey(text, secret), each.message),
   }));
 }
 
@@ -52,7 +54,11 @@ function resultsOf(check: ChainCheck): HealthResult[] {
   switch (check.kind) {
     case "relay-missing":
       return [
-        result("server", "not-reached", "Not reached: nothing was sent, as the relay isn't set up in Lovable."),
+        result(
+          "server",
+          "not-reached",
+          "Not reached: nothing was sent, as the relay isn't set up in Lovable.",
+        ),
         ...failAt("relay-secret", check.reason).slice(1),
       ];
     case "no-api-key":
@@ -73,15 +79,20 @@ function resultsOf(check: ChainCheck): HealthResult[] {
   }
   const parsed = parse(answer.body);
   const said = messageIn(parsed);
-  const told = `CallSling answered ${answer.status}${said ? `: ${said}` : ""}`;
+  const told = `CallSling answered ${String(answer.status)}${said !== null ? `: ${said}` : ""}`;
   const code = codeIn(parsed);
-  if (answer.status === 403 && /IP is not authori[sz]ed/i.test(said ?? answer.body)) return failAt("allowlist", told);
+  if (answer.status === 403 && /IP is not authori[sz]ed/i.test(said ?? answer.body))
+    return failAt("allowlist", told);
   if (code !== null && API_KEY_CODES.includes(code)) return failAt("api-key", told);
   if (code !== null && RATE_LIMIT_CODES.includes(code)) {
     return [
       ...CHAIN.slice(0, -1).map((link) => result(link, "ok", OK[link])),
       {
-        ...result("rate-limit", "warn", `CallSling's rate limit: ${said ?? `code ${code}.`}`),
+        ...result(
+          "rate-limit",
+          "warn",
+          `CallSling's rate limit: ${said ?? `code ${String(code)}.`}`,
+        ),
         retry_at: check.retryAt ?? null,
       },
     ];
@@ -96,9 +107,11 @@ export function relayProbeResults(answer: CallSlingAnswer, secrets: string[]): H
       : answer.kind === "refused" && answer.status !== 405
         ? failAt("relay-secret", relayFailureOf(answer))
         : failAt("allowlist", "");
-  return results.slice(0, CHAIN.indexOf("allowlist")).map((result) => ({
-    ...result,
-    message: secrets.filter(Boolean).reduce((text, secret) => redactKey(text, secret), result.message),
+  return results.slice(0, CHAIN.indexOf("allowlist")).map((each) => ({
+    ...each,
+    message: secrets
+      .filter(Boolean)
+      .reduce((text, secret) => redactKey(text, secret), each.message),
   }));
 }
 
@@ -128,21 +141,19 @@ function result(key: string, status: HealthStatus, message: string): HealthResul
 }
 
 export function codeIn(parsed: unknown): number | null {
-  if (!isObject(parsed)) return null;
-  const said = isObject(parsed["error"]) ? parsed["error"] : parsed;
+  const object = objectOf(parsed);
+  if (object === null) return null;
+  const said = objectOf(object["error"]) ?? object;
   const code = Number(said["code"]);
-  return said["code"] != null && Number.isFinite(code) ? code : null;
+  return said["code"] !== null && said["code"] !== undefined && Number.isFinite(code) ? code : null;
 }
 
 export function messageIn(parsed: unknown): string | null {
-  if (!isObject(parsed)) return null;
-  const error = parsed["error"];
-  for (const said of [parsed["message"], error, isObject(error) ? error["message"] : null]) {
-    if (typeof said === "string" && said.trim()) return said;
+  const object = objectOf(parsed);
+  if (object === null) return null;
+  const error = object["error"];
+  for (const said of [object["message"], error, objectOf(error)?.["message"]]) {
+    if (typeof said === "string" && said.trim() !== "") return said;
   }
   return null;
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

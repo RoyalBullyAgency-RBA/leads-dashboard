@@ -1,10 +1,7 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import type { JobsCrm } from "@/lib/jobs-crm";
+import type { Tables, TablesUpdate } from "@/integrations/supabase/types";
+import { type JobsCrm, jobsCrmOf } from "@/lib/jobs-crm";
 import { readAll } from "@/lib/read-all";
-
-// The generated Database types aren't kept in step with the migrations.
-const db = () => supabase as unknown as SupabaseClient;
 
 export type Client = JobsCrm & {
   id: string;
@@ -40,7 +37,8 @@ export function businessDetails(client: Client): BusinessDetail[] {
 }
 
 export function tidyDetail(value: string): string | null {
-  return tidyName(value) || null;
+  const tidy = tidyName(value);
+  return tidy === "" ? null : tidy;
 }
 
 // API calls carry a tracking number but no campaign.
@@ -62,16 +60,22 @@ export type CallSlingNumber = {
 const CLIENT_COLUMNS =
   "id, name, flag, active, trade, service_area, owner_name, created_at, jobs_crm, jobs_intake, jobs_access";
 
+function clientOf(row: Tables<"clients">): Client {
+  return { ...row, ...jobsCrmOf(row) };
+}
+
 export async function listClients(): Promise<Client[]> {
-  const { data, error } = await db().from("clients").select(CLIENT_COLUMNS);
+  const { data, error } = await supabase.from("clients").select(CLIENT_COLUMNS);
   if (error) throw error;
-  return ((data as Client[] | null) ?? []).sort((a, b) => a.name.localeCompare(b.name));
+  return data.map(clientOf).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function listCallSlingCompanies(): Promise<CallSlingCompany[]> {
-  const companies = await readAll<CallSlingCompany>(
-    "callsling_companies",
-    "company_id, company_name, campaign_id, campaign_name, client_id",
+  const companies = await readAll(
+    () =>
+      supabase
+        .from("callsling_companies")
+        .select("company_id, company_name, campaign_id, campaign_name, client_id"),
     "company_id",
   );
   return companies.sort((a, b) => a.company_name.localeCompare(b.company_name));
@@ -83,7 +87,7 @@ export function clientNameProblem(
   except?: string,
 ): string | null {
   const wanted = tidyName(name);
-  if (!wanted) return "Type the Client's name.";
+  if (wanted === "") return "Type the Client's name.";
   const clash = clients.find((c) => c.id !== except && sameName(c.name, wanted));
   return clash ? `There's already a Client named ${clash.name}.` : null;
 }
@@ -97,21 +101,35 @@ function sameName(a: string, b: string): boolean {
 }
 
 export async function addClient(name: string): Promise<Client> {
-  const { data, error } = await db()
+  const { data, error } = await supabase
     .from("clients")
     .insert({ name: tidyName(name) })
     .select(CLIENT_COLUMNS)
     .single();
   if (error) throw writeError(error, name);
-  return data as Client;
+  return clientOf(data);
 }
 
 export async function renameClient({ id, name }: { id: string; name: string }): Promise<void> {
-  const { error } = await db()
+  const { error } = await supabase
     .from("clients")
     .update({ name: tidyName(name) })
     .eq("id", id);
   if (error) throw writeError(error, name);
+}
+
+function businessDetailUpdate(
+  key: BusinessDetailKey,
+  value: string | null,
+): TablesUpdate<"clients"> {
+  switch (key) {
+    case "trade":
+      return { trade: value };
+    case "service_area":
+      return { service_area: value };
+    case "owner_name":
+      return { owner_name: value };
+  }
 }
 
 export async function setBusinessDetail(input: {
@@ -119,15 +137,18 @@ export async function setBusinessDetail(input: {
   key: BusinessDetailKey;
   value: string;
 }): Promise<void> {
-  const { error } = await db()
+  const { error } = await supabase
     .from("clients")
-    .update({ [input.key]: tidyDetail(input.value) })
+    .update(businessDetailUpdate(input.key, tidyDetail(input.value)))
     .eq("id", input.id);
   if (error) throw error;
 }
 
 export async function setClientActive(input: { id: string; active: boolean }): Promise<void> {
-  const { error } = await db().from("clients").update({ active: input.active }).eq("id", input.id);
+  const { error } = await supabase
+    .from("clients")
+    .update({ active: input.active })
+    .eq("id", input.id);
   if (error) throw error;
 }
 
@@ -138,7 +159,7 @@ function writeError(error: { code?: string; message: string }, name: string): Er
 }
 
 export async function linkCallSlingCompany(companyId: string, clientId: string | null) {
-  const { error } = await db()
+  const { error } = await supabase
     .from("callsling_companies")
     .update({ client_id: clientId })
     .eq("company_id", companyId);
@@ -146,14 +167,16 @@ export async function linkCallSlingCompany(companyId: string, clientId: string |
 }
 
 export async function addCallSlingCompany(company: CallSlingCompany) {
-  const { error } = await db().from("callsling_companies").insert(company);
+  const { error } = await supabase.from("callsling_companies").insert(company);
   if (error) throw error;
 }
 
 export function listCallSlingNumbers(): Promise<CallSlingNumber[]> {
-  return readAll<CallSlingNumber>(
-    "callsling_numbers",
-    "tracking_number_id, phone_number, company_id, source",
+  return readAll(
+    () =>
+      supabase
+        .from("callsling_numbers")
+        .select("tracking_number_id, phone_number, company_id, source"),
     "tracking_number_id",
   );
 }
@@ -168,21 +191,21 @@ export async function setSourceLabel({
   phoneNumber: string;
   source: string;
 }) {
-  const { error } = await db()
-    .from("callsling_numbers")
-    .upsert(
-      {
-        tracking_number_id: trackingNumberId,
-        phone_number: phoneNumber,
-        source: tidyName(source) || null,
-      },
-      { onConflict: "tracking_number_id" },
-    );
+  const { error } = await supabase.from("callsling_numbers").upsert(
+    {
+      tracking_number_id: trackingNumberId,
+      phone_number: phoneNumber,
+      source: tidyDetail(source),
+    },
+    { onConflict: "tracking_number_id" },
+  );
   if (error) throw error;
 }
 
 export function connectedClientIds(companies: Pick<CallSlingCompany, "client_id">[]): Set<string> {
-  return new Set(companies.flatMap((c) => (c.client_id ? [c.client_id] : [])));
+  return new Set(
+    companies.flatMap((c) => (c.client_id === null || c.client_id === "" ? [] : [c.client_id])),
+  );
 }
 
 export function switcherClients<T extends Pick<Client, "id" | "name" | "active">>(

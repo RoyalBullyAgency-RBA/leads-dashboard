@@ -16,19 +16,23 @@ export type WebhookDeps = {
 
 const MAX_BODY_BYTES = 1_000_000;
 
-export async function handleCallSlingWebhook(request: Request, deps: WebhookDeps): Promise<Response> {
+export async function handleCallSlingWebhook(
+  request: Request,
+  deps: WebhookDeps,
+): Promise<Response> {
   // Answered without storing, in case CallSling checks the address when it is saved.
-  if (request.method === "GET" || request.method === "HEAD") return text(200, "CallSling webhook receiver");
+  if (request.method === "GET" || request.method === "HEAD")
+    return text(200, "CallSling webhook receiver");
   if (request.method !== "POST") return text(405, "Only POST is accepted");
 
   const raw = new Uint8Array(await request.arrayBuffer());
   if (raw.byteLength > MAX_BODY_BYTES) return refuse(deps, 413, "Body too large");
 
   const key = await deps.signatureKey();
-  if (!key) return refuse(deps, 503, "No signature key set in Lovable yet");
+  if (key === null || key === "") return refuse(deps, 503, "No signature key set in Lovable yet");
 
   const received = request.headers.get("x-signature")?.trim().toLowerCase() ?? "";
-  if (!received) return refuse(deps, 401, "No X-Signature header");
+  if (received === "") return refuse(deps, 401, "No X-Signature header");
   if (!timingSafeEqual(received, await hmacHex(key, raw))) {
     return refuse(deps, 401, "Signature does not match the key set in Lovable");
   }
@@ -45,7 +49,7 @@ export async function handleCallSlingWebhook(request: Request, deps: WebhookDeps
   return text(200, "Webhook received successfully.");
 }
 
-export async function hmacHex(key: string, data: BufferSource): Promise<string> {
+async function hmacHex(key: string, data: BufferSource): Promise<string> {
   const cryptoKey = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(key),
@@ -61,7 +65,10 @@ export async function hmacHex(key: string, data: BufferSource): Promise<string> 
 // as base64, since the text then can't hold it exactly.
 function decodeBody(raw: Uint8Array): { body: string; bodyBase64: string | null } {
   try {
-    return { body: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw), bodyBase64: null };
+    return {
+      body: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw),
+      bodyBase64: null,
+    };
   } catch {
     let binary = "";
     for (const byte of raw) binary += String.fromCharCode(byte);
@@ -70,7 +77,7 @@ function decodeBody(raw: Uint8Array): { body: string; bodyBase64: string | null 
 }
 
 function parsePayload(body: string, contentType: string | null): unknown {
-  if (contentType?.includes("application/x-www-form-urlencoded")) {
+  if (contentType?.includes("application/x-www-form-urlencoded") === true) {
     return Object.fromEntries(new URLSearchParams(body));
   }
   try {

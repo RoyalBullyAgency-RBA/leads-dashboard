@@ -10,7 +10,7 @@ export function CallSlingNumbers() {
   const { routing, error } = useRouting();
 
   if (!routing) {
-    return error ? (
+    return error !== null && error !== "" ? (
       <LoadError message={error} />
     ) : (
       <p className="text-sm text-zinc-400">Loading…</p>
@@ -24,24 +24,24 @@ export function CallSlingNumbers() {
     );
   }
 
-  const groups = new Map<string, SeenNumber[]>();
+  // Headed by the group's first number, which names its company and campaign.
+  const groups = new Map<string, { first: SeenNumber; numbers: SeenNumber[] }>();
   for (const number of routing.numbers) {
     const key = number.companyId;
-    groups.set(key, [...(groups.get(key) ?? []), number]);
+    const group = groups.get(key);
+    if (group) group.numbers.push(number);
+    else groups.set(key, { first: number, numbers: [number] });
   }
 
   return (
     <div className="space-y-4">
-      {error && <LoadError message={error} stale />}
-      {[...groups.entries()].map(([key, numbers]) => (
+      {error !== null && error !== "" && <LoadError message={error} stale />}
+      {[...groups.entries()].map(([key, { first, numbers }]) => (
         <div key={key}>
           <h3 className="text-sm font-medium">
-            {numbers[0]!.companyName}
-            {numbers[0]!.campaignName && (
-              <span className="font-normal text-zinc-500">
-                {" "}
-                · Campaign {numbers[0]!.campaignName}
-              </span>
+            {first.companyName}
+            {(first.campaignName ?? "") !== "" && (
+              <span className="font-normal text-zinc-500"> · Campaign {first.campaignName}</span>
             )}
           </h3>
           <ul className="mt-2 divide-y divide-zinc-100 rounded-lg border border-zinc-200">
@@ -73,7 +73,9 @@ function NumberRow({ number }: { number: SeenNumber }) {
         phoneNumber: number.phoneNumber,
         source,
       }),
-    onSuccess: (_, source) => setDraft(tidyName(source)),
+    onSuccess: (_, source) => {
+      setDraft(tidyName(source));
+    },
     // Saving a label can add a number's row, which gives it a ring-to.
     onSettled: () =>
       Promise.all([
@@ -103,10 +105,12 @@ function NumberRow({ number }: { number: SeenNumber }) {
           value={draft}
           placeholder="No Source yet"
           disabled={save.isPending}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDraft(event.target.value);
+          }}
           className={cn(
             "min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-sm disabled:opacity-60 sm:w-56 sm:flex-none",
-            !draft && "placeholder:text-amber-800/70",
+            draft === "" && "placeholder:text-amber-800/70",
           )}
         />
         <button

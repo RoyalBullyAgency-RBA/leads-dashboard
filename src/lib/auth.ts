@@ -11,15 +11,20 @@ export async function currentSession(): Promise<Session | null> {
 export function useSession(initial: Session | null): Session | null {
   const [session, setSession] = useState(initial);
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
-    return () => data.subscription.unsubscribe();
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
+      setSession(next);
+    });
+    return () => {
+      data.subscription.unsubscribe();
+    };
   }, []);
   return session;
 }
 
 export function displayName(session: Session): string {
-  const meta = session.user.user_metadata as { full_name?: unknown };
-  if (typeof meta.full_name === "string" && meta.full_name.trim()) return meta.full_name.trim();
+  const metaName: unknown = session.user.user_metadata["full_name"];
+  const fullName = typeof metaName === "string" ? metaName.trim() : "";
+  if (fullName !== "") return fullName;
   const local = (session.user.email ?? "").split("@")[0] ?? "";
-  return local ? local.charAt(0).toUpperCase() + local.slice(1) : "Signed in";
+  return local !== "" ? local.charAt(0).toUpperCase() + local.slice(1) : "Signed in";
 }

@@ -1,17 +1,1 @@
-{
-  "supabase/functions/health-check-now/index.ts": {
-    "TS2739": {
-      "count": 1
-    }
-  },
-  "supabase/functions/_shared/health-check-now.ts": {
-    "require-await": {
-      "count": 1
-    }
-  },
-  "supabase/functions/callsling-webhook/index.ts": {
-    "require-await": {
-      "count": 1
-    }
-  }
-}
+{}

@@ -1,6 +1,8 @@
 // Deno only: the tests fake RecordingDeps.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import type { RecordingDeps } from "./callsling-recordings.ts";
+import { firstRowOf, numberIn, textIn, textOrNullIn } from "./rows.ts";
+import { rpc } from "./service-db.ts";
 
 const BUCKET = "callsling-recordings";
 
@@ -20,26 +22,23 @@ export function recordingsQueue(
 
   return {
     claim: async () => {
-      const { data, error } = await db.rpc("claim_callsling_recording", {
-        lease_seconds: LEASE_SECONDS,
-        now_please: nowPlease,
-      });
-      if (error) throw error;
-      const row = (
-        data as
-          | { call_id: string; recording_url: string; attempts: number; first_404_at: string | null }[]
-          | null
-      )?.[0];
+      const row = firstRowOf(
+        await rpc(db, "claim_callsling_recording", {
+          lease_seconds: LEASE_SECONDS,
+          now_please: nowPlease,
+        }),
+      );
       return row
         ? {
-            callId: row.call_id,
-            recordingUrl: row.recording_url,
-            attempts: row.attempts,
-            firstNotFoundAt: row.first_404_at,
+            callId: textIn(row, "call_id"),
+            recordingUrl: textIn(row, "recording_url"),
+            attempts: numberIn(row, "attempts"),
+            firstNotFoundAt: textOrNullIn(row, "first_404_at"),
           }
         : null;
     },
-    fetch: (url) => fetch(url, { redirect: "follow", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
+    fetch: (url) =>
+      fetch(url, { redirect: "follow", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
     keep: async (callId, audio, contentType) => {
       // The SDK prefixes "max-age=". Uncached, so every Play reaches Storage's staff check.
       const { error } = await db.storage

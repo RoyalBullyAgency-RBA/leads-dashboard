@@ -1,8 +1,6 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import { functionError } from "@/lib/callsling";
-
-const db = () => supabase as unknown as SupabaseClient;
+import { invokeFunction, textIn } from "@/lib/callsling";
+import { oneOf } from "@/lib/one-of";
 
 export type StaffMember = {
   user_id: string;
@@ -11,38 +9,55 @@ export type StaffMember = {
   added_by: string | null;
 };
 
-export async function isStaff(): Promise<boolean> {
-  const { data, error } = await db().rpc("is_staff");
+async function isStaff(): Promise<boolean> {
+  const { data, error } = await supabase.rpc("is_staff");
   if (error) throw error;
-  return data === true;
+  return data;
+}
+
+// Asked once per account, not on every page change; the database checks every request anyway.
+let known: { userId: string; staff: boolean } | null = null;
+
+export async function staffCheck(userId: string): Promise<boolean> {
+  if (known?.userId !== userId) known = { userId, staff: await isStaff() };
+  return known.staff;
+}
+
+export function forgetStaffCheck(): void {
+  known = null;
 }
 
 export async function listStaff(): Promise<StaffMember[]> {
-  const { data, error } = await db()
+  const { data, error } = await supabase
     .from("staff")
     .select("user_id, email, added_at, added_by")
     .order("email");
   if (error) throw error;
-  return (data as StaffMember[] | null) ?? [];
+  return data;
 }
 
 // The database refuses removing yourself by removing nothing, so nothing removed is an error.
 export async function removeStaff(userId: string): Promise<void> {
-  const { data, error } = await db().from("staff").delete().eq("user_id", userId).select("user_id");
+  const { data, error } = await supabase
+    .from("staff")
+    .delete()
+    .eq("user_id", userId)
+    .select("user_id");
   if (error) throw error;
-  if (!data?.length) throw new Error("Nobody was removed. You can't remove yourself.");
+  if (data.length === 0) throw new Error("Nobody was removed. You can't remove yourself.");
 }
 
-export type StaffAddOutcome = "added" | "already" | "created" | "invited" | "reinvited";
+const STAFF_ADD_OUTCOMES = ["added", "already", "created", "invited", "reinvited"] as const;
+export type StaffAddOutcome = (typeof STAFF_ADD_OUTCOMES)[number];
 
 export async function addStaff(email: string, password: string): Promise<StaffAddOutcome> {
-  const { data, error } = await db().functions.invoke<{ outcome: StaffAddOutcome }>("staff-add", {
+  const answer = await invokeFunction("staff-add", {
     method: "POST",
-    body: password ? { email, password } : { email },
+    body: password === "" ? { email } : { email, password },
   });
-  if (error) throw await functionError("staff-add", error);
-  if (!data?.outcome) throw new Error("The staff-add function answered with nothing");
-  return data.outcome;
+  const outcome = textIn(answer, "outcome");
+  if (outcome === "") throw new Error("The staff-add function answered with nothing");
+  return oneOf(STAFF_ADD_OUTCOMES, outcome);
 }
 
 export function addedMessage(email: string, outcome: StaffAddOutcome): string {

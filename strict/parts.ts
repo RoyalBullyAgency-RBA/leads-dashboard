@@ -139,7 +139,7 @@ export const parts: Part[] = [
     name: "migrations",
     run: script("check:migrations"),
     kind: "reused",
-    reads: anyOf("scripts/check-migrations.mjs", "supabase/migrations/"),
+    reads: anyOf("scripts/check-migrations.ts", "supabase/migrations/"),
     extra: nothingElse,
   },
   {

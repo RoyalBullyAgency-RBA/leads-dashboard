@@ -1,20 +1,22 @@
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { useAddDomain, useChangeDomain, useRemoveDomain } from "@/hooks/use-client-writes";
 import { errorMessage } from "@/hooks/use-routing";
 import type { Client } from "@/lib/clients";
 import {
   DOMAIN_PARTIES,
+  DOMAIN_PARTY_VALUES,
   DOMAIN_ROLES,
+  DOMAIN_ROLE_VALUES,
   EMPTY_DOMAIN,
   clientDomains,
   domainProblem,
   type DomainInput,
   type DomainParty,
-  type DomainRole,
   type DomainRow,
   type DomainView,
 } from "@/lib/contacts";
+import { oneOf } from "@/lib/one-of";
 
 const INPUT =
   "min-w-0 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm font-normal text-zinc-900 outline-none focus:border-zinc-400 disabled:opacity-60";
@@ -52,7 +54,7 @@ export function ClientDomains({
             <Domain
               key={domain.row.id}
               domain={domain}
-              problemOf={(input) => domainProblem(input, rows, clients, clientId, domain.row.id)}
+              problemOf={(input) => domainProblem(input, rows, clients, domain.row.id)}
             />
           ))}
         </ul>
@@ -62,7 +64,7 @@ export function ClientDomains({
         initial={EMPTY_DOMAIN}
         submitLabel="Add domain"
         pending={add.isPending}
-        problemOf={(input) => domainProblem(input, rows, clients, clientId)}
+        problemOf={(input) => domainProblem(input, rows, clients)}
         save={(domain) => add.mutateAsync({ clientId, domain })}
         clearOnSave
       />
@@ -105,7 +107,9 @@ function Domain({
             await change.mutateAsync({ id: row.id, domain: input });
             setEditing(false);
           }}
-          cancel={() => setEditing(false)}
+          cancel={() => {
+            setEditing(false);
+          }}
         />
       ) : (
         <>
@@ -114,7 +118,7 @@ function Domain({
             <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-700">
               {domain.role}
             </span>
-            {domain.catchAll && (
+            {domain.catchAll === "on" && (
               <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-xs text-emerald-900 ring-1 ring-emerald-100">
                 catch-all {domain.catchAll}
               </span>
@@ -123,7 +127,9 @@ function Domain({
               type="button"
               aria-label={`Change ${domain.name}`}
               disabled={remove.isPending}
-              onClick={() => setEditing(true)}
+              onClick={() => {
+                setEditing(true);
+              }}
               className="text-xs font-medium text-zinc-700 underline-offset-2 hover:underline disabled:opacity-40"
             >
               Change
@@ -141,7 +147,7 @@ function Domain({
           <p className="mt-1 text-xs text-zinc-500">
             Owner: {domain.owner} · DNS: {domain.dnsControl} · Mail: {domain.mailHost}
           </p>
-          {problem && <FieldProblem message={problem} />}
+          {problem !== null && problem !== "" && <FieldProblem message={problem} />}
         </>
       )}
     </li>
@@ -174,11 +180,11 @@ function DomainForm({
     setProblem(null);
   };
 
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const refused = problemOf(input);
     setProblem(refused);
-    if (refused) return;
+    if (refused !== null && refused !== "") return;
     try {
       await save(input);
       if (clearOnSave) setInput(EMPTY_DOMAIN);
@@ -196,7 +202,9 @@ function DomainForm({
             placeholder="flyingcow.com"
             value={input.name}
             disabled={pending}
-            onChange={(event) => set({ name: event.target.value })}
+            onChange={(event) => {
+              set({ name: event.target.value });
+            }}
             className={INPUT}
           />
         </label>
@@ -205,7 +213,9 @@ function DomainForm({
           <select
             value={input.role}
             disabled={pending}
-            onChange={(event) => set({ role: event.target.value as DomainRole })}
+            onChange={(event) => {
+              set({ role: oneOf(DOMAIN_ROLE_VALUES, event.target.value) });
+            }}
             className={INPUT}
           >
             {Object.entries(DOMAIN_ROLES).map(([role, text]) => (
@@ -222,7 +232,14 @@ function DomainForm({
               <select
                 value={input[party] ?? ""}
                 disabled={pending}
-                onChange={(event) => set({ [party]: (event.target.value || null) as DomainParty })}
+                onChange={(event) => {
+                  set({
+                    [party]:
+                      event.target.value === ""
+                        ? null
+                        : oneOf(DOMAIN_PARTY_VALUES, event.target.value),
+                  });
+                }}
                 className={INPUT}
               >
                 {PARTY_OPTIONS.map(([value, text]) => (
@@ -238,7 +255,9 @@ function DomainForm({
                 placeholder={`Company that ${what}`}
                 value={input[company] ?? ""}
                 disabled={pending}
-                onChange={(event) => set({ [company]: event.target.value })}
+                onChange={(event) => {
+                  set({ [company]: event.target.value });
+                }}
                 className={INPUT}
               />
             )}
@@ -255,7 +274,7 @@ function DomainForm({
           </button>
         )}
       </div>
-      {problem && <FieldProblem message={problem} />}
+      {problem !== null && problem !== "" && <FieldProblem message={problem} />}
     </form>
   );
 }

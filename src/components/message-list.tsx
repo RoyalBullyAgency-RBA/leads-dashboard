@@ -6,7 +6,7 @@ import {
   PhoneOutgoing,
   X,
 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactElement } from "react";
 import {
   FEED_LABEL,
   formatCentral,
@@ -53,7 +53,7 @@ export function MessageList({
   messages: Message[];
   unread?: UnreadDelivery[];
   sourceOf?: (message: Message) => string;
-  aside?: ReactNode;
+  aside?: ReactElement;
   campaigns?: boolean;
 }) {
   const rows = useMemo(() => rowsFor(messages, unread), [messages, unread]);
@@ -72,7 +72,12 @@ export function MessageList({
         />
       </div>
       {selected ? (
-        <Details row={selected} onClose={() => setSelectedId(null)} />
+        <Details
+          row={selected}
+          onClose={() => {
+            setSelectedId(null);
+          }}
+        />
       ) : (
         aside && <div className="w-full lg:w-72 lg:shrink-0">{aside}</div>
       )}
@@ -114,7 +119,9 @@ function MessageTable({
           {rows.map((row) => (
             <tr
               key={row.id}
-              onClick={() => onSelect(row.id)}
+              onClick={() => {
+                onSelect(row.id);
+              }}
               className={cn(
                 "cursor-pointer transition hover:bg-zinc-50",
                 row.id === selectedId && "bg-zinc-100 hover:bg-zinc-100",
@@ -207,9 +214,20 @@ function UnreadCells({ delivery, span }: { delivery: UnreadDelivery; span: numbe
   );
 }
 
+function placeOf(message: Message): string {
+  const names = [message.campaign?.name, message.company?.name].filter(Boolean).join(" · ");
+  return names === "" ? "No company or campaign known" : names;
+}
+
+function orDash(value: string): string {
+  return value === "" ? "—" : value;
+}
+
 function whatOf(message: Message): string {
   const channel = message.channel === "text" ? "Text" : "Call";
-  return message.direction ? `${channel} · ${message.direction}` : channel;
+  return message.direction !== null && message.direction !== ""
+    ? `${channel} · ${message.direction}`
+    : channel;
 }
 
 function ChannelIcon({ message }: { message: Message }) {
@@ -233,11 +251,7 @@ function Details({ row, onClose }: { row: Row; onClose: () => void }) {
             <h2 className="mt-1 text-lg font-semibold tabular-nums">
               {row.message.callerNumber ?? "Unknown caller"}
             </h2>
-            <p className="text-sm text-zinc-500">
-              {[row.message.campaign?.name, row.message.company?.name]
-                .filter(Boolean)
-                .join(" · ") || "No company or campaign known"}
-            </p>
+            <p className="text-sm text-zinc-500">{placeOf(row.message)}</p>
           </div>
         ) : (
           <div>
@@ -271,11 +285,11 @@ function Details({ row, onClose }: { row: Row; onClose: () => void }) {
         <>
           <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-4 text-sm">
             <Fact label="When (Central)" value={formatCentral(row.message.at)} />
-            <Fact label="Status" value={statusLabel(row.message.status) || "—"} />
-            <Fact label="Length" value={formatDuration(row.message.durationSec) || "—"} />
+            <Fact label="Status" value={orDash(statusLabel(row.message.status))} />
+            <Fact label="Length" value={orDash(formatDuration(row.message.durationSec))} />
             <Fact label="Tracking number" value={row.message.trackingNumber ?? "—"} />
           </dl>
-          {row.message.recordingUrl && (
+          {row.message.recordingUrl !== null && row.message.recordingUrl !== "" && (
             <a
               href={row.message.recordingUrl}
               target="_blank"
@@ -314,11 +328,11 @@ export function TextBody({ body, className }: { body: string | null; className?:
     <p
       className={cn(
         "whitespace-pre-wrap rounded-lg bg-white px-3 py-2 text-sm text-zinc-800 ring-1 ring-zinc-200 [overflow-wrap:anywhere]",
-        !body && "italic text-zinc-400",
+        (body === null || body === "") && "italic text-zinc-400",
         className,
       )}
     >
-      {body || "No text"}
+      {body === null || body === "" ? "No text" : body}
     </p>
   );
 }
@@ -339,12 +353,12 @@ export function VersionList({ message }: { message: Message }) {
   );
 }
 
-export function versionLabel(version: Version): string {
+function versionLabel(version: Version): string {
   const how = version.feed === "webhook" ? "received" : "read";
   return `${FEED_LABEL[version.feed]} · ${how} ${formatCentral(version.at)}`;
 }
 
-export function FieldList({ fields }: { fields: Field[] }) {
+function FieldList({ fields }: { fields: Field[] }) {
   return (
     <dl className="mt-2 divide-y divide-zinc-100 text-xs">
       {fields.map(([path, value]) => (
@@ -371,7 +385,7 @@ export function FieldList({ fields }: { fields: Field[] }) {
 export function LoadError({ message, stale }: { message: string | null; stale?: boolean }) {
   return (
     <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-100">
-      {stale ? "Couldn't refresh; showing what was loaded before. " : "Couldn't load. "}
+      {stale === true ? "Couldn't refresh; showing what was loaded before. " : "Couldn't load. "}
       {message}
     </p>
   );
