@@ -61,7 +61,8 @@ curl_setopt_array($curl, [
     CURLOPT_RETURNTRANSFER => true,
     CURLOPT_FOLLOWLOCATION => false,
     CURLOPT_CONNECTTIMEOUT => 10,
-    CURLOPT_TIMEOUT => 50,
+    // Under the app's 30 s, so a silent CallSling is reported as CallSling's, not as our server's.
+    CURLOPT_TIMEOUT => 25,
 ]);
 $body = curl_exec($curl);
 if ($body === false) {
