@@ -204,6 +204,29 @@ describe("what the relay keeps", () => {
   });
 });
 
+describe("how long the relay waits", () => {
+  // CallSling stalls for a minute at its midnight. If the app gave up first, Health would blame our
+  // server for CallSling's silence, as it did every night from October to 26 November 2026.
+  it.each(["callsling-sync", "health-check-now"])(
+    "gives up on CallSling, with time to say so, before %s gives up on the relay",
+    (fn) => {
+      const relaySeconds = Number(
+        /CURLOPT_TIMEOUT => (\d+),/.exec(
+          readFileSync(path.resolve("relay/index.php"), "utf8"),
+        )?.[1],
+      );
+      const appMs = Number(
+        /const REQUEST_TIMEOUT_MS = ([\d_]+);/
+          .exec(readFileSync(path.resolve(`supabase/functions/${fn}/index.ts`), "utf8"))?.[1]
+          ?.replaceAll("_", ""),
+      );
+      expect(relaySeconds).toBeGreaterThan(0);
+      // Its answer still has to cross the network and PHP.
+      expect(relaySeconds * 1000 + 3_000).toBeLessThanOrEqual(appMs);
+    },
+  );
+});
+
 function send(
   to: Relay,
   pathname: string,
