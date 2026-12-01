@@ -19,17 +19,14 @@ concurrency:
 
 jobs:
   # The check's parts as jobs at once, each with CHECK_FULL=1 (strict/ci-jobs.ts says which parts
-  # each runs, and strict/ci-jobs.test.ts that together they run every part). On the PC they queue
-  # for its runner.
+  # each runs, and strict/ci-jobs.test.ts that together they run every part).
   part:
     name: ${{ matrix.job }}
     strategy:
       fail-fast: false
       matrix:
         job: [strict, tests, build, browser]
-    # Stefan's PC (label `pc`) unless the CI_RUNNER variable names a GitHub runner, such as
-    # ubuntu-24.04. The PC is faster and spends none of the org's free minutes (Code/tools/ci-runner).
-    runs-on: ${{ vars.CI_RUNNER || 'pc' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     # Each job says it passed in an output of its own name, written only after its parts pass. The
     # gate needs all four: a job GitHub cancels before a runner picks it up writes none, even when
@@ -48,18 +45,10 @@ jobs:
         with:
           fetch-depth: 0
       - run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
-      # GitHub's runners install Bun and Node. The PC uses its own, and leaves its Bun alone.
-      - if: runner.environment == 'github-hosted'
-        uses: oven-sh/setup-bun@v2
-      - if: runner.environment == 'github-hosted'
-        uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
         with:
           node-version: 26
-      - if: runner.environment == 'self-hosted'
-        name: The PC's Node is 26
-        run: |
-          echo "node $(node --version), bun $(bun --version)"
-          case "$(node --version)" in v26.*) ;; *) echo "The check runs on Node 26."; exit 1 ;; esac
       - run: npm run check:job -- ${{ matrix.job }}
         env:
           CHECK_FULL: 1
@@ -73,8 +62,7 @@ jobs:
           retention-days: 7
 
   # The "main needs a green check" ruleset requires a check named `check`: green only when every
-  # job above is, and each has said it passed. A few seconds of work, so it takes no slot on the PC
-  # runner. Free on a public repo.
+  # job above is, and each has said it passed. A few seconds of work.
   check:
     needs: part
     if: always()
