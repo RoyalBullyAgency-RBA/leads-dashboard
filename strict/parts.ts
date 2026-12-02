@@ -136,13 +136,6 @@ export const parts: Part[] = [
   },
   strictToolingTests,
   {
-    name: "migrations",
-    run: script("check:migrations"),
-    kind: "reused",
-    reads: anyOf("scripts/check-migrations.ts", "supabase/migrations/"),
-    extra: nothingElse,
-  },
-  {
     name: "build",
     run: script("build"),
     kind: "reused",
@@ -154,7 +147,8 @@ export const parts: Part[] = [
     run: script("test:check"),
     kind: "reused",
     // The app's tests, and the scripts', edge functions', migrations' and relay's. One lints
-    // snippets as if they were in e2e/, with Prettier and the types of e2e's helpers.
+    // snippets as if they were in e2e/, with Prettier and the types of e2e's helpers. One runs
+    // scripts/check-migrations.ts on the repo's migrations, so no part of its own does.
     reads: (path) =>
       anyOf(
         ...["src/", "scripts/", "supabase/", "relay/", ".prettierrc", ".prettierignore"],

@@ -6,7 +6,7 @@ export type CiJob = { name: string; parts: readonly string[] };
 
 export const ciJobs: readonly CiJob[] = [
   { name: "strict", parts: ["install", "strict"] },
-  { name: "tests", parts: ["install", "strict-tooling tests", "migrations", "unit tests"] },
+  { name: "tests", parts: ["install", "strict-tooling tests", "unit tests"] },
   { name: "build", parts: ["install", "build"] },
   { name: "browser", parts: ["install", "install Chromium", "browser tests"] },
 ];

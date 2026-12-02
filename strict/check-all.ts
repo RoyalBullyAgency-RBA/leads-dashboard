@@ -1,5 +1,5 @@
-// The one check: install, strict, the strict-tooling tests, migrations, build, unit tests and
-// browser tests, in order (strict/parts.ts), stopping at the first failure. A part that has a pass
+// The one check: install, strict, the strict-tooling tests, build, unit tests and browser tests,
+// in order (strict/parts.ts), stopping at the first failure. A part that has a pass
 // for exactly the same inputs is skipped, and only the orchestrator's run records passes
 // (strict/passes.ts).
 // Usage: npm run check
