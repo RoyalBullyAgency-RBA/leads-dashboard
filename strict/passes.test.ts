@@ -249,6 +249,40 @@ test.concurrent(
 );
 
 test.concurrent(
+  "strict runs again when the default branch changes a counts file or renames a file, not for its other commits",
+  { timeout: 60_000 },
+  async () => {
+    const { repo, keys, changed } = await makePartsRepo();
+    await repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
+    await repo.git("switch", "--quiet", "-c", "work");
+    /** A commit pushed to the default branch, which this branch hasn't merged. */
+    const onMain = async (change: () => Promise<void>) => {
+      await repo.git("switch", "--quiet", "--detach", "refs/remotes/origin/main");
+      await change();
+      await repo.commit();
+      await repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
+      await repo.git("switch", "--quiet", "work");
+    };
+    const before = await keys();
+    await onMain(async () => {
+      repo.write("src/other.ts", "export const other = 1;\n");
+      await Promise.resolve();
+    });
+    expect(await changed(before)).toEqual([]);
+    await onMain(async () => {
+      repo.write("strict/tsc-counts.json", '{ "src/app.ts": { "TS2322": 1 } }\n');
+      await Promise.resolve();
+    });
+    const counted = await keys();
+    expect(await changed(before)).toEqual(["strict"]);
+    await onMain(async () => {
+      await repo.git("mv", "src/app.ts", "src/renamed.ts");
+    });
+    expect(await changed(counted)).toEqual(["strict"]);
+  },
+);
+
+test.concurrent(
   "a new commit that only edits docs/ keeps the strict part's key; moving the default branch changes it",
   { timeout: 60_000 },
   async () => {
