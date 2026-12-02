@@ -158,12 +158,18 @@ describe("check-live-schema", () => {
   });
 });
 
-describe("check-migrations", () => {
+// Each test is its own check-migrations process, which applies every migration to a new database,
+// so they run at once. Each removes its own folder, as another test's afterEach would run mid-way.
+describe.concurrent("check-migrations", () => {
   async function check(probe?: string) {
-    const dir = temp();
-    cpSync(path.join(ROOT, "supabase/migrations"), dir, { recursive: true });
-    if (probe !== undefined) writeFileSync(path.join(dir, "99999999999999_probe.sql"), probe);
-    return run("check-migrations.ts", [dir], ROOT);
+    const dir = mkdtempSync(path.join(tmpdir(), "migration-checks-"));
+    try {
+      cpSync(path.join(ROOT, "supabase/migrations"), dir, { recursive: true });
+      if (probe !== undefined) writeFileSync(path.join(dir, "99999999999999_probe.sql"), probe);
+      return await run("check-migrations.ts", [dir], ROOT);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }
 
   it("passes the repo's migrations", async () => {
