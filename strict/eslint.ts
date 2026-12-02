@@ -39,6 +39,8 @@ export async function eslint(suppressions: string, { prune = false } = {}): Prom
   const output = await run(process.execPath, [
     join(repoRoot, "node_modules/eslint/bin/eslint.js"),
     ...["--format", "json", "--no-warn-ignored"],
+    // Threads: lint outlasts every other strict check, and runs alone once they finish.
+    ...["--concurrency", "auto"],
     ...["--suppressions-location", suppressions, "--pass-on-unpruned-suppressions"],
     ...(prune ? ["--prune-suppressions"] : []),
     ".",
