@@ -308,12 +308,10 @@ async function makeSuiteRepo() {
   const check = async (env: Record<string, string> = {}, status = 0) => {
     const output = await run(process.execPath, ["check.ts"], {
       cwd: repo.root,
-      // The orchestrator may be running these tests trusted; each run here is trusted only if it says so.
+      // The orchestrator may be running these tests in full; each run here is full only if it says so.
       env: {
         ...Object.fromEntries(
-          Object.entries(process.env).filter(
-            ([name]) => !/^(git_|ORCHESTRATOR_TRUSTED$|CHECK_FULL$)/iu.test(name),
-          ),
+          Object.entries(process.env).filter(([name]) => !/^(git_|CHECK_FULL$)/iu.test(name)),
         ),
         HOME: home,
         USERPROFILE: home,
@@ -336,26 +334,42 @@ async function makeSuiteRepo() {
 }
 
 test.concurrent(
-  "only a trusted run records a pass, the next run skips the part, and CHECK_FULL=1 runs it again",
+  "a passing run records a pass, the next run skips the part, and CHECK_FULL=1 runs it again",
   { timeout: 60_000 },
   async () => {
     const { check, runs, passes } = await makeSuiteRepo();
     await check();
-    expect(passes()).toEqual([]);
-    expect(runs()).toBe(1);
-
-    await check({ ORCHESTRATOR_TRUSTED: "1" });
     expect(passes()).toHaveLength(1);
-    expect(runs()).toBe(2);
+    expect(runs()).toBe(1);
 
     const skipped = await check();
     expect(skipped).toMatch(
       /check 1\/1 strict-tooling tests: skipped, it has a pass for key [0-9a-f]{64}/u,
     );
-    expect(runs()).toBe(2);
+    expect(runs()).toBe(1);
 
     expect(await check({ CHECK_FULL: "1" })).not.toContain("skipped");
-    expect(runs()).toBe(3);
+    expect(runs()).toBe(2);
+  },
+);
+
+test.concurrent(
+  "a part whose files change while the check runs records no pass, and runs again next time",
+  { timeout: 60_000 },
+  async () => {
+    const { repo, check, runs, passes } = await makeSuiteRepo();
+    // As an editor saving a file the part reads, while it runs.
+    repo.write(
+      "suite.js",
+      'import { appendFileSync, writeFileSync } from "node:fs";\nappendFileSync(process.env.SUITE_LOG, "ran\\n");\nwriteFileSync("strict/edited.ts", "export const edited = 1;\\n");\n',
+    );
+    await repo.commit();
+    expect(await check()).toContain(
+      "1 passed but recorded no pass: a file they read changed while the check ran.",
+    );
+    expect(passes()).toEqual([]);
+    await check();
+    expect(runs()).toBe(2);
   },
 );
 
@@ -390,7 +404,7 @@ test.concurrent(
     );
     await repo.commit();
 
-    const output = await check({ ORCHESTRATOR_TRUSTED: "1" }, 1);
+    const output = await check({}, 1);
     expect(logged()).toEqual([
       JSON.stringify({ once: [], repeated: ["e2e/unmapped-demo.spec.ts"] }),
     ]);

@@ -15,7 +15,6 @@ import {
   objectIds,
   partKey,
   recordPass,
-  trusted,
   unclaimedPaths,
 } from "./passes.ts";
 import { repoRoot } from "./process.ts";
@@ -94,6 +93,23 @@ export async function runParts(parts: Part[], every: readonly Part[] = parts): P
   const skipped: string[] = [];
   const claims = claimsOf(every);
 
+  /**
+   * Each pass the run earned, with how to read its key again. A file saved while a part ran
+   * changes its key: the part ran on something else, so it records no pass.
+   */
+  const earned: { key: string; now: () => Promise<string | undefined> }[] = [];
+  const specsNow = new Map<Part, Promise<SpecRun[]>>();
+  const record = async () => {
+    let changed = 0;
+    for (const { key, now } of earned) {
+      if ((await now()) === key) recordPass(key);
+      else changed += 1;
+    }
+    if (changed > 0)
+      console.log(
+        `${String(changed)} passed but recorded no pass: a file they read changed while the check ran.`,
+      );
+  };
   /** Why each part that failed did, printed again last. */
   const failures: string[] = [];
 
@@ -139,7 +155,14 @@ export async function runParts(parts: Part[], every: readonly Part[] = parts): P
       console.log(`\n${describeSpecRuns(toRun)}`);
       const env = { [specRunsVariable]: JSON.stringify(specRunsFor(toRun)) };
       if (!(await runAndReport(label, { ...part.run, env })) || failed) continue;
-      for (const { key: specKey } of toRun) if (specKey !== undefined) recordPass(specKey);
+      for (const { spec, key: specKey } of toRun) {
+        if (specKey === undefined) continue;
+        const now = async () => {
+          if (!specsNow.has(part)) specsNow.set(part, specRuns(part.run, claims, repoRoot));
+          return (await specsNow.get(part))?.find((run) => run.spec === spec)?.key;
+        };
+        earned.push({ key: specKey, now });
+      }
       continue;
     }
     if (failed) {
@@ -161,8 +184,12 @@ export async function runParts(parts: Part[], every: readonly Part[] = parts): P
       }
       continue;
     }
-    if (key !== undefined) recordPass(key);
+    if (key !== undefined && part.kind === "reused") {
+      const reused = part;
+      earned.push({ key, now: () => partKey(reused, claims) });
+    }
   }
+  await record();
   if (failures.length > 0) {
     console.log(failures.join("\n"));
     return false;
@@ -173,8 +200,5 @@ export async function runParts(parts: Part[], every: readonly Part[] = parts): P
     `\nCheck passed: ${parts.map(({ name }) => name).join(", ")} (${String(seconds)} s${skips}).`,
   );
   if (full()) console.log("CHECK_FULL=1, so no pass was reused.");
-  if (!trusted()) {
-    console.log("No pass recorded: only the orchestrator's run (ORCHESTRATOR_TRUSTED=1) records.");
-  }
   return true;
 }

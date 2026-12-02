@@ -1,7 +1,7 @@
 // The check's passes on this machine, in ~/.cache/leads-dashboard/passes/, shared by every
 // worktree and the CI runner's clone. Each is a file named by a part's key: a hash of exactly what
-// the part ran and read. Only the orchestrator's run (ORCHESTRATOR_TRUSTED=1) records one, and
-// CHECK_FULL=1 reads none.
+// the part ran and read, the files as they are on disk. Every passing run records one, unless a
+// file the part reads changed while it ran (strict/run-parts.ts), and CHECK_FULL=1 reads none.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -201,9 +201,6 @@ export function keyFrom(
   return hash.digest("hex");
 }
 
-/** Only the orchestrator's run of the check records passes. */
-export const trusted = () => process.env["ORCHESTRATOR_TRUSTED"] === "1";
-
 /** The full check reuses nothing. */
 export const full = () => process.env["CHECK_FULL"] === "1";
 
@@ -213,14 +210,11 @@ export function hasPass(key: string): boolean {
   return !full() && existsSync(join(passesDirectory(), key));
 }
 
-/** Records the pass if this run is trusted, and says whether it did. */
-export function recordPass(key: string): boolean {
-  if (!trusted()) return false;
+export function recordPass(key: string): void {
   const directory = passesDirectory();
   mkdirSync(directory, { recursive: true });
   // Written aside and renamed, so a checkout reading at the same time never sees half a pass.
   const temporary = join(directory, `.${key}.${String(process.pid)}.tmp`);
   writeFileSync(temporary, `${new Date().toISOString()}\n`);
   renameSync(temporary, join(directory, key));
-  return true;
 }

@@ -1,7 +1,7 @@
 name: Check
 
-# The backstop at the merge into main. Each ticket's trusted check is the orchestrator's run of
-# .orchestrator.json's check (ORCHESTRATOR_TRUSTED=1), which ticket PRs wait on instead of this.
+# The backstop at the merge into main. Each ticket's check is the orchestrator's run of
+# .orchestrator.json's check, which ticket PRs wait on instead of this.
 # So this runs only on PRs into main and on main itself, with CHECK_FULL=1: the full check, nothing
 # reused, once per version that reaches main. A push to a ticket or feature branch starts no run.
 on:
