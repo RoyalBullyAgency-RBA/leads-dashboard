@@ -255,6 +255,9 @@ test.concurrent(
     const { repo, keys, changed } = await makePartsRepo();
     await repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
     await repo.git("switch", "--quiet", "-c", "work");
+    // A branch with its own commit, so it isn't the default branch itself.
+    repo.write("src/app.ts", "export const app = 2;\n");
+    await repo.commit();
     /** A commit pushed to the default branch, which this branch hasn't merged. */
     const onMain = async (change: () => Promise<void>) => {
       await repo.git("switch", "--quiet", "--detach", "refs/remotes/origin/main");

@@ -4,6 +4,9 @@
 
 export type Counts = Map<string, Map<string, number>>;
 
+/** ESLint's own file of allowed problems, which it reads by default. */
+export const suppressionsFile = "eslint-suppressions.json";
+
 /** A count that is higher than the one it is held to. */
 export type Excess = { file: string; rule: string; allowed: number; actual: number };
 

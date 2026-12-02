@@ -3,8 +3,7 @@ import { z } from "zod";
 import type { Counts } from "./counts.ts";
 import { failure, repoPath, repoRoot, run } from "./process.ts";
 
-/** ESLint's own file of allowed problems, which it reads by default. */
-export const suppressionsFile = "eslint-suppressions.json";
+export { suppressionsFile } from "./counts.ts";
 export const pruneCommand = "npm run lint:prune";
 
 export type Linted = {

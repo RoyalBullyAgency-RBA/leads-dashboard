@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { browserTestsClaim, specFiles } from "./browser-specs.ts";
 import { defaultBranch } from "./default-branch.ts";
 import { denoVersion } from "./deno-version.ts";
+import { suppressionsFile } from "./counts.ts";
 import { type Command, type ReusedPart, anyOf } from "./passes.ts";
 import { repoRoot } from "./process.ts";
 
@@ -41,20 +42,45 @@ function gitOutput(root: string, args: string[]): string {
 const gitCommit = (root: string, ref: string) =>
   gitOutput(root, ["rev-parse", "--verify", "--quiet", ref]);
 
+const isCounts = (path: string) =>
+  path === suppressionsFile || /^strict\/[^/]+-(counts|known)\.json$/u.test(path);
+
+/** The counts files at `commit`, by content. */
+const countsAt = (root: string, commit: string) =>
+  gitOutput(root, ["ls-tree", "-r", commit, "--", suppressionsFile, "strict"])
+    .split("\n")
+    .filter((line) => isCounts(line.split("\t")[1] ?? ""))
+    .join(" ");
+
+/** The renames from one commit to another, found as strict/default-branch.ts finds them. */
+const renamesBetween = (root: string, from: string, to: string) =>
+  from === to
+    ? ""
+    : gitOutput(root, [
+        ...["diff-tree", "-r", "--name-status", "--diff-filter=R", "--find-renames=50%", "-l0"],
+        ...[from, to],
+      ]).replaceAll("\n", " ");
+
 /**
- * The commits strict/default-branch.ts compares the counts against: the default branch, the merge
- * base with it, and on the default branch itself its first parent. Never HEAD's own commit, so a
- * new commit that leaves both alone keeps the key.
+ * What strict/default-branch.ts reads from the default branch: the merge base, the counts files
+ * there and the renames since the base, and on the default branch itself its first parent's counts
+ * and renames. Not the default branch's commit, so a commit there that changes neither counts nor
+ * paths keeps the key; nor HEAD's own commit, so a new commit that leaves both alone keeps it too.
  */
 function comparedCommits(root: string): string[] {
   const main = gitCommit(root, `refs/remotes/${defaultBranch}`);
   if (main === "") return [`no ${defaultBranch}`];
   const bases = gitOutput(root, ["merge-base", "--all", "HEAD", main]).split(/\s+/u);
+  const [base = ""] = bases;
+  const parent = gitCommit(root, `${main}^`);
   const onMain = gitCommit(root, "HEAD") === main;
   return [
-    `${defaultBranch} ${main}`,
     `merge base ${bases.join(" ")}`,
-    onMain ? `first parent ${gitCommit(root, `${main}^`)}` : `not on ${defaultBranch}`,
+    `counts on ${defaultBranch} ${countsAt(root, main)}`,
+    `renames on ${defaultBranch} ${base === "" ? "" : renamesBetween(root, base, main)}`,
+    onMain
+      ? `first parent counts ${countsAt(root, parent)} renames ${renamesBetween(root, parent, main)}`
+      : `not on ${defaultBranch}`,
   ];
 }
 
