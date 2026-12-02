@@ -7,10 +7,30 @@ import { execFileSync } from "node:child_process";
 
 export const context = "Check: tested code";
 
-export interface Status {
+export type Status = {
   context: string;
   state: string;
   description: string | null;
+};
+
+/** GitHub's list of a commit's statuses, read field by field: anything else counts as no status. */
+function statusesIn(json: string): Status[] {
+  const list: unknown = JSON.parse(json);
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((item: unknown) => {
+    if (typeof item !== "object" || item === null) return [];
+    const text = (field: string) => {
+      const value: unknown = Reflect.get(item, field);
+      return typeof value === "string" ? value : null;
+    };
+    return [
+      {
+        context: text("context") ?? "",
+        state: text("state") ?? "",
+        description: text("description"),
+      },
+    ];
+  });
 }
 
 /** A rerun runs whole, so it can be used to run the parts again on purpose. */
@@ -37,7 +57,7 @@ function statusesNearHead(repo: string): Status[] {
         ["api", `repos/${repo}/commits/${sha}/statuses?per_page=100`],
         { encoding: "utf8" },
       );
-      return JSON.parse(json) as Status[];
+      return statusesIn(json);
     } catch {
       return [];
     }

@@ -18,9 +18,38 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # Code that already passed, by its tree, skips the jobs below: main fast-forwarded to a PR's head,
+  # or an up-to-date PR merged, is the code its PR run passed (strict/tested-code.ts). A rerun runs
+  # whole.
+  tested:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: read
+    outputs:
+      tree: ${{ steps.tested.outputs.tree }}
+      skip: ${{ steps.tested.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - id: tested
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: node strict/tested-code.ts >> "$GITHUB_OUTPUT"
+
   # The check's parts as jobs at once, each with CHECK_FULL=1 (strict/ci-jobs.ts says which parts
   # each runs, and strict/ci-jobs.test.ts that together they run every part).
   part:
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     name: ${{ matrix.job }}
     strategy:
       fail-fast: false
@@ -67,14 +96,21 @@ jobs:
           retention-days: 7
 
   # The "main needs a green check" ruleset requires a check named `check`: green only when every
-  # job above is, and each has said it passed. A few seconds of work.
+  # job above is, and each has said it passed, or the jobs were skipped because this code already
+  # passed. A pass records the tree it tested, for that skip. A few seconds of work.
   check:
-    needs: part
+    needs: [tested, part]
     if: always()
     runs-on: ubuntu-latest
+    permissions:
+      statuses: write
     steps:
       - name: Every job of the check passed
         run: |
+          if [ "$TESTED" = success ] && [ "$SKIP" = true ]; then
+            echo "This code (tree $TREE) already passed, so its jobs were skipped."
+            exit 0
+          fi
           echo "The jobs: $RESULT, and they said: $PASSED"
           test "$RESULT" = success
           for job in strict tests build browser; do
@@ -84,5 +120,19 @@ jobs:
             fi
           done
         env:
+          TESTED: ${{ needs.tested.result }}
+          SKIP: ${{ needs.tested.outputs.skip }}
+          TREE: ${{ needs.tested.outputs.tree }}
           RESULT: ${{ needs.part.result }}
           PASSED: ${{ toJSON(needs.part.outputs) }}
+      # On a PR, the tree is of the merge with main, recorded on the PR's head. A fork's PR can't
+      # write statuses, and then nothing is recorded and the next run of this code runs whole.
+      - name: Record the code this passed
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          TREE: ${{ needs.tested.outputs.tree }}
+        run: |
+          gh api -X POST "repos/$REPO/statuses/$SHA" -f state=success -f context="Check: tested code" -f description="$TREE" > /dev/null
