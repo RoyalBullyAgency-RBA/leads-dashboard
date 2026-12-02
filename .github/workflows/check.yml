@@ -49,6 +49,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26
+      # Playwright runs half the cores as workers (playwright.config.ts sets none): 2 until
+      # 2026-11-30, 1 since, with the browser tests twice as long.
+      - if: matrix.job == 'browser'
+        run: |
+          echo "cores: nproc $(nproc), os.cpus() $(node -p 'require("os").cpus().length')"
       - run: npm run check:job -- ${{ matrix.job }}
         env:
           CHECK_FULL: 1
