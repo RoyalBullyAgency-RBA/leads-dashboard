@@ -86,6 +86,12 @@ jobs:
       - run: npm run check:job -- ${{ matrix.job }}
         env:
           CHECK_FULL: 1
+          # The guard against repeated work (strict/trace.ts). The tests job's strict-tooling tests
+          # run the tools on purpose, many times over, so it isn't traced.
+          CHECK_TRACE: ${{ matrix.job != 'tests' && format('{0}/check-trace.log', runner.temp) || '' }}
+      - name: Nothing ran twice
+        if: matrix.job != 'tests'
+        run: node strict/trace.ts "$RUNNER_TEMP/check-trace.log"
       - id: passed
         run: echo "${{ matrix.job }}=passed" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4

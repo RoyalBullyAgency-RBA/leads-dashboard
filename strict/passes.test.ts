@@ -318,6 +318,7 @@ async function makeSuiteRepo() {
     "parts",
     "passes",
     "process",
+    "trace",
     "run-parts",
   ]) {
     copyFileSync(join(repoRoot, "strict", `${file}.ts`), join(repo.root, "strict", `${file}.ts`));
