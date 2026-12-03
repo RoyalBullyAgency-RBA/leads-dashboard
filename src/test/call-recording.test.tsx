@@ -21,13 +21,13 @@ const recordings = new Map([
 ]);
 
 vi.mock("@/hooks/use-routing", async (importActual) => ({
-  ...(await importActual<typeof import("@/hooks/use-routing")>()),
+  ...(await importActual()),
   useRecordings: () => ({ data: recordings }),
 }));
 
 const audioFor = vi.hoisted(() => vi.fn((id: string) => Promise.resolve(new Blob([id]))));
 vi.mock("@/lib/callsling", async (importActual) => ({
-  ...(await importActual<typeof import("@/lib/callsling")>()),
+  ...(await importActual()),
   recordingAudio: audioFor,
 }));
 

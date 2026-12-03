@@ -1,7 +1,7 @@
 // No address that plays the copy is handed out, so removing someone from staff ends their access.
 import { useMutation } from "@tanstack/react-query";
 import { ExternalLink, Play } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { errorMessage, useRecordings } from "@/hooks/use-routing";
 import { recordingAudio } from "@/lib/callsling";
@@ -13,7 +13,6 @@ export function CallRecording({ call }: { call: Message }) {
   const recording = callId !== null && callId !== "" ? recordings.data?.get(callId) : undefined;
   const kept = (recording?.stored_at ?? "") !== "" ? callId : null;
   const audio = useMutation({ mutationFn: (id: string) => recordingAudio(id) });
-  const source = useObjectUrl(audio.data ?? null);
 
   const { reset } = audio;
   useEffect(() => {
@@ -21,17 +20,7 @@ export function CallRecording({ call }: { call: Message }) {
   }, [kept, reset]);
 
   if (kept !== null && !audio.error) {
-    if (source !== null) {
-      return (
-        <audio
-          controls
-          autoPlay
-          src={source}
-          aria-label="Recording of the call"
-          className="mt-2 w-full"
-        />
-      );
-    }
+    if (audio.data) return <RecordingPlayer audio={audio.data} />;
     return (
       <Button
         type="button"
@@ -85,20 +74,24 @@ export function CallRecording({ call }: { call: Message }) {
   );
 }
 
-function useObjectUrl(blob: Blob | null): string | null {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!blob) {
-      setUrl(null);
-      return;
-    }
-    const made = URL.createObjectURL(blob);
-    setUrl(made);
-    return () => {
-      URL.revokeObjectURL(made);
-    };
-  }, [blob]);
-  return url;
+// The player owns the object URL it plays: each one made is revoked when the recording changes
+// or the player goes. A recording has no captions to offer, so its captions track is empty.
+function RecordingPlayer({ audio }: { audio: Blob }) {
+  const play = useCallback(
+    (player: HTMLAudioElement) => {
+      const url = URL.createObjectURL(audio);
+      player.src = url;
+      return () => {
+        URL.revokeObjectURL(url);
+      };
+    },
+    [audio],
+  );
+  return (
+    <audio ref={play} controls autoPlay aria-label="Recording of the call" className="mt-2 w-full">
+      <track kind="captions" />
+    </audio>
+  );
 }
 
 function tries(attempts: number): string {
