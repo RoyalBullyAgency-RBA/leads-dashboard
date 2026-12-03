@@ -41,7 +41,6 @@ const docker = () => (dockerRunning ??= spawnSync("docker", ["info"]).status ===
  */
 export const strictTestsNeverRead = new Set([
   "strict/check-job.ts",
-  "strict/check.ts",
   "strict/deno.json",
   "strict/knip.config.ts",
   "strict/no-suppressions.ts",
