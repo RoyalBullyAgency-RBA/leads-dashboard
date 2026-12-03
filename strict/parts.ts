@@ -45,7 +45,6 @@ export const strictTestsNeverRead = new Set([
   "strict/knip.config.ts",
   "strict/no-suppressions.ts",
   "strict/plugin.ts",
-  "strict/run.ts",
   "strict/tsconfig.dependency-cruiser.json",
   "strict/warnings-as-errors.ts",
 ]);
