@@ -11,7 +11,13 @@ const production = { path: "^(src|supabase/functions)/", pathNot: tests };
 type Rule = Omit<IRegularForbiddenRuleType, "severity"> & { name: string };
 
 const rules: Rule[] = [
-  { name: "no-circular", from: {}, to: { circular: true } },
+  {
+    name: "no-circular",
+    comment:
+      "TanStack Start's route tree always imports the router's type back, so a cycle through these two alone passes.",
+    from: {},
+    to: { circular: true, viaSomeNot: "^src/(router[.]tsx|routeTree[.]gen[.]ts)$" },
+  },
   { name: "no-unresolved", from: {}, to: { couldNotResolve: true } },
   {
     name: "no-orphans",
