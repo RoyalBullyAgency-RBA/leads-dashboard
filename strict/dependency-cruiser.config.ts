@@ -2,23 +2,32 @@
 import type { IConfiguration, IRegularForbiddenRuleType } from "dependency-cruiser";
 import { generatedFiles } from "./generated.ts";
 
-/** A generated file's imports are its tool's; a cycle through one is reported from the others. */
+/** A generated file's imports are its tool's, so only no-circular checks them. */
 const generated = generatedFiles.map((file) => `^${file.replaceAll(".", "[.]")}$`);
 const tests = ["[.](test|spec)[.]tsx?$", "^src/test/", "^e2e/"];
 /** What the browser and the server run: the app and the edge functions, not their tests. */
 const production = { path: "^(src|supabase/functions)/", pathNot: tests };
 
-type Rule = Omit<IRegularForbiddenRuleType, "severity"> & { name: string };
+type Rule = Omit<IRegularForbiddenRuleType, "severity"> & {
+  name: string;
+  /** It also checks the imports of generated files. */
+  fromGenerated?: true;
+};
+
+const router = "^src/router[.]tsx$";
+const routeTree = "^src/routeTree[.]gen[.]ts$";
+const cycle = {
+  name: "no-circular",
+  comment:
+    "TanStack Start's route tree always imports the router's type back, so the two imports between them alone may cycle.",
+  // Any other import that closes a cycle fails, a generated file's too, so a self-import or a longer cycle does.
+  fromGenerated: true,
+} as const;
 
 const rules: Rule[] = [
-  {
-    name: "no-circular",
-    comment:
-      "TanStack Start's route tree always imports the router's type back, so a cycle through these two alone passes.",
-    from: {},
-    // A cycle with some module that isn't one of them still fails (viaSomeNot, now deprecated).
-    to: { circular: true, via: { pathNot: "^src/(router[.]tsx|routeTree[.]gen[.]ts)$" } },
-  },
+  { ...cycle, from: { pathNot: [router, routeTree] }, to: { circular: true } },
+  { ...cycle, from: { path: router }, to: { circular: true, pathNot: routeTree } },
+  { ...cycle, from: { path: routeTree }, to: { circular: true, pathNot: router } },
   { name: "no-unresolved", from: {}, to: { couldNotResolve: true } },
   {
     name: "no-orphans",
@@ -79,10 +88,10 @@ const rules: Rule[] = [
 
 const list = (value: string | string[] | undefined) => (value === undefined ? [] : [value].flat());
 
-const forbidden = rules.map(({ from, ...rule }): IRegularForbiddenRuleType => ({
+const forbidden = rules.map(({ from, fromGenerated, ...rule }): IRegularForbiddenRuleType => ({
   severity: "error",
   ...rule,
-  from: { ...from, pathNot: [...list(from.pathNot), ...generated] },
+  from: fromGenerated ? from : { ...from, pathNot: [...list(from.pathNot), ...generated] },
 }));
 
 const config: IConfiguration = {

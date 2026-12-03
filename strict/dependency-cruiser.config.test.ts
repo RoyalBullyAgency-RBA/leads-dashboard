@@ -59,7 +59,7 @@ test("a cycle between handwritten files fails, at run time or in types alone", a
 });
 
 // TanStack Start's route tree always imports the router's type back, and no setting turns it off,
-// so no-circular lets a cycle through src/router.tsx and src/routeTree.gen.ts alone pass. A rule
+// so no-circular lets the imports between src/router.tsx and src/routeTree.gen.ts alone cycle. A rule
 // that let type cycles through generated files pass would also let a handwritten route's type
 // import of the router through.
 test("a handwritten type import of the router back through the route tree fails", async () => {
@@ -95,4 +95,29 @@ test("a run-time cycle through a generated file fails", async () => {
   expect(await violated(["src/config.ts", "src/integrations/supabase/client.ts"])).toContain(
     "src/config.ts no-circular",
   );
+});
+
+test("a self-import of the router fails", async () => {
+  write({
+    "src/router.tsx":
+      'import { getRouter as readRouter } from "./router";\nexport const getRouter = () => readRouter();\n',
+  });
+  expect(await violated(["src/router.tsx"])).toContain("src/router.tsx no-circular");
+});
+
+test("a longer cycle through generated files fails even when the router pair also cycles", async () => {
+  write({
+    "src/router.tsx":
+      'import { routeTree } from "./routeTree.gen";\nexport const getRouter = () => routeTree;\n',
+    "src/routeTree.gen.ts":
+      'import type { getRouter } from "./router";\nimport { client } from "./integrations/supabase/client";\nexport const routeTree = { client };\nexport type Router = ReturnType<typeof getRouter>;\n',
+    "src/integrations/supabase/client.ts":
+      'import type { getRouter } from "../../router";\nexport const client = 1;\nexport type Router = ReturnType<typeof getRouter>;\n',
+  });
+  const found = await violated([
+    "src/router.tsx",
+    "src/routeTree.gen.ts",
+    "src/integrations/supabase/client.ts",
+  ]);
+  expect(found).toEqual(["src/integrations/supabase/client.ts no-circular"]);
 });
