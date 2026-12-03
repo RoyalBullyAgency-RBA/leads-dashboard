@@ -16,6 +16,3 @@ src/integrations/supabase/types.ts
 supabase/config.toml
 supabase/migrations
 drizzle/migrations
-# Written by ESLint and dependency-cruiser
-eslint-suppressions.json
-strict/dependency-cruiser-known.json

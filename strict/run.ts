@@ -3,7 +3,6 @@
 // last, and ends with what failed.
 // Usage: npm run strict
 import { join } from "node:path";
-import { diskTree, diskTreeVariable } from "./default-branch.ts";
 import { repoRoot, run } from "./process.ts";
 
 if (process.argv.length > 2) {
@@ -11,23 +10,11 @@ if (process.argv.length > 2) {
   process.exit(2);
 }
 
-const checks: [string, string[]][] = [
-  ["eslint", ["strict/lint.ts"]],
-  ...["tsc", "knip", "dependency-cruiser", "deno"].map((name): [string, string[]] => [
-    name,
-    ["strict/check.ts", name],
-  ]),
-];
-
-// Read once here: checks writing the same new git objects at once fail on Windows. If it can't be
-// read, each check reports why.
-const tree = await diskTree(repoRoot).catch(() => "");
-const env = { ...process.env, [diskTreeVariable]: tree };
+const checks = ["eslint", "tsc", "knip", "dependency-cruiser", "deno"];
 
 const results = await Promise.all(
-  checks.map(async ([name, args]) => {
-    const [script = "", ...rest] = args;
-    const output = await run(process.execPath, [join(repoRoot, script), ...rest], { env });
+  checks.map(async (name) => {
+    const output = await run(process.execPath, [join(repoRoot, "strict/check.ts"), name]);
     return { name, passed: output.status === 0, text: `${output.stdout}\n${output.stderr}`.trim() };
   }),
 );

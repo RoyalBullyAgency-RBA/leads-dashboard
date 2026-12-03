@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
 import { trace } from "./trace.ts";
@@ -45,15 +45,6 @@ export function run(
 export function failure(what: string, { status, stdout, stderr }: Output): Error {
   const end = `${stdout}\n${stderr}`.trim().split("\n").slice(-20).join("\n");
   return new Error(`${what} exited with ${String(status)}:\n${end}`);
-}
-
-export function readIfPresent(file: string): string | undefined {
-  try {
-    return readFileSync(file, "utf8");
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
-    throw error;
-  }
 }
 
 /** A package's own script, run with this Node, as `node_modules/.bin` differs per package manager. */

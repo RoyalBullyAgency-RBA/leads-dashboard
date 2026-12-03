@@ -63,7 +63,6 @@ const globalInputs = new Set([
   "vitest.config.ts",
   "strict/browser-specs.ts",
   "strict/check-all.ts",
-  "strict/default-branch.ts",
   "strict/deno-version.ts",
   "strict/parts.ts",
   "strict/passes.ts",

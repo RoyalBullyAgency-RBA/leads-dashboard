@@ -1,9 +1,9 @@
-// tsc on every project. A syntax or config error, which stops tsc checking types, and a file in
-// no project are never allowed.
+// tsc on every project, with what stops it checking types: a syntax or config error, and a file in
+// no project.
 import { isAbsolute } from "node:path";
-import { type Found, type Problem, countedTool } from "./counted.ts";
 import { generatedFiles } from "./generated.ts";
 import { type Output, failure, repoFiles, repoPath, repoRoot, runPackage } from "./process.ts";
+import type { Problem, Tool } from "./tool.ts";
 
 const projects = [
   "tsconfig.json",
@@ -55,7 +55,7 @@ export function parseTsc(project: string, output: Output, root = repoRoot): Pars
 const key = ({ file, line, column, rule, message }: Problem) =>
   [file, line, column, rule, message].join("\0");
 
-/** A file in two projects has the same error in each. Counted once. */
+/** A file in two projects, or an error found with and without --noCheck, is listed once. */
 function unique(problems: Problem[]): Problem[] {
   return [...new Map(problems.map((problem) => [key(problem), problem])).values()];
 }
@@ -72,7 +72,7 @@ export function outsideProjects(files: string[], inProjects: Set<string>): Probl
     }));
 }
 
-async function findTsc(root = repoRoot): Promise<Found> {
+async function findTsc(root = repoRoot): Promise<Problem[]> {
   const tsc = (args: string[]) => runPackage("typescript/bin/tsc", args, root);
   const runs = projects.map((project) => {
     const args = ["-p", project, "--pretty", "false"];
@@ -80,18 +80,16 @@ async function findTsc(root = repoRoot): Promise<Found> {
     return Promise.all([tsc([...args, "--noCheck", "--listFiles"]), tsc(args)]);
   });
   const [outputs, files] = await Promise.all([Promise.all(runs), repoFiles(root)]);
-  const neverAllowed: Problem[] = [];
   const problems: Problem[] = [];
   const inProjects = new Set<string>();
   for (const [index, [blocking, checked]] of outputs.entries()) {
     const project = projects[index] ?? "";
     const parsedBlocking = parseTsc(project, blocking, root);
     for (const file of parsedBlocking.files) inProjects.add(file);
-    neverAllowed.push(...parsedBlocking.problems);
-    problems.push(...parseTsc(project, checked, root).problems);
+    problems.push(...parsedBlocking.problems, ...parseTsc(project, checked, root).problems);
   }
-  neverAllowed.push(...outsideProjects(files, inProjects));
-  return { problems: unique(problems), neverAllowed: unique(neverAllowed) };
+  problems.push(...outsideProjects(files, inProjects));
+  return unique(problems);
 }
 
-export const tscTool = countedTool("tsc", "strict/tsc-counts.json", () => findTsc());
+export const tscTool: Tool = { name: "tsc", find: () => findTsc() };

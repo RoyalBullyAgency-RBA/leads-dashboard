@@ -5,7 +5,6 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 import { shared, sharedAlone, specScreens } from "../e2e/spec-map.ts";
 import type { SpecRuns } from "../e2e/spec-runs.ts";
-import { defaultBranch } from "./default-branch.ts";
 import {
   type Claim,
   type Command,
@@ -16,6 +15,9 @@ import {
   keyFrom,
   objectIds,
 } from "./passes.ts";
+
+/** The branch whose merge base tells which specs this branch added or edited. */
+const defaultBranch = "origin/main";
 
 export type SpecMap = {
   shared: readonly string[];

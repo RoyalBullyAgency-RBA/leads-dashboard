@@ -12,7 +12,7 @@ const config: KnipConfig = {
     // Run with node, by package.json or by hand.
     "scripts/*.mjs",
     "scripts/proof.ts",
-    "strict/{lint,prune,check,check-all,run}.ts",
+    "strict/{check,check-all,run}.ts",
     "strict/*.config.ts",
     // The test runners' reporters, named on their command lines.
     "vitest.every-test-runs.ts",

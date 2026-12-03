@@ -1,10 +1,13 @@
 // @vitest-environment node
-// How each tool's output is read. A tool that couldn't run must never read as clean.
+// How each tool's output is read. A tool that couldn't run must never read as clean, and one
+// problem from any tool fails its check.
 import { describe, expect, test } from "vitest";
-import { cruiseTool, parseCruise } from "./dependency-cruiser.ts";
+import { parseCruise } from "./dependency-cruiser.ts";
 import { parseDenoCheck, parseDenoLint } from "./deno.ts";
+import { parseEslint } from "./eslint.ts";
 import { parseKnip } from "./knip.ts";
 import type { Output } from "./process.ts";
+import { type Problem, check, judge } from "./tool.ts";
 import { outsideProjects, parseTsc } from "./tsc.ts";
 
 const root = process.platform === "win32" ? "C:/repo" : "/repo";
@@ -72,7 +75,7 @@ describe("tsc", () => {
     expect(() => parseTsc("tsconfig.json", broken, root)).toThrow();
   });
 
-  test("a source file in no project can never be allowed; a generated one needs none", () => {
+  test("a source file in no project is a problem; a generated one needs none", () => {
     const files = ["src/a.ts", "tools/b.mjs", "README.md", "src/routeTree.gen.ts"];
     const outside = outsideProjects(files, new Set(["src/a.ts"]));
     expect(outside.map(({ file, rule }) => [file, rule])).toEqual([["tools/b.mjs", "no-project"]]);
@@ -94,7 +97,7 @@ describe("knip", () => {
     ],
   };
 
-  test("counts each issue under its file and type", () => {
+  test("lists each issue under its file and type", () => {
     const problems = parseKnip(output(1, JSON.stringify(report)));
     expect(problems.map(({ file, rule, message }) => [file, rule, message])).toEqual([
       ["src/a.ts", "exports", "unused"],
@@ -141,19 +144,19 @@ describe("deno check", () => {
   ].join("\n");
 
   test("reads each type error", () => {
-    const { problems, neverAllowed } = parseDenoCheck(output(1, "", two), root);
+    const problems = parseDenoCheck(output(1, "", two), root);
     expect(problems.map(({ file, rule, line }) => [file, rule, line])).toEqual([
       ["supabase/functions/a/index.ts", "TS2322", 2],
       ["supabase/functions/a/index.ts", "TS2304", 3],
     ]);
-    expect(neverAllowed).toEqual([]);
   });
 
-  test("an error that stops the check can never be allowed", () => {
+  test("an error that stops the check is a problem", () => {
     const parse = `error: The module's source code could not be parsed: Expected ';' at ${url}:1:9`;
-    const { problems, neverAllowed } = parseDenoCheck(output(1, "", parse), root);
-    expect(problems).toEqual([]);
-    expect(neverAllowed).toHaveLength(1);
+    const problems = parseDenoCheck(output(1, "", parse), root);
+    expect(problems.map(({ file, rule }) => [file, rule])).toEqual([
+      ["supabase/functions", "deno-check"],
+    ]);
   });
 
   test.each([
@@ -178,7 +181,7 @@ describe("deno lint", () => {
     JSON.stringify({ version: 1, diagnostics, errors, checked_files: [] });
 
   test("reads each diagnostic, with a column from 1", () => {
-    const { problems } = parseDenoLint(output(1, report([diagnostic])), root);
+    const problems = parseDenoLint(output(1, report([diagnostic])), root);
     expect(problems).toEqual([
       {
         file: "supabase/functions/a/index.ts",
@@ -190,12 +193,12 @@ describe("deno lint", () => {
     ]);
   });
 
-  test("a file it can't parse can never be allowed", () => {
+  test("a file it can't parse is a problem", () => {
     const errors = [
       { file_path: `${root}/supabase/functions/a/index.ts`, message: "Expected ';'" },
     ];
-    const { neverAllowed } = parseDenoLint(output(1, report([], errors)), root);
-    expect(neverAllowed.map(({ file }) => file)).toEqual(["supabase/functions/a/index.ts"]);
+    const problems = parseDenoLint(output(1, report([], errors)), root);
+    expect(problems.map(({ file }) => file)).toEqual(["supabase/functions/a/index.ts"]);
   });
 
   test.each([
@@ -226,14 +229,12 @@ describe("dependency-cruiser", () => {
   const cruise = (violations: unknown[], extra: object = {}) =>
     JSON.stringify({ summary: { violations, totalCruised: 3, error: 0, ...extra } });
 
-  test("every violation counts; only those not in the known file are unrecorded", () => {
-    const known = { ...cycle, rule: { ...cycle.rule, severity: "ignore" } };
-    const found = parseCruise(output(0, cruise([known, orphan], { error: 1 })));
-    expect(found.problems.map(({ file, rule, message }) => [file, rule, message])).toEqual([
+  test("reads each violation under the file it starts from, with its path", () => {
+    const problems = parseCruise(output(0, cruise([cycle, orphan], { error: 2 })));
+    expect(problems.map(({ file, rule, message }) => [file, rule, message])).toEqual([
       ["src/a.ts", "no-circular", "src/a.ts -> src/b.ts -> src/a.ts"],
       ["src/c.ts", "no-orphans", "src/c.ts -> src/c.ts"],
     ]);
-    expect(found.unrecorded?.map(({ file }) => file)).toEqual(["src/c.ts"]);
   });
 
   test.each([
@@ -242,37 +243,137 @@ describe("dependency-cruiser", () => {
       output(0, JSON.stringify({ summary: { violations: [], totalCruised: 0, error: 0 } })),
     ],
     ["errors it didn't list", output(0, cruise([], { error: 2 }))],
+    ["errors it listed but didn't count", output(0, cruise([orphan]))],
     ["a config error", output(1, "", "ERROR: Invalid regular expression")],
   ])("throws on %s", (_, broken) => {
     expect(() => parseCruise(broken)).toThrow();
   });
+});
 
-  test("a renamed file's violations move to its new path, in the cycle too", () => {
-    const carried = cruiseTool.carry(JSON.stringify([cycle]), (file) =>
-      file.replace("b.ts", "d.ts"),
-    );
-    expect(JSON.parse(carried)).toEqual([
-      {
-        ...cycle,
-        to: "src/d.ts",
-        cycle: [{ ...cycle.cycle[0], name: "src/d.ts" }, cycle.cycle[1]],
-      },
+describe("eslint", () => {
+  const linted = `${root}/src/a.ts`;
+  const message = { ruleId: "no-console", message: "Unexpected console statement.", line: 2 };
+  const lint = (messages: unknown[], suppressedMessages: unknown[] = []) =>
+    JSON.stringify([{ filePath: linted, messages, suppressedMessages }]);
+
+  test("reads each message, and one without a rule as a problem too", () => {
+    const parsing = { ruleId: null, message: "Parsing error: ';' expected." };
+    const problems = parseEslint(output(1, lint([message, parsing])), root);
+    expect(problems.map(({ file, rule, line }) => [file, rule, line])).toEqual([
+      ["src/a.ts", "no-console", 2],
+      ["src/a.ts", "eslint", undefined],
     ]);
   });
 
-  test("a prune keeps only the known violations still found", () => {
-    const known = JSON.stringify([cycle, orphan]);
-    const pruned = cruiseTool.prune(known, parseCruise(output(0, cruise([cycle], { error: 1 }))));
-    expect(JSON.parse(pruned)).toEqual([cycle]);
+  test("a problem a suppressions file hides is still a problem", () => {
+    const problems = parseEslint(output(0, lint([], [message])), root);
+    expect(problems.map(({ rule }) => rule)).toEqual(["no-console"]);
   });
 
-  test("counts the known file per file and rule", () => {
-    const counts = cruiseTool.parse(JSON.stringify([cycle, orphan, orphan]), "known");
-    expect(counts).toEqual(
-      new Map([
-        ["src/a.ts", new Map([["no-circular", 1]])],
-        ["src/c.ts", new Map([["no-orphans", 2]])],
-      ]),
-    );
+  test.each([
+    ["a crash", output(2, "", "Oops! Something went wrong!")],
+    ["problems but no report", output(1, lint([]))],
+    ["output that isn't JSON", output(1, "Error")],
+  ])("throws on %s", (_, broken) => {
+    expect(() => parseEslint(broken, root)).toThrow();
+  });
+});
+
+describe("each tool fails its check on one problem, and passes on none", () => {
+  const url = `file:///${root.replace(/^\//u, "")}/supabase/functions/a/index.ts`;
+  const deno = (diagnostics: unknown[]) =>
+    JSON.stringify({ diagnostics, errors: [], checked_files: [] });
+  const cruise = (violations: unknown[]) =>
+    JSON.stringify({ summary: { violations, totalCruised: 3, error: violations.length } });
+  const orphan = {
+    from: "src/c.ts",
+    to: "src/c.ts",
+    rule: { severity: "error", name: "no-orphans" },
+  };
+  const tools: [string, () => Problem[], () => Problem[]][] = [
+    [
+      "eslint",
+      () =>
+        parseEslint(
+          output(
+            1,
+            JSON.stringify([
+              { filePath: `${root}/src/a.ts`, messages: [{ ruleId: "no-console", message: "x" }] },
+            ]),
+          ),
+          root,
+        ),
+      () =>
+        parseEslint(
+          output(0, JSON.stringify([{ filePath: `${root}/src/a.ts`, messages: [] }])),
+          root,
+        ),
+    ],
+    [
+      "tsc",
+      () =>
+        parseTsc("tsconfig.json", output(2, "src/a.ts(1,1): error TS2322: Wrong type."), root)
+          .problems,
+      () => parseTsc("tsconfig.json", output(0, ""), root).problems,
+    ],
+    [
+      "knip",
+      () =>
+        parseKnip(
+          output(1, JSON.stringify({ issues: [{ file: "src/a.ts", exports: [{ name: "a" }] }] })),
+        ),
+      () => parseKnip(output(0, JSON.stringify({ issues: [] }))),
+    ],
+    [
+      "dependency-cruiser",
+      () => parseCruise(output(0, cruise([orphan]))),
+      () => parseCruise(output(0, cruise([]))),
+    ],
+    [
+      "deno",
+      () =>
+        parseDenoLint(
+          output(
+            1,
+            deno([
+              {
+                filename: url,
+                range: { start: { line: 1, col: 0 } },
+                message: "x",
+                code: "no-var",
+              },
+            ]),
+          ),
+          root,
+        ),
+      () => [...parseDenoCheck(output(0, ""), root), ...parseDenoLint(output(0, deno([])), root)],
+    ],
+  ];
+
+  test.each(tools)("%s", async (name, one, none) => {
+    const failed = await check({ name, find: () => Promise.resolve(one()) });
+    expect(failed.passed).toBe(false);
+    expect(failed.lines.at(-1)).toBe(`${name} failed: 1 problem, listed above. Fix them.`);
+    expect((await check({ name, find: () => Promise.resolve(none()) })).passed).toBe(true);
+  });
+
+  test("a tool that couldn't run fails", async () => {
+    const broken = await check({
+      name: "knip",
+      find: () => Promise.resolve(parseKnip(output(2, ""))),
+    });
+    expect(broken.passed).toBe(false);
+    expect(broken.lines[0]).toBe("knip could not run, so it can't pass:");
+  });
+
+  test("lists each problem with its place", () => {
+    const problem = {
+      file: "src/a.ts",
+      rule: "TS2322",
+      line: 3,
+      column: 5,
+      message: "Wrong\n type.",
+    };
+    expect(judge("tsc", [problem]).lines[0]).toBe("src/a.ts:3:5  TS2322  Wrong type.");
   });
 });

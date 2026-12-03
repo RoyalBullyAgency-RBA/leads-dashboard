@@ -61,8 +61,8 @@ class Repo {
     await repo.git("init", "-q", "--template=");
     repo.write("package.json", '{ "name": "fixture", "type": "module" }\n');
     repo.write("bun.lock", "{ lockfileVersion: 1 }\n");
-    repo.write("strict/counts.ts", "export const counts = 1;\nexport const more = 2;\n");
-    repo.write("strict/tsc-counts.json", "{}\n");
+    repo.write("strict/tool.ts", "export const tool = 1;\nexport const more = 2;\n");
+    repo.write("strict/knip.config.ts", "export default {};\n");
     await repo.commit();
     return repo;
   }
@@ -99,14 +99,12 @@ class Repo {
 test.concurrent("a file checked out with CRLF and written with LF give the same key", async () => {
   const repo = await Repo.create();
   await repo.git("config", "core.autocrlf", "true");
-  rmSync(join(repo.root, "strict/counts.ts"));
-  await repo.git("checkout", "--", "strict/counts.ts");
-  expect(repo.read("strict/counts.ts")).toBe(
-    "export const counts = 1;\r\nexport const more = 2;\r\n",
-  );
+  rmSync(join(repo.root, "strict/tool.ts"));
+  await repo.git("checkout", "--", "strict/tool.ts");
+  expect(repo.read("strict/tool.ts")).toBe("export const tool = 1;\r\nexport const more = 2;\r\n");
   const checkedOut = await repo.key();
 
-  repo.write("strict/counts.ts", "export const counts = 1;\nexport const more = 2;\n");
+  repo.write("strict/tool.ts", "export const tool = 1;\nexport const more = 2;\n");
   expect(await repo.key()).toBe(checkedOut);
 });
 
@@ -114,17 +112,17 @@ test.concurrent("a same-size edit in the second git wrote its index changes the 
   const repo = await Repo.create();
   // Only the file's size and time then tell git it changed.
   await repo.git("config", "core.trustctime", "false");
-  const counts = join(repo.root, "strict/counts.ts");
+  const tool = join(repo.root, "strict/tool.ts");
   // The second's last moments, where a time rounded to the millisecond falls in the next second.
   const second = Date.parse("2026-01-01T00:00:00Z") / 1000;
   const edited = second + 0.9998;
-  utimesSync(counts, edited, edited);
+  utimesSync(tool, edited, edited);
   await repo.commit();
   // As if git wrote its index in that second, and the file changed again within it.
   utimesSync(join(repo.root, ".git/index"), second + 0.9996, second + 0.9996);
   const committed = await repo.key();
-  repo.write("strict/counts.ts", "export const counts = 3;\nexport const more = 4;\n");
-  utimesSync(counts, edited, edited);
+  repo.write("strict/tool.ts", "export const tool = 3;\nexport const more = 4;\n");
+  utimesSync(tool, edited, edited);
   expect(await repo.key()).not.toBe(committed);
 });
 
@@ -133,16 +131,16 @@ test.concurrent(
   async () => {
     const repo = await Repo.create();
     const committed = await repo.key();
-    repo.write("strict/tsc-counts.json", '{ "src/a.ts": { "TS2322": 1 } }\n');
+    repo.write("strict/knip.config.ts", "export default { entry: [] };\n");
     repo.write("src/app.ts", "export const app = 1;\n");
     expect(await repo.key()).toBe(committed);
 
-    repo.write("strict/counts.ts", "export const counts = 2;\n");
-    const countsEdited = await repo.key();
-    expect(countsEdited).not.toBe(committed);
+    repo.write("strict/tool.ts", "export const tool = 2;\n");
+    const toolEdited = await repo.key();
+    expect(toolEdited).not.toBe(committed);
 
     repo.write("bun.lock", "{ lockfileVersion: 2 }\n");
-    expect(await repo.key()).not.toBe(countsEdited);
+    expect(await repo.key()).not.toBe(toolEdited);
   },
 );
 
@@ -249,44 +247,7 @@ test.concurrent(
 );
 
 test.concurrent(
-  "strict runs again when the default branch changes a counts file or renames a file, not for its other commits",
-  { timeout: 60_000 },
-  async () => {
-    const { repo, keys, changed } = await makePartsRepo();
-    await repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
-    await repo.git("switch", "--quiet", "-c", "work");
-    // A branch with its own commit, so it isn't the default branch itself.
-    repo.write("src/app.ts", "export const app = 2;\n");
-    await repo.commit();
-    /** A commit pushed to the default branch, which this branch hasn't merged. */
-    const onMain = async (change: () => Promise<void>) => {
-      await repo.git("switch", "--quiet", "--detach", "refs/remotes/origin/main");
-      await change();
-      await repo.commit();
-      await repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
-      await repo.git("switch", "--quiet", "work");
-    };
-    const before = await keys();
-    await onMain(async () => {
-      repo.write("src/other.ts", "export const other = 1;\n");
-      await Promise.resolve();
-    });
-    expect(await changed(before)).toEqual([]);
-    await onMain(async () => {
-      repo.write("strict/tsc-counts.json", '{ "src/app.ts": { "TS2322": 1 } }\n');
-      await Promise.resolve();
-    });
-    const counted = await keys();
-    expect(await changed(before)).toEqual(["strict"]);
-    await onMain(async () => {
-      await repo.git("mv", "src/app.ts", "src/renamed.ts");
-    });
-    expect(await changed(counted)).toEqual(["strict"]);
-  },
-);
-
-test.concurrent(
-  "a new commit that only edits docs/ keeps the strict part's key; moving the default branch changes it",
+  "a new commit that only edits docs/ keeps every key, and so does moving the default branch",
   { timeout: 60_000 },
   async () => {
     const { repo, keys, changed } = await makePartsRepo();
@@ -300,7 +261,7 @@ test.concurrent(
     expect(await changed(before)).toEqual([]);
 
     await repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
-    expect(await changed(before)).toEqual(["strict"]);
+    expect(await changed(before)).toEqual([]);
   },
 );
 
@@ -312,8 +273,6 @@ async function makeSuiteRepo() {
   }
   for (const file of [
     "browser-specs",
-    "counts",
-    "default-branch",
     "deno-version",
     "parts",
     "passes",

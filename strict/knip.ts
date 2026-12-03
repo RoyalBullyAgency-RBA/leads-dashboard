@@ -1,7 +1,7 @@
 // knip: unused files, exports, types and dependencies, and imports of packages not listed.
 import { z } from "zod";
-import { type Found, type Problem, countedTool } from "./counted.ts";
 import { type Output, failure, repoRoot, runPackage } from "./process.ts";
+import type { Problem, Tool } from "./tool.ts";
 
 const item = z.object({
   name: z.string(),
@@ -14,7 +14,7 @@ const report = z.object({
   issues: z.array(z.object({ file: z.string() }).catchall(z.unknown())),
 });
 
-/** Every issue type knip reports, so one added in a later version is counted, not dropped. */
+/** Every issue type knip reports, so one added in a later version is listed, not dropped. */
 function itemsOf(value: unknown, type: string, output: Output): z.infer<typeof item>[] {
   const parsed = items.safeParse(value);
   if (!parsed.success) throw failure(`knip's ${type} could not be read`, output);
@@ -46,10 +46,9 @@ export function parseKnip(output: Output): Problem[] {
   return problems;
 }
 
-async function findKnip(root = repoRoot): Promise<Found> {
+async function findKnip(root = repoRoot): Promise<Problem[]> {
   const args = ["--config", "strict/knip.config.ts", "--reporter", "json", "--no-progress"];
-  const output = await runPackage("knip/bin/knip.js", args, root);
-  return { problems: parseKnip(output), neverAllowed: [] };
+  return parseKnip(await runPackage("knip/bin/knip.js", args, root));
 }
 
-export const knipTool = countedTool("knip", "strict/knip-counts.json", () => findKnip());
+export const knipTool: Tool = { name: "knip", find: () => findKnip() };

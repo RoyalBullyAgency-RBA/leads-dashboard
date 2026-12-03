@@ -1,10 +1,10 @@
 // deno check and deno lint on the edge functions, with the Deno that Supabase's runtime matches
-// and the types of generated/deno-2.1.4.d.ts. A file Deno can't parse is never allowed.
+// and the types of generated/deno-2.1.4.d.ts.
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { type Found, type Problem, countedTool } from "./counted.ts";
 import { denoVersion } from "./deno-version.ts";
 import { type Output, failure, repoPath, repoRoot, run } from "./process.ts";
+import type { Problem, Tool } from "./tool.ts";
 
 const functions = "supabase/functions";
 const config = "strict/deno.json";
@@ -25,10 +25,10 @@ const at = /^ {4}at (file:\S+):(\d+):(\d+)$/u;
  * deno check's errors: `TS1234 [ERROR]: message`, the code, then `    at file:///…:line:column`.
  * Any other `error:` is one that stops the check, such as a module it can't parse or resolve.
  */
-export function parseDenoCheck(output: Output, root = repoRoot): Found {
+export function parseDenoCheck(output: Output, root = repoRoot): Problem[] {
   const text = `${output.stderr}\n${output.stdout}`;
   const problems: Problem[] = [];
-  const neverAllowed: Problem[] = [];
+  const stopping: Problem[] = [];
   let open: { rule: string; message: string } | undefined;
   for (const line of text.split(/\r?\n/u)) {
     const [, rule, message] = typeError.exec(line) ?? [];
@@ -40,7 +40,7 @@ export function parseDenoCheck(output: Output, root = repoRoot): Found {
       problems.push({ file: pathOf(url, root), ...open, ...place });
       open = undefined;
     } else if (line.startsWith("error: ")) {
-      neverAllowed.push({ file: functions, rule: "deno-check", message: line.slice(7) });
+      stopping.push({ file: functions, rule: "deno-check", message: line.slice(7) });
     }
   }
   const found = Number(/^Found (\d+) errors?/mu.exec(text)?.[1] ?? problems.length);
@@ -50,11 +50,11 @@ export function parseDenoCheck(output: Output, root = repoRoot): Found {
       output,
     );
   }
-  const reported = output.status === 1 && problems.length + neverAllowed.length > 0;
+  const reported = output.status === 1 && problems.length + stopping.length > 0;
   if (!(output.status === 0 && problems.length === 0) && !reported) {
     throw failure("deno check", output);
   }
-  return { problems, neverAllowed };
+  return [...problems, ...stopping];
 }
 
 const lintReport = z.object({
@@ -70,7 +70,7 @@ const lintReport = z.object({
 });
 
 /** deno lint's JSON report. A file it can't parse is in `errors`. */
-export function parseDenoLint(output: Output, root = repoRoot): Found {
+export function parseDenoLint(output: Output, root = repoRoot): Problem[] {
   let json: unknown;
   try {
     json = JSON.parse(output.stdout);
@@ -87,19 +87,19 @@ export function parseDenoLint(output: Output, root = repoRoot): Found {
     column: range.start.col + 1,
     message,
   }));
-  const neverAllowed = errors.map(({ file_path: file, message }) => ({
+  const unparsed = errors.map(({ file_path: file, message }) => ({
     file: pathOf(file, root),
     rule: "deno-lint-parse",
     message,
   }));
-  const reported = output.status === 1 && problems.length + neverAllowed.length > 0;
-  if (!(output.status === 0 && problems.length + neverAllowed.length === 0) && !reported) {
+  const all = [...problems, ...unparsed];
+  if (!(output.status === 0 && all.length === 0) && !(output.status === 1 && all.length > 0)) {
     throw failure("deno lint", output);
   }
-  return { problems, neverAllowed };
+  return all;
 }
 
-async function findDeno(root = repoRoot): Promise<Found> {
+async function findDeno(root = repoRoot): Promise<Problem[]> {
   const [version, checked, linted] = await Promise.all([
     deno(["--version"], root),
     deno(["check", "--config", config, functions], root),
@@ -108,12 +108,7 @@ async function findDeno(root = repoRoot): Promise<Found> {
   if (version.status !== 0 || !version.stdout.startsWith(`deno ${denoVersion} `)) {
     throw failure(`bun x deno@${denoVersion} --version`, version);
   }
-  const check = parseDenoCheck(checked, root);
-  const lint = parseDenoLint(linted, root);
-  return {
-    problems: [...check.problems, ...lint.problems],
-    neverAllowed: [...check.neverAllowed, ...lint.neverAllowed],
-  };
+  return [...parseDenoCheck(checked, root), ...parseDenoLint(linted, root)];
 }
 
-export const denoTool = countedTool("deno", "strict/deno-counts.json", () => findDeno());
+export const denoTool: Tool = { name: "deno", find: () => findDeno() };

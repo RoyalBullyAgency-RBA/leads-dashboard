@@ -1,19 +1,9 @@
+// ESLint on the whole repo, Prettier included. A problem it suppresses, such as one a suppressions
+// file lists, is still a problem.
 import { join } from "node:path";
 import { z } from "zod";
-import type { Counts } from "./counts.ts";
-import { failure, repoPath, repoRoot, run } from "./process.ts";
-
-export { suppressionsFile } from "./counts.ts";
-export const pruneCommand = "npm run lint:prune";
-
-export type Linted = {
-  /** Every problem per file and rule, allowed or not. */
-  found: Counts;
-  /** What the suppressions don't cover, problems without a rule among them. */
-  messages: { file: string; message: Message }[];
-  /** Every file ESLint linted. */
-  files: Set<string>;
-};
+import { type Output, failure, repoPath, repoRoot, run } from "./process.ts";
+import type { Problem, Tool } from "./tool.ts";
 
 const lintMessage = z.object({
   ruleId: z.string().nullable(),
@@ -22,29 +12,18 @@ const lintMessage = z.object({
   line: z.number().optional(),
   column: z.number().optional(),
 });
-type Message = z.infer<typeof lintMessage>;
 
 /** The part of ESLint's JSON report that lint reads. */
 const report = z.array(
   z.object({
     filePath: z.string(),
     messages: z.array(lintMessage),
-    suppressedMessages: z.array(lintMessage),
+    suppressedMessages: z.array(lintMessage).optional(),
   }),
 );
 
-/** Runs ESLint on the repo with `suppressions`, a file in the shape of its suppressions file. */
-export async function eslint(suppressions: string, { prune = false } = {}): Promise<Linted> {
-  const output = await run(process.execPath, [
-    join(repoRoot, "node_modules/eslint/bin/eslint.js"),
-    ...["--format", "json", "--no-warn-ignored"],
-    // Threads: lint outlasts every other strict check, and runs alone once they finish.
-    ...["--concurrency", "auto"],
-    ...["--suppressions-location", suppressions, "--pass-on-unpruned-suppressions"],
-    ...(prune ? ["--prune-suppressions"] : []),
-    ".",
-  ]);
-  // 1 means it found problems; anything else but 0 means it didn't finish.
+/** ESLint's JSON report. Throws unless it ran to the end: 1 means it found problems. */
+export function parseEslint(output: Output, root = repoRoot): Problem[] {
   if (output.status !== 0 && output.status !== 1) throw failure("ESLint", output);
   let json: unknown;
   try {
@@ -53,20 +32,31 @@ export async function eslint(suppressions: string, { prune = false } = {}): Prom
     throw failure("ESLint", output);
   }
   const parsed = report.safeParse(json);
-  if (!parsed.success) throw failure("ESLint", output);
-
-  const found: Counts = new Map();
-  const messages: Linted["messages"] = [];
-  const files = new Set<string>();
-  for (const { filePath, messages: shown, suppressedMessages } of parsed.data) {
-    const file = repoPath(filePath);
-    files.add(file);
-    const perRule = new Map<string, number>();
-    for (const { ruleId } of [...shown, ...suppressedMessages]) {
-      if (ruleId !== null) perRule.set(ruleId, (perRule.get(ruleId) ?? 0) + 1);
-    }
-    if (perRule.size > 0) found.set(file, perRule);
-    for (const message of shown) messages.push({ file, message });
-  }
-  return { found, messages, files };
+  if (!parsed.success) throw failure("ESLint's report could not be read", output);
+  const problems = parsed.data.flatMap(({ filePath, messages, suppressedMessages = [] }) =>
+    [...messages, ...suppressedMessages].map(({ ruleId, message, line, column }) => ({
+      file: repoPath(filePath, root),
+      // A message without a rule is one that stops ESLint reading the file.
+      rule: ruleId ?? "eslint",
+      line,
+      column,
+      message,
+    })),
+  );
+  // It exits with 0 on warnings and suppressed problems, which are still problems.
+  if (output.status === 1 && problems.length === 0) throw failure("ESLint", output);
+  return problems;
 }
+
+async function findEslint(root = repoRoot): Promise<Problem[]> {
+  const output = await run(process.execPath, [
+    join(root, "node_modules/eslint/bin/eslint.js"),
+    ...["--format", "json", "--no-warn-ignored"],
+    // Threads: lint outlasts every other strict check, and runs alone once they finish.
+    ...["--concurrency", "auto"],
+    ".",
+  ]);
+  return parseEslint(output, root);
+}
+
+export const eslintTool: Tool = { name: "eslint", find: () => findEslint() };
