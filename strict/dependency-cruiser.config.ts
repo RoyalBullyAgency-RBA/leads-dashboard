@@ -16,7 +16,8 @@ const rules: Rule[] = [
     comment:
       "TanStack Start's route tree always imports the router's type back, so a cycle through these two alone passes.",
     from: {},
-    to: { circular: true, viaSomeNot: "^src/(router[.]tsx|routeTree[.]gen[.]ts)$" },
+    // A cycle with some module that isn't one of them still fails (viaSomeNot, now deprecated).
+    to: { circular: true, via: { pathNot: "^src/(router[.]tsx|routeTree[.]gen[.]ts)$" } },
   },
   { name: "no-unresolved", from: {}, to: { couldNotResolve: true } },
   {
