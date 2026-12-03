@@ -37,5 +37,7 @@ const config: KnipConfig = {
   // drizzle-orm and postgres: Lovable added them with drizzle-kit and drizzle.config.ts for its own
   // migration tooling, which runs drizzle-kit outside the repo against LOVABLE_DB_MIGRATION_URL.
   ignoreDependencies: ["npm", "drizzle-orm", "postgres"],
+  // src/test/callsling-relay.test.ts spawns the system PHP to run the relay. No npm package provides it.
+  ignoreBinaries: ["php"],
 };
 export default config;
