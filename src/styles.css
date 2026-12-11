@@ -154,3 +154,21 @@
     color: var(--color-foreground);
   }
 }
+
+/*
+ * A person who asks for less motion gets every fade and slide ended at once, and so do the
+ * journeys (playwright.config.ts), so no screenshot or accessibility check reads a page halfway
+ * through one. Not "none": a component that waits for its animation's end still gets the event.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
