@@ -1,4 +1,5 @@
 // A teammate's own account: Settings, Account.
+import { onlyEmailTo } from "../support/mailbox";
 import { newTeammate } from "../team";
 import { expect, test } from "./fixtures";
 import { pageHeading, section, signIn, toasted } from "./steps";
@@ -98,4 +99,65 @@ test("A teammate changes their password with their current one and a new one, an
   await signIn(page, me, "a-new-password-22");
   await expect(pageHeading(page)).toHaveText("Dashboard");
   await shot("signed-in-with-new-password");
+});
+
+test("A teammate enters a new email in Account, is told a link went to it, keeps signing in with the old one until they open it, and then lands back on Account with the new email", async ({
+  page,
+  shot,
+}) => {
+  const me = await newTeammate("Stefan", "owner");
+  const next = "stefan.new@test.local";
+  await page.goto("/settings/account");
+  await signIn(page, me);
+  await expect(pageHeading(page)).toHaveText("Settings");
+  const account = section(page, "Account");
+  const email = page.getByRole("textbox", { name: "Email" });
+  await expect(email).toHaveValue(me.email);
+  await expect(account).toContainText(
+    "If you change it, we send a confirmation link to the new address first.",
+  );
+  await shot("account");
+
+  await email.fill(next);
+  const save = page.getByRole("button", { name: "Save account" });
+  await expect(save).toBeEnabled();
+  await shot("email-typed");
+  await save.click();
+  await toasted(page, "Account saved");
+  await expect(email).toHaveValue(next);
+  await expect(account).toContainText(
+    `We sent a link to ${next}. Until it's opened, you sign in with ${me.email}.`,
+  );
+  await expect(save).toBeDisabled();
+  await shot("link-sent");
+
+  // Until the link is opened, sign-in takes the old email, and Account still says a link went out.
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await signIn(page, { ...me, email: next });
+  await expect(page.getByRole("alert")).toHaveText("That email and password don't match.");
+  await signIn(page, me);
+  await expect(pageHeading(page)).toHaveText("Dashboard");
+  await page.goto("/settings/account");
+  await expect(account).toContainText(`We sent a link to ${next}.`);
+  await shot("still-the-old-email");
+
+  // The email the auth server sent to the new address, opened and its link followed as the person
+  // would in their mail: where the app asked the link to land is where it lands, back on Account.
+  const sent = await onlyEmailTo(next);
+  expect(sent.subject).toBe("Confirm your new email address");
+  await page.setContent(sent.html);
+  await page.getByRole("link").click();
+  await expect(page).toHaveURL(/\/settings\/account$/);
+  await expect(email).toHaveValue(next);
+  await expect(account).toContainText(
+    "If you change it, we send a confirmation link to the new address first.",
+  );
+  await shot("email-changed");
+
+  // Sign-in takes the new email, and no longer the old one.
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await signIn(page, me);
+  await expect(page.getByRole("alert")).toHaveText("That email and password don't match.");
+  await signIn(page, { ...me, email: next });
+  await expect(pageHeading(page)).toHaveText("Dashboard");
 });
