@@ -55,7 +55,7 @@ export function ClientLeads() {
       <PageHeader title="Leads" description={`${client.name}. ${label}${source ? `, ${sourceLabel(source)} only` : ""}. Each lead is one phone number.`} />
       {missing ?? (
         <>
-          <div role="tablist" aria-label="Lead state" className="mb-2 flex gap-1 overflow-x-auto border-b">
+          <div role="tablist" aria-label="Lead state" className="mb-2 flex gap-1 overflow-x-auto overflow-y-hidden border-b">
             {TABS.map((t) => (
               <button
                 key={t}
@@ -78,7 +78,7 @@ export function ClientLeads() {
           </div>
           <p className={cn(HELP, "mb-5")}>{TAB_HELP[tab]}</p>
 
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
             <div>
               {list.length === 0 ? (
                 <Plain title={`No one is in ${STATE_LABEL[tab].toLowerCase()}`}>

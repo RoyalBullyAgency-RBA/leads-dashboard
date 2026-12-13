@@ -128,7 +128,7 @@ export function ClientOverview() {
                 />
               </section>
 
-              <div className="mt-10 grid gap-12 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
+              <div className="mt-10 grid grid-cols-1 gap-12 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
                 <section aria-label="Who to call back" className="lg:order-2">
                   <SectionTitle
                     count={callBack.length}

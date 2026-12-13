@@ -386,7 +386,7 @@ function ClientCard({ h, compare, days }: { h: Health; compare: boolean; days: n
       {h.tier === "never" && h.cur.neverRecent > 0 && <p className="mt-0.5 text-xs text-muted-foreground">{h.cur.neverRecent} in the last 7 days</p>}
       <div className="mt-auto flex items-end justify-between gap-3 pt-5">
         <span className="text-xs tabular-nums text-muted-foreground">
-          {h.cur.people} people
+          {h.cur.people > 0 ? `${h.cur.people} people` : `Was ${h.prev.people} people`}
           {h.reasons.length > 1 && <span className="block">Also {h.reasons.slice(1).join("; ").replace(/^./, (c) => c.toLowerCase())}</span>}
         </span>
         {h.tier !== "no-leads" || compare ? <Sparkline values={h.spark} compare={compare} /> : null}

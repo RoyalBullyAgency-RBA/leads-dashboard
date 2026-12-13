@@ -132,7 +132,7 @@ function SourcePicker() {
 export function ScopeBar() {
   const { compare, set } = useScope();
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <PeriodPicker />
       <label className="flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-muted-foreground hover:text-foreground">
         <Switch checked={compare} onCheckedChange={(on) => set({ compare: on ? undefined : 0 })} />

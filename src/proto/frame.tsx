@@ -212,18 +212,18 @@ export function Frame({ children }: { children: ReactNode }) {
         <SidebarToggle
           shown={phone ? openOnPhone : shown}
           onToggle={toggle}
-          className="fixed left-3 top-[1.125rem] z-50"
+          className="absolute left-3 top-[1.125rem] z-50 md:fixed"
         />
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <header
           className={cn(
-            "sticky top-0 z-40 flex min-h-[4.5rem] w-full shrink-0 flex-wrap items-center gap-x-4 gap-y-3 border-b bg-background/95 px-4 py-3.5 backdrop-blur md:px-8",
+            "relative z-40 flex min-h-[4.5rem] md:sticky md:top-0 w-full shrink-0 flex-wrap items-center gap-x-4 gap-y-3 border-b bg-background/95 px-4 py-3.5 backdrop-blur md:px-8",
             !wide && "pl-14 md:pl-16",
           )}
         >
           <Switcher current={client} />
-          <div className="w-full overflow-x-auto sm:ml-auto sm:w-auto">
+          <div className="w-full sm:ml-auto sm:w-auto">
             <ScopeBar />
           </div>
         </header>
