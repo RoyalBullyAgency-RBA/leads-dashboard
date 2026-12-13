@@ -1,5 +1,5 @@
 import { createFileRoute, useHydrated, useRouter } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,7 @@ import { Panel, SettingRow } from "@/ui/page";
 import { useSignOut } from "@/ui/use-sign-out";
 
 // A teammate's own account: how they appear to the team, their email, their password, and signing
-// out. The link sent to a new email lands here.
+// out. The link sent to a new email lands here (the app root takes its session off the address).
 export const Route = createFileRoute("/_team/settings/account")({
   head: () => ({ meta: [{ title: `Account · ${APP_NAME}` }] }),
   component: Account,
@@ -36,29 +36,10 @@ function Account() {
   );
 }
 
-/**
- * What the auth server put after the # of the address it sent back here from an email's link: a
- * session this page doesn't use, or why the link didn't work. It comes off the address, so the
- * session's tokens aren't left in it, and a failure is shown.
- */
-function useLandingFromLink() {
-  useEffect(() => {
-    const { hash, pathname, search } = window.location;
-    if (hash === "") return;
-    window.history.replaceState(window.history.state, "", pathname + search);
-    const said = new URLSearchParams(hash.slice(1));
-    const failed = said.get("error_description");
-    if (failed) showError(failed);
-    const message = said.get("message");
-    if (message) toast(message);
-  }, []);
-}
-
 function NameAndEmail() {
   const me = useMe();
   const router = useRouter();
   const ready = useHydrated();
-  useLandingFromLink();
   // Once a link has gone to a new email, that's the one shown, until it's opened.
   const asked = me.newEmail ?? me.email;
   const [name, setName] = useState(me.name);

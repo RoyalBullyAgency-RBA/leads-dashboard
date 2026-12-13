@@ -14,6 +14,7 @@ import appCss from "../styles.css?url";
 import { Button } from "../components/ui/button";
 import { Toaster } from "../components/ui/sonner";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { useLinkLanding } from "../ui/use-link-landing";
 
 function NotFoundComponent() {
   return (
@@ -119,6 +120,8 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  // An email's link can land on any page, as on sign-in when it's opened signed out.
+  useLinkLanding();
 
   return (
     <QueryClientProvider client={queryClient}>
