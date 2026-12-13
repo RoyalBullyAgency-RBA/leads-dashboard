@@ -23,16 +23,94 @@ export type Database = {
   };
   public: {
     Tables: {
-      [_ in never]: never;
+      invites: {
+        Row: {
+          id: string;
+          made_at: string;
+          made_by: string | null;
+          role: Database["public"]["Enums"]["team_role"];
+          token: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          id?: string;
+          made_at?: string;
+          made_by?: string | null;
+          role: Database["public"]["Enums"]["team_role"];
+          token?: string;
+        };
+        Update: {
+          id?: string;
+          made_at?: string;
+          made_by?: string | null;
+          role?: Database["public"]["Enums"]["team_role"];
+          token?: string;
+        };
+        Relationships: [];
+      };
+      teammates: {
+        Row: {
+          joined_at: string;
+          name: string;
+          role: Database["public"]["Enums"]["team_role"];
+          user_id: string;
+          version: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          joined_at?: string;
+          name: string;
+          role: Database["public"]["Enums"]["team_role"];
+          user_id: string;
+          version?: number;
+        };
+        Update: {
+          joined_at?: string;
+          name?: string;
+          role?: Database["public"]["Enums"]["team_role"];
+          user_id?: string;
+          version?: number;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      invite_role: { Args: { link: string }; Returns: Database["public"]["Enums"]["team_role"] };
+      join_team: {
+        Args: { link: string; name: string };
+        Returns: Database["public"]["Enums"]["team_role"];
+      };
+      may_manage: { Args: { target: Database["public"]["Enums"]["team_role"] }; Returns: boolean };
+      my_role: {
+        Args: Record<PropertyKey, never>;
+        Returns: Database["public"]["Enums"]["team_role"];
+      };
+      remove_teammate: { Args: { teammate: string }; Returns: boolean };
+      set_role: {
+        Args: {
+          new_role: Database["public"]["Enums"]["team_role"];
+          read_version: number;
+          teammate: string;
+        };
+        Returns: boolean;
+      };
+      team: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          email: string;
+          joined_at: string;
+          name: string;
+          role: Database["public"]["Enums"]["team_role"];
+          user_id: string;
+          version: number;
+        }[];
+      };
     };
     Enums: {
-      [_ in never]: never;
+      team_role: "owner" | "admin" | "member";
     };
     CompositeTypes: {
       [_ in never]: never;
@@ -146,6 +224,8 @@ export const Constants = {
     Enums: {},
   },
   public: {
-    Enums: {},
+    Enums: {
+      team_role: ["owner", "admin", "member"],
+    },
   },
 } as const;
