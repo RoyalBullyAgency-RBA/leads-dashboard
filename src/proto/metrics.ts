@@ -172,7 +172,7 @@ export function healthOf(client: Client, w: Window, source?: string): Health {
   }
   if (cur.follow >= 3) reasons.push(plural(cur.follow, "person waiting on a follow-up", "people waiting on a follow-up"));
   const dropped = change !== null && change <= -40 && prev.people >= 8;
-  if (dropped) reasons.push(`Leads down ${-change!}% on ${span} (${cur.people}, was ${prev.people})`);
+  if (dropped) reasons.push(`Leads down ${-change!}% from ${span} (${cur.people}, was ${prev.people})`);
 
   let tier: Tier = "fine";
   if (!client.company) {

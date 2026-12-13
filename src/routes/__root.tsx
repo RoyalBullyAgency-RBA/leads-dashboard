@@ -14,6 +14,8 @@ import appCss from "../styles.css?url";
 import { Button } from "../components/ui/button";
 import { Toaster } from "../components/ui/sonner";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { Frame } from "../proto/frame";
+import type { ScopeSearch } from "../proto/scope";
 
 function NotFoundComponent() {
   return (
@@ -76,6 +78,8 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  // Prototype: the shared scope lives in the URL so a link reopens the same view.
+  validateSearch: (search: Record<string, unknown>): ScopeSearch => search as ScopeSearch,
   head: () => ({
     // Each content route, / included, must still set its own head(). Never add og:image or
     // twitter:image here: every page without its own would inherit the root's preview image.
@@ -105,7 +109,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className="dark">
       <head>
         <HeadContent />
       </head>
@@ -123,7 +127,9 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      <Frame>
+        <Outlet />
+      </Frame>
       {/* Where showError() and other toasts appear. */}
       <Toaster />
     </QueryClientProvider>

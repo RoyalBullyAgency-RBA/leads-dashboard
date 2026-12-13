@@ -10,33 +10,115 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as UnlinkedRouteImport } from './routes/unlinked'
+import { Route as ClientsIndexRouteImport } from './routes/clients.index'
+import { Route as ClientsClientIndexRouteImport } from './routes/clients.$client.index'
+import { Route as ClientsClientActivityRouteImport } from './routes/clients.$client.activity'
+import { Route as ClientsClientLeadsRouteImport } from './routes/clients.$client.leads'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UnlinkedRoute = UnlinkedRouteImport.update({
+  id: '/unlinked',
+  path: '/unlinked',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClientsIndexRoute = ClientsIndexRouteImport.update({
+  id: '/clients/',
+  path: '/clients/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClientsClientIndexRoute = ClientsClientIndexRouteImport.update({
+  id: '/clients/$client/',
+  path: '/clients/$client/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClientsClientActivityRoute = ClientsClientActivityRouteImport.update({
+  id: '/clients/$client/activity',
+  path: '/clients/$client/activity',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClientsClientLeadsRoute = ClientsClientLeadsRouteImport.update({
+  id: '/clients/$client/leads',
+  path: '/clients/$client/leads',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/settings': typeof SettingsRoute
+  '/unlinked': typeof UnlinkedRoute
+  '/clients/': typeof ClientsIndexRoute
+  '/clients/$client/activity': typeof ClientsClientActivityRoute
+  '/clients/$client/leads': typeof ClientsClientLeadsRoute
+  '/clients/$client/': typeof ClientsClientIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/settings': typeof SettingsRoute
+  '/unlinked': typeof UnlinkedRoute
+  '/clients': typeof ClientsIndexRoute
+  '/clients/$client/activity': typeof ClientsClientActivityRoute
+  '/clients/$client/leads': typeof ClientsClientLeadsRoute
+  '/clients/$client': typeof ClientsClientIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/settings': typeof SettingsRoute
+  '/unlinked': typeof UnlinkedRoute
+  '/clients/': typeof ClientsIndexRoute
+  '/clients/$client/activity': typeof ClientsClientActivityRoute
+  '/clients/$client/leads': typeof ClientsClientLeadsRoute
+  '/clients/$client/': typeof ClientsClientIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/settings'
+    | '/unlinked'
+    | '/clients/'
+    | '/clients/$client/activity'
+    | '/clients/$client/leads'
+    | '/clients/$client/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/settings'
+    | '/unlinked'
+    | '/clients'
+    | '/clients/$client/activity'
+    | '/clients/$client/leads'
+    | '/clients/$client'
+  id:
+    | '__root__'
+    | '/'
+    | '/settings'
+    | '/unlinked'
+    | '/clients/'
+    | '/clients/$client/activity'
+    | '/clients/$client/leads'
+    | '/clients/$client/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  SettingsRoute: typeof SettingsRoute
+  UnlinkedRoute: typeof UnlinkedRoute
+  ClientsIndexRoute: typeof ClientsIndexRoute
+  ClientsClientActivityRoute: typeof ClientsClientActivityRoute
+  ClientsClientLeadsRoute: typeof ClientsClientLeadsRoute
+  ClientsClientIndexRoute: typeof ClientsClientIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +130,59 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/unlinked': {
+      id: '/unlinked'
+      path: '/unlinked'
+      fullPath: '/unlinked'
+      preLoaderRoute: typeof UnlinkedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/clients/': {
+      id: '/clients/'
+      path: '/clients'
+      fullPath: '/clients/'
+      preLoaderRoute: typeof ClientsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/clients/$client/': {
+      id: '/clients/$client/'
+      path: '/clients/$client'
+      fullPath: '/clients/$client/'
+      preLoaderRoute: typeof ClientsClientIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/clients/$client/activity': {
+      id: '/clients/$client/activity'
+      path: '/clients/$client/activity'
+      fullPath: '/clients/$client/activity'
+      preLoaderRoute: typeof ClientsClientActivityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/clients/$client/leads': {
+      id: '/clients/$client/leads'
+      path: '/clients/$client/leads'
+      fullPath: '/clients/$client/leads'
+      preLoaderRoute: typeof ClientsClientLeadsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  SettingsRoute: SettingsRoute,
+  UnlinkedRoute: UnlinkedRoute,
+  ClientsIndexRoute: ClientsIndexRoute,
+  ClientsClientActivityRoute: ClientsClientActivityRoute,
+  ClientsClientLeadsRoute: ClientsClientLeadsRoute,
+  ClientsClientIndexRoute: ClientsClientIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
