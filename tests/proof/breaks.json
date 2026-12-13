@@ -199,6 +199,21 @@
     "replace": "import { createFileRoute } from \"@tanstack/react-router\";\n\nexport const Route = createFileRoute(\"/\")({\n  component: Planted,\n});\n\nfunction Planted() {\n  return <h1>A screen no journey shows</h1>;\n}\n"
   },
   {
+    "name": "screenshot that doesn't wait for the page's images",
+    "kind": "unloaded image",
+    "expect": "A screenshot was taken while an image was still on its way",
+    "file": "tests/e2e/fixtures.ts",
+    "find": "      await expect.poll(() => unshown(of), `Images shown blank at \"${name}\"`).toBe(\"\");",
+    "replace": "      await expect.poll(() => unshown(of), `Images shown blank at \"${name}\"`).toBeDefined();"
+  },
+  {
+    "name": "screenshot taken by hand",
+    "kind": "hand shot",
+    "expect": "A journey takes a screenshot with shot(\"name\")",
+    "file": "tests/e2e/planted.spec.ts",
+    "replace": "import { expect, test } from \"./fixtures\";\n\ntest(\"A visitor opens the app and a screenshot is taken by hand\", async ({ page }) => {\n  await page.goto(\"/\");\n  await expect(page).toHaveTitle(\"Leads Dashboard\");\n  await page.screenshot({ path: test.info().outputPath(\"home.png\") });\n});\n"
+  },
+  {
     "name": "table without row level security",
     "kind": "open table",
     "expect": "Every table in public has row level security on",

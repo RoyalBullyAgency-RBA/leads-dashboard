@@ -99,7 +99,9 @@ These are the project's own. Where one differs from the block above, the owner c
   or reaches real people from a test.
 - **Proof.** Every change someone could see gets a journey in `tests/e2e/`: a browser test that
   walks it and calls `shot("name")` at each step a person would look at, after waiting for what
-  that step shows. Each shot, and the page each journey ends on, is checked for WCAG 2.2 A and AA.
+  that step shows. `shot()` also waits until every image the page draws has arrived
+  (`tests/e2e/shot.spec.ts` shows it). Each shot, and the page each journey ends on, is checked for
+  WCAG 2.2 A and AA.
   The check's last step (`tests/proof/`) fails a journey that passes without a screenshot, a
   journey that didn't pass, and a screen (a route file with a `component`) that no journey took a
   screenshot on. CI uploads the screenshots, a video of each journey and `proof.json` as the

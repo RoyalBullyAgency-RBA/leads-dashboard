@@ -33,17 +33,23 @@ const settled = (page: Page) =>
   });
 
 /**
- * The page's images a screenshot would show blank, by their alt text: those still on their way,
- * and those that came and can't be shown. Empty once each has arrived and is decoded, so it is
- * painted. A page shows an image after the rest of it, and on its own schedule: a Profile signs a
- * new link for each photo every time it's read, so after a save every photo on it is fetched again,
- * after the text the journey waited for has changed. Every image on the page counts, in view or
- * not, as the page can still scroll before the screenshot.
+ * The page's images a screenshot would show blank, by their alt text or, without one, their
+ * address: those still on their way, and those that came and can't be shown. Empty once each has
+ * arrived and is decoded, so it is painted. A page shows an image after the rest of it, and on its
+ * own schedule: a Profile signs a new link for each photo every time it's read, so after a save
+ * every photo on it is fetched again, after the text the journey waited for has changed. Every
+ * image the page draws counts, in view or not, as the page can still scroll before the screenshot;
+ * one it doesn't draw, such as a broken image hidden once its fallback showed, doesn't. The browser
+ * never fetches a lazy image out of view, so each is made eager first, which starts its request.
+ * Which images are drawn is read again on every call, as the page goes on changing between them.
  */
 const unshown = (page: Page) =>
   page.evaluate(async () => {
-    const images = [...document.images];
-    const name = (image: HTMLImageElement) => image.alt || image.src;
+    for (const image of document.images) if (image.loading === "lazy") image.loading = "eager";
+    const images = [...document.images].filter((image) =>
+      image.checkVisibility({ visibilityProperty: true, opacityProperty: false }),
+    );
+    const name = (image: HTMLImageElement) => image.alt || image.currentSrc || image.src;
     const coming = images.filter((image) => !image.complete);
     const arrived = images.filter((image) => image.complete);
     const decoded = await Promise.allSettled(arrived.map((image) => image.decode()));

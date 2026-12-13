@@ -24,6 +24,7 @@
     "**/*planted*",
     "tests/unit/**",
     "tests/e2e/fixtures.ts",
+    "tests/e2e/shot.spec.ts",
     "tests/db/world.test.ts",
     "tests/support/**",
     "src/test/setup.ts",
