@@ -11,8 +11,20 @@ export type Email = { subject: string; html: string };
 const Listed = z.object({ messages: z.array(z.object({ ID: z.string() })) });
 const Opened = z.object({ Subject: z.string(), HTML: z.string() });
 
+/**
+ * This run's mailbox, which its own start said: one on this machine. Any other address isn't this
+ * run's, so nothing is read from it or emptied there.
+ */
+function mailbox(): string {
+  const url = given("LOCAL_MAILBOX_URL");
+  if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+\/?$/.test(url)) {
+    throw new Error(`Tests use this run's own mailbox on this machine, not ${url}.`);
+  }
+  return url;
+}
+
 async function read<T>(path: string, shape: z.ZodType<T>): Promise<T> {
-  const answer = await fetch(new URL(path, given("LOCAL_MAILBOX_URL")));
+  const answer = await fetch(new URL(path, mailbox()));
   if (!answer.ok) throw new Error(`The mailbox answered ${answer.status} to ${path}.`);
   return shape.parse(await answer.json());
 }
@@ -31,7 +43,7 @@ export async function onlyEmailTo(address: string): Promise<Email> {
 
 /** Empties the mailbox, as each journey begins: tests/e2e/fixtures.ts. */
 export async function emptyMailbox(): Promise<void> {
-  const answer = await fetch(new URL("/api/v1/messages", given("LOCAL_MAILBOX_URL")), {
+  const answer = await fetch(new URL("/api/v1/messages", mailbox()), {
     method: "DELETE",
   });
   if (!answer.ok) throw new Error(`The mailbox answered ${answer.status} to emptying it.`);

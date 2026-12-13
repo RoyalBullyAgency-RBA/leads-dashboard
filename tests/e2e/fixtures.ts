@@ -76,7 +76,7 @@ export const test = base.extend<
   // names its things plainly, and the lists' order and counts are the same on every run.
   world: [
     async ({}, provide) => {
-      startOver();
+      startOver(process.env["LOCAL_SUPABASE_STACK"]);
       await emptyMailbox();
       await provide(undefined);
     },

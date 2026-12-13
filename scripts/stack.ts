@@ -67,6 +67,8 @@ export const PREFIX = "leads-dashboard-check-";
  * catches what the auth server sends.
  */
 export type Stack = {
+  /** The stack's whole ID, as its start said: every later call names the stack by it. */
+  id: string;
   url: string;
   publishableKey: string;
   secretKey: string;
@@ -479,6 +481,7 @@ export function start(): Stack {
       ? Object.getOwnPropertyDescriptor(said, "env")?.value
       : undefined;
   return {
+    id,
     url: text(env, "API_URL"),
     publishableKey: text(env, "PUBLISHABLE_KEY"),
     secretKey: text(env, "SECRET_KEY"),
@@ -492,12 +495,15 @@ export function start(): Stack {
  * doesn't serve, and a function that puts them back: world.restore(). Each journey starts from
  * them (tests/e2e/fixtures.ts), so what its screens list is what it made, the same on every run,
  * and never what a test before it left. Tables are put back in an order where each comes after
- * the tables it points at. The app's triggers run as the rows go back, as they did when the
- * stack's rows were first put in, so a row a trigger stamps reads as edited just now on every
- * journey.
- * They aren't switched off: that changes the schema, and the data API stops to reload it, which
- * delays the journey's first reads. Only tables this role may empty and fill are kept: the auth
- * and storage servers' own bookkeeping, which no test changes, is left alone.
+ * the tables it points at. The copies already hold what the triggers wrote, so none runs again as
+ * they go back: a trigger that makes a row, such as a profile for each new user, would make it
+ * before its copy arrives, and one that stamps a time would stamp the restore's. So the restore
+ * holds off every ordinary trigger, foreign key checks included, until its transaction ends
+ * (session_replication_role = replica), and refuses, naming each, when a kept table has a trigger
+ * set to fire always or on a replica, which that doesn't hold off. Triggers are never switched off
+ * with `alter table ... disable trigger`: that changes the schema, and the data API stops to reload
+ * it, which fails a journey's first reads. Only tables this role may empty and fill are kept: the
+ * auth and storage servers' own bookkeeping, which no test changes, is left alone.
  */
 const KEPT = `${BUILT}/keep-world.sql`;
 const KEEP_WORLD = `do $keep$
@@ -542,7 +548,15 @@ begin
   create function world.restore() returns void language plpgsql as $restore$
   declare
     k record;
+    firing text;
   begin
+    select string_agg(format('%s on %s', t.tgname, t.tgrelid::regclass), ', ') into firing
+    from pg_trigger t join world.kept w on w.source = t.tgrelid
+    where t.tgenabled in ('A', 'R') and not t.tgisinternal;
+    if firing is not null then
+      raise exception 'The first rows can''t be put back exactly: % would fire again as they go back. Make each an ordinary trigger (alter table ... enable trigger) or leave its table out of world.kept.', firing;
+    end if;
+    set local session_replication_role = replica;
     execute (select 'truncate ' || string_agg(source::text, ', ') || ' cascade' from world.kept);
     for k in select * from world.kept order by position loop
       execute format(
@@ -555,9 +569,19 @@ begin
 end
 $keep$`;
 
-/** Puts this run's database back to the rows it started with, as each journey begins. */
-export function startOver(): void {
-  if (!supabaseSays(["db", "query", "select world.restore()"]).ok) {
+/**
+ * Puts this run's database back to the rows it started with, as each journey begins. `stack` is
+ * the whole ID this run's start said (LOCAL_SUPABASE_STACK), and the restore goes to that stack
+ * alone: without one it stops, rather than fall back on whatever stack the CLI would pick for the
+ * folder, which may be another run's.
+ */
+export function startOver(stack: string | undefined): void {
+  if (stack === undefined || !isStackId(stack)) {
+    throw new Failed(
+      `The journey's database can't be put back: LOCAL_SUPABASE_STACK is ${stack === undefined ? "not set" : `"${stack}", not a stack's whole ID`}. Journeys run through the check, or node scripts/test.ts <file> <junit report>, which start this run's own database and name it.`,
+    );
+  }
+  if (!says(cli(["db", "query", "select world.restore()"]), { SUPABASE_STACK: stack }).ok) {
     throw new Failed("This run's database couldn't be put back to its first rows: why is above.");
   }
 }
@@ -587,6 +611,7 @@ export async function testEnv(stack: Stack): Promise<Record<string, string>> {
   // imported before the install.
   const { FAKES } = await import("../tests/fakes/index.ts");
   return {
+    LOCAL_SUPABASE_STACK: stack.id,
     LOCAL_SUPABASE_URL: stack.url,
     LOCAL_SUPABASE_PUBLISHABLE_KEY: stack.publishableKey,
     LOCAL_SUPABASE_SECRET_KEY: stack.secretKey,
