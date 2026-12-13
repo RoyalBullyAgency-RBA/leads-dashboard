@@ -208,11 +208,22 @@ test("Someone who opens a revoked or mistyped invite link is told it does not wo
   await page.goto("/settings/team");
   await signIn(page, owner);
   const link = await makeLink(page, "Member");
+
+  // The link is revoked while someone has its page open: making their account shows it as it is now.
+  const late = await another();
+  await late.goto(link);
+  await expect(pageHeading(late)).toHaveText("Join the team");
+  await late.getByRole("textbox", { name: "Name" }).fill("Casey Lin");
+  await late.getByRole("textbox", { name: "Email" }).fill("casey.lin@test.local");
+  await late.getByLabel("Password").fill("caseys-password-1");
   await inviteItem(page, link).getByRole("button", { name: "Revoke" }).click();
   await toasted(page, "Invite link revoked");
   await expect(inviteItem(page, link)).toHaveCount(0);
+  await late.getByRole("button", { name: "Make account and join" }).click();
+  await expect(pageHeading(late)).toHaveText("This invite link doesn't work");
+  await expect(late.getByRole("textbox")).toHaveCount(0);
+  await shot("link-revoked-while-open", late);
 
-  const late = await another();
   await late.goto(link);
   await expect(pageHeading(late)).toHaveText("This invite link doesn't work");
   await expect(late.getByRole("textbox")).toHaveCount(0);

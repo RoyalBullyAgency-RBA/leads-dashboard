@@ -147,9 +147,7 @@ describe("set_role", () => {
     expect(
       (await admin.db.rpc("set_role", { teammate: jordan.id, new_role: "owner", read_version: 2 }))
         .error?.message,
-    ).toBe(
-      "Only an owner makes or changes an owner.",
-    );
+    ).toBe("Only an owner makes or changes an owner.");
     expect((await set(owner, "member")).error?.message).toBe(
       "Only an owner makes or changes an owner.",
     );

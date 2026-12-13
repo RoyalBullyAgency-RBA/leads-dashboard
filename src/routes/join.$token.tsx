@@ -75,7 +75,11 @@ function Field({
   );
 }
 
-/** Joins with what the form sends, then opens the app; or says why it couldn't. */
+/**
+ * Joins with what the form sends, then opens the app; or says why it couldn't, and reads the
+ * invitation again: the link may have been revoked, or a new account signed in, since the page
+ * read it.
+ */
 function useJoin(send: () => Promise<Result<null>>) {
   const router = useRouter();
   const [refused, setRefused] = useState<string | null>(null);
@@ -84,6 +88,7 @@ function useJoin(send: () => Promise<Result<null>>) {
     const joined = await send();
     if (!joined.ok) {
       setRefused(joined.error);
+      await router.invalidate();
       return;
     }
     await router.navigate({ href: FIRST_PAGE });
