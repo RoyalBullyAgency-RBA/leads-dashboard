@@ -144,13 +144,29 @@ describe("set_role", () => {
     const set = (who: TestUser, role: Role) =>
       admin.db.rpc("set_role", { teammate: who.id, new_role: role, read_version: 1 });
     expect(await set(jordan, "admin")).toMatchObject({ error: null, data: true });
-    expect((await set(jordan, "owner")).error?.message).toBe(
+    expect(
+      (await admin.db.rpc("set_role", { teammate: jordan.id, new_role: "owner", read_version: 2 }))
+        .error?.message,
+    ).toBe(
       "Only an owner makes or changes an owner.",
     );
     expect((await set(owner, "member")).error?.message).toBe(
       "Only an owner makes or changes an owner.",
     );
     expect(await roleOf(owner)).toEqual([{ role: "owner", version: 1 }]);
+  });
+
+  it("tells an admin someone saved first, not that they lack permission, when an owner made the teammate an owner meanwhile", async () => {
+    const admin = await teammate("Stefan", "admin");
+    const owner = await teammate("Priya", "owner");
+    const jordan = await teammate("Jordan", "member");
+    expect(
+      await owner.db.rpc("set_role", { teammate: jordan.id, new_role: "owner", read_version: 1 }),
+    ).toMatchObject({ error: null, data: true });
+    expect(
+      await admin.db.rpc("set_role", { teammate: jordan.id, new_role: "admin", read_version: 1 }),
+    ).toMatchObject({ error: null, data: false });
+    expect(await roleOf(jordan)).toEqual([{ role: "owner", version: 2 }]);
   });
 
   it("doesn't let anyone change their own role", async () => {
