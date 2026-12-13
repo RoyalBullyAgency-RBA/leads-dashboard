@@ -6,6 +6,12 @@ const ROLE_NAMES: Record<Role, string> = { owner: "Owner", admin: "Admin", membe
 /** A role as the app writes it. */
 export const roleName = (role: Role): string => ROLE_NAMES[role];
 
+/** A role after "is now" or "invited as": "an Owner", "an Admin", "a Member". */
+export const aRole = (role: Role): string => `${role === "member" ? "a" : "an"} ${roleName(role)}`;
+
+/** Every role, from the most it may do to the least. */
+export const ROLES: readonly Role[] = ["owner", "admin", "member"];
+
 /** The first letters of a name's first two words, as on the round badge for a person. */
 export const initials = (name: string): string =>
   name
