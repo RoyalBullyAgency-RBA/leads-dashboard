@@ -1,14 +1,27 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
+
+import type { Who } from "./functions/session";
+import { forgetsWhenStale, KeptReads } from "./lib/kept-reads";
+import type { LayoutReads } from "./lib/layout-reads";
+import { keepsFirst, keepShown } from "./lib/shown-reads";
 import { routeTree } from "./routeTree.gen";
+
+/** The reads the app's layouts keep (src/lib/kept-reads.ts), one set per router. */
+export function keptReads(): { reads: KeptReads; kept: LayoutReads } {
+  const reads = new KeptReads();
+  return { reads, kept: { who: reads.kept<Who>() } };
+}
 
 export const getRouter = () => {
   // One client per request: a module-level QueryClient leaks cached data between SSR requests.
   const queryClient = new QueryClient();
+  // What the layouts read for their pages, kept while the tab stays inside them (src/lib/kept-reads.ts).
+  const { reads, kept } = keptReads();
 
   const router = createRouter({
     routeTree,
-    context: { queryClient },
+    context: { queryClient, kept },
     scrollRestoration: true,
     // Lets Query own freshness; set caching defaults on the QueryClient, not the router.
     defaultPreloadStaleTime: 0,
@@ -19,5 +32,9 @@ export const getRouter = () => {
     defaultStaleReloadMode: "blocking",
   });
 
+  forgetsWhenStale(router, reads);
+  // A page the server rendered holds its layouts' answers already: the first click keeps them
+  // rather than asking for them again (src/lib/shown-reads.ts).
+  keepsFirst(reads, kept, () => keepShown(kept, router.state.matches));
   return router;
 };
