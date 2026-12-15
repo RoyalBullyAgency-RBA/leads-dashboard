@@ -63,7 +63,11 @@ These are the project's own. Where one differs from the block above, the owner c
   `ActionButton` or `ActionForm` (`src/ui/action.tsx`), which stay off until the page is ready
   and while their work runs: return the work's promise from `onClick`. After a change, read
   queries again with `refreshed()` (`src/lib/refreshed.ts`). A failure the person should see is a
-  `Result` (`src/lib/result.ts`) or `showError()`; anything else throws.
+  `Result` (`src/lib/result.ts`) or `showError()`; anything else throws. A layout's `beforeLoad`
+  runs on every click between its pages, so what it reads from the server goes through a kept read
+  in `src/lib/layout-reads.ts` (`src/lib/kept-reads.ts`): read on entering the layout, and again
+  after `router.invalidate()`, when the tab comes back into sight, or after a page failed.
+  `tests/e2e/navigation.spec.ts` fails a click that asks the server again for what its layout read.
 - **The schema is ours, not Lovable's.** The owner chose this over the Lovable rule in the block
   above. Change it with a new file in `supabase/migrations/`, named
   `<yyyymmddhhmmss>_<what it does>.sql`, never by editing one already applied. A migration that

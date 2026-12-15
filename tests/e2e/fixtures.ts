@@ -5,13 +5,15 @@
 // on: tests/proof/proof.ts. Every outside service's fake (tests/fakes/index.ts) is served here, in
 // the journeys' own process, at the address the app was started with: a journey changes a fake's
 // state by calling the fake's own functions. Each journey starts from the database and the mailbox
-// as the run started them, so the same commit takes the same screenshots on every run.
+// as the run started them, so the same commit takes the same screenshots on every run. `clicks`
+// records what a click asked the server for, counted, never timed.
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect, test as base, type Locator, type Page } from "@playwright/test";
 
 import { startOver } from "../../scripts/stack.ts";
 import { FAKES } from "../fakes/index.ts";
 import type { Shot } from "../proof/proof.ts";
+import { rounds, type Call, type Click } from "../support/clicks.ts";
 import { serveAll } from "../support/fakes.ts";
 import { emptyMailbox } from "../support/mailbox.ts";
 
@@ -100,8 +102,22 @@ async function unusable(page: Page): Promise<string[]> {
   );
 }
 
+/** What one click asked the server for, in order, and how it waited. */
+type Clicked = Click & {
+  /** Rounds of server calls the click waited on, one after another (tests/support/clicks.ts). */
+  rounds: number;
+  /** Whole pages loaded: an in-app click loads none. */
+  documents: number;
+};
+
+/** Records a click: what it asked the server for until `shows` is there and every answer is in. */
+type Clicks = { click: (link: Locator, shows: Locator) => Promise<Clicked> };
+
+/** A server function's request: TanStack Start sends each to /_serverFn/<its id>. */
+const SERVER_FUNCTION = /\/_serverFn\/([^/?]+)/;
+
 export const test = base.extend<
-  { world: undefined; shot: Shoot; usable: undefined },
+  { world: undefined; shot: Shoot; usable: undefined; clicks: Clicks },
   { fakes: undefined }
 >({
   // Every browser a journey opens, its own page's and a second person's alike, notes whether the
@@ -172,6 +188,50 @@ export const test = base.extend<
     });
     // The proof reporter reads this list: tests/proof/reporter.ts.
     await info.attach("proof", { body: JSON.stringify(taken), contentType: "application/json" });
+  },
+  clicks: async ({ page }, provide) => {
+    const calls: Call[] = [];
+    const documents: number[] = [];
+    const open = new Map<object, number>();
+    // The order events came in: what rounds() reads instead of a clock.
+    const order = { next: 0 };
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+        documents.push((order.next += 1));
+      }
+      const id = SERVER_FUNCTION.exec(request.url())?.[1];
+      if (!id) return;
+      open.set(request, calls.length);
+      calls.push({ name: id, start: (order.next += 1), end: Infinity });
+    });
+    // A call has ended for the app once its answer starts to arrive: a streamed answer can let the
+    // app make its next call before the last of it, and counting from there would show two calls
+    // made one after the other as made at once.
+    const answered = (request: object) => {
+      const at = open.get(request);
+      const call = at === undefined ? undefined : calls[at];
+      if (call && call.end === Infinity) call.end = order.next += 1;
+    };
+    page.on("response", (response) => answered(response.request()));
+    page.on("requestfailed", answered);
+    await provide({
+      click: async (link, shows) => {
+        const from = calls.length;
+        const since = (order.next += 1);
+        await link.click();
+        await expect(shows).toBeVisible();
+        await expect
+          .poll(() => calls.slice(from).every((call) => call.end !== Infinity))
+          .toBe(true);
+        const made = calls.slice(from);
+        return {
+          page: new URL(page.url()).pathname,
+          calls: made.map((call) => call.name),
+          rounds: rounds(made),
+          documents: documents.filter((at) => at > since).length,
+        };
+      },
+    });
   },
   // On for every journey: the page it ends on is one everyone can use.
   usable: [

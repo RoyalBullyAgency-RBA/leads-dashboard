@@ -38,6 +38,10 @@
     "src/lib/refreshed.test.ts",
     "src/ui/action.tsx",
     "src/ui/use-action.ts",
-    "src/ui/action.test.tsx"
+    "src/ui/action.test.tsx",
+    "src/lib/kept-reads.ts",
+    "src/lib/kept-reads.test.ts",
+    "src/lib/layout-reads.ts",
+    "tests/e2e/navigation.spec.ts"
   ]
 }

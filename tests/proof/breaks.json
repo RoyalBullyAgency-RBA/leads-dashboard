@@ -254,5 +254,13 @@
     "expect": "After a change, read again with refreshed",
     "file": "src/lib/planted.ts",
     "replace": "import type { QueryClient } from \"@tanstack/react-query\";\n\nexport async function afterSave(queryClient: QueryClient): Promise<void> {\n  await queryClient.invalidateQueries({ queryKey: [\"leads\"] });\n}\n"
+  },
+  {
+    "name": "who is signed in asked again on every click",
+    "kind": "repeated read",
+    "expect": "Reads asked again on a click inside the layout",
+    "file": "src/lib/layout-reads.ts",
+    "find": "kept.who.read(\"\", cause, () => whoAmI());",
+    "replace": "kept.who.read(\"\", cause === \"preload\" ? cause : \"enter\", () => whoAmI());"
   }
 ]

@@ -1,5 +1,7 @@
 // A page read again after a change, as every save does with `await router.invalidate()`, shows
 // what that read answered once the await ends: the app's router waits for each page's loader.
+// And the app's own router forgets what its layouts kept (src/lib/kept-reads.ts) when that
+// happens: the wiring, which kept-reads.test.ts tests on a router of its own.
 import {
   createMemoryHistory,
   createRootRoute,
@@ -75,5 +77,26 @@ describe("the app's router", () => {
     reads[1]?.answer("Chimney cricket");
     await again;
     expect(router.state.matches.at(-1)?.loaderData).toBe("Chimney cricket");
+  });
+});
+
+describe("the app's kept reads", () => {
+  it("forgets what its layouts kept when a save reads the page again", async () => {
+    const router = getRouter();
+    // The page itself isn't read: this is about what the save forgets first.
+    router.load = () => Promise.resolve();
+    const { kept } = router.options.context;
+    await kept.who.read("", "enter", () => Promise.resolve({ signedIn: false }));
+    expect(await kept.who.read("", "stay", () => Promise.reject(new Error("asked again")))).toEqual(
+      { signedIn: false },
+    );
+    await router.invalidate();
+    await expect(
+      kept.who.read("", "stay", () => Promise.reject(new Error("asked again"))),
+    ).rejects.toThrow("asked again");
+  });
+
+  it("makes a new set of kept reads for each router, so no request shares another's", () => {
+    expect(getRouter().options.context.kept.who).not.toBe(getRouter().options.context.kept.who);
   });
 });
