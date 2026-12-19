@@ -108,8 +108,8 @@ These are the project's own. Where one differs from the block above, the owner c
   WCAG 2.2 A and AA.
   The check's last step (`tests/proof/`) fails a journey that passes without a screenshot, a
   journey that didn't pass, and a screen (a route file with a `component`) that no journey took a
-  screenshot on. CI uploads the screenshots, a video of each journey and `proof.json` as the
-  `proof` artifact. Take no screenshot by hand.
+  screenshot on. CI validates screenshots without uploading them. Review the local proof from
+  the same check at the checked commit. Take no screenshot by hand.
 - **Planted.** A file whose name holds `planted` is setup's, and no ticket writes one: setup's
   proof of the check (`tests/proof/breaks.json`) plants each of its mistakes in such a file or in
   another file setup owns, so that no change to the app can stop a mistake fitting.

@@ -27,13 +27,3 @@ jobs:
       - run: node node_modules/@playwright/test/cli.js install --with-deps chromium
       # The same command as on a laptop. It starts its own database and app, and deletes them.
       - run: node scripts/check.ts
-      # The journeys' screenshots, videos and proof.json, whether the check passed or not.
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: proof
-          path: .proof/
-          # .proof starts with a dot, which upload-artifact skips unless told otherwise.
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 14
