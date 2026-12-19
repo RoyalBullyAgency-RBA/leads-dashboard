@@ -4,7 +4,7 @@
 // these rules.
 import { z } from "zod";
 
-/** The folder the journeys leave their screenshots and proof.json in. CI uploads it as `proof`. */
+/** The folder the journeys leave their screenshots and proof.json in. */
 export const PROOF_DIR = ".proof";
 
 /** One screenshot: its name, its file from PROOF_DIR, and the page's path when it was taken. */
