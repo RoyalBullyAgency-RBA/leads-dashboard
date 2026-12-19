@@ -1,0 +1,4 @@
+await c.route("**/sample-audio/*.mp3",r=>r.fulfill({path:"tone.mp3",contentType:"audio/mpeg"}))
+await go("/clients/bluebonnet-hvac?period=60");await btn("Filters").click();await p.getByLabel("Activity",{exact:true}).selectOption("Recordings");await p.keyboard.press("Escape");await p.getByRole("article").first().getByRole("button").click();await btn("Play recording").first().click();await btn("Pause recording").first().click();await p.getByText("Sample transcript").first().click();await shot("player")
+await go("/clients");await btn("Add client").click();await p.getByPlaceholder("Enter business name").fill("Hilltop");await btn("Create and open workspace").click();await btn("Link companies").waitFor();await shot("empty")
+await go("/unlinked");await btn("Link to client").first().click();await info()

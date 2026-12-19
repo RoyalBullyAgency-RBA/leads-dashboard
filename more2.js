@@ -1,0 +1,5 @@
+await go("/clients");await btn("Manage Bluebonnet HVAC").click();await p.getByRole("checkbox",{checked:true}).first().uncheck();await btn("Save changes").click();await p.getByText("Unlinked companies (4)").waitFor();await shot("removed")
+await go("/unlinked");await btn("Link to client").first().click();await p.locator("select").selectOption({label:"Big Sky Solar"});await btn("Link and open workspace").click();await p.getByText("Generate report").waitFor();await shot("assigned")
+await go("/");await p.getByRole("button",{name:/Switch from/}).click();await p.getByPlaceholder("Find a client").fill("Blue");await p.getByText("Bluebonnet HVAC").last().click();await p.getByText("Generate report").waitFor();await shot("switched")
+await btn("Period: This month").click();await btn("Last month").click();await btn("Period: Last month").waitFor();await shot("comparison")
+await p.getByRole("table").getByRole("link").first().click();await p.getByLabel("Contact history").waitFor();await shot("review")
