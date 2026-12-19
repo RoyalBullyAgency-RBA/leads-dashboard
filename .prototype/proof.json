@@ -1,0 +1,202 @@
+{
+  "journeys": [
+    {
+      "title": "I open Leads and see one conversation per active contact",
+      "status": "passed",
+      "shots": [
+        {
+          "name": "leads",
+          "file": "leads.png"
+        }
+      ]
+    },
+    {
+      "title": "I find a contact by number and narrow Leads to matching activity",
+      "status": "passed",
+      "shots": [
+        {
+          "name": "search",
+          "file": "search.png"
+        },
+        {
+          "name": "filters",
+          "file": "filters.png"
+        }
+      ]
+    },
+    {
+      "title": "I open a conversation and return to the same place in Leads",
+      "status": "passed",
+      "shots": [
+        {
+          "name": "history",
+          "file": "history.png"
+        },
+        {
+          "name": "drawer",
+          "file": "drawer.png"
+        }
+      ]
+    },
+    {
+      "title": "I inspect a transcript and play a saved call",
+      "status": "passed",
+      "shots": [
+        {
+          "name": "recording",
+          "file": "recording.png"
+        },
+        {
+          "name": "player",
+          "file": "player.png"
+        }
+      ]
+    },
+    {
+      "title": "I compare client metrics across periods and tracking numbers",
+      "status": "passed",
+      "shots": [
+        {
+          "name": "overview",
+          "file": "overview.png"
+        },
+        {
+          "name": "period",
+          "file": "period.png"
+        },
+        {
+          "name": "comparison",
+          "file": "comparison.png"
+        },
+        {
+          "name": "charts",
+          "file": "charts.png"
+        }
+      ]
+    },
+    {
+      "title": "I select a category and follow a recent contact into Leads",
+      "status": "passed",
+      "shots": [
+        {
+          "name": "activity",
+          "file": "activity.png"
+        },
+        {
+          "name": "review",
+          "file": "review.png"
+        }
+      ]
+    },
+    {
+      "title": "I compare clients and switch into the right workspace",
+      "status": "passed",
+      "shots": [
+        {
+          "name": "agency",
+          "file": "agency.png"
+        },
+        {
+          "name": "switch",
+          "file": "switch.png"
+        },
+        {
+          "name": "switched",
+          "file": "switched.png"
+        }
+      ]
+    },
+    {
+      "title": "I search Clients by business or company and see its links",
+      "status": "passed",
+      "shots": [
+        {
+          "name": "directory",
+          "file": "directory.png"
+        }
+      ]
+    },
+    {
+      "title": "I create a client with no links or several companies and open its workspace",
+      "status": "passed",
+      "shots": [
+        {
+          "name": "empty",
+          "file": "empty.png"
+        },
+        {
+          "name": "add",
+          "file": "add.png"
+        },
+        {
+          "name": "created",
+          "file": "created.png"
+        }
+      ]
+    },
+    {
+      "title": "I review existing links and explicitly unlink a company without losing its history",
+      "status": "passed",
+      "shots": [
+        {
+          "name": "manage",
+          "file": "manage.png"
+        },
+        {
+          "name": "removed",
+          "file": "removed.png"
+        }
+      ]
+    },
+    {
+      "title": "I review unlinked companies and assign one to an existing client",
+      "status": "passed",
+      "shots": [
+        {
+          "name": "unlinked",
+          "file": "unlinked.png"
+        },
+        {
+          "name": "assign",
+          "file": "assign.png"
+        },
+        {
+          "name": "assigned",
+          "file": "assigned.png"
+        }
+      ]
+    },
+    {
+      "title": "I generate a full report from a filtered Overview and review its evidence",
+      "status": "passed",
+      "shots": [
+        {
+          "name": "report",
+          "file": "report.png"
+        },
+        {
+          "name": "reportfilter",
+          "file": "reportfilter.png"
+        },
+        {
+          "name": "reportdetail",
+          "file": "reportdetail.png"
+        },
+        {
+          "name": "evidence",
+          "file": "evidence.png"
+        }
+      ]
+    },
+    {
+      "title": "I save a full-period inquiry brief from the interactive report",
+      "status": "passed",
+      "shots": [
+        {
+          "name": "print",
+          "file": "print.png"
+        }
+      ]
+    }
+  ]
+}
