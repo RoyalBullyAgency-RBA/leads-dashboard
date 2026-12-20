@@ -2,8 +2,10 @@
 import { execFileSync } from "node:child_process";
 
 const [file, report] = process.argv.slice(2);
-if (!file || !report) throw new Error("Expected a test file and JUnit destination");
-const options = { stdio: "inherit", windowsHide: true };
+if (file === undefined || file === "" || report === undefined || report === "") {
+  throw new Error("Expected a test file and JUnit destination");
+}
+const options = /** @type {const} */ ({ stdio: "inherit", windowsHide: true });
 execFileSync("bun", ["install", "--frozen-lockfile"], options);
 execFileSync(
   process.execPath,
