@@ -1,9 +1,15 @@
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
-import { expect, it } from "vitest";
+import { beforeEach, expect, it } from "vitest";
+import { startOver } from "../../scripts/stack.ts";
 import type { Database } from "@/database.types";
 import { local, newUser, signed } from "../support/database";
 import { newAccount, sessionOf } from "../team";
+
+// Cutover depends on all existing Owners, including those created by other tests.
+beforeEach(() => {
+  startOver(process.env["LOCAL_SUPABASE_STACK"]);
+});
 
 function service() {
   const { url, secretKey } = local();
@@ -44,6 +50,15 @@ it("preserves the approved UUID and password, leaving unlisted staff out", async
 it("refuses an unconfirmed identity even with a signed token and valid invitation", async () => {
   const owner = await newUser();
   const db = service();
+  const email = randomUUID() + "@test.local";
+  const made = await db.auth.admin.createUser({ email, email_confirm: false });
+  if (made.error) throw made.error;
+  const id = made.data.user.id;
+  await db.from("staff").insert({ user_id: id, email }).throwOnError();
+  expect(
+    (await db.rpc("bridge_staff", { approved: [{ user_id: id, name: "Jordan", role: "owner" }] }))
+      .error,
+  ).toBeTruthy();
   await db
     .from("teammates")
     .insert({ user_id: owner.id, name: "River", role: "owner" })
@@ -54,15 +69,6 @@ it("refuses an unconfirmed identity even with a signed token and valid invitatio
     .select()
     .single()
     .throwOnError();
-  const email = randomUUID() + "@test.local";
-  const made = await db.auth.admin.createUser({ email, email_confirm: false });
-  if (made.error) throw made.error;
-  const id = made.data.user.id;
-  await db.from("staff").insert({ user_id: id, email }).throwOnError();
-  expect(
-    (await db.rpc("bridge_staff", { approved: [{ user_id: id, name: "Jordan", role: "owner" }] }))
-      .error,
-  ).toBeTruthy();
   const { url, publishableKey } = local();
   const client = createClient<Database>(url, publishableKey, {
     accessToken: () =>
