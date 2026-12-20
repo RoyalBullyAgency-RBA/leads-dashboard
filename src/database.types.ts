@@ -48,6 +48,66 @@ export type Database = {
         };
         Relationships: [];
       };
+      pending_staff: {
+        Row: {
+          added_at: string;
+          added_by: string | null;
+          email: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          added_at?: string;
+          added_by?: string | null;
+          email: string;
+          user_id: string;
+        };
+        Update: {
+          added_at?: string;
+          added_by?: string | null;
+          email?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      staff: {
+        Row: {
+          added_at: string;
+          added_by: string | null;
+          email: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          added_at?: string;
+          added_by?: string | null;
+          email: string;
+          user_id: string;
+        };
+        Update: {
+          added_at?: string;
+          added_by?: string | null;
+          email?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      team_removals: {
+        Row: {
+          removed_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          removed_at?: string;
+          user_id: string;
+        };
+        Update: {
+          removed_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       teammates: {
         Row: {
           joined_at: string;
@@ -78,7 +138,10 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      bridge_staff: { Args: { approved: Json }; Returns: undefined };
+      can_remove_staff: { Args: { target: string }; Returns: boolean };
       invite_role: { Args: { link: string }; Returns: Database["public"]["Enums"]["team_role"] };
+      is_staff: { Args: Record<PropertyKey, never>; Returns: boolean };
       join_team: {
         Args: { link: string; name: string };
         Returns: Database["public"]["Enums"]["team_role"];
