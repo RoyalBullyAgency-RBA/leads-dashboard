@@ -6,3 +6,9 @@
 - `npm run test:e2e` starts its own server on a free port. With `E2E_PORT` set, outside CI it reuses any server on that port.
 - Ignored files in `.scratch/` are the only copies of client data. Never `git clean -x`.
 - Reading a third-party portal: save it raw to `.scratch/leads-dashboard/research/<system>-<date>.md` before summarising.
+
+## Publishing a branch
+
+From the repository root, use `node scripts/checked-push.ts <branch>` for ticket and feature
+updates. It runs the full check in a clean checkout of the commit before pushing that SHA to
+origin. Fix a failure locally or report the blocker. GitHub still verifies the published change.

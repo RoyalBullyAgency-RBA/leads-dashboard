@@ -22,6 +22,7 @@
     "typecheck": "node strict/check.ts tsc",
     "check:migrations": "node scripts/check-migrations.ts",
     "check:live-schema": "node scripts/check-live-schema.mjs",
+    "checked-push": "node scripts/checked-push.ts",
     "proof": "node scripts/proof.ts"
   },
   "overrides": {
