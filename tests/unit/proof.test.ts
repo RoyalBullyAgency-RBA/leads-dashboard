@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { validScreenshot } from "../proof/screenshot.ts";
 // The proof rules: every journey passes with a screenshot, and every screen is in one.
 import { describe, expect, it } from "vitest";
 
@@ -97,4 +101,23 @@ describe("problems", () => {
   it("fails a run with no journeys", () => {
     expect(problems({ journeys: [] }, [])).toEqual(["No journey ran, so nothing is shown."]);
   });
+});
+
+it("counts only intact screenshots inside the proof folder", () => {
+  const folder = mkdtempSync(join(tmpdir(), "proof-test-"));
+  try {
+    const file = join(folder, "shot.png");
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgZGIGAAAOAAfXb+R4AAAAAElFTkSuQmCC",
+      "base64",
+    );
+    expect(validScreenshot(folder, "shot.png")).toBe(false);
+    for (const bytes of [Buffer.alloc(0), png.subarray(0, -1), png]) {
+      writeFileSync(file, bytes);
+      expect(validScreenshot(folder, "shot.png")).toBe(bytes === png);
+    }
+    expect(validScreenshot(folder, file)).toBe(false);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

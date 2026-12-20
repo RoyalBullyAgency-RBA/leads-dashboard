@@ -1,6 +1,7 @@
 // The check's last step: holds what the journeys left in .proof/proof.json to the proof rules.
 //   node tests/proof/check.ts
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { validScreenshot } from "./screenshot.ts";
 import { join } from "node:path";
 
 import { PROOF_DIR, Proof, problems, screensOf, type Screen } from "./proof.ts";
@@ -28,10 +29,10 @@ function left(): Proof | null {
 const lost = (proof: Proof) =>
   proof.journeys
     .flatMap((journey) => journey.shots)
-    .filter((shot) => !existsSync(join(PROOF_DIR, shot.file)))
+    .filter((shot) => !validScreenshot(PROOF_DIR, shot.file))
     .map(
       (shot) =>
-        `A screenshot is listed but isn't there: ${PROOF_DIR}/${shot.file}. Run the journeys again.`,
+        `Missing, invalid or misplaced screenshot: ${PROOF_DIR}/${shot.file}. Run the journeys again.`,
     );
 
 const proof = left();
