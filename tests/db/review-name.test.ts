@@ -1,7 +1,13 @@
 import { createClient } from "@supabase/supabase-js";
-import { expect, it } from "vitest";
+import { beforeEach, expect, it } from "vitest";
+import { startOver } from "../../scripts/stack.ts";
 import type { Database } from "@/database.types";
 import { local, newUser } from "../support/database";
+
+// Cutover depends on all existing Owners, including those created by other tests.
+beforeEach(() => {
+  startOver(process.env["LOCAL_SUPABASE_STACK"]);
+});
 
 it("requires a nonblank name before approving the legacy Owner", async () => {
   const { url, secretKey } = local();
