@@ -2,6 +2,12 @@
   "ci": "check",
   "test": ["node", "scripts/test.mjs", "{file}", "{junit}"],
   "setupTests": ["strict/ci-jobs.test.ts"],
+  "setupContracts": {
+    "checkCoverage": {
+      "value": "all-jobs-required",
+      "test": "strict/ci-jobs.test.ts"
+    }
+  },
   "owned": [
     ".orchestrator.json",
     ".github/**",
