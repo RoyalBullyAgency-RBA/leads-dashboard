@@ -7,6 +7,7 @@ import type { Page } from "@playwright/test";
 
 import { repeatedReads } from "../support/clicks";
 import { newTeammate } from "../team";
+import { recordedEntry } from "../support/entry";
 import { expect, test } from "./fixtures";
 import { pageHeading, section } from "./steps";
 
@@ -55,7 +56,7 @@ test("A teammate clicks between the app's pages, and each click asks the server 
     "/settings/team",
   ]);
   // A silent recorder must fail even when entry reads run in parallel.
-  expect(entered.calls.length, "Entry records server calls").toBeGreaterThan(0);
+  expect(recordedEntry(entered.calls), "Entry records server calls").toBe(true);
   expect(repeatedReads(walked), "Reads asked again on a click inside the layout").toEqual([]);
   for (const click of [entered, ...walked]) {
     expect(click.documents, `${click.page} loaded a whole page`).toBe(0);

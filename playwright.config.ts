@@ -55,6 +55,7 @@ export default defineConfig({
       PORT: given("APP_PORT"),
       SUPABASE_URL: given("LOCAL_SUPABASE_URL"),
       SUPABASE_PUBLISHABLE_KEY: given("LOCAL_SUPABASE_PUBLISHABLE_KEY"),
+      LOCAL_SUPABASE_SECRET_KEY: given("LOCAL_SUPABASE_SECRET_KEY"),
       ...appSettings(FAKES),
     },
   },

@@ -6,7 +6,7 @@ import { getRequestHost, getRequestProtocol } from "@tanstack/react-start/server
 import { z } from "zod";
 
 import { failure, success, type Result } from "@/lib/result";
-import { dbAs, everyRow, maybe, must, ok } from "@/server/db";
+import { createInvitedAccount, dbAs, everyRow, maybe, must, ok } from "@/server/db";
 import { nobody, refused, signedIn, someone, startSession, type Person } from "@/server/session";
 
 import { NAME_LENGTH, PASSWORD_LENGTH } from "./account";
@@ -156,26 +156,24 @@ export const joinWithNewAccount = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }): Promise<Result<null>> => {
-    // A link that no longer works makes no account.
-    if (!maybe(await nobody().rpc("invite_role", { link: data.token }))) return failure(LINK_GONE);
-    const made = await nobody().auth.signUp({ email: data.email, password: data.password });
+    const made = await createInvitedAccount(data.token, data.email, data.password);
+    if (!made) return failure(LINK_GONE);
     if (made.error) {
-      if (made.error.code === "user_already_exists") {
+      if (made.error.code === "user_already_exists" || made.error.code === "email_exists") {
         return failure("There's already an account with that email. Sign in to join with it.");
       }
       if (refused(made.error)) return failure(made.error.message);
       throw new Error(made.error.message);
     }
-    // Where the auth server asks for the email to be confirmed first, signing up starts no session.
-    const session = made.data.session;
-    if (!session) {
-      return failure(
-        `Open the link we sent to ${data.email}, then open this invite link again and sign in.`,
-      );
-    }
-    startSession(session);
+    const signed = await nobody().auth.signInWithPassword({
+      email: data.email,
+      password: data.password,
+    });
+    if (signed.error) throw new Error(signed.error.message);
+    const session = signed.data.session;
     if (!(await join({ db: dbAs(session.access_token) }, data.token, data.name))) {
       return failure(LINK_GONE);
     }
+    startSession(session);
     return success(null);
   });

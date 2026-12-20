@@ -8,6 +8,15 @@ const Env = z.object({
   SUPABASE_PUBLISHABLE_KEY: z.string().min(20),
 });
 
+/** Only the isolated app can auto-confirm test accounts. Never use a hosted key here. */
+export function localInviteKey(): string {
+  const url = new URL(serverEnv().SUPABASE_URL);
+  if (url.protocol !== "http:" || !["localhost", "127.0.0.1"].includes(url.hostname)) {
+    throw new Error("Hosted invitations require a verified email delivery policy.");
+  }
+  return z.string().min(20).parse(process.env["LOCAL_SUPABASE_SECRET_KEY"]);
+}
+
 export type ServerEnv = z.infer<typeof Env>;
 
 /** The server's settings, or an error that names each one missing or wrong. */

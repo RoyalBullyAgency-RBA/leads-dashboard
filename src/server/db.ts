@@ -5,7 +5,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/database.types";
 
-import { serverEnv } from "./env";
+import { localInviteKey, serverEnv } from "./env";
 
 export type Db = SupabaseClient<Database>;
 
@@ -16,6 +16,18 @@ export function dbAs(accessToken: string): Db {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: `Bearer ${accessToken}` } },
   });
+}
+
+/** The privileged client never leaves this operation. Membership still requires join_team. */
+export async function createInvitedAccount(link: string, email: string, password: string) {
+  const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = serverEnv();
+  const key = localInviteKey();
+  const role = maybe(await dbAs(SUPABASE_PUBLISHABLE_KEY).rpc("invite_role", { link }));
+  if (!role) return null;
+  const client = createClient<Database>(SUPABASE_URL, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  return client.auth.admin.createUser({ email, password, email_confirm: true });
 }
 
 type Failure = { message: string } | null;

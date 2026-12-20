@@ -32,6 +32,7 @@ const app = spawn(
       ...process.env,
       SUPABASE_URL: env["LOCAL_SUPABASE_URL"],
       SUPABASE_PUBLISHABLE_KEY: env["LOCAL_SUPABASE_PUBLISHABLE_KEY"],
+      LOCAL_SUPABASE_SECRET_KEY: env["LOCAL_SUPABASE_SECRET_KEY"],
       ...appSettings(FAKES, env),
     },
   },
