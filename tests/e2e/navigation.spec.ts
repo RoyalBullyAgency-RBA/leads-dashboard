@@ -54,11 +54,8 @@ test("A teammate clicks between the app's pages, and each click asks the server 
     "/settings/account",
     "/settings/team",
   ]);
-  // What the clicks inside didn't ask again, signing in did: so the counting sees the server's
-  // calls, and a journey that saw none can't pass.
-  expect(entered.rounds, "Signing in waits on the sign-in, then who it is").toBeGreaterThanOrEqual(
-    2,
-  );
+  // A silent recorder must fail even when entry reads run in parallel.
+  expect(entered.calls.length, "Entry records server calls").toBeGreaterThan(0);
   expect(repeatedReads(walked), "Reads asked again on a click inside the layout").toEqual([]);
   for (const click of [entered, ...walked]) {
     expect(click.documents, `${click.page} loaded a whole page`).toBe(0);

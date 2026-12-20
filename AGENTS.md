@@ -114,3 +114,9 @@ These are the project's own. Where one differs from the block above, the owner c
   proof of the check (`tests/proof/breaks.json`) plants each of its mistakes in such a file or in
   another file setup owns, so that no change to the app can stop a mistake fitting.
 - **Name.** The app is called Leads Dashboard wherever a name is shown.
+
+## Publishing a branch
+
+From the repository root, use `node scripts/checked-push.mjs <branch>` for ticket and feature
+updates. It runs the full check in a clean checkout of the commit before pushing that SHA to
+origin. Fix a failure locally or report the blocker. GitHub still verifies the published change.
