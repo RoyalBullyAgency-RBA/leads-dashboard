@@ -5,7 +5,7 @@ const [file, report] = process.argv.slice(2);
 if (file === undefined || file === "" || report === undefined || report === "") {
   throw new Error("Expected a test file and JUnit destination");
 }
-const options = /** @type {const} */ ({ stdio: "inherit", windowsHide: true });
+const options = Object.freeze({ stdio: "inherit", windowsHide: true });
 execFileSync("bun", ["install", "--frozen-lockfile"], options);
 execFileSync(
   process.execPath,
