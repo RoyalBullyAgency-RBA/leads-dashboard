@@ -6,7 +6,21 @@
   "breaks": "tests/proof/breaks.json",
   "proof": ".proof",
   "show": "From a fresh checkout: start Docker, then `bun install`. A change someone could see is shown by a journey in tests/e2e/ that walks it the way a person would and calls shot(\"<name>\") at each step they'd look at (fixtures in tests/e2e/fixtures.ts). `node scripts/test.ts tests/e2e/<file>.spec.ts <junit report>` starts this checkout's own database, builds and serves the app on a free port, runs that file's journeys, leaves the screenshots in .proof/runs/, and stops and deletes everything it started; `node scripts/check.ts` does the same for every journey and the rest of the check. CI validates screenshots without uploading them. The review runner repeats the check locally at the checked commit. Take no screenshots by hand. To click through the app yourself: `node scripts/dev.ts`, which prints its address and deletes its database when stopped with Ctrl+C.",
-  "setupTests": ["tests/unit/entry.test.ts", "tests/db/signup.test.ts"],
+  "setupTests": ["tests/unit/entry.test.ts", "tests/db/signup.test.ts", "tests/unit/proof.test.ts"],
+  "setupContracts": {
+    "journeyEvidence": {
+      "value": "passed-journey-with-screenshot",
+      "test": "tests/unit/proof.test.ts"
+    },
+    "navigationReads": {
+      "value": "parallel-reads-allowed",
+      "test": "tests/unit/entry.test.ts"
+    },
+    "registration": {
+      "value": "isolated-invite-only",
+      "test": "tests/db/signup.test.ts"
+    }
+  },
   "owned": [
     "tests/db/signup.test.ts",
     ".orchestrator.json",
