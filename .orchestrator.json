@@ -1,4 +1,14 @@
 {
+  "ci": "check",
+  "test": ["node", "scripts/test.mjs", "{file}", "{junit}"],
+  "setupTests": ["strict/ci-jobs.test.ts"],
+  "owned": [
+    ".orchestrator.json",
+    ".github/**",
+    "strict/**",
+    "scripts/test.mjs",
+    "scripts/checked-push.ts"
+  ],
   "check": "npm run check",
   "show": "Open the app only through the browser tests, with E2E_PORT set to a free port of your own: npx playwright test e2e/<screen>.spec.ts. Their dev server is built against a Supabase URL that never resolves, and signedInWith (e2e/fake-backend.ts) answers every request with the data the test gives it and refuses every other host, so nothing real is read, written, called, texted or emailed. Never use npm run dev or another browser: those reach the live project in .env. To show a change, add or extend the test of its screen: set up the data with signedInWith, assert what changed, and take shots with screenshots(<ticket>) from e2e/helpers.ts, which writes test-results/screens/<ticket>/. Then run npm run proof -- test-results/screens/<ticket> and paste the Markdown it prints into the PR."
 }
