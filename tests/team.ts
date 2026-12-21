@@ -47,7 +47,15 @@ export async function newAccount(called = "Someone", password?: string): Promise
 /** An account of the test's own on the team, with this name and role. */
 export async function newTeammate(name: string, role: Role, password?: string): Promise<Account> {
   const account = await newAccount(name, password);
-  await onTeam(account.id, name, role);
+  const db = admin();
+  await db.from("staff").insert({ user_id: account.id, email: account.email }).throwOnError();
+  if (role === "owner") {
+    await db
+      .rpc("bridge_staff", { approved: [{ user_id: account.id, name, role }] })
+      .throwOnError();
+  } else {
+    await onTeam(account.id, name, role);
+  }
   return account;
 }
 

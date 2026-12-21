@@ -47,6 +47,7 @@ const appExcept = (...lists) => banned(APP.filter((list) => !lists.includes(list
 export default tseslint.config(
   {
     ignores: [
+      "generated/deno-2.1.4.d.ts",
       "dist",
       ".output",
       ".vinxi",
@@ -251,6 +252,12 @@ export default tseslint.config(
     // them, as children the rule can't see. The pages they end up on are checked by axe.
     files: ["src/components/ui/alert.tsx", "src/components/ui/pagination.tsx"],
     rules: { "jsx-a11y/heading-has-content": "off", "jsx-a11y/anchor-has-content": "off" },
+  },
+  {
+    files: ["supabase/functions/**/*.ts"],
+    languageOptions: {
+      parserOptions: { projectService: false, project: "./tsconfig.functions.json" },
+    },
   },
   eslintPluginPrettier,
 );

@@ -1,6 +1,6 @@
 // Check the committed snapshot, including when a builder has uncommitted local fixes.
 import { execFileSync, execSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -46,10 +46,23 @@ export function checkedPush(cwd, branch, trustedCheck) {
       });
       git("-C", tree, "diff", "--exit-code", sha, "--");
     } finally {
-      git("worktree", "remove", "--force", tree);
+      try {
+        git("worktree", "remove", "--force", tree);
+      } catch (error) {
+        // Git may report a locked file after it has already unregistered the tree.
+        const listed = git("worktree", "list", "--porcelain", "-z").split("\0");
+        if (listed.includes("worktree " + tree.replaceAll("\\", "/"))) throw error;
+        console.warn("Retrying cleanup of unregistered preflight tree", tree);
+      }
     }
   } finally {
-    rmdirSync(scratch);
+    // Windows can leave files behind after Git unregisters the temporary tree.
+    // Only remove this invocation's private mkdtemp directory.
+    try {
+      rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch (error) {
+      console.warn("Could not finish preflight cleanup", scratch, error);
+    }
   }
   if (git("rev-parse", "HEAD") !== sha) throw Error("HEAD changed during the check");
   git("push", "origin", sha + ":" + ref);

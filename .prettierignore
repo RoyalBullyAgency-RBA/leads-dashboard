@@ -15,3 +15,4 @@ src/routes/README.md
 test-results
 playwright-report
 supabase/supabase.lock
+generated/deno-2.1.4.d.ts
