@@ -1,0 +1,62 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { maybe } from "@/server/db";
+import { someone } from "@/server/session";
+import { now } from "@/lib/clock";
+import { lastDays, formatMoment, formatDay } from "@/lib/time";
+
+export const periodSearch = z.object({
+  days: z.union([z.literal(7), z.literal(30), z.literal(60)]).optional(),
+  end: z.iso.date().optional(),
+  page: z.number().int().min(0).max(1000000).optional(),
+  all: z.boolean().optional(),
+});
+const answer = z.object({
+  name: z.string(),
+  count: z.number(),
+  total: z.number(),
+  rows: z.array(
+    z.object({
+      contact: z.string(),
+      event_id: z.string(),
+      occurred_at: z.string(),
+      direction: z.string().nullable(),
+      outgoing: z.boolean().nullable(),
+      status: z.string().nullable(),
+      summary: z.string().nullable(),
+      verdict: z.enum(["Inquiry", "Other", "Spam", "Unclear"]),
+    }),
+  ),
+});
+export const leads = createServerFn({ method: "GET" })
+  .validator(periodSearch.extend({ id: z.string() }))
+  .handler(async ({ data }) => {
+    if (!z.guid().safeParse(data.id).success) return null;
+    const { db } = await someone();
+    const clock = now();
+    const { from, to } = lastDays(
+      data.end
+        ? new Date(Math.min(clock.getTime(), Date.parse(data.end + "T23:59:59.999Z") + 1))
+        : clock,
+      data.days ?? 60,
+    );
+    const result = maybe(
+      await db.rpc("lead_page", {
+        workspace: data.id,
+        since_at: from.toISOString(),
+        until_at: to.toISOString(),
+        page_index: data.page ?? 0,
+        show_all: data.all ?? false,
+      }),
+    );
+    if (!result) return null;
+    const page = answer.parse(result);
+    return {
+      ...page,
+      period: formatDay(from, "UTC") + " – " + formatDay(new Date(to.getTime() - 1), "UTC"),
+      rows: page.rows.map((row) => ({
+        ...row,
+        time: formatMoment(new Date(row.occurred_at), "UTC"),
+      })),
+    };
+  });

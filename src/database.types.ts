@@ -380,6 +380,16 @@ export type Database = {
         Args: { link: string; name: string };
         Returns: Database["public"]["Enums"]["team_role"];
       };
+      lead_page: {
+        Args: {
+          page_index: number;
+          show_all: boolean;
+          since_at: string;
+          until_at: string;
+          workspace: string;
+        };
+        Returns: Json;
+      };
       may_manage: { Args: { target: Database["public"]["Enums"]["team_role"] }; Returns: boolean };
       my_role: {
         Args: Record<PropertyKey, never>;
