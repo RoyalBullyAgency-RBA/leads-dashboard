@@ -23,6 +23,200 @@ export type Database = {
   };
   public: {
     Tables: {
+      callsling_api_rows: {
+        Row: {
+          body: string;
+          callsling_id: string | null;
+          feed: string;
+          id: string;
+          kind: string;
+          payload: Json | null;
+          read_at: string;
+          stored_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          callsling_id?: string | null;
+          feed: string;
+          id?: string;
+          kind: string;
+          payload?: Json | null;
+          read_at: string;
+          stored_at?: string;
+        };
+        Update: {
+          body?: string;
+          callsling_id?: string | null;
+          feed?: string;
+          id?: string;
+          kind?: string;
+          payload?: Json | null;
+          read_at?: string;
+          stored_at?: string;
+        };
+        Relationships: [];
+      };
+      callsling_companies: {
+        Row: {
+          campaign_id: string | null;
+          campaign_name: string | null;
+          client_id: string | null;
+          company_id: string;
+          company_name: string;
+          created_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          campaign_id?: string | null;
+          campaign_name?: string | null;
+          client_id?: string | null;
+          company_id: string;
+          company_name: string;
+          created_at?: string;
+        };
+        Update: {
+          campaign_id?: string | null;
+          campaign_name?: string | null;
+          client_id?: string | null;
+          company_id?: string;
+          company_name?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "callsling_companies_client_id_fkey";
+            columns: ["client_id"];
+            isOneToOne: false;
+            referencedRelation: "clients";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      callsling_deliveries: {
+        Row: {
+          body: string;
+          body_base64: string | null;
+          content_type: string | null;
+          headers: NonNullable<Json>;
+          id: string;
+          payload: Json | null;
+          received_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          body_base64?: string | null;
+          content_type?: string | null;
+          headers: NonNullable<Json>;
+          id?: string;
+          payload?: Json | null;
+          received_at?: string;
+        };
+        Update: {
+          body?: string;
+          body_base64?: string | null;
+          content_type?: string | null;
+          headers?: NonNullable<Json>;
+          id?: string;
+          payload?: Json | null;
+          received_at?: string;
+        };
+        Relationships: [];
+      };
+      callsling_numbers: {
+        Row: {
+          company_id: string | null;
+          created_at: string;
+          phone_number: string;
+          source: string | null;
+          tracking_number_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          company_id?: string | null;
+          created_at?: string;
+          phone_number: string;
+          source?: string | null;
+          tracking_number_id: string;
+        };
+        Update: {
+          company_id?: string | null;
+          created_at?: string;
+          phone_number?: string;
+          source?: string | null;
+          tracking_number_id?: string;
+        };
+        Relationships: [];
+      };
+      callsling_recordings: {
+        Row: {
+          attempts: number;
+          bytes: number | null;
+          call_id: string;
+          claimed_until: string | null;
+          content_type: string | null;
+          gone_at: string | null;
+          last_error: string | null;
+          last_tried_at: string | null;
+          queued_at: string;
+          recording_url: string;
+          stored_at: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          attempts?: number;
+          bytes?: number | null;
+          call_id: string;
+          claimed_until?: string | null;
+          content_type?: string | null;
+          gone_at?: string | null;
+          last_error?: string | null;
+          last_tried_at?: string | null;
+          queued_at?: string;
+          recording_url: string;
+          stored_at?: string | null;
+        };
+        Update: {
+          attempts?: number;
+          bytes?: number | null;
+          call_id?: string;
+          claimed_until?: string | null;
+          content_type?: string | null;
+          gone_at?: string | null;
+          last_error?: string | null;
+          last_tried_at?: string | null;
+          queued_at?: string;
+          recording_url?: string;
+          stored_at?: string | null;
+        };
+        Relationships: [];
+      };
+      clients: {
+        Row: {
+          created_at: string;
+          facade_email: string | null;
+          flag: string | null;
+          id: string;
+          name: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          facade_email?: string | null;
+          flag?: string | null;
+          id?: string;
+          name: string;
+        };
+        Update: {
+          created_at?: string;
+          facade_email?: string | null;
+          flag?: string | null;
+          id?: string;
+          name?: string;
+        };
+        Relationships: [];
+      };
       invites: {
         Row: {
           id: string;
@@ -138,6 +332,24 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      activity_page: {
+        Args: { before_id?: string; before_time?: string; page_size: number };
+        Returns: {
+          client_id: string;
+          company_id: string;
+          direction: string;
+          event_id: string;
+          feeds: string[];
+          message_body: string;
+          occurred_at: string;
+          recording_key: string;
+          shown_feed: string;
+          source: string;
+          status: string;
+          tracking_number_id: string;
+          versions: number;
+        }[];
+      };
       bridge_staff: { Args: { approved: Json }; Returns: undefined };
       can_remove_staff: { Args: { target: string }; Returns: boolean };
       invite_role: { Args: { link: string }; Returns: Database["public"]["Enums"]["team_role"] };
@@ -160,6 +372,7 @@ export type Database = {
         };
         Returns: boolean;
       };
+      store_callsling_api_rows: { Args: { rows: Json }; Returns: number };
       team: {
         Args: Record<PropertyKey, never>;
         Returns: {
