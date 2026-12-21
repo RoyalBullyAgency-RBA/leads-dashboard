@@ -26,6 +26,10 @@ const steps: [name: string, passes: () => boolean | Promise<boolean>][] = [
   ["install", () => run("bun", ["install", "--frozen-lockfile"])],
   ["format", () => tool("node_modules/prettier/bin/prettier.cjs", ["--check", "."])],
   ["types", () => tool("node_modules/typescript/bin/tsc", ["--noEmit"])],
+  [
+    "edge function types",
+    () => tool("node_modules/typescript/bin/tsc", ["-p", "tsconfig.functions.json"]),
+  ],
   ["lint", () => tool("node_modules/eslint/bin/eslint.js", [".", "--max-warnings", "0"])],
   [
     // Every migration over the rows before it, then the database's own tests (supabase/tests).
