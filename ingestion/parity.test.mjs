@@ -1,24 +1,95 @@
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-
-const main = "c2bb7ccae38042efd6b908dc7af94457b39aa131";
-const paths = [
-  "relay",
-  "supabase/config.toml",
-  "supabase/functions",
-  "scripts/by-hand.ts",
-  "scripts/callsling-copy.ts",
-  "scripts/load-callsling-history.mjs",
-];
+import { readFileSync, rmSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
+import { filesAtMain, original, restore, sandbox } from "./reference.mjs";
+import * as candidate from "../supabase/functions/_shared/callsling-sync.ts";
 
 test("the integration candidate retains main's ingestion implementation", () => {
-  const files = execFileSync("git", ["ls-tree", "-r", "--name-only", main, ...paths], {
-    encoding: "utf8",
-  });
-  for (const file of files.trim().split("\n")) {
-    if (file.includes("staff-add")) continue;
-    assert.deepEqual(readFileSync(file), execFileSync("git", ["show", main + ":" + file]), file);
+  for (const file of filesAtMain(
+    "relay",
+    "supabase/config.toml",
+    "supabase/functions",
+    "scripts/by-hand.ts",
+    "scripts/callsling-copy.ts",
+    "scripts/load-callsling-history.mjs",
+  )) {
+    if (!file.includes("staff-add")) assert.deepEqual(readFileSync(file), original(file), file);
   }
+});
+
+async function trace(sync, code) {
+  let clock = Date.parse("2026-10-22T15:00:00Z");
+  let state = sync.emptySyncState();
+  const requests = [];
+  const deps = {
+    now: () => clock,
+    sleep: async (ms) => {
+      clock += ms;
+    },
+    save: async () => {},
+    store: async (rows) => rows.length,
+    call: async (endpoint, body) => {
+      requests.push({ endpoint, body, clock });
+      if (requests.length === 2)
+        return { kind: "answered", status: 429, body: JSON.stringify({ code, message: "paused" }) };
+      return {
+        kind: "answered",
+        status: 200,
+        body: JSON.stringify({
+          status: "success",
+          data: { calls: [{ call_id: body.page }], total_pages: 30 },
+        }),
+      };
+    },
+  };
+  async function run(outcome, count) {
+    const before = requests.length;
+    const result = await sync.runSync(state, deps);
+    assert.equal(result.outcome, outcome);
+    assert.equal(requests.length - before, count);
+    state = sync.syncStateOf(structuredClone(sync.syncColumnsOf(result.state)));
+  }
+  await run("rate-limited", 2);
+  clock += 599999;
+  await run("waiting", 0);
+  clock++;
+  await run("out-of-time", 9);
+  assert.deepEqual(requests[2].body, requests[1].body);
+  assert.equal(requests[2].body.page, 2);
+  assert.equal(state.recent.next.page, 11);
+  return requests;
+}
+
+test("both throttles preserve the cursor, the full pause and main's exact request log", async () => {
+  const root = sandbox();
+  try {
+    for (const file of filesAtMain("supabase/functions/_shared")) restore(root, file);
+    const baseline = await import(
+      pathToFileURL(resolve(root, "supabase/functions/_shared/callsling-sync.ts")).href
+    );
+    for (const code of [1013, 1014])
+      assert.deepEqual(await trace(candidate, code), await trace(baseline, code));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("main owns exactly the existing four job schedules", () => {
+  const jobs = filesAtMain("supabase/migrations")
+    .filter((file) => file.endsWith("_timer.sql"))
+    .flatMap((file) =>
+      [
+        ...original(file)
+          .toString()
+          .matchAll(/cron\.schedule\(\s*'([^']+)',\s*'([^']+)'/g),
+      ].map((match) => match.slice(1)),
+    );
+  assert.deepEqual(jobs, [
+    ["callsling-sync", "*/15 * * * *"],
+    ["callsling-recordings", "*/5 * * * *"],
+    ["health-check", "*/5 * * * *"],
+    ["callsling-fill-in", "7 * * * *"],
+  ]);
 });
