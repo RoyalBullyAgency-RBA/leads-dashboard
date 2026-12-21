@@ -1,22 +1,29 @@
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { candidate, filesAtMain, restore, sandbox } from "./reference.mjs";
+import { candidate, filesAtMain, main, sandbox } from "./reference.mjs";
 
 const cwd = sandbox();
 const run = (command, ...args) => execFileSync(command, args, { cwd, stdio: "inherit" });
 try {
   candidate(cwd);
-  for (const file of filesAtMain("src/test", "scripts", "supabase/migrations")) {
-    if (
-      /^src\/test\/(callsling-.*\.test|health-check-now\.test|edge-rows\.test|defined|matchers)\.ts$/.test(
+  const files = filesAtMain("src/test", "scripts", "supabase/migrations").filter(
+    (file) =>
+      /^src\/test\/((callsling-.*|health-check-now|edge-.*)\.test|defined|matchers)\.ts$/.test(
         file,
       ) ||
       /^scripts\/(by-hand\.test|callsling-copy\.test|check-migrations)\.ts$/.test(file) ||
-      file.startsWith("supabase/migrations/")
-    )
-      restore(cwd, file);
-  }
+      file.startsWith("supabase/migrations/"),
+  );
+  // The mixed edge suite also exercises staff creation, only in this sandbox.
+  files.push("supabase/functions/_shared/staff-add.ts");
+  execFileSync(
+    "git",
+    ["--work-tree", cwd, "restore", "--source", main, "--worktree", "--", ...files],
+    {
+      env: { ...process.env, GIT_INDEX_FILE: resolve(cwd, "index") },
+    },
+  );
   writeFileSync(
     resolve(cwd, "package.json"),
     JSON.stringify({
