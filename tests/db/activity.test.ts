@@ -5,7 +5,8 @@ import { beforeEach, expect, it } from "vitest";
 import { startOver, supabaseSays } from "../../scripts/stack.ts";
 import type { Database, Json } from "@/database.types";
 import { local, newUser, type Db } from "../support/database";
-import { toMessages, type StoredApiRow } from "./main-messages";
+import { routeMessages } from "./main-routing";
+import { type StoredApiRow } from "./main-messages";
 
 const at = "2026-02-01T00:00:00Z";
 function row(kind: string, id: string, payload: Json, feed = "history", read_at = at) {
@@ -42,9 +43,22 @@ async function legacy(db: Db) {
       .throwOnError()
   ).data;
   const numbers = (
-    await db.from("callsling_numbers").select("*").eq("tracking_number_id", "3").throwOnError()
+    await db
+      .from("callsling_numbers")
+      .select("*")
+      .in("tracking_number_id", ["3", "5"])
+      .order("tracking_number_id")
+      .throwOnError()
   ).data;
-  const clients = (await db.from("clients").select("*").eq("name", "Harbor").throwOnError()).data;
+  const clients = (
+    await db
+      .from("clients")
+      .select(
+        "id, name, flag, active, trade, service_area, owner_name, created_at, jobs_crm, jobs_intake, jobs_access",
+      )
+      .eq("name", "Harbor")
+      .throwOnError()
+  ).data;
   return { deliveries, api, recordings, companies, numbers, clients };
 }
 
@@ -82,7 +96,19 @@ it("replays main readers and writers without rewriting historical activity", asy
     row("campaign", "4", { time_zone: "America/Los_Angeles" }),
     row("tracking_number", "3", { campaign_id: 4 }),
     row("call", "7", { call_id: 7, tracking_number_id: 3, call_date: wall, call_status: "MiSsEd" }),
-    row("call", "11", { call_id: 11, call_status: "Answered" }),
+    row("tracking_number", "5", {
+      tracking_number_id: 5,
+      company_id: 1,
+      tracking_phone_number: "5550125",
+    }),
+    row("call", "11", {
+      call_id: 11,
+      call_status: "Answered",
+      direction: "Outbound",
+      tracking_number_id: 5,
+      caller_phone_number: "555-0125",
+      tracking_phone_number: "5550199",
+    }),
     row("call", "8", { call_id: 8, call_date: wall }),
     row("text", "7", { text_id: 7, text_body: "old", text_type: "Incoming" }),
     row(
@@ -142,9 +168,13 @@ it("replays main readers and writers without rewriting historical activity", asy
   expect(initial.clients[0]?.id).toBe(client.id);
   expect(initial.numbers[0]?.tracking_number_id).toBe("3");
 
-  // Reapply both migrations to the populated stack in one CLI statement.
+  // Reapply the activity migrations to the populated stack in one CLI statement.
   const replay = resolve(".stack/activity-replay.sql");
-  const sql = ["20261221120000_activity_sources.sql", "20261221130000_activity_page.sql"]
+  const sql = [
+    "20261221120000_activity_sources.sql",
+    "20261221130000_activity_page.sql",
+    "20261221140000_activity_compatibility.sql",
+  ]
     .map((file) => readFileSync(resolve("supabase/migrations", file), "utf8"))
     .join("\n");
   writeFileSync(replay, "do $upgrade$ begin execute $ddl$" + sql + "$ddl$; end $upgrade$;");
@@ -161,9 +191,11 @@ it("replays main readers and writers without rewriting historical activity", asy
     ...after,
     deliveries: after.deliveries.filter((d) => d.id !== concurrent.data.id),
   }).toEqual(initial);
-  const { messages } = toMessages(
-    after.deliveries,
-    after.api.map((a): StoredApiRow => {
+  const routing = routeMessages({
+    deliveries: after.deliveries,
+    companies: after.companies,
+    numbers: after.numbers,
+    apiRows: after.api.map((a): StoredApiRow => {
       const { kind, feed } = a;
       if (
         (kind !== "call" &&
@@ -176,11 +208,8 @@ it("replays main readers and writers without rewriting historical activity", asy
         throw new Error("Invalid API row");
       return { ...a, kind, feed };
     }),
-    {
-      companyOfNumber: (id) => (id === "3" ? { id: "1", name: "Same" } : null),
-      company: (id) => ({ id, name: "Same" }),
-    },
-  );
+  });
+  const messages = [...routing.messagesFor(client.id), ...routing.unassigned.messages];
   const page = (await read()).data;
   expect(page).toHaveLength(7);
   expect(page).toHaveLength(messages.length);
@@ -195,7 +224,7 @@ it("replays main readers and writers without rewriting historical activity", asy
       tracking_number_id: m.trackingNumberId,
       company_id: m.company?.id ?? null,
       client_id: m.company?.id === "1" ? client.id : null,
-      source: m.trackingNumberId === "3" ? "Search" : null,
+      source: routing.sourceOf(m),
       recording_key: m.key === "call:7" ? "7" : null,
       shown_feed: m.shown.feed,
       feeds: [...new Set([m.shown, ...m.others].map((v) => v.feed))].sort(),

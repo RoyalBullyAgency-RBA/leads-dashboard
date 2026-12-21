@@ -505,3 +505,40 @@ function objectOf(value: unknown): Record<string, unknown> | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   return Object.fromEntries(Object.entries(value));
 }
+
+export type Direction = "inbound" | "outbound";
+
+export function directionOf(message: Pick<Message, "direction">): Direction {
+  return message.direction?.toLowerCase() === "outbound" ? "outbound" : "inbound";
+}
+
+export type TrackingNumber = {
+  trackingNumberId: string;
+  phoneNumber: string;
+  companyId: string | null;
+  campaign: { id: string; name: string } | null;
+  status: "active" | "inactive" | null;
+};
+
+export function trackingNumbersOf(apiRows: StoredApiRow[]): TrackingNumber[] {
+  const { byId } = campaignsOf(apiRows);
+  return [...newestOf(apiRows, "tracking_number")].flatMap(([trackingNumberId, number]) => {
+    const phoneNumber = text(number["tracking_phone_number"]);
+    if (phoneNumber === null) return [];
+    const campaignId = someId(number["campaign_id"]);
+    const campaign =
+      campaignId === null
+        ? null
+        : (byId.get(campaignId) ?? { id: campaignId, name: `Campaign ${campaignId}` });
+    const status = text(number["number_status"])?.toLowerCase();
+    return [
+      {
+        trackingNumberId,
+        phoneNumber,
+        companyId: someId(number["company_id"]),
+        campaign: campaign && { id: campaign.id, name: campaign.name },
+        status: status === "active" || status === "inactive" ? status : null,
+      },
+    ];
+  });
+}

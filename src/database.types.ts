@@ -194,26 +194,47 @@ export type Database = {
       };
       clients: {
         Row: {
+          active: boolean;
           created_at: string;
           facade_email: string | null;
           flag: string | null;
           id: string;
+          jobs_access: string;
+          jobs_crm: string | null;
+          jobs_intake: string;
           name: string;
+          owner_name: string | null;
+          service_area: string | null;
+          trade: string | null;
         };
         ComputedFields: never;
         Insert: {
+          active?: boolean;
           created_at?: string;
           facade_email?: string | null;
           flag?: string | null;
           id?: string;
+          jobs_access?: string;
+          jobs_crm?: string | null;
+          jobs_intake?: string;
           name: string;
+          owner_name?: string | null;
+          service_area?: string | null;
+          trade?: string | null;
         };
         Update: {
+          active?: boolean;
           created_at?: string;
           facade_email?: string | null;
           flag?: string | null;
           id?: string;
+          jobs_access?: string;
+          jobs_crm?: string | null;
+          jobs_intake?: string;
           name?: string;
+          owner_name?: string | null;
+          service_area?: string | null;
+          trade?: string | null;
         };
         Relationships: [];
       };
@@ -351,6 +372,7 @@ export type Database = {
         }[];
       };
       bridge_staff: { Args: { approved: Json }; Returns: undefined };
+      callsling_company_name: { Args: { company: string }; Returns: string };
       can_remove_staff: { Args: { target: string }; Returns: boolean };
       invite_role: { Args: { link: string }; Returns: Database["public"]["Enums"]["team_role"] };
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean };
