@@ -1,0 +1,7 @@
+# The CallSling relay's docroot: every path goes to index.php, which decides what to
+# refuse, plain HTTP included. Files here too, .user.ini and this one among them (#158): END stops
+# the rewritten request being rewritten again. Apache's own denial of .ht* files goes to index.php
+# as well, so it too is refused with the relay's marker.
+RewriteEngine On
+RewriteRule ^ index.php [END]
+ErrorDocument 403 /index.php

@@ -1,0 +1,7 @@
+project_id = "qvlbxkbnzshkpoogcdil"
+[functions.callsling-webhook]
+verify_jwt = false
+[functions.callsling-sync]
+verify_jwt = false
+[functions.callsling-recordings]
+verify_jwt = false
