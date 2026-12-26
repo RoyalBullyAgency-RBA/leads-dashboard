@@ -63,6 +63,11 @@ cases(msg, expected) as (
   select prefix || ' ' || head || word || verb || ' ' || object || ' before the visit', 'Inquiry'
   from context cross join verbs cross join links
   cross join (values ('the heater'), ('both pumps'), ('three new units'), ('4 filters')) jobs(object)
+  union all values
+    ('Please confirm my appointment and service date.', 'Other'),
+    ('Please confirm my inspection and repair time.', 'Other'),
+    ('Please confirm my inspection and repair the heater.', 'Inquiry'),
+    ('Please confirm my inspection and repair time for the scheduled appointment.', 'Other')
 )
 select msg, expected, activity.intent(msg) from cases where activity.intent(msg) is distinct from expected
 $cases$, 'A shared request needs evidence of an independent action');
