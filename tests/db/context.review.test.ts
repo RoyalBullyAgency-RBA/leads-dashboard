@@ -5,6 +5,9 @@ import { local, newUser } from "../support/database";
 import { onTeam } from "../team";
 
 it.each([
+  ["Please confirm my inspection and repair time for the appointment.", "Other"],
+  ["Please confirm my appointment and repair the heater before the visit.", "Inquiry"],
+  ["Please resend my parts and service charges for the invoice.", "Other"],
   ["Please resend my invoice and install two new heaters during your next visit.", "Inquiry"],
   ["Please confirm my inspection and repair follow-up visit.", "Other"],
   ["Please resend my parts and service tax invoice and repair two heaters.", "Inquiry"],

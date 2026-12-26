@@ -1,7 +1,7 @@
 -- Each independent request must survive surrounding administrative context.
 -- Exercise both orders so that neither first-match nor last-match wins.
 begin;
-select plan(2);
+select plan(3);
 select is_empty($cases$
 with history(msg) as (values ('Please resend my invoice'), ('I need a copy of my quote'), ('Please confirm my appointment'), ('I am an existing customer')),
 requests(msg) as (values ('can you repair my AC'), ('I need a new estimate'), ('please book an appointment'), ('could you install a heater')),
@@ -46,5 +46,25 @@ cases(msg, expected) as (
 )
 select msg, expected, activity.intent(msg) from cases where activity.intent(msg) is distinct from expected
 $cases$, 'Scheduling context preserves the requested work without inventing new actions');
+-- The same service word can modify an administrative noun or introduce
+-- a second action. Vary both sides of the conjunction independently.
+select is_empty($cases$
+with context(prefix, head, detail) as (values
+  ('Please confirm my inspection', 'appointment', 'time'),
+  ('Could you reschedule our inspection', 'visit', 'date'),
+  ('Please resend my parts', 'invoice', 'charges'),
+  ('Can you resend our parts', 'receipt', 'details')
+), verbs(verb) as (values ('service'), ('repair')),
+links(word) as (values (' and '), (' & '), (' plus ')),
+cases(msg, expected) as (
+  select prefix || word || verb || ' ' || detail || ' for the ' || head, 'Other'
+  from context cross join verbs cross join links
+  union all
+  select prefix || ' ' || head || word || verb || ' ' || object || ' before the visit', 'Inquiry'
+  from context cross join verbs cross join links
+  cross join (values ('the heater'), ('both pumps'), ('three new units'), ('4 filters')) jobs(object)
+)
+select msg, expected, activity.intent(msg) from cases where activity.intent(msg) is distinct from expected
+$cases$, 'A shared request needs evidence of an independent action');
 select * from finish();
 rollback;
