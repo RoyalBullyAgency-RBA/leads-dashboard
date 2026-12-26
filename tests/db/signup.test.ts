@@ -72,3 +72,33 @@ it("allows only one Auth account per live invitation under contention", async ()
   expect(results.filter((result) => result?.data.user)).toHaveLength(1);
   expect((await create())?.data.user).toBeFalsy();
 });
+
+it("rolls back a failed registration and leaves no second login", async () => {
+  const { url, publishableKey } = local();
+  vi.stubEnv("SUPABASE_URL", url);
+  vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", publishableKey);
+  const owner = await newUser();
+  await onTeam(owner.id, "Owner", "owner");
+  const invite = await owner.db.from("invites").insert({ role: "member" }).select("token").single();
+  if (invite.error) throw new Error(invite.error.message);
+  const link = invite.data.token;
+  expect((await createInvitedAccount(link, owner.email, randomUUID()))?.error).toBeTruthy();
+  const credentials = [0, 1].map(() => ({
+    email: randomUUID() + "@test.local",
+    password: randomUUID(),
+  }));
+  const attempts = await Promise.all(
+    credentials.map(({ email, password }) => createInvitedAccount(link, email, password)),
+  );
+  expect(attempts.filter((result) => result?.data.user)).toHaveLength(1);
+  for (const [index, login] of credentials.entries()) {
+    const client = createClient<Database>(url, publishableKey, { auth: { persistSession: false } });
+    const signed = await client.auth.signInWithPassword(login);
+    if (attempts[index]?.data.user) {
+      expect(signed.data.user?.email).toBe(login.email);
+    } else {
+      expect(signed.error?.code).toBe("invalid_credentials");
+      expect(signed.data.user).toBeNull();
+    }
+  }
+});
