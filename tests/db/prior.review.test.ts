@@ -6,6 +6,10 @@ import { onTeam } from "../team";
 
 it.each([
   [
+    "I need help with an estimate sent to me three days ago.",
+    "I need an estimate sent to me before noon.",
+  ],
+  [
     "Please confirm my appointment to repair my AC.",
     "Please resend my invoice and give me a new quote.",
   ],

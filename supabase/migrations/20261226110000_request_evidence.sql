@@ -13,7 +13,7 @@ create or replace function activity.intent(body text) returns text immutable lan
      msg ~ '\m(confirm|confirming|reschedule|cancel|move|change) (my|our|the|an existing) (appointment|booking|visit)\M' as existing,
      msg ~ '\m(resend|re-send|copy of|status of|follow up on|following up on)\M.{0,35}\m(quote|estimate|invoice|receipt)\M'
        or msg ~ '\m(my|our|your|the|that|previous|original|existing|last) (quote|estimate|invoice|receipt)\M'
-       or msg ~ '\m(quote|estimate|invoice|receipt)\M.{0,45}\m((you|we|i|they|was|were|already|previously) (sent|emailed|provided|gave|received|submitted|issued)|(sent|emailed|provided|submitted|issued)\M.{0,45}\m(yesterday|last (week|month|year|night|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|earlier (today|this week|this month)|earlier$|previously|[0-9]+ days? ago))\M' as prior_doc,
+       or msg ~ '\m(quote|estimate|invoice|receipt)\M.{0,45}\m((you|we|i|they|was|were|already|previously) (sent|emailed|provided|gave|received|submitted|issued)|(sent|emailed|provided|submitted|issued)\M.{0,45}\m(yesterday|last (week|month|year|night|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|earlier (today|this week|this month)|earlier$|previously|ago))\M' as prior_doc,
      msg ~ '\m(no|not|don''t|do not|cancel)\M' as negated,
      msg ~ '\m(need|want|request|looking for|can you|could you|please|get|give me|send me)\M.{0,45}\m(a|an|new|another|free) (quote|estimate)\M'
        or msg ~ '\m(can you|could you|please) (quote|estimate)\M' as quote_request,
