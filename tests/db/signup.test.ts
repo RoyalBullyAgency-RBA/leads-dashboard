@@ -57,3 +57,18 @@ it("refuses hosted account creation before contacting Auth", async () => {
     createInvitedAccount("x".repeat(24), "unused@test.local", randomUUID()),
   ).rejects.toThrow("Hosted invitations");
 });
+
+it("allows only one Auth account per live invitation under contention", async () => {
+  const { url, publishableKey } = local();
+  vi.stubEnv("SUPABASE_URL", url);
+  vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", publishableKey);
+  const owner = await newUser();
+  await onTeam(owner.id, "Owner", "owner");
+  const invite = await owner.db.from("invites").insert({ role: "member" }).select("token").single();
+  if (invite.error) throw new Error(invite.error.message);
+  const create = () =>
+    createInvitedAccount(invite.data.token, randomUUID() + "@test.local", randomUUID());
+  const results = await Promise.all([create(), create()]);
+  expect(results.filter((result) => result?.data.user)).toHaveLength(1);
+  expect((await create())?.data.user).toBeFalsy();
+});
