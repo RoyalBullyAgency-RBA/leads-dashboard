@@ -1,20 +1,21 @@
 -- Evaluate requests separately from historical context. Only affirmative
 -- evidence of prior delivery makes a document a follow-up. Relative timing
--- alone ("earlier", "last") does not establish when delivery happened.
+-- in a deadline ("earlier than", "last thing") does not establish when delivery happened.
 create or replace function activity.intent(body text) returns text immutable language sql as $$
  with clauses as (
    select trim(part) as msg
-   from regexp_split_to_table(lower(regexp_replace(body, '[[:space:]]+', ' ', 'g')), '[.!?;]+') part
+   from regexp_split_to_table(lower(regexp_replace(body, '[[:space:]]+', ' ', 'g')), '[.!?;]+|, +| +(and|but) +(?=(i |we |please |give |send |can |could |need |want |book |schedule ))') part
  ), evidence as (
    select
      msg ~ '\m(we offer|we sell|grow your business|automated message|press [1-9] to|reply stop to unsubscribe)\M' as spam,
      msg ~ '\m(existing customer|my invoice|our invoice|already scheduled|wrong number|my existing appointment|your supplier)\M'
-       or msg ~ '\m(confirm|confirming|reschedule|cancel|move|change) (my|our|the|an existing) (appointment|booking|visit)\M' as existing,
+       as customer_context,
+     msg ~ '\m(confirm|confirming|reschedule|cancel|move|change) (my|our|the|an existing) (appointment|booking|visit)\M' as existing,
      msg ~ '\m(resend|re-send|copy of|status of|follow up on|following up on)\M.{0,35}\m(quote|estimate|invoice|receipt)\M'
        or msg ~ '\m(my|our|your|the|that|previous|original|existing|last) (quote|estimate|invoice|receipt)\M'
-       or msg ~ '\m(quote|estimate|invoice|receipt)\M.{0,45}\m((you|we|i|they|was|were|already|previously) (sent|emailed|provided|gave|received|submitted|issued)|(sent|emailed|provided|submitted|issued)\M.{0,45}\m(yesterday|last (week|month|year|night|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|earlier (today|this week|this month)|previously|[0-9]+ days? ago))\M' as prior_doc,
+       or msg ~ '\m(quote|estimate|invoice|receipt)\M.{0,45}\m((you|we|i|they|was|were|already|previously) (sent|emailed|provided|gave|received|submitted|issued)|(sent|emailed|provided|submitted|issued)\M.{0,45}\m(yesterday|last (week|month|year|night|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|earlier (today|this week|this month)|earlier$|previously|[0-9]+ days? ago))\M' as prior_doc,
      msg ~ '\m(no|not|don''t|do not|cancel)\M' as negated,
-     msg ~ '\m(need|want|request|looking for|can you|could you|please|get)\M.{0,45}\m(a|an|new|another|free) (quote|estimate)\M'
+     msg ~ '\m(need|want|request|looking for|can you|could you|please|get|give me|send me)\M.{0,45}\m(a|an|new|another|free) (quote|estimate)\M'
        or msg ~ '\m(can you|could you|please) (quote|estimate)\M' as quote_request,
      msg ~ '\m(need|want|request|looking for|can you|could you|please|schedule|book|get|how much|what do you charge)\M.{0,75}\m(repair|replace|install|installation|replacement|inspection|service|tune-up|fix)\M'
        or msg ~ '\m(need|want|request|schedule|book|get)\M.{0,35}\m(a|an|new|another) (appointment|visit)\M' as service_request
@@ -22,7 +23,7 @@ create or replace function activity.intent(body text) returns text immutable lan
  )
  select case
    when bool_or(spam) then 'Spam'
-   when bool_or(not negated and not prior_doc and (quote_request or service_request)) then 'Inquiry'
-   when bool_or(prior_doc or existing) then 'Other'
+   when bool_or(not negated and not prior_doc and not existing and (quote_request or service_request)) then 'Inquiry'
+   when bool_or(prior_doc or existing or customer_context) then 'Other'
  end from evidence
 $$;

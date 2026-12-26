@@ -5,6 +5,13 @@ import { local, newUser } from "../support/database";
 import { onTeam } from "../team";
 
 it.each([
+  [
+    "Please confirm my appointment to repair my AC.",
+    "Please resend my invoice and give me a new quote.",
+  ],
+  ["Please move my appointment for service.", "I need a quote for a new AC, not a repair."],
+  ["I need help with a quote sent to my office earlier.", "Can you book an appointment?"],
+  ["Please resend my estimate.", "I need help with the quote. Can you book an appointment?"],
   ["Please resend my quote.", "Can I get a quote sent to me earlier than Friday?"],
   ["Please resend my invoice.", "I need a quote sent to my office last thing today."],
   ["Please resend my estimate.", "I am an existing customer. Can you repair my AC?"],
