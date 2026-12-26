@@ -20,14 +20,26 @@ export function dbAs(accessToken: string): Db {
 
 /** The privileged client never leaves this operation. Membership still requires join_team. */
 export async function createInvitedAccount(link: string, email: string, password: string) {
+  return provision(localInviteKey(), link, email, password);
+}
+
+async function provision(key: string, link: string, email: string, password: string) {
   const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = serverEnv();
-  const key = localInviteKey();
   const role = maybe(await dbAs(SUPABASE_PUBLISHABLE_KEY).rpc("invite_role", { link }));
   if (!role) return null;
   const client = createClient<Database>(SUPABASE_URL, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  return client.auth.admin.createUser({ email, password, email_confirm: true });
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(link));
+  const invite = Array.from(new Uint8Array(hash), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  return client.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    app_metadata: { registration_invite: invite },
+  });
 }
 
 type Failure = { message: string } | null;
