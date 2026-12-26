@@ -1,7 +1,7 @@
 -- Each independent request must survive surrounding administrative context.
 -- Exercise both orders so that neither first-match nor last-match wins.
 begin;
-select plan(1);
+select plan(2);
 select is_empty($cases$
 with history(msg) as (values ('Please resend my invoice'), ('I need a copy of my quote'), ('Please confirm my appointment'), ('I am an existing customer')),
 requests(msg) as (values ('can you repair my AC'), ('I need a new estimate'), ('please book an appointment'), ('could you install a heater')),
@@ -29,5 +29,22 @@ cases(msg, expected) as (
 )
 select msg,expected,activity.intent(msg) as actual from cases where activity.intent(msg) is distinct from expected
 $cases$, 'Independent requests stay visible, historical follow-ups remain Other and unsupported intent stays unclear');
+-- Adding a scheduling phrase must not turn an independent service request
+-- into a description of an existing appointment or document.
+select is_empty($cases$
+with admin(msg) as (values ('Please resend my invoice'), ('Could you confirm my appointment'), ('Can you resend my receipt')),
+jobs(msg) as (values ('install two new heaters'), ('repair the pump'), ('service both furnaces'), ('replace 3 filters')),
+timing(msg) as (values (''), (' during your next visit'), (' before the appointment'), (' at our next booking'), (' after your service visit'), (' on the next visit'), (' when you come for the appointment')),
+cases(msg, expected) as (
+  select a.msg || ' and ' || j.msg || t.msg || '.', 'Inquiry'
+    from admin a cross join jobs j cross join timing t
+  union all values
+    ('Please confirm my inspection and repair follow-up visit.', 'Other'),
+    ('Please resend my parts and service tax invoice.', 'Other'),
+    ('Please confirm my installation and service site appointment.', 'Other'),
+    ('Please resend my invoice and do not install two heaters during your next visit.', 'Other')
+)
+select msg, expected, activity.intent(msg) from cases where activity.intent(msg) is distinct from expected
+$cases$, 'Scheduling context preserves the requested work without inventing new actions');
 select * from finish();
 rollback;
