@@ -87,9 +87,18 @@ objects(phrase, expected) as (values
   ('the heater', 'Inquiry'), ('both pumps during your next visit', 'Inquiry'),
   ('three boilers before the appointment', 'Inquiry'), ('our AC after the site visit', 'Inquiry'),
   ('water heaters', 'Inquiry'), ('damaged pipes during the appointment', 'Inquiry')
+), timing(suffix) as (values
+  (''), (' today'), (' tomorrow'), (' next Friday'), (' this afternoon'),
+  (' as soon as possible'), (' please'), (' urgently'), (' by noon')
 ), cases(msg, expected) as (
-  select prefix || word || verb || phrase, expected
-  from context cross join links cross join verbs cross join objects
+  select prefix || word || verb || phrase || suffix, expected
+  from context cross join links cross join verbs cross join objects cross join timing
+  union all
+  select prefix || ' and repair estimate' || suffix || ' and service receipt tomorrow', 'Other'
+  from context cross join timing
+  union all
+  select prefix || ' and repair estimate' || suffix || ' and service the heater tomorrow', 'Inquiry'
+  from context cross join timing
 )
 select msg, expected, activity.intent(msg) from cases where activity.intent(msg) is distinct from expected
 $cases$, 'Classify the object of the coordinated phrase, independent of the first object');
