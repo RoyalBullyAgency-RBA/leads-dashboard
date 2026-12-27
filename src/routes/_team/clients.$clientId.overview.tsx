@@ -266,6 +266,7 @@ function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overvie
                     ? "Incoming "
                     : ""}
                 {row.id.startsWith("text:") ? "text" : "call"}
+                {row.id.startsWith("call:") && row.status && ` · ${row.status}`}
               </span>
               <span className="ml-auto text-sm text-muted-foreground">
                 {formatMoment(new Date(row.at), "UTC")} UTC

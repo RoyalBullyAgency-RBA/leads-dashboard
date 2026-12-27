@@ -10,6 +10,7 @@ const recent = z.object({
   id: z.string(),
   at: z.string(),
   direction: z.string().nullable(),
+  status: z.string().nullable(),
   summary: z.string().nullable(),
   verdict: z.enum(["Inquiry", "Unclear", "Spam", "Other"]),
 });
