@@ -3,7 +3,7 @@ import { z } from "zod";
 import { now } from "@/lib/clock";
 import { rangeSearch, resolvePeriod } from "@/lib/period";
 import { formatDay, type Period } from "@/lib/time";
-import { maybe } from "@/server/db";
+import { everyRow, maybe, must } from "@/server/db";
 import { someone } from "@/server/session";
 const recent = z.object({
   contact: z.string(),
@@ -62,3 +62,42 @@ export const overview = createServerFn({ method: "GET" })
       through: new Date(current.to.getTime() - 1).toISOString().slice(0, 10),
     };
   });
+
+const figures = metrics.pick({ total: true, inquiries: true, calls: true, coverage: true });
+const card = z.object({
+  id: z.guid(),
+  name: z.string(),
+  metrics: z.object({ current: figures, previous: figures.optional() }),
+});
+export const agency = createServerFn({ method: "GET" })
+  .validator(rangeSearch)
+  .handler(async ({ data }) => {
+    const { db } = await someone();
+    const { current, previous, calendar, label: title } = resolvePeriod(data, now());
+    const cards = z.array(card).parse(
+      must(
+        await db.rpc("agency_overview", {
+          since_at: current.from.toISOString(),
+          until_at: current.to.toISOString(),
+          ...(previous
+            ? { prior_start: previous.from.toISOString(), prior_end: previous.to.toISOString() }
+            : {}),
+        }),
+      ),
+    );
+    return {
+      cards,
+      calendar,
+      title,
+      period: label(current),
+      comparison: previous ? label(previous) : null,
+      from: current.from.toISOString().slice(0, 10),
+      through: new Date(current.to.getTime() - 1).toISOString().slice(0, 10),
+    };
+  });
+export const workspaceNames = createServerFn({ method: "GET" }).handler(async () => {
+  const { db } = await someone();
+  return everyRow(() =>
+    db.from("clients").select("id,name", { count: "exact" }).order("name").order("id"),
+  );
+});

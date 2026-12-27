@@ -117,6 +117,24 @@ it("limits evidence to this client's active contacts through period end and chec
         })
         .throwOnError()
     ).data;
+  const agency = async () =>
+    (
+      await user.db
+        .rpc("agency_overview", {
+          since_at: "2026-04-01",
+          until_at: "2026-05-01",
+          prior_start: "2026-03-01",
+          prior_end: "2026-04-01",
+        })
+        .throwOnError()
+    ).data;
+  const cards = await agency();
+  expect(
+    Array.isArray(cards) &&
+      cards.find((row) => row && typeof row === "object" && "id" in row && row["id"] === workspace),
+  ).toMatchObject({
+    metrics: { current: { total: 6, inquiries: 2, calls: 4 }, previous: { total: 1, calls: 0 } },
+  });
   expect(await metrics()).toMatchObject({
     current: {
       total: 6,
@@ -171,4 +189,5 @@ it("limits evidence to this client's active contacts through period end and chec
   expect(await read()).toBeNull();
   expect(await history()).toBeNull();
   expect(await metrics()).toBeNull();
+  expect(await agency()).toEqual([]);
 });

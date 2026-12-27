@@ -76,14 +76,14 @@ test("A teammate clicks Forgot password on sign-in, enters their email, sees Che
   await password.fill("a-new-password-22");
   await shot("new-password");
   await page.getByRole("button", { name: "Save and sign in" }).click();
-  await expect(pageHeading(page)).toHaveText("Dashboard");
+  await expect(pageHeading(page)).toHaveText("Overview");
   const sidebar = page.getByRole("complementary");
   await expect(sidebar.getByRole("link", { name: /Priya Nair/ })).toBeVisible();
   await shot("signed-in");
 
   // Still signed in after a reload.
   await page.reload();
-  await expect(pageHeading(page)).toHaveText("Dashboard");
+  await expect(pageHeading(page)).toHaveText("Overview");
   await expect(sidebar.getByRole("link", { name: /Priya Nair/ })).toBeVisible();
 
   // The next sign-in takes the new password, and no longer the old one.
@@ -91,7 +91,7 @@ test("A teammate clicks Forgot password on sign-in, enters their email, sees Che
   await signIn(page, me, "old-password-1");
   await expect(page.getByRole("alert")).toHaveText("That email and password don't match.");
   await signIn(page, me, "a-new-password-22");
-  await expect(pageHeading(page)).toHaveText("Dashboard");
+  await expect(pageHeading(page)).toHaveText("Overview");
   await signOut(page);
 
   // The link, used once, opens nothing again.
@@ -192,5 +192,5 @@ test("Someone who opens an expired, used or mistyped reset link is told it no lo
   // Nothing above changed the password.
   await page.goto("/sign-in");
   await signIn(page, me, "old-password-1");
-  await expect(pageHeading(page)).toHaveText("Dashboard");
+  await expect(pageHeading(page)).toHaveText("Overview");
 });

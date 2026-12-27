@@ -16,7 +16,7 @@ test("A teammate signs in with their email and password and lands on the page th
   // Asked for no page: the Dashboard.
   await signIn(page, me);
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(pageHeading(page)).toHaveText("Dashboard");
+  await expect(pageHeading(page)).toHaveText("Overview");
   await shot("dashboard");
 
   // Asked for Account before signing in: Account.
@@ -81,16 +81,16 @@ test("A signed-in person who opens the sign-in page or the bare address is taken
   await page.goto("/");
   await expect(page).toHaveURL(/\/sign-in/);
   await signIn(page, me);
-  await expect(pageHeading(page)).toHaveText("Dashboard");
+  await expect(pageHeading(page)).toHaveText("Overview");
 
   await page.goto("/sign-in");
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(pageHeading(page)).toHaveText("Dashboard");
+  await expect(pageHeading(page)).toHaveText("Overview");
   await shot("from-sign-in");
 
   await page.goto("/");
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(pageHeading(page)).toHaveText("Dashboard");
+  await expect(pageHeading(page)).toHaveText("Overview");
   await shot("from-bare-address");
 });
 

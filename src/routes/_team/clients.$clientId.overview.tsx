@@ -1,9 +1,9 @@
 import { formatMoment } from "@/lib/time";
 import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
-import { useState } from "react";
+import { Picker } from "@/ui/period-picker";
 import { overview } from "@/functions/overview";
 import { rangeSearch } from "@/lib/period";
-import { ActionButton, ActionForm } from "@/ui/action";
+import { ActionButton } from "@/ui/action";
 
 export const Route = createFileRoute("/_team/clients/$clientId/overview")({
   validateSearch: rangeSearch,
@@ -276,88 +276,5 @@ function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overvie
         </div>
       </section>
     </>
-  );
-}
-
-function Picker({ data }: { data: NonNullable<Awaited<ReturnType<typeof overview>>> }) {
-  const [open, setOpen] = useState(false);
-  const [start, setStart] = useState(data.from);
-  const [end, setEnd] = useState(data.through);
-  const [month, setMonth] = useState(data.calendar);
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const common = { compare: search.compare, end: search.start ? undefined : search.end };
-  return (
-    <div className="relative">
-      <ActionButton
-        className="rounded-lg border px-4 py-2"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        {data.title}
-      </ActionButton>
-      {open && (
-        <div className="absolute right-0 z-10 grid w-72 gap-3 rounded-xl border bg-popover p-4 text-sm shadow-lg">
-          {(
-            [
-              ["this", "This month"],
-              ["last", "Last month"],
-              ["all", "All time"],
-            ] as const
-          ).map(([range, title]) => (
-            <Link key={range} to="." preload={false} search={{ ...common, range }}>
-              {title}
-            </Link>
-          ))}
-          <ActionForm
-            className="grid gap-2 border-y py-3"
-            onSubmit={() => navigate({ search: { start, end, compare: search.compare } })}
-          >
-            Custom date range
-            <label>
-              From{" "}
-              <input
-                required
-                type="date"
-                value={start}
-                max={end}
-                onChange={(e) => setStart(e.target.value)}
-              />
-            </label>
-            <label>
-              To{" "}
-              <input
-                required
-                type="date"
-                value={end}
-                min={start}
-                onChange={(e) => setEnd(e.target.value)}
-              />
-            </label>
-            <ActionButton className="rounded bg-primary p-2 text-primary-foreground">
-              Show this range
-            </ActionButton>
-          </ActionForm>
-          <ActionForm
-            className="grid gap-2"
-            onSubmit={() => navigate({ search: { month, compare: search.compare } })}
-          >
-            <label>
-              Custom month{" "}
-              <input
-                required
-                type="month"
-                value={month}
-                onChange={(e) => setMonth(e.target.value)}
-              />
-            </label>
-            <ActionButton className="rounded border p-2">Show month</ActionButton>
-          </ActionForm>
-          <Link to="." search={{ ...search, compare: search.compare === false }}>
-            {search.compare === false ? "Enable" : "Disable"} comparison
-          </Link>
-        </div>
-      )}
-    </div>
   );
 }

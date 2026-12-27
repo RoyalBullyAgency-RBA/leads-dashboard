@@ -10,7 +10,7 @@ test("A teammate hides or shows the sidebar with its toggle or Ctrl+B, and it st
   const me = await newTeammate("Stefan", "member");
   await page.goto("/dashboard");
   await signIn(page, me);
-  await expect(pageHeading(page)).toHaveText("Dashboard");
+  await expect(pageHeading(page)).toHaveText("Overview");
   const toggle = page.getByRole("button", { name: "Toggle sidebar" });
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav).toBeVisible();
@@ -24,7 +24,7 @@ test("A teammate hides or shows the sidebar with its toggle or Ctrl+B, and it st
 
   // The next visit finds it as it was left.
   await page.reload();
-  await expect(pageHeading(page)).toHaveText("Dashboard");
+  await expect(pageHeading(page)).toHaveText("Overview");
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await expect(nav).toBeHidden();
   await shot("sidebar-still-hidden");
@@ -53,7 +53,7 @@ test("On a phone, the sidebar opens over the page and closes when a page is pick
   const me = await newTeammate("Priya Nair", "admin");
   await page.goto("/dashboard");
   await signIn(page, me);
-  await expect(pageHeading(page)).toHaveText("Dashboard");
+  await expect(pageHeading(page)).toHaveText("Overview");
   const toggle = page.getByRole("button", { name: "Toggle sidebar" });
   const menu = page.getByRole("dialog", { name: "Menu" });
   await expect(menu).toBeHidden();
@@ -87,10 +87,10 @@ test("The sidebar links to Dashboard and Settings, and its footer shows the team
   const me = await newTeammate("Jordan Reyes", "admin");
   await page.goto("/dashboard");
   await signIn(page, me);
-  await expect(pageHeading(page)).toHaveText("Dashboard");
+  await expect(pageHeading(page)).toHaveText("Overview");
   const sidebar = page.getByRole("complementary");
   const nav = sidebar.getByRole("navigation", { name: "Main" });
-  await expect(nav.getByRole("link")).toHaveText(["Dashboard", "Settings"]);
+  await expect(nav.getByRole("link")).toHaveText(["Overview", "Settings"]);
   const footer = sidebar.getByRole("link", { name: /Jordan Reyes/ });
   await expect(footer).toHaveText("JRJordan ReyesAdmin");
   await shot("sidebar");
@@ -100,9 +100,9 @@ test("The sidebar links to Dashboard and Settings, and its footer shows the team
   await expect(pageHeading(page)).toHaveText("Settings");
   await shot("settings");
 
-  await nav.getByRole("link", { name: "Dashboard" }).click();
+  await nav.getByRole("link", { name: "Overview" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(pageHeading(page)).toHaveText("Dashboard");
+  await expect(pageHeading(page)).toHaveText("Overview");
 
   await footer.click();
   await expect(page).toHaveURL(/\/settings\/account$/);
@@ -119,11 +119,11 @@ test("A teammate lands on a placeholder Dashboard page inside the app frame", as
   await signIn(page, me);
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page).toHaveTitle("Dashboard · Leads Dashboard");
-  await expect(pageHeading(page)).toHaveText("Dashboard");
-  await expect(page.getByRole("main")).toContainText("Your leads will show here.");
+  await expect(pageHeading(page)).toHaveText("Overview");
+  await expect(page.getByRole("main")).toContainText("No clients yet.");
   const sidebar = page.getByRole("complementary");
   await expect(sidebar.getByRole("link", { name: "Leads Dashboard" })).toBeVisible();
-  await expect(sidebar.getByRole("link", { name: "Dashboard", exact: true })).toHaveAttribute(
+  await expect(sidebar.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );

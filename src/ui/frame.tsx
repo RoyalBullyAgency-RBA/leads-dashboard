@@ -19,10 +19,12 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SIDEBAR_COOKIE, type Me } from "@/functions/session";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { APP_NAME } from "@/lib/app-name";
+import { rangeSearch } from "@/lib/period";
 import { initials, roleName } from "@/lib/people";
 import { cn } from "@/lib/utils";
 import type { FileRouteTypes } from "@/routeTree.gen";
 
+import { WorkspaceSwitcher } from "./workspace-switcher";
 import { MeContext } from "./me-context";
 import { useSignOut } from "./use-sign-out";
 
@@ -64,11 +66,16 @@ function RailLink({
 
 /** The app's pages. */
 function Pages({ onPick }: { onPick: OnPick }) {
+  const location = useRouterState({ select: (s) => s.resolvedLocation ?? s.location });
+  const client = location.pathname.startsWith("/clients/");
+  const period =
+    client || location.pathname === "/dashboard" ? rangeSearch.parse(location.search) : {};
   return (
     <>
-      <RailLink to="/dashboard" icon={LayoutGrid} onPick={onPick}>
-        Dashboard
-      </RailLink>
+      <Link to="/dashboard" search={period} onClick={onPick} {...RAIL}>
+        <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden />
+        {client ? "Agency" : "Overview"}
+      </Link>
       <RailLink to="/settings" icon={Settings} onPick={onPick}>
         Settings
       </RailLink>
@@ -221,7 +228,9 @@ export function Frame({
               "sticky top-0 z-40 flex h-[4.5rem] w-full shrink-0 items-center gap-3 border-b bg-background px-4 md:px-8",
               !wide && "pl-14 md:pl-16",
             )}
-          />
+          >
+            <WorkspaceSwitcher key={path} />
+          </header>
           <main className="w-full max-w-[90rem] flex-1 px-4 pb-24 pt-6 md:px-8">{children}</main>
         </div>
       </div>
