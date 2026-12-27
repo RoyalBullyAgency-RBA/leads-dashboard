@@ -382,7 +382,11 @@ export type Database = {
       };
       lead_page: {
         Args: {
+          activity_filter?: string;
+          category?: string;
+          channel?: string;
           page_index: number;
+          query_text?: string;
           show_all: boolean;
           since_at: string;
           until_at: string;

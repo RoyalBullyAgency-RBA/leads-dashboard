@@ -9,10 +9,15 @@ export const periodSearch = z.object({
   days: z.union([z.literal(7), z.literal(30), z.literal(60)]).optional(),
   end: z.iso.date().optional(),
   page: z.number().int().min(0).max(1000000).optional(),
+  q: z.string().max(200).optional(),
+  category: z.enum(["Inquiry", "Spam", "Other", "Unclear"]).optional(),
+  activity: z.enum(["Missed calls", "Recordings", "Calls", "Texts"]).optional(),
+  source: z.string().optional(),
   all: z.boolean().optional(),
 });
 const answer = z.object({
   name: z.string(),
+  sources: z.array(z.string()),
   count: z.number(),
   total: z.number(),
   rows: z.array(
@@ -47,6 +52,10 @@ export const leads = createServerFn({ method: "GET" })
         until_at: to.toISOString(),
         page_index: data.page ?? 0,
         show_all: data.all ?? false,
+        query_text: data.q ?? "",
+        category: data.category ?? "",
+        activity_filter: data.activity ?? "",
+        channel: data.source ?? "",
       }),
     );
     if (!result) return null;
