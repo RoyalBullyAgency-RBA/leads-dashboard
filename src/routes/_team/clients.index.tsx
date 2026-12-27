@@ -1,3 +1,5 @@
+import { AddClient } from "@/ui/add-client";
+import { useMe } from "@/ui/me-context";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
@@ -17,6 +19,7 @@ export const Route = createFileRoute("/_team/clients/")({
 const size = 50;
 function Clients() {
   const { cards } = Route.useLoaderData();
+  const me = useMe();
   const period = Route.useSearch();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
@@ -30,7 +33,11 @@ function Clients() {
   const current = Math.min(page, last);
   return (
     <section className="mx-auto max-w-4xl">
-      <PageHeader title="Clients" description="Choose a business to open its workspace." />
+      <PageHeader
+        actions={me.role !== "member" && <AddClient />}
+        title="Clients"
+        description="Choose a business to open its workspace."
+      />
       <input
         type="search"
         aria-label="Search clients by business or company"

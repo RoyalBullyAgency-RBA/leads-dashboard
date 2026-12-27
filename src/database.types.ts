@@ -65,6 +65,7 @@ export type Database = {
           company_id: string;
           company_name: string;
           created_at: string;
+          link_version: number;
         };
         ComputedFields: never;
         Insert: {
@@ -74,6 +75,7 @@ export type Database = {
           company_id: string;
           company_name: string;
           created_at?: string;
+          link_version?: number;
         };
         Update: {
           campaign_id?: string | null;
@@ -82,6 +84,7 @@ export type Database = {
           company_id?: string;
           company_name?: string;
           created_at?: string;
+          link_version?: number;
         };
         Relationships: [
           {
@@ -189,6 +192,28 @@ export type Database = {
           queued_at?: string;
           recording_url?: string;
           stored_at?: string | null;
+        };
+        Relationships: [];
+      };
+      client_creations: {
+        Row: {
+          actor: string;
+          client_id: string;
+          companies: string[];
+          created_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor: string;
+          client_id: string;
+          companies: string[];
+          created_at?: string;
+        };
+        Update: {
+          actor?: string;
+          client_id?: string;
+          companies?: string[];
+          created_at?: string;
         };
         Relationships: [];
       };
@@ -388,10 +413,12 @@ export type Database = {
         };
         Returns: Json;
       };
+      company_catalog: { Args: Record<PropertyKey, never>; Returns: Json };
       contact_history: {
         Args: { anchor: string; person: string; until_at: string; workspace: string };
         Returns: Json;
       };
+      create_client: { Args: { business: string; claims: Json }; Returns: string };
       invite_role: { Args: { link: string }; Returns: Database["public"]["Enums"]["team_role"] };
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean };
       join_team: {
