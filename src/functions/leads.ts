@@ -5,7 +5,7 @@ import { someone } from "@/server/session";
 import { now } from "@/lib/clock";
 import { formatMoment, formatDay } from "@/lib/time";
 
-import { rangeSearch, resolvePeriod } from "@/lib/period";
+import { leadsRange, rangeSearch, resolvePeriod } from "@/lib/period";
 export const periodSearch = rangeSearch.extend({
   page: z.number().int().min(0).max(1000000).optional(),
   q: z.string().max(200).optional(),
@@ -39,10 +39,7 @@ export const leads = createServerFn({ method: "GET" })
     if (!z.guid().safeParse(data.id).success) return null;
     const { db } = await someone();
     const clock = now();
-    const { from, to } = resolvePeriod(
-      { ...data, days: data.range || data.month || data.start ? undefined : (data.days ?? 60) },
-      clock,
-    ).current;
+    const { from, to } = resolvePeriod(leadsRange(data), clock).current;
     const result = maybe(
       await db.rpc("lead_page", {
         workspace: data.id,

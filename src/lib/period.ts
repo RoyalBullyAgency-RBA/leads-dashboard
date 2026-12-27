@@ -12,6 +12,18 @@ export const rangeSearch = z.object({
   compare: z.boolean().optional(),
 });
 type Range = z.infer<typeof rangeSearch>;
+export function leadsRange(input: Range): Range {
+  return {
+    ...input,
+    days: input.range || input.month || input.start ? undefined : (input.days ?? 60),
+  };
+}
+
+export function workspaceRange(pathname: string, search: unknown) {
+  const range = rangeSearch.parse(search);
+  return pathname.endsWith("/leads") ? leadsRange(range) : range;
+}
+
 const day = 86400000;
 export function resolvePeriod(input: Range, clock: Date) {
   const today = new Date(

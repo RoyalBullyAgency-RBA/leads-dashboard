@@ -19,7 +19,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SIDEBAR_COOKIE, type Me } from "@/functions/session";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { APP_NAME } from "@/lib/app-name";
-import { rangeSearch } from "@/lib/period";
+import { workspaceRange } from "@/lib/period";
 import { initials, roleName } from "@/lib/people";
 import { cn } from "@/lib/utils";
 import type { FileRouteTypes } from "@/routeTree.gen";
@@ -69,7 +69,9 @@ function Pages({ onPick }: { onPick: OnPick }) {
   const location = useRouterState({ select: (s) => s.resolvedLocation ?? s.location });
   const client = location.pathname.startsWith("/clients/");
   const period =
-    client || location.pathname === "/dashboard" ? rangeSearch.parse(location.search) : {};
+    client || location.pathname === "/dashboard"
+      ? workspaceRange(location.pathname, location.search)
+      : {};
   return (
     <>
       <Link to="/dashboard" search={period} onClick={onPick} {...RAIL}>

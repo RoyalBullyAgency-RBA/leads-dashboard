@@ -81,8 +81,19 @@ test("I compare clients and switch into the right workspace", async ({ page, sho
   await page.goto("/dashboard?month=2026-12");
   await signIn(page, user);
   const card = page.getByRole("link", { name: /Prairie Roofing/ });
-  await expect(card).toContainText("Contacts");
-  await expect(page.getByRole("link", { name: /Bluebonnet HVAC/ })).toContainText("Contacts4");
+  const populated = page.getByRole("link", { name: /Bluebonnet HVAC/ });
+  await expect(populated).toContainText(
+    "Dec 1, 2026 – Dec 31, 2026 UTC · full coverage · Compared with Nov 1, 2026 – Nov 30, 2026 · full coverage",
+  );
+  await expect(card).toContainText("absent coverage");
+  for (const [label, count] of [
+    ["Contacts", 4],
+    ["Inquiries", 2],
+    ["Calls", 3],
+  ] as const) {
+    await expect(populated.getByText(label + count + "1 previous", { exact: true })).toBeVisible();
+    await expect(card.getByText(label + "0No prior history", { exact: true })).toBeVisible();
+  }
   await shot("agency");
   const toggle = page.getByRole("button", { name: /Switch workspace/ });
   await toggle.click();

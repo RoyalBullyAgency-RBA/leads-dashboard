@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronsUpDown, Building2 } from "lucide-react";
 import { workspaceNames } from "@/functions/overview";
-import { rangeSearch } from "@/lib/period";
+import { workspaceRange } from "@/lib/period";
 import { ActionButton } from "./action";
 
 export function WorkspaceSwitcher() {
@@ -22,7 +22,7 @@ export function WorkspaceSwitcher() {
   });
   if (!match || (!cards && !match.pathname.startsWith("/clients/"))) return null;
   const title = data && "name" in data ? data.name : cards ? "Agency" : "Client unavailable";
-  const search = rangeSearch.parse(match.search);
+  const search = workspaceRange(match.pathname, match.search);
   const leads = match.pathname.endsWith("/leads");
   const clients = (cards ?? names.data ?? []).filter((c) =>
     c.name.toLowerCase().includes(query.trim().toLowerCase()),
