@@ -16,6 +16,7 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as TeamDashboardRouteImport } from './routes/_team/dashboard'
 import { Route as TeamSettingsRouteRouteImport } from './routes/_team/settings/route'
 import { Route as JoinTokenRouteImport } from './routes/join.$token'
+import { Route as TeamClientsIndexRouteImport } from './routes/_team/clients.index'
 import { Route as TeamSettingsIndexRouteImport } from './routes/_team/settings/index'
 import { Route as TeamSettingsAccountRouteImport } from './routes/_team/settings/account'
 import { Route as TeamSettingsTeamRouteImport } from './routes/_team/settings/team'
@@ -56,6 +57,11 @@ const JoinTokenRoute = JoinTokenRouteImport.update({
   path: '/join/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TeamClientsIndexRoute = TeamClientsIndexRouteImport.update({
+  id: '/clients/',
+  path: '/clients/',
+  getParentRoute: () => TeamRoute,
+} as any)
 const TeamSettingsIndexRoute = TeamSettingsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -93,6 +99,7 @@ export interface FileRoutesByFullPath {
   '/join/$token': typeof JoinTokenRoute
   '/settings/account': typeof TeamSettingsAccountRoute
   '/settings/team': typeof TeamSettingsTeamRoute
+  '/clients/': typeof TeamClientsIndexRoute
   '/settings/': typeof TeamSettingsIndexRoute
   '/clients/$clientId/leads': typeof TeamClientsClientIdLeadsRoute
   '/clients/$clientId/overview': typeof TeamClientsClientIdOverviewRoute
@@ -105,6 +112,7 @@ export interface FileRoutesByTo {
   '/join/$token': typeof JoinTokenRoute
   '/settings/account': typeof TeamSettingsAccountRoute
   '/settings/team': typeof TeamSettingsTeamRoute
+  '/clients': typeof TeamClientsIndexRoute
   '/settings': typeof TeamSettingsIndexRoute
   '/clients/$clientId/leads': typeof TeamClientsClientIdLeadsRoute
   '/clients/$clientId/overview': typeof TeamClientsClientIdOverviewRoute
@@ -120,6 +128,7 @@ export interface FileRoutesById {
   '/join/$token': typeof JoinTokenRoute
   '/_team/settings/account': typeof TeamSettingsAccountRoute
   '/_team/settings/team': typeof TeamSettingsTeamRoute
+  '/_team/clients/': typeof TeamClientsIndexRoute
   '/_team/settings/': typeof TeamSettingsIndexRoute
   '/_team/clients/$clientId/leads': typeof TeamClientsClientIdLeadsRoute
   '/_team/clients/$clientId/overview': typeof TeamClientsClientIdOverviewRoute
@@ -135,6 +144,7 @@ export interface FileRouteTypes {
     | '/join/$token'
     | '/settings/account'
     | '/settings/team'
+    | '/clients/'
     | '/settings/'
     | '/clients/$clientId/leads'
     | '/clients/$clientId/overview'
@@ -147,6 +157,7 @@ export interface FileRouteTypes {
     | '/join/$token'
     | '/settings/account'
     | '/settings/team'
+    | '/clients'
     | '/settings'
     | '/clients/$clientId/leads'
     | '/clients/$clientId/overview'
@@ -161,6 +172,7 @@ export interface FileRouteTypes {
     | '/join/$token'
     | '/_team/settings/account'
     | '/_team/settings/team'
+    | '/_team/clients/'
     | '/_team/settings/'
     | '/_team/clients/$clientId/leads'
     | '/_team/clients/$clientId/overview'
@@ -225,6 +237,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof JoinTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_team/clients/': {
+      id: '/_team/clients/'
+      path: '/clients'
+      fullPath: '/clients/'
+      preLoaderRoute: typeof TeamClientsIndexRouteImport
+      parentRoute: typeof TeamRoute
+    }
     '/_team/settings/': {
       id: '/_team/settings/'
       path: '/'
@@ -281,6 +300,7 @@ const TeamSettingsRouteRouteWithChildren =
 interface TeamRouteChildren {
   TeamSettingsRouteRoute: typeof TeamSettingsRouteRouteWithChildren
   TeamDashboardRoute: typeof TeamDashboardRoute
+  TeamClientsIndexRoute: typeof TeamClientsIndexRoute
   TeamClientsClientIdLeadsRoute: typeof TeamClientsClientIdLeadsRoute
   TeamClientsClientIdOverviewRoute: typeof TeamClientsClientIdOverviewRoute
 }
@@ -288,6 +308,7 @@ interface TeamRouteChildren {
 const TeamRouteChildren: TeamRouteChildren = {
   TeamSettingsRouteRoute: TeamSettingsRouteRouteWithChildren,
   TeamDashboardRoute: TeamDashboardRoute,
+  TeamClientsIndexRoute: TeamClientsIndexRoute,
   TeamClientsClientIdLeadsRoute: TeamClientsClientIdLeadsRoute,
   TeamClientsClientIdOverviewRoute: TeamClientsClientIdOverviewRoute,
 }

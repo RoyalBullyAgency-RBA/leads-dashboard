@@ -6,6 +6,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   LayoutGrid,
+  Users,
   PanelLeft,
   PanelLeftClose,
   Settings,
@@ -67,9 +68,9 @@ function RailLink({
 /** The app's pages. */
 function Pages({ onPick }: { onPick: OnPick }) {
   const location = useRouterState({ select: (s) => s.resolvedLocation ?? s.location });
-  const client = location.pathname.startsWith("/clients/");
+  const client = location.pathname.startsWith("/clients/") && location.pathname !== "/clients/";
   const period =
-    client || location.pathname === "/dashboard"
+    location.pathname.startsWith("/clients") || location.pathname === "/dashboard"
       ? workspaceRange(location.pathname, location.search)
       : {};
   return (
@@ -78,6 +79,12 @@ function Pages({ onPick }: { onPick: OnPick }) {
         <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden />
         {client ? "Agency" : "Overview"}
       </Link>
+      {!client && (
+        <Link to="/clients" preload={false} search={period} onClick={onPick} {...RAIL}>
+          <Users aria-hidden className="h-4 w-4 shrink-0" />
+          Clients
+        </Link>
+      )}
       <RailLink to="/settings" icon={Settings} onPick={onPick}>
         Settings
       </RailLink>
