@@ -177,7 +177,7 @@ export function Editor({
             ) : !options?.length ? (
               <p>No matching companies.</p>
             ) : (
-              <div tabIndex={0} className="max-h-72 divide-y overflow-y-auto rounded-lg border">
+              <div className="divide-y rounded-lg border has-enabled:max-h-72 has-enabled:overflow-y-auto">
                 {options.map(
                   ({ company, version, name, numbers, calls, texts, owner, workspace }) => (
                     <label
