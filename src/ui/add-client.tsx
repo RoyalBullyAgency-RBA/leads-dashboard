@@ -120,7 +120,10 @@ function Editor({
         setError(result.error.message);
         if (result.error.code === "stale") {
           setChanges([]);
-          await refreshed(cache, [["companyCatalog"]]);
+          await Promise.all([
+            refreshed(cache, [["companyCatalog"]]),
+            target && router.invalidate(),
+          ]);
         }
         return;
       }
