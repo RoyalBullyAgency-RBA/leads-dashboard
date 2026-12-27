@@ -4,6 +4,58 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+/** A path pattern as a regular expression: `**` crosses folders, `*` stays inside one. */
+function pathPattern(glob) {
+  const escaped = glob.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  const body = escaped.replace(/\*\*\/?|\*/g, (star) => (star === "*" ? "[^/]*" : ".*"));
+  // Windows and macOS find a file however its name is cased, so a listed path means every casing of it.
+  return new RegExp(`^${body}$`, "i");
+}
+
+/** The changed files that setup owns, by the repo's list: a ticket that changes one loosens a rule every ticket keeps. */
+export function ownedChanges(files, owned) {
+  const patterns = (owned ?? []).map(pathPattern);
+  return files.filter((file) => patterns.some((pattern) => pattern.test(file)));
+}
+
+// Use the same ownership decision before spending CI time and during review.
+// Count both sides of a rename. Allow only a complete, unmodified setup update
+// from the integration branch, with no newer rules outstanding.
+export function ticketChanges(git, feature, sha, integration, patterns) {
+  const changed = (...refs) =>
+    git(["diff", "--name-only", "-z", "--no-renames", ...refs])
+      .split("\0")
+      .filter(Boolean);
+  const files = changed(feature + "..." + sha);
+  let owned = ownedChanges(files, patterns);
+  if (owned.length) {
+    git(["fetch", "origin", integration]);
+    const main = git(["rev-parse", "FETCH_HEAD"]);
+    const merged = git(["merge-base", sha, main]);
+    const incoming = ownedChanges(changed(feature + "..." + merged), patterns);
+    const different = new Set(changed(merged, sha));
+    const newer = ownedChanges(changed(merged, main), patterns);
+    if (!newer.length && incoming.length && incoming.every((file) => !different.has(file))) {
+      owned = owned.filter((file) => !incoming.includes(file));
+    }
+  }
+  return { files, owned };
+}
+
+export function ticketCheck(git, sha, feature, integration) {
+  if (!/^feature\/[1-9]\d*$/.test(feature) || !integration || integration.startsWith("-"))
+    throw Error("Expected ticket base feature/<plan> and integration branch");
+  git(["check-ref-format", "refs/heads/" + integration]);
+  git(["fetch", "origin", "refs/heads/" + feature]);
+  const base = git(["rev-parse", "FETCH_HEAD"]);
+  const config = JSON.parse(git(["show", base + ":.orchestrator.json"]));
+  const { owned } = ticketChanges(git, base, sha, "refs/heads/" + integration, config.owned);
+  if (owned.length)
+    throw Error("Setup owns " + owned.join(", ") + ". Preserve these checks or report structure.");
+  if (!config.check) throw Error("Missing feature check");
+  return config.check;
+}
+
 /** @param {string} tree */
 function repositoryCheck(tree) {
   /** @type {unknown} */
@@ -18,8 +70,9 @@ function repositoryCheck(tree) {
  * @param {string} cwd
  * @param {string | undefined} branch
  * @param {string} [trustedCheck]
+ * @param {string[]} [bases]
  */
-export function checkedPush(cwd, branch, trustedCheck) {
+export function checkedPush(cwd, branch, trustedCheck, bases) {
   /** @param {...string} args */
   const git = (...args) =>
     execFileSync("git", args, { cwd, encoding: "utf8", windowsHide: true, stdio: "pipe" }).trim();
@@ -29,6 +82,8 @@ export function checkedPush(cwd, branch, trustedCheck) {
   const ref = "refs/heads/" + branch;
   git("check-ref-format", ref);
   const sha = git("rev-parse", "--verify", "HEAD^{commit}");
+  if (bases && branch.startsWith("ticket/"))
+    trustedCheck = ticketCheck((args) => git(...args), sha, bases[0], bases[1]);
   const scratch = mkdtempSync(join(tmpdir(), "preflight-"));
   const tree = join(scratch, "src");
   try {
@@ -69,4 +124,5 @@ export function checkedPush(cwd, branch, trustedCheck) {
   return sha;
 }
 
-if (import.meta.main) console.log(checkedPush(process.cwd(), process.argv[2]));
+if (import.meta.main)
+  console.log(checkedPush(process.cwd(), process.argv[2], undefined, process.argv.slice(3)));
