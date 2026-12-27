@@ -1,7 +1,7 @@
-import { AddClient } from "@/ui/add-client";
+import { useClientEditor } from "@/ui/use-client-editor";
 import { useMe } from "@/ui/me-context";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { directory } from "@/functions/directory";
@@ -20,6 +20,7 @@ const size = 50;
 function Clients() {
   const { cards } = Route.useLoaderData();
   const me = useMe();
+  const editor = useClientEditor();
   const period = Route.useSearch();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
@@ -33,8 +34,16 @@ function Clients() {
   const current = Math.min(page, last);
   return (
     <section className="mx-auto max-w-4xl">
+      {me.role !== "member" && editor.dialog}
       <PageHeader
-        actions={me.role !== "member" && <AddClient />}
+        actions={
+          me.role !== "member" && (
+            <Button aria-haspopup="dialog" onClick={(e) => editor.open(e.currentTarget)}>
+              <Plus />
+              Add client
+            </Button>
+          )
+        }
         title="Clients"
         description="Choose a business to open its workspace."
       />
@@ -81,7 +90,16 @@ function Clients() {
               </div>
               <ChevronRight aria-hidden size={16} />
             </Link>
-            {me.role !== "member" && <AddClient target={{ id, name }} />}
+            {me.role !== "member" && (
+              <Button
+                variant="outline"
+                aria-haspopup="dialog"
+                aria-label={"Manage " + name}
+                onClick={(e) => editor.open(e.currentTarget, { id, name })}
+              >
+                Manage
+              </Button>
+            )}
           </div>
         ))}
       </div>

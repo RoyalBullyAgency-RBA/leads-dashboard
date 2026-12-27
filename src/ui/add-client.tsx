@@ -1,69 +1,23 @@
 import { useState } from "react";
 import { useRouter, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { changeLinks, companyCatalog, createClient } from "@/functions/create-client";
 import { refreshed } from "@/lib/refreshed";
 import { ActionForm } from "./action";
 
-type Target = { id: string; name: string };
-export function AddClient({ target, empty }: { target?: Target; empty?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!saving) setOpen(next);
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button
-          aria-label={target && !empty ? "Manage " + target.name : undefined}
-          variant={target ? "outline" : "default"}
-        >
-          {target ? (
-            empty ? (
-              "Link companies"
-            ) : (
-              "Manage"
-            )
-          ) : (
-            <>
-              <Plus />
-              Add client
-            </>
-          )}
-        </Button>
-      </DialogTrigger>
-      {open && (
-        <Editor
-          target={target}
-          saving={saving}
-          setSaving={setSaving}
-          close={() => setOpen(false)}
-        />
-      )}
-    </Dialog>
-  );
-}
-
+export type Target = { id: string; name: string };
 type Claim = { company: string; version: number };
 const field = "h-9 w-full rounded-lg border bg-transparent px-3 text-sm";
-function Editor({
+export function Editor({
+  trigger,
   target,
   saving,
   setSaving,
   close,
 }: {
+  trigger: HTMLButtonElement;
   target: Target | undefined;
   saving: boolean;
   setSaving: (busy: boolean) => void;
@@ -144,7 +98,13 @@ function Editor({
     }
   }
   return (
-    <DialogContent className="max-h-[95dvh] max-w-xl overflow-auto">
+    <DialogContent
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        trigger.focus();
+      }}
+      className="max-h-[95dvh] max-w-xl overflow-auto"
+    >
       <DialogTitle>{target ? "Manage " + target.name : "Add client"}</DialogTitle>
       <ActionForm onSubmit={save}>
         <fieldset disabled={saving} className="min-w-0 space-y-4 text-sm">

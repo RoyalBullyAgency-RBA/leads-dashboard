@@ -1,4 +1,5 @@
-import { AddClient } from "@/ui/add-client";
+import { Button } from "@/components/ui/button";
+import { useClientEditor } from "@/ui/use-client-editor";
 import { useMe } from "@/ui/me-context";
 import { formatMoment } from "@/lib/time";
 import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
@@ -20,6 +21,8 @@ function Overview() {
   const data = Route.useLoaderData();
   const params = Route.useParams();
   const search = Route.useSearch();
+  const me = useMe();
+  const editor = useClientEditor();
   const loading = useRouterState({ select: (s) => s.isLoading });
   if (!data) return <h1>Client unavailable</h1>;
   return (
@@ -46,6 +49,18 @@ function Overview() {
       </div>
       {loading && <p role="status">Loading overview…</p>}
       <Metrics data={data} />
+      {me.role !== "member" && !data.linked && (
+        <div>
+          <Button
+            variant="outline"
+            aria-haspopup="dialog"
+            onClick={(e) => editor.open(e.currentTarget, { id: params.clientId, name: data.name })}
+          >
+            Link companies
+          </Button>
+        </div>
+      )}
+      {me.role !== "member" && editor.dialog}
     </section>
   );
 }
@@ -55,7 +70,6 @@ function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overvie
   const { current: c, previous: p } = data;
   const params = Route.useParams();
   const navigate = Route.useNavigate();
-  const me = useMe();
   const hash = useRouterState({ select: (s) => s.location.hash });
   const tabs = [
     ["inquiries", "Inquiries", "Inquiry"],
@@ -64,15 +78,7 @@ function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overvie
     ["total", "All", undefined],
   ] as const;
   const [selected, , category] = tabs.find(([key]) => key === hash) ?? tabs[0];
-  if (!data.linked)
-    return (
-      <>
-        <p>No companies linked.</p>
-        {me.role !== "member" && (
-          <AddClient empty target={{ id: params.clientId, name: data.name }} />
-        )}
-      </>
-    );
+  if (!data.linked) return <p>No companies linked.</p>;
   if (data.current.coverage === "absent") return <p>No history for this period.</p>;
   const rows = c.recent.filter((row) => !category || row.verdict === category).slice(0, 5);
   const filters = {
