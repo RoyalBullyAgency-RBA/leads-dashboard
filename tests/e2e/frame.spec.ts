@@ -120,7 +120,7 @@ test("A teammate lands on a placeholder Dashboard page inside the app frame", as
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page).toHaveTitle("Dashboard · Leads Dashboard");
   await expect(pageHeading(page)).toHaveText("Overview");
-  await expect(page.getByRole("main")).toContainText("No clients yet.");
+  await expect(page.getByRole("main")).toContainText("Tracked activity by client.");
   const sidebar = page.getByRole("complementary");
   await expect(sidebar.getByRole("link", { name: "Leads Dashboard" })).toBeVisible();
   await expect(sidebar.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute(
