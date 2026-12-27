@@ -26,7 +26,9 @@ test("A teammate clicks between the app's pages, and each click asks the server 
   await page.getByLabel("Password").fill(owner.password);
   await shot("sign-in");
 
-  const dashboard = pageHeading(page).filter({ hasText: "Dashboard" });
+  // Both product versions use /dashboard. The route and read limits stay fixed.
+  const destination = /^(Dashboard|Overview)$/;
+  const dashboard = pageHeading(page).filter({ hasText: destination });
   const account = section(page, "Account");
   const team = page.getByRole("heading", { name: "Teammates", level: 2 });
   // Signing in, then who that is: the read the team's pages keep, made once here, and the reason
@@ -39,9 +41,10 @@ test("A teammate clicks between the app's pages, and each click asks the server 
   await shot("account");
   walked.push(await clicks.click(sections(page).getByRole("link", { name: "Team" }), team));
   await shot("team");
-  walked.push(
-    await clicks.click(sidebar(page).getByRole("link", { name: "Dashboard" }), dashboard),
-  );
+  const home = sidebar(page).getByRole("link", { name: destination });
+  await expect(home).toHaveAttribute("href", "/dashboard");
+  walked.push(await clicks.click(home, dashboard));
+  await expect(dashboard).toHaveText(destination);
   await shot("dashboard-again");
   walked.push(await clicks.click(sidebar(page).getByRole("link", { name: "Settings" }), account));
   await shot("account-again");
