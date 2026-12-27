@@ -9,6 +9,8 @@ const recent = z.object({
   contact: z.string(),
   id: z.string(),
   at: z.string(),
+  direction: z.string().nullable(),
+  summary: z.string().nullable(),
   verdict: z.enum(["Inquiry", "Unclear", "Spam", "Other"]),
 });
 const metrics = z.object({

@@ -100,22 +100,27 @@ function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overvie
           ).map(([key, name]) => {
             const diff = c[key] - (prior?.[key] ?? 0);
             return (
-              <div className="p-5" key={key}>
-                <dt>
+              <div key={key}>
+                <dt className="sr-only">{name}</dt>
+                <dd className="h-full">
                   <ActionButton
-                    className="font-medium hover:underline"
+                    className="h-full w-full cursor-pointer p-5 text-left hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:inset-ring-2 aria-pressed:inset-ring-primary"
+                    aria-label={name}
+                    aria-describedby={`metric-${key}`}
                     aria-pressed={selected === key}
                     onClick={() => select(key)}
                   >
-                    {name}
+                    <span className="font-medium">{name}</span>
+                    <span id={`metric-${key}`}>
+                      <span className="my-2 block text-3xl font-semibold">{c[key]}</span>
+                      {prior && (
+                        <span className="block text-sm text-muted-foreground">
+                          {diff ? (diff > 0 ? "+" : "") + diff + " vs " + prior[key] : "Unchanged"}
+                        </span>
+                      )}
+                    </span>
                   </ActionButton>
-                </dt>
-                <dd className="my-2 text-3xl font-semibold">{c[key]}</dd>
-                {prior && (
-                  <dd className="text-sm text-muted-foreground">
-                    {diff ? (diff > 0 ? "+" : "") + diff + " vs " + prior[key] : "Unchanged"}
-                  </dd>
-                )}
+                </dd>
               </div>
             );
           })}
@@ -255,6 +260,17 @@ function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overvie
                   : row.contact.replace(/^(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3")}
               </strong>
               <span>{row.verdict}</span>
+              <span className="flex-1 basis-48 wrap-anywhere">
+                {row.summary ?? "No conversation recorded."}
+              </span>
+              <span>
+                {/^(outbound|outgoing|sent)$/i.test(row.direction ?? "")
+                  ? "Outgoing "
+                  : /^(incoming|inbound|received)$/i.test(row.direction ?? "")
+                    ? "Incoming "
+                    : ""}
+                {row.id.startsWith("text:") ? "text" : "call"}
+              </span>
               <span className="ml-auto text-sm text-muted-foreground">
                 {formatMoment(new Date(row.at), "UTC")} UTC
               </span>
