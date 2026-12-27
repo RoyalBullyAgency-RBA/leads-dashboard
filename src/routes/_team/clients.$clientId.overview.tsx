@@ -111,7 +111,7 @@ function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overvie
                     <span className="font-medium">{name}</span>
                     <span className="my-2 block text-3xl font-semibold">{c[key]}</span>
                     {prior && (
-                      <span className="block text-sm text-muted-foreground">
+                      <span className="block text-sm">
                         {diff ? (diff > 0 ? "+" : "") + diff + " vs " + prior[key] : "Unchanged"}
                       </span>
                     )}
