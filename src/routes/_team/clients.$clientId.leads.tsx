@@ -125,14 +125,14 @@ function Leads() {
                         <span className="rounded-full bg-muted px-2 py-1 text-xs">
                           {row.verdict}
                         </span>
-                        <p className="mt-1 text-xs text-muted-foreground">{phone}</p>
+                        <p className="mt-1 text-xs text-foreground">{phone}</p>
                       </div>
                       <p>{row.summary ?? "No conversation recorded."}</p>
                       <div>
                         {way}
                         {text ? "text" : "call"}
                         {row.status && " · " + row.status}
-                        <p className="mt-1 text-xs text-muted-foreground">{row.time}</p>
+                        <p className="mt-1 text-xs text-foreground">{row.time}</p>
                       </div>
                     </Link>
                   </article>
@@ -412,7 +412,7 @@ function History({
                       </>
                     )}
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <p className="mt-1 text-xs text-foreground">
                     {text && way + " text · "}
                     {event.time} · {event.source}
                   </p>
