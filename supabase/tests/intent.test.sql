@@ -88,11 +88,15 @@ objects(phrase, expected) as (values
   ('three boilers before the appointment', 'Inquiry'), ('our AC after the site visit', 'Inquiry'),
   ('the time switch on my boiler', 'Inquiry'), ('a time clock for the pool pump', 'Inquiry'),
   ('our receipt printer', 'Inquiry'), ('the date stamp machine', 'Inquiry'),
+  ('time switches', 'Inquiry'), ('receipt printers', 'Inquiry'),
+  ('estimate', 'Other'), ('visit', 'Other'),
   ('time', 'Other'), ('time clock installation estimate', 'Other'),
   ('water heaters', 'Inquiry'), ('damaged pipes during the appointment', 'Inquiry')
 ), timing(suffix) as (values
   (''), (' today'), (' tomorrow'), (' next Friday'), (' this afternoon'),
-  (' as soon as possible'), (' please'), (' urgently'), (' by noon')
+  (' as soon as possible'), (' please'), (' urgently'), (' by noon'),
+  (' together'), (' separately'), (' December 30'), (' 30 December 2026'),
+  (' 12/30'), (' 2026-12-30'), (' first thing tomorrow'), (' if possible')
 ), cases(msg, expected) as (
   select prefix || word || verb || phrase || suffix, expected
   from context cross join links cross join verbs cross join objects cross join timing
