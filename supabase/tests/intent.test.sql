@@ -94,6 +94,7 @@ objects(phrase, expected) as (values
   ('receipt-printing equipment', 'Inquiry'), ('date-stamping tools', 'Inquiry'),
   ('time-delay relay installation estimate', 'Other'), ('time delay fuse invoice', 'Other'),
   ('time switches', 'Inquiry'), ('receipt printers', 'Inquiry'),
+  ('cost-estimate', 'Other'), ('estimate:', 'Other'),
   ('estimate', 'Other'), ('visit', 'Other'),
   ('time', 'Other'), ('time clock installation estimate', 'Other'),
   ('water heaters', 'Inquiry'), ('damaged pipes during the appointment', 'Inquiry')
