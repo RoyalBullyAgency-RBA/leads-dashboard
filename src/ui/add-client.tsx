@@ -1,22 +1,26 @@
 import { useState } from "react";
 import { useRouter, useNavigate } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { changeLinks, companyCatalog, createClient } from "@/functions/create-client";
+import { changeLinks, createClient } from "@/functions/create-client";
 import { refreshed } from "@/lib/refreshed";
+import { useCatalog } from "./use-catalog";
 import { ActionForm } from "./action";
 
 export type Target = { id: string; name: string };
 type Claim = { company: string; version: number };
 const field = "h-9 w-full rounded-lg border bg-transparent px-3 text-sm";
+export type Assignment = Claim & { name: string; clients: Target[] };
 export function Editor({
+  assignment,
   trigger,
-  target,
+  target: fixed,
   saving,
   setSaving,
   close,
 }: {
+  assignment: Assignment | undefined;
   trigger: HTMLButtonElement;
   target: Target | undefined;
   saving: boolean;
@@ -26,18 +30,15 @@ export function Editor({
   const router = useRouter();
   const navigate = useNavigate();
   const cache = useQueryClient();
+  const [destination, setDestination] = useState("");
+  const target = fixed ?? assignment?.clients.find((c) => c.id === destination);
   const [business, setBusiness] = useState("");
   const [search, setSearch] = useState("");
-  const [changes, setChanges] = useState<Claim[]>([]);
+  const [changes, setChanges] = useState<Claim[]>(
+    assignment ? [{ company: assignment.company, version: assignment.version }] : [],
+  );
   const [error, setError] = useState("");
-  const catalog = useQuery({
-    queryKey: ["companyCatalog"],
-    queryFn: () => companyCatalog(),
-    retry: false,
-    gcTime: 0,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  });
+  const catalog = useCatalog();
   const changed = (company: string) => changes.some((c) => c.company === company);
   const mine = (workspace: string | null) => workspace === target?.id;
   const catalogRows = catalog.data ?? [];
@@ -46,6 +47,9 @@ export function Editor({
   const selected = catalogRows.filter((c) => mine(c.workspace) !== changed(c.company)).length;
   const disabled =
     saving ||
+    (assignment !== undefined &&
+      (!changed(assignment.company) ||
+        !catalogRows.some((c) => c.company === assignment.company && c.workspace === null))) ||
     (target ? !changes.length || catalog.isFetching || catalog.isError : !business.trim());
   const query = search.trim().toLowerCase();
   const digits = query.replace(/\D/g, "");
@@ -76,12 +80,12 @@ export function Editor({
           setChanges([]);
           await Promise.all([
             refreshed(cache, [["companyCatalog"]]),
-            target && router.invalidate(),
+            (target || assignment) && router.invalidate(),
           ]);
         }
         return;
       }
-      if (target) {
+      if (fixed) {
         await router.invalidate();
         close();
         return;
@@ -105,9 +109,38 @@ export function Editor({
       }}
       className="max-h-[95dvh] max-w-xl overflow-auto"
     >
-      <DialogTitle>{target ? "Manage " + target.name : "Add client"}</DialogTitle>
+      <DialogTitle>
+        {assignment ? "Link " + assignment.name : target ? "Manage " + target.name : "Add client"}
+      </DialogTitle>
       <ActionForm onSubmit={save}>
         <fieldset disabled={saving} className="min-w-0 space-y-4 text-sm">
+          {assignment && (
+            <label className="block font-semibold">
+              Client
+              <select
+                className={field + " mt-2 block bg-card"}
+                value={destination}
+                onChange={(e) => {
+                  setDestination(e.target.value);
+                  setSearch("");
+                  setError("");
+                  const current = catalogRows.find(
+                    (c) => c.company === assignment.company && c.workspace === null,
+                  );
+                  setChanges(
+                    current ? [{ company: current.company, version: current.version }] : [],
+                  );
+                }}
+              >
+                <option value="">New client</option>
+                {assignment.clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {!target && (
             <label className="block font-semibold">
               Business name
@@ -124,7 +157,8 @@ export function Editor({
           <div className="space-y-2">
             <strong>CallSling companies · {selected} selected</strong>
             <DialogDescription>
-              Optional. Each link adds all past calls and texts to this workspace.
+              {assignment ? "Keep " + assignment.name + " selected." : "Optional."} Each link adds
+              all past calls and texts to this workspace.
             </DialogDescription>
             <input
               type="search"
@@ -143,7 +177,7 @@ export function Editor({
             ) : !options?.length ? (
               <p>No matching companies.</p>
             ) : (
-              <div className="max-h-72 divide-y overflow-y-auto rounded-lg border">
+              <div tabIndex={0} className="max-h-72 divide-y overflow-y-auto rounded-lg border">
                 {options.map(
                   ({ company, version, name, numbers, calls, texts, owner, workspace }) => (
                     <label
@@ -153,7 +187,7 @@ export function Editor({
                       <input
                         className="mt-1 size-4 shrink-0"
                         type="checkbox"
-                        disabled={workspace !== null && !mine(workspace)}
+                        disabled={workspace !== null && (!!assignment || !mine(workspace))}
                         checked={mine(workspace) !== changed(company)}
                         onChange={() => {
                           setError("");
@@ -200,7 +234,11 @@ export function Editor({
               Cancel
             </Button>
             <Button type="submit" disabled={disabled}>
-              {target ? "Save changes" : "Create and open workspace"}
+              {target && assignment
+                ? "Link and open workspace"
+                : target
+                  ? "Save changes"
+                  : "Create and open workspace"}
             </Button>
           </div>
           {saving && <p role="status">{target ? "Saving changes…" : "Creating client…"}</p>}

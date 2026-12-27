@@ -1,3 +1,4 @@
+import { useCatalog } from "@/ui/use-catalog";
 import { useClientEditor } from "@/ui/use-client-editor";
 import { useMe } from "@/ui/me-context";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -18,9 +19,10 @@ export const Route = createFileRoute("/_team/clients/")({
 });
 const size = 50;
 function Clients() {
-  const { cards } = Route.useLoaderData();
+  const { cards, unlinked } = Route.useLoaderData();
   const me = useMe();
   const editor = useClientEditor();
+  const [pool, setPool] = useState(false);
   const period = Route.useSearch();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
@@ -32,16 +34,22 @@ function Clients() {
   );
   const last = Math.max(0, Math.ceil(matches.length / size) - 1);
   const current = Math.min(page, last);
+  if (pool && me.role !== "member") return <Unlinked back={() => setPool(false)} />;
   return (
     <section className="mx-auto max-w-4xl">
       {me.role !== "member" && editor.dialog}
       <PageHeader
         actions={
           me.role !== "member" && (
-            <Button aria-haspopup="dialog" onClick={(e) => editor.open(e.currentTarget)}>
-              <Plus />
-              Add client
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => setPool(true)}>
+                Unlinked companies ({unlinked})
+              </Button>
+              <Button aria-haspopup="dialog" onClick={(e) => editor.open(e.currentTarget)}>
+                <Plus />
+                Add client
+              </Button>
+            </div>
           )
         }
         title="Clients"
@@ -118,6 +126,58 @@ function Clients() {
           >
             Next
           </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Unlinked({ back }: { back: () => void }) {
+  const { cards } = Route.useLoaderData();
+  const editor = useClientEditor();
+  const catalog = useCatalog();
+  const rows = catalog.data?.filter((c) => c.workspace === null);
+  return (
+    <section className="mx-auto max-w-4xl">
+      {editor.dialog}
+      <PageHeader
+        title="Unlinked companies"
+        description="Review CallSling history before linking a company to a new or existing client."
+        actions={
+          <Button variant="outline" onClick={back}>
+            Clients
+          </Button>
+        }
+      />
+      {catalog.isFetching ? (
+        <p role="status">Loading companies…</p>
+      ) : catalog.isError ? (
+        <Button onClick={() => catalog.refetch()}>Retry loading companies</Button>
+      ) : !rows?.length ? (
+        <p role="status">No unlinked companies.</p>
+      ) : (
+        <div className="divide-y rounded-2xl border bg-card">
+          {rows.map(({ company, version, name, numbers, calls, texts }) => (
+            <div key={company} className="flex items-center justify-between gap-3 p-5 text-sm">
+              <div className="min-w-0 break-words">
+                <strong>{name}</strong>
+                <p className="text-muted-foreground">
+                  {numbers.map((n) => n.replace(/^(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3") + " · ")}
+                  {calls} {calls === 1 ? "call" : "calls"} · {texts}{" "}
+                  {texts === 1 ? "text" : "texts"}
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                aria-haspopup="dialog"
+                onClick={(e) =>
+                  editor.assign(e.currentTarget, { company, version, name, clients: cards })
+                }
+              >
+                Link to client
+              </Button>
+            </div>
+          ))}
         </div>
       )}
     </section>

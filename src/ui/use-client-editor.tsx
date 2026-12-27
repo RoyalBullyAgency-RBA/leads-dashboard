@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
-import { Editor, type Target } from "./add-client";
+import { Editor, type Assignment, type Target } from "./add-client";
 
 export function useClientEditor() {
   const [active, setActive] = useState<{
+    assignment?: Assignment;
     trigger: HTMLButtonElement;
     target: Target | undefined;
   }>();
@@ -11,6 +12,8 @@ export function useClientEditor() {
   const close = () => setActive(undefined);
   return {
     open: (trigger: HTMLButtonElement, target?: Target) => setActive({ trigger, target }),
+    assign: (trigger: HTMLButtonElement, assignment: Assignment) =>
+      setActive({ trigger, assignment, target: undefined }),
     dialog: active && (
       <Dialog
         open
@@ -19,6 +22,7 @@ export function useClientEditor() {
         }}
       >
         <Editor
+          assignment={active.assignment}
           target={active.target}
           trigger={active.trigger}
           saving={saving}

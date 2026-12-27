@@ -13,7 +13,6 @@ export const directory = createServerFn({ method: "GET" }).handler(async () => {
       db
         .from("callsling_companies")
         .select("client_id,company_name", { count: "exact" })
-        .not("client_id", "is", null)
         .order("company_name")
         .order("company_id"),
     ),
@@ -25,5 +24,8 @@ export const directory = createServerFn({ method: "GET" }).handler(async () => {
     names.push(company_name);
     links.set(client_id, names);
   }
-  return { cards: clients.map((client) => ({ ...client, companies: links.get(client.id) ?? [] })) };
+  return {
+    unlinked: companies.filter((c) => c.client_id === null).length,
+    cards: clients.map((client) => ({ ...client, companies: links.get(client.id) ?? [] })),
+  };
 });
