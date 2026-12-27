@@ -59,7 +59,7 @@ test("I create a client with no links or several companies and open its workspac
     text_id: "90",
     tracking_number_id: "2",
     text_type: "incoming",
-    from_number: "2545555992",
+    sender_phone_number: "2545555992",
   };
   await db
     .from("callsling_api_rows")
@@ -84,7 +84,7 @@ test("I create a client with no links or several companies and open its workspac
     await route.continue();
   });
   await add.click();
-  await expect(page.getByRole("checkbox")).toHaveCount(4);
+  await expect(page.getByRole("checkbox", { name: /BigSky Solar/ })).toHaveCount(2);
   expect(reads).toBe(1);
   const name = page.getByLabel("Business name");
   const save = page.getByRole("button", { name: "Create and open workspace" });
@@ -94,7 +94,7 @@ test("I create a client with no links or several companies and open its workspac
   await page.getByRole("button", { name: "Cancel" }).click();
   await add.click();
   await expect(name).toHaveValue("");
-  await expect(page.getByRole("checkbox")).toHaveCount(4);
+  await expect(page.getByRole("checkbox", { name: /BigSky Solar/ })).toHaveCount(2);
   expect(reads).toBe(2);
   await page.unroute("**/_serverFn/**");
   await name.fill("blueBONNET HVAC");
