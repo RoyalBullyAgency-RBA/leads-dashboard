@@ -3,11 +3,10 @@ import { z } from "zod";
 import { maybe } from "@/server/db";
 import { someone } from "@/server/session";
 import { now } from "@/lib/clock";
-import { lastDays, formatMoment, formatDay } from "@/lib/time";
+import { formatMoment, formatDay } from "@/lib/time";
 
-export const periodSearch = z.object({
-  days: z.union([z.literal(7), z.literal(30), z.literal(60)]).optional(),
-  end: z.iso.date().optional(),
+import { rangeSearch, resolvePeriod } from "@/lib/period";
+export const periodSearch = rangeSearch.extend({
   page: z.number().int().min(0).max(1000000).optional(),
   q: z.string().max(200).optional(),
   category: z.enum(["Inquiry", "Spam", "Other", "Unclear"]).optional(),
@@ -40,12 +39,10 @@ export const leads = createServerFn({ method: "GET" })
     if (!z.guid().safeParse(data.id).success) return null;
     const { db } = await someone();
     const clock = now();
-    const { from, to } = lastDays(
-      data.end
-        ? new Date(Math.min(clock.getTime(), Date.parse(data.end + "T23:59:59.999Z") + 1))
-        : clock,
-      data.days ?? 60,
-    );
+    const { from, to } = resolvePeriod(
+      { ...data, days: data.range || data.month || data.start ? undefined : (data.days ?? 60) },
+      clock,
+    ).current;
     const result = maybe(
       await db.rpc("lead_page", {
         workspace: data.id,

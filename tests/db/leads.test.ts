@@ -105,6 +105,55 @@ it("limits evidence to this client's active contacts through period end and chec
       { verdict: "Inquiry", summary: "I need an estimate" },
     ],
   });
+  const metrics = async () =>
+    (
+      await user.db
+        .rpc("client_overview", {
+          workspace,
+          since_at: "2026-04-01",
+          until_at: "2026-05-01",
+          prior_start: "2026-03-01",
+          prior_end: "2026-04-01",
+        })
+        .throwOnError()
+    ).data;
+  expect(await metrics()).toMatchObject({
+    current: {
+      total: 6,
+      inquiries: 2,
+      unclear: 3,
+      other: 1,
+      spam: 0,
+      calls: 4,
+      lines: [
+        { line: "2545559999", count: 1 },
+        { line: "Unknown line", count: 1 },
+      ],
+    },
+    previous: { total: 1, calls: 0 },
+  });
+  const empty = await client("Unlinked");
+  async function snapshot(id: string, start: string, end: string) {
+    return (
+      await user.db
+        .rpc("client_overview", { workspace: id, since_at: start, until_at: end })
+        .throwOnError()
+    ).data;
+  }
+  expect(await snapshot(empty, "2026-01-01", "2026-02-01")).toMatchObject({
+    linked: false,
+    current: { total: 0, coverage: "absent" },
+  });
+  expect(await snapshot(workspace, "2026-03-02", "2026-03-05")).toMatchObject({
+    linked: true,
+    current: { total: 0, coverage: "full" },
+  });
+  expect(await snapshot(workspace, "2026-04-22", "2026-04-23")).toMatchObject({
+    current: { calls: 2, total: 2, inquiries: 0 },
+  });
+  expect(await snapshot(workspace, "2026-02-01", "2026-03-02")).toMatchObject({
+    current: { coverage: "partial" },
+  });
   const anchor = "call:" + user.id + "b";
   const history = async (client = workspace, person = "2545550001") =>
     (
@@ -121,4 +170,5 @@ it("limits evidence to this client's active contacts through period end and chec
   await admin.from("staff").delete().eq("user_id", user.id).throwOnError();
   expect(await read()).toBeNull();
   expect(await history()).toBeNull();
+  expect(await metrics()).toBeNull();
 });

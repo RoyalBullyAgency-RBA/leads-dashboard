@@ -16,6 +16,7 @@ export const Route = createFileRoute("/_team/clients/$clientId/leads")({
   component: Leads,
 });
 function Leads() {
+  const { clientId } = Route.useParams();
   const data = Route.useLoaderData();
   const { person, ...search } = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -33,7 +34,17 @@ function Leads() {
     );
   return (
     <section>
-      <div className="mb-6 font-semibold">{data.name}</div>
+      <div className="mb-6 font-semibold">
+        {data.name}{" "}
+        <Link
+          className="ml-4 underline"
+          to="/clients/$clientId/overview"
+          params={{ clientId }}
+          search={{ end: search.end }}
+        >
+          Overview
+        </Link>
+      </div>
       <PageHeader
         title="Leads"
         description={
@@ -51,7 +62,14 @@ function Leads() {
           <Link
             key={days}
             to="."
-            search={{ ...search, days, page: 0 }}
+            search={{
+              ...search,
+              days,
+              range: undefined,
+              month: undefined,
+              start: undefined,
+              page: 0,
+            }}
             className={
               (search.days ?? 60) === days ? "font-semibold underline" : "text-muted-foreground"
             }

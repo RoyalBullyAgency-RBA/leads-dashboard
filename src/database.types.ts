@@ -374,6 +374,16 @@ export type Database = {
       bridge_staff: { Args: { approved: Json }; Returns: undefined };
       callsling_company_name: { Args: { company: string }; Returns: string };
       can_remove_staff: { Args: { target: string }; Returns: boolean };
+      client_overview: {
+        Args: {
+          prior_end?: string;
+          prior_start?: string;
+          since_at: string;
+          until_at: string;
+          workspace: string;
+        };
+        Returns: Json;
+      };
       contact_history: {
         Args: { anchor: string; person: string; until_at: string; workspace: string };
         Returns: Json;
