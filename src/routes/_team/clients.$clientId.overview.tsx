@@ -8,7 +8,7 @@ import { ActionButton, ActionForm } from "@/ui/action";
 export const Route = createFileRoute("/_team/clients/$clientId/overview")({
   validateSearch: rangeSearch,
   // Switching activity tabs only changes the fragment. The period is part of the loader key.
-  shouldReload: ({ cause }) => cause !== "stay",
+  shouldReload: ({ cause, location }) => (cause === "stay" && location.hash ? false : undefined),
   loaderDeps: ({ search }) => search,
   loader: ({ params, deps }) => overview({ data: { ...deps, id: params.clientId } }),
   component: Overview,

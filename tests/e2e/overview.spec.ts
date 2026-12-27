@@ -195,7 +195,9 @@ test("I select a category and follow a recent contact into Leads", async ({ page
   await shot("activity");
   await page.getByText("(254) 555-5805").click();
   await expect(
-    page.getByLabel("Contact history").getByText("We offer SEO services 5"),
+    page
+      .getByRole("region", { name: "Conversation timeline" })
+      .getByText("We offer SEO services 5"),
   ).toBeVisible();
   await shot("review");
   await page.goBack();
