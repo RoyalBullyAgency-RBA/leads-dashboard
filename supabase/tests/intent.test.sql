@@ -1,7 +1,7 @@
 -- Each independent request must survive surrounding administrative context.
 -- Exercise both orders so that neither first-match nor last-match wins.
 begin;
-select plan(3);
+select plan(4);
 select is_empty($cases$
 with history(msg) as (values ('Please resend my invoice'), ('I need a copy of my quote'), ('Please confirm my appointment'), ('I am an existing customer')),
 requests(msg) as (values ('can you repair my AC'), ('I need a new estimate'), ('please book an appointment'), ('could you install a heater')),
@@ -71,5 +71,27 @@ cases(msg, expected) as (
 )
 select msg, expected, activity.intent(msg) from cases where activity.intent(msg) is distinct from expected
 $cases$, 'A shared request needs evidence of an independent action');
+-- A completed first object tells us nothing about the second. Vary the
+-- length of noun modifiers independently of both timing and coordination.
+select is_empty($cases$
+with context(prefix) as (values
+  ('Please resend my invoice'), ('Can you confirm my inspection appointment'),
+  ('Please resend our receipt'), ('Could you reschedule the site visit')
+), links(word) as (values (' and '), (' & '), (' plus ')),
+verbs(verb) as (values ('repair '), ('service ')),
+objects(phrase, expected) as (values
+  ('cost estimate', 'Other'), ('follow-up visit', 'Other'),
+  ('labor and parts invoice', 'Other'), ('site inspection appointment', 'Other'),
+  ('annual maintenance cost estimate', 'Other'), ('work order receipt', 'Other'),
+  ('cost estimate for the heater', 'Other'), ('schedule details', 'Other'),
+  ('the heater', 'Inquiry'), ('both pumps during your next visit', 'Inquiry'),
+  ('three boilers before the appointment', 'Inquiry'), ('our AC after the site visit', 'Inquiry'),
+  ('water heaters', 'Inquiry'), ('damaged pipes during the appointment', 'Inquiry')
+), cases(msg, expected) as (
+  select prefix || word || verb || phrase, expected
+  from context cross join links cross join verbs cross join objects
+)
+select msg, expected, activity.intent(msg) from cases where activity.intent(msg) is distinct from expected
+$cases$, 'Classify the object of the coordinated phrase, independent of the first object');
 select * from finish();
 rollback;
