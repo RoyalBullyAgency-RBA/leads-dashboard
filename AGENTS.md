@@ -117,6 +117,7 @@ These are the project's own. Where one differs from the block above, the owner c
 
 ## Publishing a branch
 
-From the repository root, use `node scripts/checked-push.mjs <branch>` for ticket and feature
-updates. It runs the full check in a clean checkout of the commit before pushing that SHA to
-origin. Fix a failure locally or report the blocker. GitHub still verifies the published change.
+For tickets run `node scripts/checked-push.mjs <branch> feature/<plan> rebuild` from the repository root.
+For other branches use `node scripts/checked-push.mjs <branch>`. The publisher checks ticket
+ownership before running the full check on a clean committed snapshot. Preserve protected tests
+and report any required setup change. GitHub independently checks the pushed commit.
