@@ -93,11 +93,19 @@ objects(phrase, expected) as (values
   ('time-controlled valves', 'Inquiry'), ('real-time monitors', 'Inquiry'),
   ('receipt-printing equipment', 'Inquiry'), ('date-stamping tools', 'Inquiry'),
   ('time-delay relay installation estimate', 'Other'), ('time delay fuse invoice', 'Other'),
+  ('real-time tracking hardware', 'Inquiry'), ('real time tracking hardware', 'Inquiry'),
   ('time switches', 'Inquiry'), ('receipt printers', 'Inquiry'),
   ('cost-estimate', 'Other'), ('estimate:', 'Other'),
   ('estimate', 'Other'), ('visit', 'Other'),
   ('time', 'Other'), ('time clock installation estimate', 'Other'),
   ('water heaters', 'Inquiry'), ('damaged pipes during the appointment', 'Inquiry')
+), variants(phrase, expected) as (
+  select * from objects
+  union all
+  select modifier || separator || head, 'Other'
+  from (values ('start'), ('end'), ('arrival'), ('pick-up')) m(modifier)
+  cross join (values (' '), ('-'), ('‐'), ('‑')) s(separator)
+  cross join (values ('time'), ('date')) h(head)
 ), timing(suffix) as (values
   (''), (' today'), (' tomorrow'), (' next Friday'), (' this afternoon'),
   (' as soon as possible'), (' please'), (' urgently'), (' by noon'),
@@ -105,7 +113,7 @@ objects(phrase, expected) as (values
   (' 12/30'), (' 2026-12-30'), (' first thing tomorrow'), (' if possible')
 ), cases(msg, expected) as (
   select prefix || word || verb || phrase || suffix, expected
-  from context cross join links cross join verbs cross join objects cross join timing
+  from context cross join links cross join verbs cross join variants cross join timing
   union all
   select prefix || ' and repair estimate' || suffix || ' and service receipt tomorrow', 'Other'
   from context cross join timing
