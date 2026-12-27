@@ -141,3 +141,68 @@ test("I compare client metrics across periods and tracking numbers", async ({ pa
   await (await older).response();
   await expect(page.getByRole("button", { name: "All time" })).toBeVisible();
 });
+test("I select a category and follow a recent contact into Leads", async ({ page, shot }) => {
+  const user = await newTeammate("Stefan", "member");
+  const { url, secretKey } = local();
+  const db = createClient<Database>(url, secretKey);
+  const id = "01234567-1234-4567-8123-012345678901";
+  await db.from("clients").insert({ id, name: "Bluebonnet HVAC" }).throwOnError();
+  await db
+    .from("callsling_companies")
+    .insert({ company_id: "17", company_name: "Bluebonnet", client_id: id })
+    .throwOnError();
+  await db
+    .from("callsling_api_rows")
+    .insert(
+      Array.from({ length: 7 }, (_, i) => {
+        const callsling_id = String(i + 1);
+        const payload = {
+          text_id: callsling_id,
+          company_id: "17",
+          text_type: "inbound",
+          text_body: i === 6 ? "My invoice" : "We offer SEO services " + i,
+          sender_phone_number: "254555580" + i,
+        };
+        return {
+          kind: "text",
+          feed: "history",
+          callsling_id,
+          payload,
+          body: JSON.stringify(payload),
+          read_at: "2026-12-12T12:00:00Z",
+        };
+      }),
+    )
+    .throwOnError();
+  await page.goto("/clients/" + id + "/overview?month=2026-12");
+  await signIn(page, user);
+  await expect(page.getByText("No matching contacts.")).toBeVisible();
+  const tab = (name: string) => page.getByRole("tab", { name });
+  let reads = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/_serverFn/")) reads++;
+  });
+  await page.getByRole("button", { name: "Unclear", exact: true }).click();
+  await expect(tab("Unclear 0")).toHaveAttribute("aria-selected", "true");
+  await tab("All 7").click();
+  await expect(page.getByText("(254) 555-5806")).toBeVisible();
+  await tab("All 7").press("ArrowLeft");
+  await expect(tab("Spam 6")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("(254) 555-5800")).toHaveCount(0);
+  await expect(page.getByText("(254) 555-5805")).toBeVisible();
+  await expect(page.getByRole("tabpanel").getByRole("link")).toHaveCount(5);
+  expect(reads).toBe(0);
+  await shot("activity");
+  await page.getByText("(254) 555-5805").click();
+  await expect(
+    page.getByLabel("Contact history").getByText("We offer SEO services 5"),
+  ).toBeVisible();
+  await shot("review");
+  await page.goBack();
+  await expect(tab("Spam 6")).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("link", { name: "View all" }).click();
+  await expect(page.getByText("(254) 555-5800").first()).toBeVisible();
+  await expect(page).toHaveURL(/month=2026-12/);
+  await expect(page.getByText("(254) 555-5806")).toHaveCount(0);
+  await shot("all-spam");
+});

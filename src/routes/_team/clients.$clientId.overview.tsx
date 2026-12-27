@@ -1,3 +1,4 @@
+import { formatMoment } from "@/lib/time";
 import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 import { overview } from "@/functions/overview";
@@ -6,6 +7,8 @@ import { ActionButton, ActionForm } from "@/ui/action";
 
 export const Route = createFileRoute("/_team/clients/$clientId/overview")({
   validateSearch: rangeSearch,
+  // Switching activity tabs only changes the fragment. The period is part of the loader key.
+  shouldReload: ({ cause }) => cause !== "stay",
   loaderDeps: ({ search }) => search,
   loader: ({ params, deps }) => overview({ data: { ...deps, id: params.clientId } }),
   component: Overview,
@@ -47,9 +50,29 @@ function Overview() {
 
 function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overview>>> }) {
   const search = Route.useSearch();
+  const { current: c, previous: p } = data;
+  const params = Route.useParams();
+  const navigate = Route.useNavigate();
+  const hash = useRouterState({ select: (s) => s.location.hash });
+  const tabs = [
+    ["inquiries", "Inquiries", "Inquiry"],
+    ["unclear", "Unclear", "Unclear"],
+    ["spam", "Spam", "Spam"],
+    ["total", "All", undefined],
+  ] as const;
+  const [selected, , category] = tabs.find(([key]) => key === hash) ?? tabs[0];
   if (!data.linked) return <p>No companies linked.</p>;
   if (data.current.coverage === "absent") return <p>No history for this period.</p>;
-  const { current: c, previous: p } = data;
+  const rows = c.recent.filter((row) => !category || row.verdict === category).slice(0, 5);
+  const filters = {
+    ...search,
+    range: search.range ?? (search.days ? undefined : ("this" as const)),
+    category,
+    all: !category || category === "Spam",
+  };
+  function select(hash: string) {
+    return navigate({ hash, search, replace: true, resetScroll: false, hashScrollIntoView: false });
+  }
   const prior = p?.coverage === "absent" ? undefined : p;
   const peak = Math.max(1, ...c.bars, ...(prior?.bars ?? []));
   const lines = [...c.lines];
@@ -78,7 +101,15 @@ function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overvie
             const diff = c[key] - (prior?.[key] ?? 0);
             return (
               <div className="p-5" key={key}>
-                <dt className="font-medium">{name}</dt>
+                <dt>
+                  <ActionButton
+                    className="font-medium hover:underline"
+                    aria-pressed={selected === key}
+                    onClick={() => select(key)}
+                  >
+                    {name}
+                  </ActionButton>
+                </dt>
                 <dd className="my-2 text-3xl font-semibold">{c[key]}</dd>
                 {prior && (
                   <dd className="text-sm text-muted-foreground">
@@ -156,6 +187,81 @@ function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overvie
           ))}
         </section>
       </div>
+      <section className="rounded-xl border bg-card p-5">
+        <div className="flex justify-between">
+          <h2 className="font-semibold">Lead activity</h2>
+          <Link
+            preload={false}
+            className="underline"
+            to="/clients/$clientId/leads"
+            params={params}
+            search={filters}
+          >
+            View all
+          </Link>
+        </div>
+        <div role="tablist" aria-label="Lead activity" className="mt-3 flex flex-wrap gap-2">
+          {tabs.map(([key, label], i) => (
+            <ActionButton
+              key={key}
+              id={"activity-" + key}
+              role="tab"
+              aria-controls="recent"
+              aria-selected={selected === key}
+              tabIndex={selected === key ? 0 : -1}
+              className="rounded-lg px-3 py-2 text-sm aria-selected:bg-primary aria-selected:text-primary-foreground"
+              onClick={() => select(key)}
+              onKeyDown={(event) => {
+                const next =
+                  event.key === "ArrowLeft"
+                    ? (i + 3) % 4
+                    : event.key === "ArrowRight"
+                      ? (i + 1) % 4
+                      : event.key === "Home"
+                        ? 0
+                        : event.key === "End"
+                          ? 3
+                          : null;
+                if (next === null) return;
+                event.preventDefault();
+                const target = (tabs[next] ?? tabs[0])[0];
+                document.getElementById("activity-" + target)?.focus();
+                void select(target);
+              }}
+            >
+              {label} {c[key]}
+            </ActionButton>
+          ))}
+        </div>
+        <div
+          role="tabpanel"
+          id="recent"
+          aria-labelledby={"activity-" + selected}
+          className="mt-3 divide-y"
+        >
+          {!rows.length && <p>No matching contacts.</p>}
+          {rows.map((row) => (
+            <Link
+              key={row.id}
+              preload={false}
+              to="/clients/$clientId/leads"
+              params={params}
+              search={{ ...filters, person: row.id }}
+              className="flex flex-wrap items-center gap-3 py-4 hover:underline"
+            >
+              <strong>
+                {row.contact.includes(":")
+                  ? "Number unavailable"
+                  : row.contact.replace(/^(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3")}
+              </strong>
+              <span>{row.verdict}</span>
+              <span className="ml-auto text-sm text-muted-foreground">
+                {formatMoment(new Date(row.at), "UTC")} UTC
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
     </>
   );
 }

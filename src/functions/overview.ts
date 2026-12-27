@@ -5,6 +5,12 @@ import { rangeSearch, resolvePeriod } from "@/lib/period";
 import { formatDay, type Period } from "@/lib/time";
 import { maybe } from "@/server/db";
 import { someone } from "@/server/session";
+const recent = z.object({
+  contact: z.string(),
+  id: z.string(),
+  at: z.string(),
+  verdict: z.enum(["Inquiry", "Unclear", "Spam", "Other"]),
+});
 const metrics = z.object({
   total: z.number(),
   inquiries: z.number(),
@@ -41,7 +47,7 @@ export const overview = createServerFn({ method: "GET" })
         .object({
           name: z.string(),
           linked: z.boolean(),
-          current: metrics,
+          current: metrics.extend({ recent: z.array(recent) }),
           previous: metrics.optional(),
         })
         .parse(row),
