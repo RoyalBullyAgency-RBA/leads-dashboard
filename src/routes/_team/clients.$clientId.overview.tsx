@@ -1,3 +1,5 @@
+import { AddClient } from "@/ui/add-client";
+import { useMe } from "@/ui/me-context";
 import { formatMoment } from "@/lib/time";
 import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
 import { Picker } from "@/ui/period-picker";
@@ -53,6 +55,7 @@ function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overvie
   const { current: c, previous: p } = data;
   const params = Route.useParams();
   const navigate = Route.useNavigate();
+  const me = useMe();
   const hash = useRouterState({ select: (s) => s.location.hash });
   const tabs = [
     ["inquiries", "Inquiries", "Inquiry"],
@@ -61,7 +64,15 @@ function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overvie
     ["total", "All", undefined],
   ] as const;
   const [selected, , category] = tabs.find(([key]) => key === hash) ?? tabs[0];
-  if (!data.linked) return <p>No companies linked.</p>;
+  if (!data.linked)
+    return (
+      <>
+        <p>No companies linked.</p>
+        {me.role !== "member" && (
+          <AddClient empty target={{ id: params.clientId, name: data.name }} />
+        )}
+      </>
+    );
   if (data.current.coverage === "absent") return <p>No history for this period.</p>;
   const rows = c.recent.filter((row) => !category || row.verdict === category).slice(0, 5);
   const filters = {

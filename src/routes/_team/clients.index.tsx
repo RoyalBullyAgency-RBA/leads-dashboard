@@ -54,30 +54,35 @@ function Clients() {
       )}
       <div className="grid gap-3">
         {matches.slice(current * size, (current + 1) * size).map(({ id, name, companies }) => (
-          <Link
+          <div
             key={id}
-            preload={false}
-            to="/clients/$clientId/overview"
-            params={{ clientId: id }}
-            search={period}
-            className="flex items-center gap-4 rounded-2xl border bg-card p-5 text-sm hover:border-primary"
+            className="flex items-center gap-3 rounded-2xl border bg-card pr-4 hover:border-primary"
           >
-            <span
-              aria-hidden
-              className="grid size-10 shrink-0 place-items-center rounded-lg border bg-muted text-xs"
+            <Link
+              preload={false}
+              to="/clients/$clientId/overview"
+              params={{ clientId: id }}
+              search={period}
+              className="flex items-center min-w-0 flex-1 gap-4 p-5 text-sm"
             >
-              {initials(name)}
-            </span>
-            <div className="min-w-0 flex-1 break-words">
-              <strong>{name}</strong>
-              <p className="text-muted-foreground">
-                {companies.length
-                  ? companies.length + " linked · " + companies.join(", ")
-                  : "No linked companies"}
-              </p>
-            </div>
-            <ChevronRight aria-hidden size={16} />
-          </Link>
+              <span
+                aria-hidden
+                className="grid size-10 shrink-0 place-items-center rounded-lg border bg-muted text-xs"
+              >
+                {initials(name)}
+              </span>
+              <div className="min-w-0 flex-1 break-words">
+                <strong>{name}</strong>
+                <p className="text-muted-foreground">
+                  {companies.length
+                    ? companies.length + " linked · " + companies.join(", ")
+                    : "No linked companies"}
+                </p>
+              </div>
+              <ChevronRight aria-hidden size={16} />
+            </Link>
+            {me.role !== "member" && <AddClient target={{ id, name }} />}
+          </div>
         ))}
       </div>
       {last > 0 && (

@@ -1,12 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { must } from "@/server/db";
+import { must, maybe } from "@/server/db";
 import { someone } from "@/server/session";
 import { failure, success } from "@/lib/result";
 
 const claim = z.object({ company: z.string(), version: z.number().int() });
 const option = claim.extend({
   name: z.string(),
+  workspace: z.guid().nullable(),
   owner: z.string().nullable(),
   numbers: z.array(z.string()),
   calls: z.number(),
@@ -37,4 +38,24 @@ export const createClient = createServerFn({ method: "POST" })
       default:
         return success(z.guid().parse(result));
     }
+  });
+
+export const changeLinks = createServerFn({ method: "POST" })
+  .validator(z.object({ workspace: z.guid(), additions: z.array(claim), removals: z.array(claim) }))
+  .handler(async ({ data }) => {
+    const { db } = await someone();
+    const role = maybe(await db.rpc("my_role"));
+    if (role !== "owner" && role !== "admin")
+      return failure({
+        code: "denied",
+        message: "Only owners and admins can manage company links.",
+      });
+    const result = must(await db.rpc("change_links", data));
+    if (result === "saved") return success(data.workspace);
+    if (result === "denied")
+      return failure({ code: result, message: "Only owners and admins can manage company links." });
+    return failure({
+      code: "stale",
+      message: "Company links changed. Review the selection and try again.",
+    });
   });

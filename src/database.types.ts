@@ -288,6 +288,31 @@ export type Database = {
         };
         Relationships: [];
       };
+      link_changes: {
+        Row: {
+          actor: string;
+          added: string[];
+          changed_at: string;
+          removed: string[];
+          workspace: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor: string;
+          added: string[];
+          changed_at?: string;
+          removed: string[];
+          workspace: string;
+        };
+        Update: {
+          actor?: string;
+          added?: string[];
+          changed_at?: string;
+          removed?: string[];
+          workspace?: string;
+        };
+        Relationships: [];
+      };
       pending_staff: {
         Row: {
           added_at: string;
@@ -403,6 +428,10 @@ export type Database = {
       bridge_staff: { Args: { approved: Json }; Returns: undefined };
       callsling_company_name: { Args: { company: string }; Returns: string };
       can_remove_staff: { Args: { target: string }; Returns: boolean };
+      change_links: {
+        Args: { additions: Json; removals: Json; workspace: string };
+        Returns: string;
+      };
       client_overview: {
         Args: {
           prior_end?: string;
