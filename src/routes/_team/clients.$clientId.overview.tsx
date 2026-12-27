@@ -105,20 +105,16 @@ function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overvie
                 <dd className="h-full">
                   <ActionButton
                     className="h-full w-full cursor-pointer p-5 text-left hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:inset-ring-2 aria-pressed:inset-ring-primary"
-                    aria-label={name}
-                    aria-describedby={`metric-${key}`}
                     aria-pressed={selected === key}
                     onClick={() => select(key)}
                   >
                     <span className="font-medium">{name}</span>
-                    <span id={`metric-${key}`}>
-                      <span className="my-2 block text-3xl font-semibold">{c[key]}</span>
-                      {prior && (
-                        <span className="block text-sm text-muted-foreground">
-                          {diff ? (diff > 0 ? "+" : "") + diff + " vs " + prior[key] : "Unchanged"}
-                        </span>
-                      )}
-                    </span>
+                    <span className="my-2 block text-3xl font-semibold">{c[key]}</span>
+                    {prior && (
+                      <span className="block text-sm text-muted-foreground">
+                        {diff ? (diff > 0 ? "+" : "") + diff + " vs " + prior[key] : "Unchanged"}
+                      </span>
+                    )}
                   </ActionButton>
                 </dd>
               </div>

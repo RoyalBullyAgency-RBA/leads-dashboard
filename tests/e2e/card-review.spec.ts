@@ -47,7 +47,7 @@ test("Activity card and latest event", async ({ page, shot }) => {
   await page.getByRole("tab", { name: "All 7" }).click();
   await page.locator("dl").getByText("6", { exact: true }).click();
   await expect(tab("Spam 6")).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("button", { name: "Spam", exact: true })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: /^Spam 6\b/ })).toHaveAttribute(
     "aria-pressed",
     "true",
   );

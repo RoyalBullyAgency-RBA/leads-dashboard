@@ -182,7 +182,7 @@ test("I select a category and follow a recent contact into Leads", async ({ page
   page.on("request", (request) => {
     if (request.url().includes("/_serverFn/")) reads++;
   });
-  await page.getByRole("button", { name: "Unclear", exact: true }).click();
+  await page.getByRole("button", { name: /^Unclear 0\b/ }).click();
   await expect(tab("Unclear 0")).toHaveAttribute("aria-selected", "true");
   await tab("All 7").click();
   await expect(page.getByText("(254) 555-5806")).toBeVisible();
