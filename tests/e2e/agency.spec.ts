@@ -22,7 +22,14 @@ test("I compare clients and switch into the right workspace", async ({ page, sho
     .from("callsling_companies")
     .insert({ company_id: "17", company_name: "Bluebonnet", client_id: first })
     .throwOnError();
-  const messages = ["I need an AC repair", "Please call back", "We offer SEO services", "Hello"];
+  const messages = [
+    "I need an AC repair",
+    "Please call back",
+    "We offer SEO services",
+    "Hello",
+    "Hello",
+    "We offer SEO services",
+  ];
   await db
     .from("callsling_api_rows")
     .insert(
@@ -41,7 +48,7 @@ test("I compare clients and switch into the right workspace", async ({ page, sho
           callsling_id,
           payload,
           body: JSON.stringify(payload),
-          read_at: "2026-12-1" + (4 - i) + "T12:00:00Z",
+          read_at: i < 4 ? "2026-12-1" + (4 - i) + "T12:00:00Z" : "2026-11-12T12:00:00Z",
         };
       }),
     )
@@ -58,24 +65,26 @@ test("I compare clients and switch into the right workspace", async ({ page, sho
   await db
     .from("callsling_api_rows")
     .insert(
-      ["2026-10-01", "2026-11-08", "2026-12-03", "2026-12-04", "2026-12-09"].map((date, i) => {
-        const callsling_id = "call" + i;
-        const payload = {
-          call_id: callsling_id,
-          tracking_number_id: "74",
-          direction: "incoming",
-          caller_phone_number: "2545555999",
-          transcript: [{ speaker: "caller", text: "I need an estimate" }],
-        };
-        return {
-          kind: "call",
-          feed: "history",
-          callsling_id,
-          payload,
-          body: JSON.stringify(payload),
-          read_at: date + "T12:00:00Z",
-        };
-      }),
+      ["2026-10-01", "2026-11-08", "2026-11-09", "2026-12-03", "2026-12-04", "2026-12-09"].map(
+        (date, i) => {
+          const callsling_id = "call" + i;
+          const payload = {
+            call_id: callsling_id,
+            tracking_number_id: "74",
+            direction: "incoming",
+            caller_phone_number: "2545555999",
+            transcript: [{ speaker: "caller", text: "I need an estimate" }],
+          };
+          return {
+            kind: "call",
+            feed: "history",
+            callsling_id,
+            payload,
+            body: JSON.stringify(payload),
+            read_at: date + "T12:00:00Z",
+          };
+        },
+      ),
     )
     .throwOnError();
   await page.goto("/dashboard?month=2026-12");
@@ -86,12 +95,14 @@ test("I compare clients and switch into the right workspace", async ({ page, sho
     "Dec 1, 2026 – Dec 31, 2026 UTC · full coverage · Compared with Nov 1, 2026 – Nov 30, 2026 · full coverage",
   );
   await expect(card).toContainText("absent coverage");
-  for (const [label, count] of [
-    ["Contacts", 4],
-    ["Inquiries", 2],
-    ["Calls", 3],
+  for (const [label, count, previous] of [
+    ["Contacts", 4, 3],
+    ["Inquiries", 2, 1],
+    ["Calls", 3, 2],
   ] as const) {
-    await expect(populated.getByText(label + count + "1 previous", { exact: true })).toBeVisible();
+    await expect(
+      populated.getByText(label + count + previous + " previous", { exact: true }),
+    ).toBeVisible();
     await expect(card.getByText(label + "0No prior history", { exact: true })).toBeVisible();
   }
   await shot("agency");
