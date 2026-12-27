@@ -75,6 +75,13 @@ test("I compare client metrics across periods and tracking numbers", async ({ pa
   await signIn(page, user);
   await page.getByRole("link", { name: "Overview" }).click();
   await expect(page.getByText(/2 of 4 contacts/)).toBeVisible();
+  await expect(page.getByText("+3 vs 1", { exact: true })).toBeVisible();
+  await expect(page.getByText("+1 vs 1", { exact: true })).toBeVisible();
+  const tracking = page
+    .locator("div")
+    .filter({ has: page.getByText("5125550110", { exact: true }) })
+    .locator("> strong");
+  await expect(tracking).toHaveText("1 · 1 previous");
   await shot("overview");
   await page.getByRole("button", { name: "This month" }).click();
   await expect(page.getByLabel("From", { exact: true })).toBeVisible();
@@ -96,7 +103,11 @@ test("I compare client metrics across periods and tracking numbers", async ({ pa
   } finally {
     release();
   }
-  await expect(page.getByText(/1 call including repeats/)).toBeVisible();
+  await expect(
+    page.getByText("1 call including repeats · 1 previous", { exact: true }),
+  ).toBeVisible();
+  await expect(tracking).toHaveText("1 · 1 previous");
+  await expect(page.getByText("Unchanged", { exact: true })).toHaveCount(4);
   await shot("comparison");
   await page.getByRole("button", { name: "Last month" }).click();
   await page.getByRole("link", { name: "This month", exact: true }).click();

@@ -17,13 +17,6 @@ function Overview() {
   const search = Route.useSearch();
   const loading = useRouterState({ select: (s) => s.isLoading });
   if (!data) return <h1>Client unavailable</h1>;
-  const { current: c, previous: p } = data;
-  const prior = p?.coverage === "absent" ? undefined : p;
-  const peak = Math.max(1, ...c.bars, ...(prior?.bars ?? []));
-  const lines = [...c.lines];
-  for (const row of prior?.lines ?? [])
-    if (!lines.some((l) => l.line === row.line && l.source === row.source))
-      lines.push({ ...row, count: 0 });
   return (
     <section className="space-y-6">
       <div className="font-semibold">
@@ -47,11 +40,25 @@ function Overview() {
         <Picker key={data.period + data.title + data.comparison} data={data} />
       </div>
       {loading && <p role="status">Loading overview…</p>}
-      {!data.linked ? (
-        <p>No companies linked.</p>
-      ) : !c.total ? (
-        <p>No activity in this period.</p>
-      ) : null}
+      <Metrics data={data} />
+    </section>
+  );
+}
+
+function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overview>>> }) {
+  const search = Route.useSearch();
+  if (!data.linked) return <p>No companies linked.</p>;
+  if (data.current.coverage === "absent") return <p>No history for this period.</p>;
+  const { current: c, previous: p } = data;
+  const prior = p?.coverage === "absent" ? undefined : p;
+  const peak = Math.max(1, ...c.bars, ...(prior?.bars ?? []));
+  const lines = [...c.lines];
+  for (const row of prior?.lines ?? [])
+    if (!lines.some((l) => l.line === row.line && l.source === row.source))
+      lines.push({ ...row, count: 0 });
+  return (
+    <>
+      {!c.total && <p>No activity in this period.</p>}
       {c.coverage === "partial" && search.range !== "all" && (
         <p>Partial history for this period.</p>
       )}
@@ -149,7 +156,7 @@ function Overview() {
           ))}
         </section>
       </div>
-    </section>
+    </>
   );
 }
 
