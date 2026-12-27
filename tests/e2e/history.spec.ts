@@ -117,12 +117,13 @@ test("I open a conversation and return to the same place in Leads", async ({ pag
     release();
   }
   await late;
-  await expect(panel.getByRole("listitem")).toHaveText([
-    /Incoming call.*missed/,
-    /Outgoing call.*answered.*1:15/,
-    /I need an AC repair.*Incoming text/,
-    /Booked for tomorrow.*Outgoing text/,
-  ]);
+  const timeline = [
+    /Incoming call.*missed.*Oct 1, 2026, 12:00 PM/,
+    /Outgoing call.*answered.*1:15.*Dec 12, 2026, 1:00 PM/,
+    /I need an AC repair.*Incoming text.*Dec 13, 2026, 12:00 PM/,
+    /Booked for tomorrow.*Outgoing text.*Dec 14, 2026, 12:00 PM/,
+  ];
+  await expect(panel.getByRole("listitem")).toHaveText(timeline);
   await expect(panel).toContainText("Google Ads");
   await expect(panel).not.toContainText("Future repair request");
   await expect(second).toBeInViewport();
@@ -133,6 +134,7 @@ test("I open a conversation and return to the same place in Leads", async ({ pag
   await second.click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Booked for tomorrow.");
+  await expect(dialog.getByRole("listitem")).toHaveText(timeline);
   await shot("drawer");
   await page.keyboard.press("Escape");
   await expect(second).toBeFocused();
