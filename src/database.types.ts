@@ -374,6 +374,10 @@ export type Database = {
       bridge_staff: { Args: { approved: Json }; Returns: undefined };
       callsling_company_name: { Args: { company: string }; Returns: string };
       can_remove_staff: { Args: { target: string }; Returns: boolean };
+      contact_history: {
+        Args: { anchor: string; person: string; until_at: string; workspace: string };
+        Returns: Json;
+      };
       invite_role: { Args: { link: string }; Returns: Database["public"]["Enums"]["team_role"] };
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean };
       join_team: {

@@ -105,6 +105,20 @@ it("limits evidence to this client's active contacts through period end and chec
       { verdict: "Inquiry", summary: "I need an estimate" },
     ],
   });
+  const anchor = "call:" + user.id + "b";
+  const history = async (client = workspace, person = "2545550001") =>
+    (
+      await user.db
+        .rpc("contact_history", { workspace: client, person, anchor, until_at: "2026-05-01" })
+        .throwOnError()
+    ).data;
+  expect(await history()).toMatchObject([
+    { message_body: inbound.text_body },
+    { event_id: anchor },
+  ]);
+  expect(await history(other)).toBeNull();
+  expect(await history(workspace, "2545550002")).toBeNull();
   await admin.from("staff").delete().eq("user_id", user.id).throwOnError();
   expect(await read()).toBeNull();
+  expect(await history()).toBeNull();
 });

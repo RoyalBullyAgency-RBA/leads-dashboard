@@ -23,6 +23,7 @@ const answer = z.object({
   rows: z.array(
     z.object({
       contact: z.string(),
+      source: z.string(),
       event_id: z.string(),
       occurred_at: z.string(),
       direction: z.string().nullable(),
@@ -62,10 +63,41 @@ export const leads = createServerFn({ method: "GET" })
     const page = answer.parse(result);
     return {
       ...page,
+      until: to.toISOString(),
       period: formatDay(from, "UTC") + " – " + formatDay(new Date(to.getTime() - 1), "UTC"),
       rows: page.rows.map((row) => ({
         ...row,
         time: formatMoment(new Date(row.occurred_at), "UTC"),
       })),
     };
+  });
+const entry = z.object({
+  event_id: z.string(),
+  occurred_at: z.string(),
+  direction: z.string().nullable(),
+  status: z.string().nullable(),
+  message_body: z.string().nullable(),
+  source: z.string(),
+  duration: z.string().nullable(),
+});
+export const contactHistory = createServerFn({ method: "GET" })
+  .validator(
+    z.object({
+      workspace: z.guid(),
+      anchor: z.string(),
+      person: z.string(),
+      until_at: z.iso.datetime(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const { db } = await someone();
+    const result = maybe(await db.rpc("contact_history", data));
+    if (!result) return null;
+    return z
+      .array(entry)
+      .parse(result)
+      .map((row) => ({
+        ...row,
+        time: formatMoment(new Date(row.occurred_at), "UTC"),
+      }));
   });
