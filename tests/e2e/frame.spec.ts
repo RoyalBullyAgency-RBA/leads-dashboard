@@ -90,7 +90,7 @@ test("The sidebar links to Dashboard and Settings, and its footer shows the team
   await expect(pageHeading(page)).toHaveText("Overview");
   const sidebar = page.getByRole("complementary");
   const nav = sidebar.getByRole("navigation", { name: "Main" });
-  await expect(nav.getByRole("link")).toHaveText(["Overview", "Settings"]);
+  await expect(nav.getByRole("link")).toHaveText(["Overview", "Clients", "Settings"]);
   const footer = sidebar.getByRole("link", { name: /Jordan Reyes/ });
   await expect(footer).toHaveText("JRJordan ReyesAdmin");
   await shot("sidebar");
