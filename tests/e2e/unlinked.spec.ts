@@ -44,6 +44,29 @@ test("I review unlinked companies and assign one to an existing client", async (
       read_at: "2026-12-09T12:00:00Z",
     })
     .throwOnError();
+  const messages = ["Can you install panels?", "Please send a quote."];
+  await db
+    .from("callsling_api_rows")
+    .insert(
+      messages.map((text_body, index) => {
+        const text = {
+          text_id: String(index + 2),
+          tracking_number_id: "1",
+          text_type: "incoming",
+          sender_phone_number: "2545555992",
+          text_body,
+        };
+        return {
+          kind: "text",
+          feed: "history",
+          callsling_id: text.text_id,
+          payload: text,
+          body: JSON.stringify(text),
+          read_at: "2026-12-09T12:0" + index + ":00Z",
+        };
+      }),
+    )
+    .throwOnError();
   await page.goto("/clients");
   await signIn(page, user);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
@@ -61,7 +84,7 @@ test("I review unlinked companies and assign one to an existing client", async (
     await route.continue();
   });
   await button("Unlinked companies (2)").click();
-  await expect(page.getByText("(512) 555-0100 · 1 call · 0 texts")).toBeVisible();
+  await expect(page.getByText("(512) 555-0100 · 1 call · 2 texts")).toBeVisible();
   expect(reads).toBe(1);
   await button("Clients").click();
   await button("Unlinked companies (2)").click();
@@ -72,6 +95,7 @@ test("I review unlinked companies and assign one to an existing client", async (
   await link.click();
   const required = page.getByRole("checkbox", { name: /Installs/ });
   await expect(required).toBeChecked();
+  await expect(required).toHaveAccessibleName(/1 call · 2 texts/);
   await shot("assign");
   await button("Cancel").click();
   await link.click();
@@ -90,6 +114,11 @@ test("I review unlinked companies and assign one to an existing client", async (
   await expect(page).toHaveURL(new RegExp(id + "/overview"));
   await expect(main).toContainText(/1 calls? including repeats/);
   await shot("assigned");
+  await page.getByRole("link", { name: "Leads", exact: true }).click();
+  await page.getByRole("link", { name: /5992/ }).click();
+  const history = page.getByRole("complementary", { name: "Contact history" });
+  for (const message of messages) await expect(history).toContainText(message);
+  await shot("assigned-texts");
   await page.getByRole("link", { name: "Agency", exact: true }).click();
   await page.getByRole("link", { name: "Clients", exact: true }).click();
   await expect(main).toContainText("2 linked · BigSky Solar Installs, Bluebonnet Air");
