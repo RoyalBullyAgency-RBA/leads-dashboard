@@ -49,6 +49,7 @@ export function ticketCheck(git, sha, feature, integration) {
   git(["fetch", "origin", "refs/heads/" + feature]);
   const base = git(["rev-parse", "FETCH_HEAD"]);
   const config = JSON.parse(git(["show", base + ":.orchestrator.json"]));
+  if (!Array.isArray(config.owned) || !config.owned.length) throw Error("Missing Setup ownership");
   const { owned } = ticketChanges(git, base, sha, "refs/heads/" + integration, config.owned);
   if (owned.length)
     throw Error("Setup owns " + owned.join(", ") + ". Preserve these checks or report structure.");
@@ -82,6 +83,7 @@ export function checkedPush(cwd, branch, trustedCheck, bases) {
   const ref = "refs/heads/" + branch;
   git("check-ref-format", ref);
   const sha = git("rev-parse", "--verify", "HEAD^{commit}");
+  if (branch.startsWith("ticket/") && !bases) throw Error("Missing ticket bases");
   if (bases && branch.startsWith("ticket/"))
     trustedCheck = ticketCheck((args) => git(...args), sha, bases[0], bases[1]);
   const scratch = mkdtempSync(join(tmpdir(), "preflight-"));
