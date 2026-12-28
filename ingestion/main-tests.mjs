@@ -34,11 +34,9 @@ try {
   );
   run("bun", "install", "--ignore-scripts");
   run(process.execPath, "scripts/check-migrations.ts");
-  mkdirSync(resolve(cwd, "activity"));
-  for (const file of readdirSync("supabase/migrations").filter((name) =>
-    /_(activity_.*|webhook_tracking_numbers)\.sql$/.test(name),
-  ))
-    copyFileSync("supabase/migrations/" + file, resolve(cwd, "activity", file));
+  mkdirSync(resolve(cwd, "delta"));
+  for (const file of readdirSync("supabase/migrations").filter((name) => /\.sql$/.test(name)))
+    copyFileSync("supabase/migrations/" + file, resolve(cwd, "delta", file));
   copyFileSync("ingestion/continuity.mjs", resolve(cwd, "continuity.mjs"));
   run(process.execPath, "continuity.mjs");
   writeFileSync(resolve(cwd, "vitest.config.mjs"), "export default {test:{environment:'node'}}");

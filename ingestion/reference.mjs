@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
-export const main = "c2bb7ccae38042efd6b908dc7af94457b39aa131";
+export const main = "de7057cad03268cd674d2ff89d46beeb83470726";
 export const filesAtMain = (...paths) =>
   execFileSync("git", ["ls-tree", "-r", "--name-only", main, ...paths], { encoding: "utf8" })
     .trim()

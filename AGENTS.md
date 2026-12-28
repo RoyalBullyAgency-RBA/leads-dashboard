@@ -33,10 +33,10 @@ use the editor.
 
 These are the project's own. Where one differs from the block above, the owner chose it.
 
-- **A fresh start beside the live app.** This branch, `rebuild`, starts Leads Dashboard again from
-  Lovable's starter. The live app is still `main`'s code on the Lovable Cloud database, with real
-  leads in it. Nothing here reaches it: never run this branch's SQL on production, and never merge
-  into or push to `main`. The owner decides when the rebuild takes over.
+- **Release separately.** Main contains the rebuild. The previous production code and
+  migration history are pinned in ingestion/reference.mjs. Follow ingestion/README.md
+  before release. Never reset the live database or use its data in local tests.
+  Keep the existing ingestion jobs and webhook. Production changes need owner approval.
 
 - **One check.** `node scripts/check.ts` installs, then runs formatting, types, lint, the database
   and its own tests, the unit and database tests, the build, the journeys and the proof rules. It
@@ -117,7 +117,7 @@ These are the project's own. Where one differs from the block above, the owner c
 
 ## Publishing a branch
 
-For tickets run `node scripts/checked-push.mjs <branch> feature/<plan> rebuild` from the repository root.
+For tickets run `node scripts/checked-push.mjs <branch> feature/<plan> main` from the repository root.
 For other branches use `node scripts/checked-push.mjs <branch>`. The publisher checks ticket
 ownership before running the full check on a clean committed snapshot. Preserve protected tests
 and report any required setup change. GitHub independently checks the pushed commit.
