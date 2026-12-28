@@ -113,18 +113,26 @@ function Player({
   // Calls contain ordered turns but no speech timestamps. Expose one
   // full-recording text alternative, also readable before playback above.
   useEffect(() => {
-    const track = captions.current?.track;
-    if (!track || !transcript || !Number.isFinite(duration) || duration <= 0) return;
-    const cue = new VTTCue(
-      0,
-      duration,
-      transcript.replaceAll("&", "&amp;").replaceAll("<", "&lt;"),
-    );
-    track.mode = "hidden";
-    track.addCue(cue);
+    const element = captions.current;
+    if (!element || !transcript || !Number.isFinite(duration) || duration <= 0) return;
+    const two = (n: number) => String(n).padStart(2, "0");
+    const seconds = Math.floor(duration);
+    const end = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+      .map(two)
+      .join(":");
+    const ms = String(Math.floor(duration * 1000) % 1000).padStart(3, "0");
+    const text = transcript
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replace(/\r?\n+/g, "\n");
+    const vtt = `WEBVTT\n\n00:00:00.000 --> ${end}.${ms}\n${text}\n`;
+    const source = URL.createObjectURL(new Blob([vtt], { type: "text/vtt" }));
+    element.src = source;
+    element.track.mode = "hidden";
     return () => {
-      track.removeCue(cue);
-      track.mode = "disabled";
+      element.track.mode = "disabled";
+      element.removeAttribute("src");
+      URL.revokeObjectURL(source);
     };
   }, [duration, transcript]);
   const [rate, setRate] = useState(1);
