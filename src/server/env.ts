@@ -31,3 +31,22 @@ export function serverEnv(): ServerEnv {
   }
   return read.data;
 }
+
+export function nativeInvites() {
+  const url = new URL(serverEnv().SUPABASE_URL);
+  return url.protocol === "https:";
+}
+export function inviteDelivery() {
+  if (new URL(serverEnv().SUPABASE_URL).protocol === "https:")
+    return {
+      key: z.string().min(20).parse(process.env["SUPABASE_SECRET_KEY"]),
+      redirectTo: "https://royal-bully-lead-hub.lovable.app/reset-password",
+    };
+  return {
+    key: localInviteKey(),
+    redirectTo:
+      "http://127.0.0.1:" +
+      z.coerce.number().int().positive().parse(process.env["APP_PORT"]) +
+      "/reset-password",
+  };
+}

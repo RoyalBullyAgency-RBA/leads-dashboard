@@ -1,3 +1,4 @@
+import { pendingMailInvite } from "@/functions/team";
 import { createFileRoute, useHydrated, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
@@ -101,7 +102,9 @@ function NewPassword({ onGone }: { onGone: () => void }) {
     setRefused(null);
     const saved = await saveNewPassword({ data: { password } });
     if (saved.ok) {
-      await router.navigate({ href: FIRST_PAGE });
+      const token = await pendingMailInvite();
+      if (token) await router.navigate({ to: "/join/$token", params: { token } });
+      else await router.navigate({ href: FIRST_PAGE });
       return;
     }
     if (saved.error === LINK_GONE) {
