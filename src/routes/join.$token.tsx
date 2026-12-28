@@ -273,9 +273,11 @@ function MailInvite({ role }: { role: Role }) {
             check the address or ask for a new link.
           </p>
         )}
-        <Button type="submit" className="w-full">
-          {sent ? "Resend invitation" : "Email me an invitation"}
-        </Button>
+        {sent !== true && (
+          <Button type="submit" className="w-full">
+            Email me an invitation
+          </Button>
+        )}
       </ActionForm>
       <Link className="mt-4 block underline" to="/sign-in" search={{ next: "/join/" + token }}>
         Sign in with an existing account

@@ -17,6 +17,8 @@ test("I confirm an emailed Auth invitation and join exactly once", async ({ page
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByRole("button", { name: "Email me an invitation" }).click();
   await expect(page.getByText(/Check your email for the invitation/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /invitation/i })).toHaveCount(0);
+  await expect(page.getByLabel("Email", { exact: true })).not.toBeEditable();
   await shot("mail");
   const sent = await onlyEmailTo(email);
   await page.setContent(sent.html);
