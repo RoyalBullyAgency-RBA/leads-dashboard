@@ -16,9 +16,13 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as TeamDashboardRouteImport } from './routes/_team/dashboard'
 import { Route as TeamSettingsRouteRouteImport } from './routes/_team/settings/route'
 import { Route as JoinTokenRouteImport } from './routes/join.$token'
+import { Route as TeamClientsIndexRouteImport } from './routes/_team/clients.index'
 import { Route as TeamSettingsIndexRouteImport } from './routes/_team/settings/index'
 import { Route as TeamSettingsAccountRouteImport } from './routes/_team/settings/account'
 import { Route as TeamSettingsTeamRouteImport } from './routes/_team/settings/team'
+import { Route as MediaWorkspaceCallRouteImport } from './routes/media.$workspace.$call'
+import { Route as TeamClientsClientIdLeadsRouteImport } from './routes/_team/clients.$clientId.leads'
+import { Route as TeamClientsClientIdOverviewRouteImport } from './routes/_team/clients.$clientId.overview'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -54,6 +58,11 @@ const JoinTokenRoute = JoinTokenRouteImport.update({
   path: '/join/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TeamClientsIndexRoute = TeamClientsIndexRouteImport.update({
+  id: '/clients/',
+  path: '/clients/',
+  getParentRoute: () => TeamRoute,
+} as any)
 const TeamSettingsIndexRoute = TeamSettingsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -69,6 +78,23 @@ const TeamSettingsTeamRoute = TeamSettingsTeamRouteImport.update({
   path: '/team',
   getParentRoute: () => TeamSettingsRouteRoute,
 } as any)
+const MediaWorkspaceCallRoute = MediaWorkspaceCallRouteImport.update({
+  id: '/media/$workspace/$call',
+  path: '/media/$workspace/$call',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TeamClientsClientIdLeadsRoute =
+  TeamClientsClientIdLeadsRouteImport.update({
+    id: '/clients/$clientId/leads',
+    path: '/clients/$clientId/leads',
+    getParentRoute: () => TeamRoute,
+  } as any)
+const TeamClientsClientIdOverviewRoute =
+  TeamClientsClientIdOverviewRouteImport.update({
+    id: '/clients/$clientId/overview',
+    path: '/clients/$clientId/overview',
+    getParentRoute: () => TeamRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -79,7 +105,11 @@ export interface FileRoutesByFullPath {
   '/join/$token': typeof JoinTokenRoute
   '/settings/account': typeof TeamSettingsAccountRoute
   '/settings/team': typeof TeamSettingsTeamRoute
+  '/media/$workspace/$call': typeof MediaWorkspaceCallRoute
+  '/clients/': typeof TeamClientsIndexRoute
   '/settings/': typeof TeamSettingsIndexRoute
+  '/clients/$clientId/leads': typeof TeamClientsClientIdLeadsRoute
+  '/clients/$clientId/overview': typeof TeamClientsClientIdOverviewRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -89,7 +119,11 @@ export interface FileRoutesByTo {
   '/join/$token': typeof JoinTokenRoute
   '/settings/account': typeof TeamSettingsAccountRoute
   '/settings/team': typeof TeamSettingsTeamRoute
+  '/media/$workspace/$call': typeof MediaWorkspaceCallRoute
+  '/clients': typeof TeamClientsIndexRoute
   '/settings': typeof TeamSettingsIndexRoute
+  '/clients/$clientId/leads': typeof TeamClientsClientIdLeadsRoute
+  '/clients/$clientId/overview': typeof TeamClientsClientIdOverviewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -102,7 +136,11 @@ export interface FileRoutesById {
   '/join/$token': typeof JoinTokenRoute
   '/_team/settings/account': typeof TeamSettingsAccountRoute
   '/_team/settings/team': typeof TeamSettingsTeamRoute
+  '/media/$workspace/$call': typeof MediaWorkspaceCallRoute
+  '/_team/clients/': typeof TeamClientsIndexRoute
   '/_team/settings/': typeof TeamSettingsIndexRoute
+  '/_team/clients/$clientId/leads': typeof TeamClientsClientIdLeadsRoute
+  '/_team/clients/$clientId/overview': typeof TeamClientsClientIdOverviewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -115,7 +153,11 @@ export interface FileRouteTypes {
     | '/join/$token'
     | '/settings/account'
     | '/settings/team'
+    | '/media/$workspace/$call'
+    | '/clients/'
     | '/settings/'
+    | '/clients/$clientId/leads'
+    | '/clients/$clientId/overview'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -125,7 +167,11 @@ export interface FileRouteTypes {
     | '/join/$token'
     | '/settings/account'
     | '/settings/team'
+    | '/media/$workspace/$call'
+    | '/clients'
     | '/settings'
+    | '/clients/$clientId/leads'
+    | '/clients/$clientId/overview'
   id:
     | '__root__'
     | '/'
@@ -137,7 +183,11 @@ export interface FileRouteTypes {
     | '/join/$token'
     | '/_team/settings/account'
     | '/_team/settings/team'
+    | '/media/$workspace/$call'
+    | '/_team/clients/'
     | '/_team/settings/'
+    | '/_team/clients/$clientId/leads'
+    | '/_team/clients/$clientId/overview'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -146,6 +196,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignInRoute: typeof SignInRoute
   JoinTokenRoute: typeof JoinTokenRoute
+  MediaWorkspaceCallRoute: typeof MediaWorkspaceCallRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -199,6 +250,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof JoinTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_team/clients/': {
+      id: '/_team/clients/'
+      path: '/clients'
+      fullPath: '/clients/'
+      preLoaderRoute: typeof TeamClientsIndexRouteImport
+      parentRoute: typeof TeamRoute
+    }
     '/_team/settings/': {
       id: '/_team/settings/'
       path: '/'
@@ -219,6 +277,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/settings/team'
       preLoaderRoute: typeof TeamSettingsTeamRouteImport
       parentRoute: typeof TeamSettingsRouteRoute
+    }
+    '/media/$workspace/$call': {
+      id: '/media/$workspace/$call'
+      path: '/media/$workspace/$call'
+      fullPath: '/media/$workspace/$call'
+      preLoaderRoute: typeof MediaWorkspaceCallRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_team/clients/$clientId/leads': {
+      id: '/_team/clients/$clientId/leads'
+      path: '/clients/$clientId/leads'
+      fullPath: '/clients/$clientId/leads'
+      preLoaderRoute: typeof TeamClientsClientIdLeadsRouteImport
+      parentRoute: typeof TeamRoute
+    }
+    '/_team/clients/$clientId/overview': {
+      id: '/_team/clients/$clientId/overview'
+      path: '/clients/$clientId/overview'
+      fullPath: '/clients/$clientId/overview'
+      preLoaderRoute: typeof TeamClientsClientIdOverviewRouteImport
+      parentRoute: typeof TeamRoute
     }
   }
 }
@@ -241,11 +320,17 @@ const TeamSettingsRouteRouteWithChildren =
 interface TeamRouteChildren {
   TeamSettingsRouteRoute: typeof TeamSettingsRouteRouteWithChildren
   TeamDashboardRoute: typeof TeamDashboardRoute
+  TeamClientsIndexRoute: typeof TeamClientsIndexRoute
+  TeamClientsClientIdLeadsRoute: typeof TeamClientsClientIdLeadsRoute
+  TeamClientsClientIdOverviewRoute: typeof TeamClientsClientIdOverviewRoute
 }
 
 const TeamRouteChildren: TeamRouteChildren = {
   TeamSettingsRouteRoute: TeamSettingsRouteRouteWithChildren,
   TeamDashboardRoute: TeamDashboardRoute,
+  TeamClientsIndexRoute: TeamClientsIndexRoute,
+  TeamClientsClientIdLeadsRoute: TeamClientsClientIdLeadsRoute,
+  TeamClientsClientIdOverviewRoute: TeamClientsClientIdOverviewRoute,
 }
 
 const TeamRouteWithChildren = TeamRoute._addFileChildren(TeamRouteChildren)
@@ -256,6 +341,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SignInRoute: SignInRoute,
   JoinTokenRoute: JoinTokenRoute,
+  MediaWorkspaceCallRoute: MediaWorkspaceCallRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

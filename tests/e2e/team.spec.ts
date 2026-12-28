@@ -122,7 +122,7 @@ test("An invited person with no account opens the link, enters a name, email and
   await newcomer.getByLabel("Password").fill("jordans-password-1");
   await shot("join-filled", newcomer);
   await newcomer.getByRole("button", { name: "Make account and join" }).click();
-  await expect(pageHeading(newcomer)).toHaveText("Dashboard");
+  await expect(pageHeading(newcomer)).toHaveText("Overview");
   await expect(
     newcomer.getByRole("complementary").getByRole("link", { name: /Jordan Reyes.*Member/ }),
   ).toBeVisible();
@@ -158,7 +158,7 @@ test("A person signed in to an account that is not on the team opens an invite l
   await page.getByRole("textbox", { name: "Name" }).fill("Sam Ortiz");
   await shot("join-signed-in");
   await page.getByRole("button", { name: "Join the team" }).click();
-  await expect(pageHeading(page)).toHaveText("Dashboard");
+  await expect(pageHeading(page)).toHaveText("Overview");
   await expect(
     page.getByRole("complementary").getByRole("link", { name: /Sam Ortiz.*Admin/ }),
   ).toBeVisible();
@@ -192,7 +192,7 @@ test("A signed-in person can sign out on the invite page to join with a differen
   await page.getByRole("textbox", { name: "Email" }).fill(email);
   await page.getByLabel("Password").fill("sams-password-1");
   await page.getByRole("button", { name: "Make account and join" }).click();
-  await expect(pageHeading(page)).toHaveText("Dashboard");
+  await expect(pageHeading(page)).toHaveText("Overview");
   await expect(
     page.getByRole("complementary").getByRole("link", { name: /Sam Ortiz.*Member/ }),
   ).toBeVisible();
@@ -251,10 +251,10 @@ test("A teammate who opens an invite link while already on the team goes straigh
   const jordansPage = await another();
   await jordansPage.goto("/dashboard");
   await signIn(jordansPage, jordan);
-  await expect(pageHeading(jordansPage)).toHaveText("Dashboard");
+  await expect(pageHeading(jordansPage)).toHaveText("Overview");
   await jordansPage.goto(link);
   await expect(jordansPage).toHaveURL(/\/dashboard$/);
-  await expect(pageHeading(jordansPage)).toHaveText("Dashboard");
+  await expect(pageHeading(jordansPage)).toHaveText("Overview");
   // Their role stays as it was: the link's role doesn't change it.
   await expect(
     jordansPage.getByRole("complementary").getByRole("link", { name: /Jordan Reyes.*Member/ }),

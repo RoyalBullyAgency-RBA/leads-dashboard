@@ -65,6 +65,7 @@ export type Database = {
           company_id: string;
           company_name: string;
           created_at: string;
+          link_version: number;
         };
         ComputedFields: never;
         Insert: {
@@ -74,6 +75,7 @@ export type Database = {
           company_id: string;
           company_name: string;
           created_at?: string;
+          link_version?: number;
         };
         Update: {
           campaign_id?: string | null;
@@ -82,6 +84,7 @@ export type Database = {
           company_id?: string;
           company_name?: string;
           created_at?: string;
+          link_version?: number;
         };
         Relationships: [
           {
@@ -192,6 +195,28 @@ export type Database = {
         };
         Relationships: [];
       };
+      client_creations: {
+        Row: {
+          actor: string;
+          client_id: string;
+          companies: string[];
+          created_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor: string;
+          client_id: string;
+          companies: string[];
+          created_at?: string;
+        };
+        Update: {
+          actor?: string;
+          client_id?: string;
+          companies?: string[];
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       clients: {
         Row: {
           active: boolean;
@@ -260,6 +285,31 @@ export type Database = {
           made_by?: string | null;
           role?: Database["public"]["Enums"]["team_role"];
           token?: string;
+        };
+        Relationships: [];
+      };
+      link_changes: {
+        Row: {
+          actor: string;
+          added: string[];
+          changed_at: string;
+          removed: string[];
+          workspace: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor: string;
+          added: string[];
+          changed_at?: string;
+          removed: string[];
+          workspace: string;
+        };
+        Update: {
+          actor?: string;
+          added?: string[];
+          changed_at?: string;
+          removed?: string[];
+          workspace?: string;
         };
         Relationships: [];
       };
@@ -371,14 +421,53 @@ export type Database = {
           versions: number;
         }[];
       };
+      agency_overview: {
+        Args: { prior_end?: string; prior_start?: string; since_at: string; until_at: string };
+        Returns: Json;
+      };
       bridge_staff: { Args: { approved: Json }; Returns: undefined };
       callsling_company_name: { Args: { company: string }; Returns: string };
+      can_play_call: { Args: { recording: string; workspace: string }; Returns: boolean };
       can_remove_staff: { Args: { target: string }; Returns: boolean };
+      change_links: {
+        Args: { additions: Json; removals: Json; workspace: string };
+        Returns: string;
+      };
+      client_overview: {
+        Args: {
+          prior_end?: string;
+          prior_start?: string;
+          since_at: string;
+          until_at: string;
+          workspace: string;
+        };
+        Returns: Json;
+      };
+      company_catalog: { Args: Record<PropertyKey, never>; Returns: Json };
+      contact_history: {
+        Args: { anchor: string; person: string; until_at: string; workspace: string };
+        Returns: Json;
+      };
+      create_client: { Args: { business: string; claims: Json }; Returns: string };
       invite_role: { Args: { link: string }; Returns: Database["public"]["Enums"]["team_role"] };
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean };
       join_team: {
         Args: { link: string; name: string };
         Returns: Database["public"]["Enums"]["team_role"];
+      };
+      lead_page: {
+        Args: {
+          activity_filter?: string;
+          category?: string;
+          channel?: string;
+          page_index: number;
+          query_text?: string;
+          show_all: boolean;
+          since_at: string;
+          until_at: string;
+          workspace: string;
+        };
+        Returns: Json;
       };
       may_manage: { Args: { target: Database["public"]["Enums"]["team_role"] }; Returns: boolean };
       my_role: {

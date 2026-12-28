@@ -29,7 +29,7 @@ test("A teammate changes their name in Account and saves it", async ({ page, sho
   const me = await newTeammate("Stefan", "owner");
   await page.goto("/dashboard");
   await signIn(page, me);
-  await expect(pageHeading(page)).toHaveText("Dashboard");
+  await expect(pageHeading(page)).toHaveText("Overview");
 
   const sidebar = page.getByRole("complementary");
   await sidebar.getByRole("link", { name: /Stefan/ }).click();
@@ -97,7 +97,7 @@ test("A teammate changes their password with their current one and a new one, an
   await signIn(page, me, "old-password-1");
   await expect(page.getByRole("alert")).toHaveText("That email and password don't match.");
   await signIn(page, me, "a-new-password-22");
-  await expect(pageHeading(page)).toHaveText("Dashboard");
+  await expect(pageHeading(page)).toHaveText("Overview");
   await shot("signed-in-with-new-password");
 });
 
@@ -136,7 +136,7 @@ test("A teammate enters a new email in Account, is told a link went to it, keeps
   await signIn(page, { ...me, email: next });
   await expect(page.getByRole("alert")).toHaveText("That email and password don't match.");
   await signIn(page, me);
-  await expect(pageHeading(page)).toHaveText("Dashboard");
+  await expect(pageHeading(page)).toHaveText("Overview");
   await page.goto("/settings/account");
   await expect(account).toContainText(`We sent a link to ${next}.`);
   await shot("still-the-old-email");
@@ -159,5 +159,5 @@ test("A teammate enters a new email in Account, is told a link went to it, keeps
   await signIn(page, me);
   await expect(page.getByRole("alert")).toHaveText("That email and password don't match.");
   await signIn(page, { ...me, email: next });
-  await expect(pageHeading(page)).toHaveText("Dashboard");
+  await expect(pageHeading(page)).toHaveText("Overview");
 });
