@@ -1,3 +1,5 @@
+import { nativeInvites } from "@/server/env";
+import { sendAuthInvitation } from "@/server/db";
 // The team: invite links, who's on it, their roles, and joining by a link. Owners and Admins run
 // it; only an Owner makes, changes or removes an Owner. The database holds each of these rules
 // (supabase/migrations/), so a call that breaks one fails whoever sends it.
@@ -112,7 +114,8 @@ export const removeTeammate = createServerFn({ method: "POST" })
 
 /** What an invite link's page shows: the role it gives, and who's signed in, if anyone. */
 export type Invitation =
-  { valid: false } | { valid: true; role: Role; signedInAs: string | null; onTeam: boolean };
+  | { valid: false }
+  | { valid: true; native: boolean; role: Role; signedInAs: string | null; onTeam: boolean };
 
 // Any text: a mistyped link is told it doesn't work, like a revoked one.
 const TOKEN = z.string();
@@ -123,9 +126,16 @@ export const invitation = createServerFn({ method: "GET" })
     const role = maybe(await nobody().rpc("invite_role", { link: data.token }));
     if (!role) return { valid: false };
     const person = await signedIn();
-    if (!person) return { valid: true, role, signedInAs: null, onTeam: false };
+    if (!person)
+      return { valid: true, native: nativeInvites(), role, signedInAs: null, onTeam: false };
     const mine = maybe(await person.db.rpc("my_role"));
-    return { valid: true, role, signedInAs: person.email, onTeam: mine !== null };
+    return {
+      valid: true,
+      native: nativeInvites(),
+      role,
+      signedInAs: person.email,
+      onTeam: mine !== null,
+    };
   });
 
 /** What a link that no longer works is told when someone tries to join by it. */
@@ -156,6 +166,7 @@ export const joinWithNewAccount = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }): Promise<Result<null>> => {
+    if (nativeInvites()) return failure("Use the emailed invitation link.");
     const made = await createInvitedAccount(data.token, data.email, data.password);
     if (!made) return failure(LINK_GONE);
     if (made.error) {
@@ -177,3 +188,16 @@ export const joinWithNewAccount = createServerFn({ method: "POST" })
     startSession(session);
     return success(null);
   });
+
+export const requestAuthInvitation = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      token: z.string().min(1).max(256),
+      email: z.string().trim().toLowerCase().pipe(z.email()),
+    }),
+  )
+  .handler(async ({ data }) => sendAuthInvitation(data.token, data.email));
+export const pendingMailInvite = createServerFn({ method: "GET" }).handler(async () => {
+  const person = await signedIn();
+  return person ? maybe(await person.db.rpc("pending_mail_invite")) : null;
+});
