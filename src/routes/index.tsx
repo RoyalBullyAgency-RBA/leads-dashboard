@@ -1,12 +1,10 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { EntryPage } from "@/components/pages/sign-in";
-import { currentSession } from "@/lib/auth";
 
+import { FIRST_PAGE } from "@/lib/next-page";
+
+// The app starts at the Dashboard; the sign-in page catches whoever isn't signed in on the way.
 export const Route = createFileRoute("/")({
-  ssr: false,
-  beforeLoad: async () => {
-    if (await currentSession()) redirect({ to: "/clients", throw: true });
+  beforeLoad: () => {
+    redirect({ href: FIRST_PAGE, throw: true });
   },
-  head: () => ({ meta: [{ title: "Sign in · Leads Dashboard" }] }),
-  component: EntryPage,
 });

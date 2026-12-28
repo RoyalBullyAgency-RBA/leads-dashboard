@@ -1,107 +1,31 @@
 import { QueryClient } from "@tanstack/react-query";
-import { createMemoryHistory, createRouter, rootRouteId } from "@tanstack/react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createRouter } from "@tanstack/react-router";
+import { describe, expect, it } from "vitest";
 
+import { keptReads } from "@/router";
 import { routeTree } from "@/routeTree.gen";
 
-type FakeSession = { user: { id: string; email: string; user_metadata: Record<string, never> } };
-
-const auth = vi.hoisted((): { session: FakeSession | null; staff: string[] } => ({
-  session: null,
-  staff: ["staff-user"],
-}));
-
-vi.mock("@/integrations/supabase/client", () => ({
-  supabase: {
-    auth: {
-      getSession: () => Promise.resolve({ data: { session: auth.session } }),
-      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
-    },
-    rpc: (name: string) => {
-      const user = auth.session?.user.id ?? "";
-      return Promise.resolve(
-        name === "is_staff"
-          ? { data: auth.staff.includes(user), error: null }
-          : { data: null, error: { message: `rpc/${name} isn't mocked` } },
-      );
-    },
-  },
-}));
-
-function routerAt(path: string) {
-  return createRouter({
-    routeTree,
-    context: { queryClient: new QueryClient() },
-    history: createMemoryHistory({ initialEntries: [path] }),
-  });
-}
-
-// Match and load routes without rendering: jsdom never loads the stylesheets React waits on.
+// Match routes without running loaders or rendering: loaders may need a server or
+// network the test run lacks, and jsdom never loads the stylesheets React waits on.
 describe("App routing", () => {
-  beforeEach(() => {
-    auth.session = null;
+  const router = () =>
+    createRouter({
+      routeTree,
+      context: { queryClient: new QueryClient(), kept: keptReads().kept },
+    });
+
+  it("has / of its own, which sends the person on to the Dashboard or to sign in", () => {
+    expect(router().matchRoutes("/").at(-1)?.routeId).toBe("/");
   });
 
-  it("matches a page for / instead of falling back to not found", () => {
-    const matches = routerAt("/").matchRoutes("/");
-
-    expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
-  });
-
-  it("sends a signed-out visit to the Clients list to the entry page", async () => {
-    const router = routerAt("/clients");
-
-    await router.load();
-
-    expect(router.state.location.pathname).toBe("/");
-  });
-
-  it("sends a signed-out visit to the CallSling page to the entry page", async () => {
-    const router = routerAt("/callsling");
-
-    await router.load();
-
-    expect(router.state.location.pathname).toBe("/");
-  });
-
-  it("lets a signed-in visit to the Clients list through", async () => {
-    auth.session = { user: { id: "staff-user", email: "stefan@example.com", user_metadata: {} } };
-    const router = routerAt("/clients");
-
-    await router.load();
-
-    expect(router.state.location.pathname).toBe("/clients");
-    const page = router.state.matches.at(-1);
-    expect(page?.routeId).toBe("/_authed/clients/");
-    expect(page?.status).toBe("success");
-    expect(page?.context).toMatchObject({ session: auth.session, staff: true });
-  });
-
-  it("lets an account not on the staff list in as not staff, so its page says so", async () => {
-    auth.session = { user: { id: "other-user", email: "stranger@example.com", user_metadata: {} } };
-    const router = routerAt("/clients");
-
-    await router.load();
-
-    expect(router.state.location.pathname).toBe("/clients");
-    expect(router.state.matches.at(-1)?.context).toMatchObject({ staff: false });
-  });
-
-  it("takes a signed-in visit to the entry page straight to the Clients list", async () => {
-    auth.session = { user: { id: "staff-user", email: "stefan@example.com", user_metadata: {} } };
-    const router = routerAt("/");
-
-    await router.load();
-
-    expect(router.state.location.pathname).toBe("/clients");
-  });
-
-  it("takes the old messages address to the Clients list", async () => {
-    auth.session = { user: { id: "staff-user", email: "stefan@example.com", user_metadata: {} } };
-    const router = routerAt("/dashboard");
-
-    await router.load();
-
-    expect(router.state.location.pathname).toBe("/clients");
+  it("puts the Dashboard and Settings inside the team's frame", () => {
+    expect(
+      router()
+        .matchRoutes("/dashboard")
+        .map((match) => match.routeId),
+    ).toContain("/_team");
+    expect(router().matchRoutes("/settings/account").at(-1)?.routeId).toBe(
+      "/_team/settings/account",
+    );
   });
 });

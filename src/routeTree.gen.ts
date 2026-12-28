@@ -10,181 +10,193 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AuthedRouteImport } from './routes/_authed'
-import { Route as AuthedCallslingRouteImport } from './routes/_authed/callsling'
-import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
-import { Route as AuthedGlobalRouteImport } from './routes/_authed/global'
-import { Route as AuthedHealthRouteImport } from './routes/_authed/health'
-import { Route as AuthedStaffRouteImport } from './routes/_authed/staff'
-import { Route as AuthedUnassignedRouteImport } from './routes/_authed/unassigned'
-import { Route as AuthedClientsIndexRouteImport } from './routes/_authed/clients/index'
-import { Route as AuthedClientsClientIdIndexRouteImport } from './routes/_authed/clients/$clientId/index'
-import { Route as AuthedClientsClientIdActivityRouteImport } from './routes/_authed/clients/$clientId/activity'
-import { Route as AuthedClientsClientIdCallslingRouteImport } from './routes/_authed/clients/$clientId/callsling'
-import { Route as AuthedClientsClientIdConfigRouteImport } from './routes/_authed/clients/$clientId/config'
+import { Route as TeamRouteImport } from './routes/_team'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as TeamDashboardRouteImport } from './routes/_team/dashboard'
+import { Route as TeamSettingsRouteRouteImport } from './routes/_team/settings/route'
+import { Route as JoinTokenRouteImport } from './routes/join.$token'
+import { Route as TeamClientsIndexRouteImport } from './routes/_team/clients.index'
+import { Route as TeamSettingsIndexRouteImport } from './routes/_team/settings/index'
+import { Route as TeamSettingsAccountRouteImport } from './routes/_team/settings/account'
+import { Route as TeamSettingsTeamRouteImport } from './routes/_team/settings/team'
+import { Route as MediaWorkspaceCallRouteImport } from './routes/media.$workspace.$call'
+import { Route as TeamClientsClientIdLeadsRouteImport } from './routes/_team/clients.$clientId.leads'
+import { Route as TeamClientsClientIdOverviewRouteImport } from './routes/_team/clients.$clientId.overview'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthedRoute = AuthedRouteImport.update({
-  id: '/_authed',
+const TeamRoute = TeamRouteImport.update({
+  id: '/_team',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthedCallslingRoute = AuthedCallslingRouteImport.update({
-  id: '/callsling',
-  path: '/callsling',
-  getParentRoute: () => AuthedRoute,
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const AuthedDashboardRoute = AuthedDashboardRouteImport.update({
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TeamDashboardRoute = TeamDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
-  getParentRoute: () => AuthedRoute,
+  getParentRoute: () => TeamRoute,
 } as any)
-const AuthedGlobalRoute = AuthedGlobalRouteImport.update({
-  id: '/global',
-  path: '/global',
-  getParentRoute: () => AuthedRoute,
+const TeamSettingsRouteRoute = TeamSettingsRouteRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => TeamRoute,
 } as any)
-const AuthedHealthRoute = AuthedHealthRouteImport.update({
-  id: '/health',
-  path: '/health',
-  getParentRoute: () => AuthedRoute,
+const JoinTokenRoute = JoinTokenRouteImport.update({
+  id: '/join/$token',
+  path: '/join/$token',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const AuthedStaffRoute = AuthedStaffRouteImport.update({
-  id: '/staff',
-  path: '/staff',
-  getParentRoute: () => AuthedRoute,
-} as any)
-const AuthedUnassignedRoute = AuthedUnassignedRouteImport.update({
-  id: '/unassigned',
-  path: '/unassigned',
-  getParentRoute: () => AuthedRoute,
-} as any)
-const AuthedClientsIndexRoute = AuthedClientsIndexRouteImport.update({
+const TeamClientsIndexRoute = TeamClientsIndexRouteImport.update({
   id: '/clients/',
   path: '/clients/',
-  getParentRoute: () => AuthedRoute,
+  getParentRoute: () => TeamRoute,
 } as any)
-const AuthedClientsClientIdIndexRoute =
-  AuthedClientsClientIdIndexRouteImport.update({
-    id: '/clients/$clientId/',
-    path: '/clients/$clientId/',
-    getParentRoute: () => AuthedRoute,
+const TeamSettingsIndexRoute = TeamSettingsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => TeamSettingsRouteRoute,
+} as any)
+const TeamSettingsAccountRoute = TeamSettingsAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => TeamSettingsRouteRoute,
+} as any)
+const TeamSettingsTeamRoute = TeamSettingsTeamRouteImport.update({
+  id: '/team',
+  path: '/team',
+  getParentRoute: () => TeamSettingsRouteRoute,
+} as any)
+const MediaWorkspaceCallRoute = MediaWorkspaceCallRouteImport.update({
+  id: '/media/$workspace/$call',
+  path: '/media/$workspace/$call',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TeamClientsClientIdLeadsRoute =
+  TeamClientsClientIdLeadsRouteImport.update({
+    id: '/clients/$clientId/leads',
+    path: '/clients/$clientId/leads',
+    getParentRoute: () => TeamRoute,
   } as any)
-const AuthedClientsClientIdActivityRoute =
-  AuthedClientsClientIdActivityRouteImport.update({
-    id: '/clients/$clientId/activity',
-    path: '/clients/$clientId/activity',
-    getParentRoute: () => AuthedRoute,
-  } as any)
-const AuthedClientsClientIdCallslingRoute =
-  AuthedClientsClientIdCallslingRouteImport.update({
-    id: '/clients/$clientId/callsling',
-    path: '/clients/$clientId/callsling',
-    getParentRoute: () => AuthedRoute,
-  } as any)
-const AuthedClientsClientIdConfigRoute =
-  AuthedClientsClientIdConfigRouteImport.update({
-    id: '/clients/$clientId/config',
-    path: '/clients/$clientId/config',
-    getParentRoute: () => AuthedRoute,
+const TeamClientsClientIdOverviewRoute =
+  TeamClientsClientIdOverviewRouteImport.update({
+    id: '/clients/$clientId/overview',
+    path: '/clients/$clientId/overview',
+    getParentRoute: () => TeamRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/callsling': typeof AuthedCallslingRoute
-  '/dashboard': typeof AuthedDashboardRoute
-  '/global': typeof AuthedGlobalRoute
-  '/health': typeof AuthedHealthRoute
-  '/staff': typeof AuthedStaffRoute
-  '/unassigned': typeof AuthedUnassignedRoute
-  '/clients/': typeof AuthedClientsIndexRoute
-  '/clients/$clientId/activity': typeof AuthedClientsClientIdActivityRoute
-  '/clients/$clientId/callsling': typeof AuthedClientsClientIdCallslingRoute
-  '/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
-  '/clients/$clientId/': typeof AuthedClientsClientIdIndexRoute
+  '/reset-password': typeof ResetPasswordRoute
+  '/sign-in': typeof SignInRoute
+  '/settings': typeof TeamSettingsRouteRouteWithChildren
+  '/dashboard': typeof TeamDashboardRoute
+  '/join/$token': typeof JoinTokenRoute
+  '/settings/account': typeof TeamSettingsAccountRoute
+  '/settings/team': typeof TeamSettingsTeamRoute
+  '/media/$workspace/$call': typeof MediaWorkspaceCallRoute
+  '/clients/': typeof TeamClientsIndexRoute
+  '/settings/': typeof TeamSettingsIndexRoute
+  '/clients/$clientId/leads': typeof TeamClientsClientIdLeadsRoute
+  '/clients/$clientId/overview': typeof TeamClientsClientIdOverviewRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/callsling': typeof AuthedCallslingRoute
-  '/dashboard': typeof AuthedDashboardRoute
-  '/global': typeof AuthedGlobalRoute
-  '/health': typeof AuthedHealthRoute
-  '/staff': typeof AuthedStaffRoute
-  '/unassigned': typeof AuthedUnassignedRoute
-  '/clients': typeof AuthedClientsIndexRoute
-  '/clients/$clientId/activity': typeof AuthedClientsClientIdActivityRoute
-  '/clients/$clientId/callsling': typeof AuthedClientsClientIdCallslingRoute
-  '/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
-  '/clients/$clientId': typeof AuthedClientsClientIdIndexRoute
+  '/reset-password': typeof ResetPasswordRoute
+  '/sign-in': typeof SignInRoute
+  '/dashboard': typeof TeamDashboardRoute
+  '/join/$token': typeof JoinTokenRoute
+  '/settings/account': typeof TeamSettingsAccountRoute
+  '/settings/team': typeof TeamSettingsTeamRoute
+  '/media/$workspace/$call': typeof MediaWorkspaceCallRoute
+  '/clients': typeof TeamClientsIndexRoute
+  '/settings': typeof TeamSettingsIndexRoute
+  '/clients/$clientId/leads': typeof TeamClientsClientIdLeadsRoute
+  '/clients/$clientId/overview': typeof TeamClientsClientIdOverviewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/_authed': typeof AuthedRouteWithChildren
-  '/_authed/callsling': typeof AuthedCallslingRoute
-  '/_authed/dashboard': typeof AuthedDashboardRoute
-  '/_authed/global': typeof AuthedGlobalRoute
-  '/_authed/health': typeof AuthedHealthRoute
-  '/_authed/staff': typeof AuthedStaffRoute
-  '/_authed/unassigned': typeof AuthedUnassignedRoute
-  '/_authed/clients/': typeof AuthedClientsIndexRoute
-  '/_authed/clients/$clientId/activity': typeof AuthedClientsClientIdActivityRoute
-  '/_authed/clients/$clientId/callsling': typeof AuthedClientsClientIdCallslingRoute
-  '/_authed/clients/$clientId/config': typeof AuthedClientsClientIdConfigRoute
-  '/_authed/clients/$clientId/': typeof AuthedClientsClientIdIndexRoute
+  '/_team': typeof TeamRouteWithChildren
+  '/reset-password': typeof ResetPasswordRoute
+  '/sign-in': typeof SignInRoute
+  '/_team/settings': typeof TeamSettingsRouteRouteWithChildren
+  '/_team/dashboard': typeof TeamDashboardRoute
+  '/join/$token': typeof JoinTokenRoute
+  '/_team/settings/account': typeof TeamSettingsAccountRoute
+  '/_team/settings/team': typeof TeamSettingsTeamRoute
+  '/media/$workspace/$call': typeof MediaWorkspaceCallRoute
+  '/_team/clients/': typeof TeamClientsIndexRoute
+  '/_team/settings/': typeof TeamSettingsIndexRoute
+  '/_team/clients/$clientId/leads': typeof TeamClientsClientIdLeadsRoute
+  '/_team/clients/$clientId/overview': typeof TeamClientsClientIdOverviewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/callsling'
+    | '/reset-password'
+    | '/sign-in'
+    | '/settings'
     | '/dashboard'
-    | '/global'
-    | '/health'
-    | '/staff'
-    | '/unassigned'
+    | '/join/$token'
+    | '/settings/account'
+    | '/settings/team'
+    | '/media/$workspace/$call'
     | '/clients/'
-    | '/clients/$clientId/activity'
-    | '/clients/$clientId/callsling'
-    | '/clients/$clientId/config'
-    | '/clients/$clientId/'
+    | '/settings/'
+    | '/clients/$clientId/leads'
+    | '/clients/$clientId/overview'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/callsling'
+    | '/reset-password'
+    | '/sign-in'
     | '/dashboard'
-    | '/global'
-    | '/health'
-    | '/staff'
-    | '/unassigned'
+    | '/join/$token'
+    | '/settings/account'
+    | '/settings/team'
+    | '/media/$workspace/$call'
     | '/clients'
-    | '/clients/$clientId/activity'
-    | '/clients/$clientId/callsling'
-    | '/clients/$clientId/config'
-    | '/clients/$clientId'
+    | '/settings'
+    | '/clients/$clientId/leads'
+    | '/clients/$clientId/overview'
   id:
     | '__root__'
     | '/'
-    | '/_authed'
-    | '/_authed/callsling'
-    | '/_authed/dashboard'
-    | '/_authed/global'
-    | '/_authed/health'
-    | '/_authed/staff'
-    | '/_authed/unassigned'
-    | '/_authed/clients/'
-    | '/_authed/clients/$clientId/activity'
-    | '/_authed/clients/$clientId/callsling'
-    | '/_authed/clients/$clientId/config'
-    | '/_authed/clients/$clientId/'
+    | '/_team'
+    | '/reset-password'
+    | '/sign-in'
+    | '/_team/settings'
+    | '/_team/dashboard'
+    | '/join/$token'
+    | '/_team/settings/account'
+    | '/_team/settings/team'
+    | '/media/$workspace/$call'
+    | '/_team/clients/'
+    | '/_team/settings/'
+    | '/_team/clients/$clientId/leads'
+    | '/_team/clients/$clientId/overview'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AuthedRoute: typeof AuthedRouteWithChildren
+  TeamRoute: typeof TeamRouteWithChildren
+  ResetPasswordRoute: typeof ResetPasswordRoute
+  SignInRoute: typeof SignInRoute
+  JoinTokenRoute: typeof JoinTokenRoute
+  MediaWorkspaceCallRoute: typeof MediaWorkspaceCallRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -196,127 +208,140 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authed': {
-      id: '/_authed'
+    '/_team': {
+      id: '/_team'
       path: ''
       fullPath: '/'
-      preLoaderRoute: typeof AuthedRouteImport
+      preLoaderRoute: typeof TeamRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authed/callsling': {
-      id: '/_authed/callsling'
-      path: '/callsling'
-      fullPath: '/callsling'
-      preLoaderRoute: typeof AuthedCallslingRouteImport
-      parentRoute: typeof AuthedRoute
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_authed/dashboard': {
-      id: '/_authed/dashboard'
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_team/dashboard': {
+      id: '/_team/dashboard'
       path: '/dashboard'
       fullPath: '/dashboard'
-      preLoaderRoute: typeof AuthedDashboardRouteImport
-      parentRoute: typeof AuthedRoute
+      preLoaderRoute: typeof TeamDashboardRouteImport
+      parentRoute: typeof TeamRoute
     }
-    '/_authed/global': {
-      id: '/_authed/global'
-      path: '/global'
-      fullPath: '/global'
-      preLoaderRoute: typeof AuthedGlobalRouteImport
-      parentRoute: typeof AuthedRoute
+    '/_team/settings': {
+      id: '/_team/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof TeamSettingsRouteRouteImport
+      parentRoute: typeof TeamRoute
     }
-    '/_authed/health': {
-      id: '/_authed/health'
-      path: '/health'
-      fullPath: '/health'
-      preLoaderRoute: typeof AuthedHealthRouteImport
-      parentRoute: typeof AuthedRoute
+    '/join/$token': {
+      id: '/join/$token'
+      path: '/join/$token'
+      fullPath: '/join/$token'
+      preLoaderRoute: typeof JoinTokenRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_authed/staff': {
-      id: '/_authed/staff'
-      path: '/staff'
-      fullPath: '/staff'
-      preLoaderRoute: typeof AuthedStaffRouteImport
-      parentRoute: typeof AuthedRoute
-    }
-    '/_authed/unassigned': {
-      id: '/_authed/unassigned'
-      path: '/unassigned'
-      fullPath: '/unassigned'
-      preLoaderRoute: typeof AuthedUnassignedRouteImport
-      parentRoute: typeof AuthedRoute
-    }
-    '/_authed/clients/': {
-      id: '/_authed/clients/'
+    '/_team/clients/': {
+      id: '/_team/clients/'
       path: '/clients'
       fullPath: '/clients/'
-      preLoaderRoute: typeof AuthedClientsIndexRouteImport
-      parentRoute: typeof AuthedRoute
+      preLoaderRoute: typeof TeamClientsIndexRouteImport
+      parentRoute: typeof TeamRoute
     }
-    '/_authed/clients/$clientId/': {
-      id: '/_authed/clients/$clientId/'
-      path: '/clients/$clientId'
-      fullPath: '/clients/$clientId/'
-      preLoaderRoute: typeof AuthedClientsClientIdIndexRouteImport
-      parentRoute: typeof AuthedRoute
+    '/_team/settings/': {
+      id: '/_team/settings/'
+      path: '/'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof TeamSettingsIndexRouteImport
+      parentRoute: typeof TeamSettingsRouteRoute
     }
-    '/_authed/clients/$clientId/activity': {
-      id: '/_authed/clients/$clientId/activity'
-      path: '/clients/$clientId/activity'
-      fullPath: '/clients/$clientId/activity'
-      preLoaderRoute: typeof AuthedClientsClientIdActivityRouteImport
-      parentRoute: typeof AuthedRoute
+    '/_team/settings/account': {
+      id: '/_team/settings/account'
+      path: '/account'
+      fullPath: '/settings/account'
+      preLoaderRoute: typeof TeamSettingsAccountRouteImport
+      parentRoute: typeof TeamSettingsRouteRoute
     }
-    '/_authed/clients/$clientId/callsling': {
-      id: '/_authed/clients/$clientId/callsling'
-      path: '/clients/$clientId/callsling'
-      fullPath: '/clients/$clientId/callsling'
-      preLoaderRoute: typeof AuthedClientsClientIdCallslingRouteImport
-      parentRoute: typeof AuthedRoute
+    '/_team/settings/team': {
+      id: '/_team/settings/team'
+      path: '/team'
+      fullPath: '/settings/team'
+      preLoaderRoute: typeof TeamSettingsTeamRouteImport
+      parentRoute: typeof TeamSettingsRouteRoute
     }
-    '/_authed/clients/$clientId/config': {
-      id: '/_authed/clients/$clientId/config'
-      path: '/clients/$clientId/config'
-      fullPath: '/clients/$clientId/config'
-      preLoaderRoute: typeof AuthedClientsClientIdConfigRouteImport
-      parentRoute: typeof AuthedRoute
+    '/media/$workspace/$call': {
+      id: '/media/$workspace/$call'
+      path: '/media/$workspace/$call'
+      fullPath: '/media/$workspace/$call'
+      preLoaderRoute: typeof MediaWorkspaceCallRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_team/clients/$clientId/leads': {
+      id: '/_team/clients/$clientId/leads'
+      path: '/clients/$clientId/leads'
+      fullPath: '/clients/$clientId/leads'
+      preLoaderRoute: typeof TeamClientsClientIdLeadsRouteImport
+      parentRoute: typeof TeamRoute
+    }
+    '/_team/clients/$clientId/overview': {
+      id: '/_team/clients/$clientId/overview'
+      path: '/clients/$clientId/overview'
+      fullPath: '/clients/$clientId/overview'
+      preLoaderRoute: typeof TeamClientsClientIdOverviewRouteImport
+      parentRoute: typeof TeamRoute
     }
   }
 }
 
-interface AuthedRouteChildren {
-  AuthedCallslingRoute: typeof AuthedCallslingRoute
-  AuthedDashboardRoute: typeof AuthedDashboardRoute
-  AuthedGlobalRoute: typeof AuthedGlobalRoute
-  AuthedHealthRoute: typeof AuthedHealthRoute
-  AuthedStaffRoute: typeof AuthedStaffRoute
-  AuthedUnassignedRoute: typeof AuthedUnassignedRoute
-  AuthedClientsIndexRoute: typeof AuthedClientsIndexRoute
-  AuthedClientsClientIdActivityRoute: typeof AuthedClientsClientIdActivityRoute
-  AuthedClientsClientIdCallslingRoute: typeof AuthedClientsClientIdCallslingRoute
-  AuthedClientsClientIdConfigRoute: typeof AuthedClientsClientIdConfigRoute
-  AuthedClientsClientIdIndexRoute: typeof AuthedClientsClientIdIndexRoute
+interface TeamSettingsRouteRouteChildren {
+  TeamSettingsAccountRoute: typeof TeamSettingsAccountRoute
+  TeamSettingsTeamRoute: typeof TeamSettingsTeamRoute
+  TeamSettingsIndexRoute: typeof TeamSettingsIndexRoute
 }
 
-const AuthedRouteChildren: AuthedRouteChildren = {
-  AuthedCallslingRoute: AuthedCallslingRoute,
-  AuthedDashboardRoute: AuthedDashboardRoute,
-  AuthedGlobalRoute: AuthedGlobalRoute,
-  AuthedHealthRoute: AuthedHealthRoute,
-  AuthedStaffRoute: AuthedStaffRoute,
-  AuthedUnassignedRoute: AuthedUnassignedRoute,
-  AuthedClientsIndexRoute: AuthedClientsIndexRoute,
-  AuthedClientsClientIdActivityRoute: AuthedClientsClientIdActivityRoute,
-  AuthedClientsClientIdCallslingRoute: AuthedClientsClientIdCallslingRoute,
-  AuthedClientsClientIdConfigRoute: AuthedClientsClientIdConfigRoute,
-  AuthedClientsClientIdIndexRoute: AuthedClientsClientIdIndexRoute,
+const TeamSettingsRouteRouteChildren: TeamSettingsRouteRouteChildren = {
+  TeamSettingsAccountRoute: TeamSettingsAccountRoute,
+  TeamSettingsTeamRoute: TeamSettingsTeamRoute,
+  TeamSettingsIndexRoute: TeamSettingsIndexRoute,
 }
 
-const AuthedRouteWithChildren =
-  AuthedRoute._addFileChildren(AuthedRouteChildren)
+const TeamSettingsRouteRouteWithChildren =
+  TeamSettingsRouteRoute._addFileChildren(TeamSettingsRouteRouteChildren)
+
+interface TeamRouteChildren {
+  TeamSettingsRouteRoute: typeof TeamSettingsRouteRouteWithChildren
+  TeamDashboardRoute: typeof TeamDashboardRoute
+  TeamClientsIndexRoute: typeof TeamClientsIndexRoute
+  TeamClientsClientIdLeadsRoute: typeof TeamClientsClientIdLeadsRoute
+  TeamClientsClientIdOverviewRoute: typeof TeamClientsClientIdOverviewRoute
+}
+
+const TeamRouteChildren: TeamRouteChildren = {
+  TeamSettingsRouteRoute: TeamSettingsRouteRouteWithChildren,
+  TeamDashboardRoute: TeamDashboardRoute,
+  TeamClientsIndexRoute: TeamClientsIndexRoute,
+  TeamClientsClientIdLeadsRoute: TeamClientsClientIdLeadsRoute,
+  TeamClientsClientIdOverviewRoute: TeamClientsClientIdOverviewRoute,
+}
+
+const TeamRouteWithChildren = TeamRoute._addFileChildren(TeamRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AuthedRoute: AuthedRouteWithChildren,
+  TeamRoute: TeamRouteWithChildren,
+  ResetPasswordRoute: ResetPasswordRoute,
+  SignInRoute: SignInRoute,
+  JoinTokenRoute: JoinTokenRoute,
+  MediaWorkspaceCallRoute: MediaWorkspaceCallRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,394 +1,263 @@
-import { existsSync } from "node:fs";
-import { builtinModules } from "node:module";
-import { join } from "node:path";
 import js from "@eslint/js";
 import eslintPluginPrettier from "eslint-plugin-prettier/recommended";
+import globals from "globals";
 import jsxA11y from "eslint-plugin-jsx-a11y";
 import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
-import { defineConfig, globalIgnores } from "eslint/config";
-import globals from "globals";
 import tseslint from "typescript-eslint";
-import { generatedFiles } from "./strict/generated.ts";
-import { strictPlugin } from "./strict/plugin.ts";
-import { warningsAsErrors } from "./strict/warnings-as-errors.ts";
 
-const TEXT_ONLY_SPEC = "e2e/example.spec.ts";
-if (existsSync(join(import.meta.dirname, TEXT_ONLY_SPEC))) {
-  throw new Error(`The typed rules are off for ${TEXT_ONLY_SPEC}. Give the spec another name.`);
-}
+import {
+  CLOCK_IN_TESTS,
+  EARLY_READS,
+  HAND_SHOTS,
+  MOTION_IN_JOURNEYS,
+  PARTIAL_READS,
+  RANDOM_IN_JOURNEYS,
+  RAW_CONTROLS,
+  RERUNS,
+  SCRIPTED_MOTION,
+  SHARED_STATE,
+  SLEEPS,
+  STALE_REFRESHES,
+  SWALLOWED_ERRORS,
+  TIMEOUTS,
+  TIMERS_IN_FAKES,
+  UNCHECKED_INPUT,
+  UNVERSIONED_UPDATES,
+} from "./eslint-rules/banned.js";
+import comments from "./eslint-rules/comments.js";
+import doors from "./eslint-rules/doors.js";
 
-// ESLint replaces a rule's options when a later block sets it again, so each block that sets
-// `no-restricted-syntax` lists every restriction its files need.
-const typeEscapes = [
-  // Covers `x is T`, `asserts x is T` and `asserts x`. A predicate TypeScript infers is checked.
-  {
-    selector: "TSTypePredicate",
-    message:
-      "TypeScript doesn't check a written type predicate. Write a check TypeScript narrows on, and let it infer the predicate.",
-  },
-  // Library calls that only cast.
-  {
-    selector: 'MemberExpression[object.name="z"][property.name="custom"]',
-    message: "Zod doesn't check a custom type's shape. Build the schema from Zod's types.",
-  },
-  {
-    selector:
-      "CallExpression[typeArguments] > MemberExpression.callee[property.name=/^(returns|overrideTypes)$/]",
-    message: "This casts the rows to the type you name. Parse them, or use the generated types.",
-  },
-  {
-    selector: ":matches(VariableDeclarator, PropertyDefinition, AccessorProperty)[definite=true]",
-    message: "Assign the value instead of asserting with `!` that it is assigned.",
-  },
-  {
-    selector: ":matches(PropertyDefinition, AccessorProperty)[declare=true]",
-    message: "`declare` asserts that the property is assigned. Assign it.",
-  },
-  {
-    selector: ":matches(VariableDeclaration, ClassDeclaration)[declare=true]",
-    message: "`declare` invents a value that nothing checks.",
-  },
-  {
-    selector: "TSModuleDeclaration",
-    message: "An ambient declaration invents what nothing checks.",
-  },
-  {
-    selector: "TSDeclareFunction, MethodDefinition > TSEmptyBodyFunctionExpression",
-    message: "TypeScript barely checks an overload or ambient function against what runs.",
-  },
-  // `no-restricted-globals` sees `self.name` and `globalThis.name`, but not a copy of either.
-  {
-    selector: "VariableDeclarator[init.name=/^(globalThis|self)$/]",
-    message: "Name each global where it is used, so that lint can check the runtime has it.",
-  },
-  {
-    selector: 'ImportExpression[source.value="vitest/globals"]',
-    message: "This gives every file in the project Vitest's globals.",
-  },
+// A later block's `no-restricted-syntax` replaces an earlier block's, so each group of files gets
+// its whole list here. The lists and what each catches are in eslint-rules/banned.js.
+const banned = (...lists) => ["error", ...lists.flat(2)];
+
+/** What every file in src/ may not do. */
+const APP = [
+  SWALLOWED_ERRORS,
+  UNCHECKED_INPUT,
+  UNVERSIONED_UPDATES,
+  PARTIAL_READS,
+  RAW_CONTROLS,
+  STALE_REFRESHES,
+  SCRIPTED_MOTION,
 ];
+const appExcept = (...lists) => banned(APP.filter((list) => !lists.includes(list)));
 
-const declarationFiles = [
+export default tseslint.config(
   {
-    selector: "Program",
-    message: "`skipLibCheck` skips declaration files. Write the types in a `.ts` file.",
-  },
-];
-
-const nodeImports = [
-  {
-    selector: "ImportExpression[source.value=/^(node:|vitest)/]",
-    message: "A browser has neither Node's modules nor Vitest.",
-  },
-];
-
-const skippedTests = [
-  {
-    selector:
-      "MemberExpression:matches([property.name=/^(only|skip|todo|fixme|fails)$/], [property.value=/^(only|skip|todo|fixme|fails)$/])",
-    message: "Every test runs.",
-  },
-  {
-    selector: "ObjectPattern > Property[key.name=/^(only|skip|todo|fixme|fails|skipIf|runIf)$/]",
-    message: "Every test runs.",
-  },
-  {
-    selector:
-      "CallExpression > ObjectExpression > Property:matches([key.name=/^(only|skip|todo|fails)$/], [key.value=/^(only|skip|todo|fails)$/])",
-    message: "Every test runs.",
-  },
-  {
-    selector:
-      'MemberExpression[object.name=/^(test|it)$/]:matches([property.name="fail"], [property.value="fail"])',
-    message: "A test that is expected to fail hides what it tests.",
-  },
-];
-
-const conditionalTests = [
-  {
-    selector:
-      "MemberExpression:matches([property.name=/^(skipIf|runIf)$/], [property.value=/^(skipIf|runIf)$/])",
-    message: "Every test runs.",
-  },
-];
-
-// A fixed wait passes on an idle machine and fails on a busy one, so a test that uses one flakes.
-const fixedWaits = [
-  {
-    selector:
-      "MemberExpression:matches([property.name='waitForTimeout'], [property.value='waitForTimeout'])",
-    message:
-      "A fixed wait passes or fails with the machine's load. Wait for what it stands for instead: an event, a locator, or expect.poll.",
-  },
-];
-
-// A write arrives after the click that sent it, so a spec must wait for it.
-const unawaitedWrites = [
-  // `writes` and `functionCalls` are only ever read to assert on, so anywhere but a wait.
-  {
-    selector:
-      'MemberExpression:matches([property.name=/^(writes|functionCalls)$/], [property.value=/^(writes|functionCalls)$/]):not(CallExpression[callee.property.name="poll"] *)',
-    message:
-      "Wait for the fake backend: `await expect.poll(() => backend.writes)…`, after a UI state that only appears once a write would have answered.",
-  },
-  // `tables` is also how a test sets rows up, so only in an expect or kept in a variable.
-  {
-    selector:
-      ':matches(CallExpression[callee.name="expect"], CallExpression[callee.property.name="soft"], VariableDeclarator, AssignmentExpression[left.type="Identifier"]) MemberExpression:matches([property.name="tables"], [property.value="tables"]):not(CallExpression[callee.property.name="poll"] *)',
-    message:
-      "Wait for the fake backend: `await expect.poll(() => backend.tables.…)…`, not `expect(backend.tables.…)` or a copy kept to assert on.",
-  },
-  {
-    selector:
-      "ObjectPattern > Property:matches([key.name=/^(writes|functionCalls|tables)$/], [key.value=/^(writes|functionCalls|tables)$/])",
-    message:
-      "Wait for the fake backend: `await expect.poll(() => backend.writes)…`, not a destructured copy.",
-  },
-];
-
-const restrictedPaths = [
-  {
-    name: "server-only",
-    message:
-      "TanStack Start does not use the Next.js `server-only` package. Rename the module to `*.server.ts` or mark it with `@tanstack/react-start/server-only`.",
-  },
-  {
-    name: "vitest/globals",
-    message: "This gives every file in the project Vitest's globals. Import from `vitest`.",
-  },
-];
-const restrictedPatterns = [
-  { regex: "(^|/)\\.scratch/", message: "Lint skips `.scratch`." },
-  {
-    regex: "\\.d\\.[cm]?[tj]s$",
-    message: "`skipLibCheck` skips declaration files. Write the types in a `.ts` file.",
-  },
-];
-
-// Any other import could bring in types for another runtime, or a module Deno can't resolve.
-const edgeImports = [
-  {
-    regex: "^(?!npm:@supabase/supabase-js@2$|([.]/|[.][.]/_shared/)[a-z-]+[.]ts$)",
-    message: "An edge function imports supabase-js or a `.ts` file beside it or in `_shared`.",
-  },
-];
-
-const nodeOnlyGlobals = Object.keys(globals.node).filter((name) => !(name in globals.browser));
-const browserOnlyGlobals = Object.keys(globals.browser).filter((name) => !(name in globals.node));
-
-// A rule option per runtime; `checkGlobalObject` covers `self.name` and `globalThis.name`.
-const notInBrowsers = {
-  globals: nodeOnlyGlobals.map((name) => ({ name, message: "A browser doesn't have it." })),
-  checkGlobalObject: true,
-};
-const notOnServer = {
-  globals: browserOnlyGlobals.map((name) => ({ name, message: "The server doesn't have it." })),
-  checkGlobalObject: true,
-};
-
-const SERVER_ENTRIES = ["src/server.ts", "src/start.ts", "src/**/*.server.{ts,tsx}"];
-const TESTS = ["src/**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx,mjs,cjs}", "src/test/**/*"];
-
-export default defineConfig(
-  globalIgnores([
-    ".nitro",
-    ".output",
-    // .scratch holds one-off scripts and records, not app code.
-    ".scratch",
-    ".tanstack",
-    ".vinxi",
-    ".wrangler",
-    "dist",
-    "dist-ssr",
-    ...generatedFiles,
-    "playwright-report",
-    "test-results",
-  ]),
-  {
-    linterOptions: {
-      noInlineConfig: true,
-      reportUnusedDisableDirectives: "error",
-      reportUnusedInlineConfigs: "error",
-    },
-  },
-  {
-    files: ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
-    extends: [
-      js.configs.recommended,
-      tseslint.configs.strictTypeChecked,
-      tseslint.configs.stylisticTypeChecked,
+    ignores: [
+      "generated/deno-2.1.4.d.ts",
+      "dist",
+      ".output",
+      ".vinxi",
+      ".nitro",
+      ".wrangler",
+      ".tanstack",
+      ".proof",
+      ".stack",
+      "test-results",
+      "playwright-report",
+      "src/routeTree.gen.ts",
+      "src/database.types.ts",
     ],
-    plugins: { strict: strictPlugin },
+  },
+  {
+    // A comment can't switch a rule off: the only way past a check is to change this file.
+    linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: "error" },
+    plugins: { comments },
+    rules: { "comments/no-switching-off": "error" },
+  },
+  {
+    extends: [js.configs.recommended, ...tseslint.configs.recommendedTypeChecked],
+    files: ["**/*.{ts,tsx}"],
+    // The kit's wrappers are the elements they wrap, so the rules for a button hold for a Button.
+    settings: {
+      "jsx-a11y": {
+        components: {
+          ActionButton: "button",
+          ActionForm: "form",
+          Button: "button",
+          Input: "input",
+          Label: "label",
+          Textarea: "textarea",
+        },
+      },
+    },
     languageOptions: {
-      parserOptions: { project: "./tsconfig.json", tsconfigRootDir: import.meta.dirname },
+      ecmaVersion: 2022,
+      globals: globals.browser,
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+    plugins: {
+      "jsx-a11y": jsxA11y,
+      "react-hooks": reactHooks,
+      "react-refresh": reactRefresh,
     },
     rules: {
-      "@typescript-eslint/ban-ts-comment": [
-        "error",
-        { "ts-check": true, "ts-expect-error": true, "ts-ignore": true, "ts-nocheck": true },
-      ],
-      // An assertion can hide an error, so only `as const` is left.
-      "@typescript-eslint/consistent-type-assertions": ["error", { assertionStyle: "never" }],
-      "@typescript-eslint/consistent-type-definitions": ["error", "type"],
-      "@typescript-eslint/consistent-type-imports": "error",
-      // TypeScript checks a method's parameters both ways, so a method type lets a caller pass
-      // what the function doesn't accept.
-      "@typescript-eslint/method-signature-style": ["error", "property"],
-      "@typescript-eslint/no-shadow": ["error", { hoist: "all" }],
-      "@typescript-eslint/no-unused-vars": "error",
-      "@typescript-eslint/prefer-readonly": "error",
-      "@typescript-eslint/strict-boolean-expressions": [
-        "error",
-        { allowNumber: false, allowString: false },
-      ],
-      "@typescript-eslint/switch-exhaustiveness-check": [
-        "error",
-        {
-          allowDefaultCaseForExhaustiveSwitch: false,
-          considerDefaultExhaustiveForUnions: false,
-          requireDefaultForNonUnion: true,
-        },
-      ],
-      // A `lib` or `types` reference adds globals to the whole project.
-      "@typescript-eslint/triple-slash-reference": [
-        "error",
-        { lib: "never", path: "never", types: "never" },
-      ],
-      eqeqeq: "error",
-      // typescript-eslint turns the next four on for TypeScript files only.
-      "no-var": "error",
-      "prefer-const": "error",
-      "prefer-rest-params": "error",
-      "prefer-spread": "error",
-      "no-restricted-imports": ["error", { paths: restrictedPaths, patterns: restrictedPatterns }],
-      "no-restricted-syntax": ["error", ...typeEscapes],
-      "strict/no-suppressions": "error",
-    },
-  },
-  {
-    files: ["**/*.{js,mjs,cjs}"],
-    languageOptions: { globals: globals.node },
-  },
-  {
-    // TypeScript reads JSDoc types in JavaScript, where a cast gets past the typed rules. Every JSDoc
-    // tag needs an at sign, so a JavaScript comment has none; write types in a TypeScript file.
-    files: ["**/*.{js,jsx,mjs,cjs}"],
-    rules: {
-      "no-warning-comments": ["error", { location: "anywhere", terms: ["@"] }],
-    },
-  },
-  {
-    files: ["supabase/functions/**/*.ts"],
-    languageOptions: { parserOptions: { project: "./tsconfig.functions.json" } },
-    rules: {
-      "no-restricted-imports": ["error", { paths: restrictedPaths, patterns: edgeImports }],
-      "no-restricted-syntax": [
-        "error",
-        ...typeEscapes,
-        {
-          selector: "ImportExpression",
-          message: "Import at the top, where lint checks that Deno resolves it.",
-        },
-      ],
-    },
-  },
-  {
-    files: ["scripts/**", "drizzle/**", "strict/**", "*"],
-    languageOptions: { parserOptions: { project: "./tsconfig.node.json" } },
-  },
-  {
-    files: ["e2e/**/*.ts"],
-    languageOptions: { parserOptions: { project: "./tsconfig.e2e.json" } },
-  },
-  {
-    // That test lints text under this name. No project can include a file that doesn't exist.
-    files: [TEXT_ONLY_SPEC],
-    extends: [tseslint.configs.disableTypeChecked],
-  },
-  {
-    files: ["src/**/*.{ts,tsx}"],
-    extends: [
-      reactHooks.configs.flat["recommended-latest"],
-      reactRefresh.configs.recommended,
-      jsxA11y.flatConfigs.strict,
-    ],
-    rules: {
-      "react-hooks/exhaustive-deps": "error",
-      "react-hooks/incompatible-library": "error",
-      "react-hooks/unsupported-syntax": "error",
-    },
-  },
-  {
-    // TanStack Router requires a route file to export `Route` beside its components.
-    files: ["src/routes/**/*.tsx"],
-    rules: { "react-refresh/only-export-components": ["error", { allowExportNames: ["Route"] }] },
-  },
-  {
-    // `src` is one project with both browser and Node types, because it holds the server entry.
-    files: ["src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
-    ignores: [...SERVER_ENTRIES, ...TESTS],
-    rules: {
-      "no-restricted-globals": ["error", notInBrowsers],
+      ...reactHooks.configs.recommended.rules,
+      // Pages a keyboard and a screen reader can use. The journeys check the rest with axe.
+      ...jsxA11y.flatConfigs.recommended.rules,
       "no-restricted-imports": [
         "error",
         {
           paths: [
-            ...restrictedPaths,
-            ...builtinModules.map((name) => ({ name, message: "A browser has no Node modules." })),
-          ],
-          patterns: [
-            ...restrictedPatterns,
-            { regex: "^node:", message: "A browser has no Node modules." },
-            { regex: "^vitest(/|$)", message: "Only tests use Vitest." },
+            {
+              name: "server-only",
+              message:
+                "TanStack Start does not use the Next.js `server-only` package. Put server-only code in src/server/ and reach it through a server function in src/functions/.",
+            },
           ],
         },
       ],
-      "no-restricted-syntax": ["error", ...typeEscapes, ...nodeImports],
+      "react-refresh/only-export-components": [
+        "error",
+        {
+          allowConstantExport: true,
+          // shadcn/ui files export these helpers next to their components.
+          allowExportNames: [
+            "badgeVariants",
+            "buttonVariants",
+            "navigationMenuTriggerStyle",
+            "toggleVariants",
+            "useFormField",
+            "useSidebar",
+            "Route",
+          ],
+        },
+      ],
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" },
+      ],
+      "@typescript-eslint/ban-ts-comment": [
+        "error",
+        {
+          "ts-ignore": true,
+          "ts-expect-error": true,
+          "ts-nocheck": true,
+          "ts-check": false,
+        },
+      ],
+      "@typescript-eslint/switch-exhaustiveness-check": [
+        "error",
+        { considerDefaultExhaustiveForUnions: false, requireDefaultForNonUnion: true },
+      ],
+      "@typescript-eslint/no-floating-promises": "error",
+      // What a promise rejects with is unknown: `.catch((e: Error) => …)` only claims otherwise.
+      "@typescript-eslint/use-unknown-in-catch-callback-variable": "error",
+      "@typescript-eslint/consistent-type-assertions": ["error", { assertionStyle: "never" }],
+      "@typescript-eslint/no-non-null-assertion": "error",
     },
   },
   {
-    files: SERVER_ENTRIES,
-    rules: { "no-restricted-globals": ["error", notOnServer] },
+    files: ["src/**/*.{ts,tsx}"],
+    plugins: { doors },
+    rules: {
+      "doors/only-through-door": "error",
+      "no-restricted-syntax": banned(APP),
+    },
   },
   {
+    // The one file that unwraps a database answer and pages a list, so it may do both itself.
+    files: ["src/server/db.ts"],
+    rules: { "no-restricted-syntax": appExcept(PARTIAL_READS) },
+  },
+  {
+    // The one file that holds the real button and form, which every other control goes through.
+    files: ["src/ui/action.tsx"],
+    rules: { "no-restricted-syntax": appExcept(RAW_CONTROLS) },
+  },
+  {
+    // The one file that reads queries again after a change, for every other file to do it through.
+    files: ["src/lib/refreshed.ts"],
+    rules: { "no-restricted-syntax": appExcept(STALE_REFRESHES) },
+  },
+  {
+    // Tests own their world: none waits a fixed time, raises a limit, runs again until it passes,
+    // leans on another test's leftovers, or reads the clock.
+    files: ["tests/**/*.{ts,tsx}", "src/test/**", "src/**/*.{test,spec}.{ts,tsx}"],
+    ignores: ["tests/fakes/**"],
+    rules: {
+      "no-restricted-syntax": banned(SLEEPS, TIMEOUTS, RERUNS, SHARED_STATE, CLOCK_IN_TESTS),
+    },
+  },
+  {
+    // A journey waits for what it expects. It never reads the page once and goes by what it saw,
+    // never turns motion back on, so no page it reads is halfway through a fade, takes its
+    // screenshots with shot(), which waits for the page to finish changing, and makes nothing
+    // that differs from run to run, it or the helpers that make its world.
+    files: ["tests/e2e/**/*.ts", "tests/*.ts"],
+    rules: {
+      "no-restricted-syntax": banned(
+        SLEEPS,
+        TIMEOUTS,
+        RERUNS,
+        SHARED_STATE,
+        CLOCK_IN_TESTS,
+        EARLY_READS,
+        MOTION_IN_JOURNEYS,
+        HAND_SHOTS,
+        RANDOM_IN_JOURNEYS,
+      ),
+    },
+  },
+  {
+    // Playwright reads a fixture's needs from its first parameter, which has to be written as an
+    // object pattern even when the fixture needs nothing. shot() is where the screenshot is taken,
+    // so it alone may take one; it holds to every other rule a journey does.
+    files: ["tests/e2e/fixtures.ts"],
+    rules: {
+      "no-empty-pattern": ["error", { allowObjectPatternsAsParameters: true }],
+      "no-restricted-syntax": banned(
+        SLEEPS,
+        TIMEOUTS,
+        RERUNS,
+        SHARED_STATE,
+        CLOCK_IN_TESTS,
+        EARLY_READS,
+        MOTION_IN_JOURNEYS,
+        RANDOM_IN_JOURNEYS,
+      ),
+    },
+  },
+  {
+    // A fake is a server of its own, so it keeps state between calls. It changes only when called.
+    files: ["tests/fakes/**"],
+    rules: { "no-restricted-syntax": banned(TIMERS_IN_FAKES, CLOCK_IN_TESTS) },
+  },
+  {
+    // The runners keep their own limits and run each test once.
+    files: ["playwright.config.ts", "vitest.config.ts"],
+    rules: { "no-restricted-syntax": banned(TIMEOUTS, RERUNS) },
+  },
+  {
+    // TanStack Router splits route files itself, so a route file may export Route beside its components.
+    files: ["src/routes/**/*.tsx"],
+    rules: { "react-refresh/only-export-components": "off" },
+  },
+  {
+    // Code this repo doesn't own: shadcn/ui's generated components and Lovable's server plumbing.
+    // They keep the type-aware rules but may cast, as they ship.
     files: [
-      "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
-      "src/test/**/*.{ts,tsx}",
-      "e2e/**/*.ts",
+      "src/components/ui/**",
+      "src/lib/error-capture.ts",
+      "src/lib/lovable-error-reporting.ts",
+      "src/server.ts",
     ],
-    rules: {
-      "no-restricted-syntax": [
-        "error",
-        ...typeEscapes,
-        ...skippedTests,
-        ...conditionalTests,
-        ...fixedWaits,
-      ],
+    rules: { "@typescript-eslint/consistent-type-assertions": "off" },
+  },
+  {
+    // False alarm: shadcn's AlertTitle and PaginationLink are given their content by whoever uses
+    // them, as children the rule can't see. The pages they end up on are checked by axe.
+    files: ["src/components/ui/alert.tsx", "src/components/ui/pagination.tsx"],
+    rules: { "jsx-a11y/heading-has-content": "off", "jsx-a11y/anchor-has-content": "off" },
+  },
+  {
+    files: ["supabase/functions/**/*.ts"],
+    languageOptions: {
+      parserOptions: { projectService: false, project: "./tsconfig.functions.json" },
     },
-  },
-  {
-    // These tests need Docker.
-    files: ["src/test/callsling-relay-apache.test.ts"],
-    rules: { "no-restricted-syntax": ["error", ...typeEscapes, ...skippedTests] },
-  },
-  {
-    files: ["e2e/**/*.spec.ts"],
-    rules: {
-      "no-restricted-syntax": [
-        "error",
-        ...typeEscapes,
-        ...skippedTests,
-        ...conditionalTests,
-        ...fixedWaits,
-        ...unawaitedWrites,
-      ],
-    },
-  },
-  {
-    files: ["**/*.d.{ts,mts,cts}", "**/*.d.*.ts"],
-    rules: { "no-restricted-syntax": ["error", ...declarationFiles] },
   },
   eslintPluginPrettier,
-  // eslint-config-prettier turns this off, but it catches bugs and code formatted by Prettier passes.
-  { rules: { "no-unexpected-multiline": "error" } },
-).map((config) => warningsAsErrors(config));
+);

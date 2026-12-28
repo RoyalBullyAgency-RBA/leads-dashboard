@@ -18,11 +18,7 @@ const DESCRIPTION_LENGTH_LIMIT = 8_000;
 export function describeError(error: unknown): string {
   const parts: string[] = [];
   let current: unknown = error;
-  for (
-    let depth = 0;
-    depth < CAUSE_DEPTH_LIMIT && current !== null && current !== undefined;
-    depth++
-  ) {
+  for (let depth = 0; depth < CAUSE_DEPTH_LIMIT && current != null; depth++) {
     if (!(current instanceof Error)) {
       parts.push(typeof current === "string" ? current : safeStringify(current));
       break;
@@ -36,21 +32,21 @@ export function describeError(error: unknown): string {
 }
 
 function describeStatus(error: Error): string {
-  const status = "status" in error ? error.status : undefined;
-  const statusCode = "statusCode" in error ? error.statusCode : undefined;
+  const { status, statusCode } = error as { status?: unknown; statusCode?: unknown };
   const value = status ?? statusCode;
-  return typeof value === "number" ? ` (status ${String(value)})` : "";
+  return typeof value === "number" ? ` (status ${value})` : "";
 }
-
-// JSON.stringify answers undefined for a function or a symbol, which its type leaves out.
-const stringify: (value: unknown) => string | undefined = JSON.stringify;
 
 function safeStringify(value: unknown): string {
   try {
-    return stringify(value) ?? String(value);
+    return JSON.stringify(value) ?? String(value);
   } catch {
     return String(value);
   }
+}
+
+function isErrorLike(value: unknown): value is Error {
+  return value instanceof Error;
 }
 
 // Wrap console.error so errors logged by any layer — including h3's internal
@@ -59,7 +55,7 @@ function safeStringify(value: unknown): string {
 const originalConsoleError = console.error.bind(console);
 console.error = (...args: unknown[]) => {
   const expanded = args.map((arg) => {
-    if (!(arg instanceof Error)) return arg;
+    if (!isErrorLike(arg)) return arg;
     record(arg);
     return describeError(arg);
   });
@@ -67,12 +63,8 @@ console.error = (...args: unknown[]) => {
 };
 
 if (typeof globalThis.addEventListener === "function") {
-  globalThis.addEventListener("error", (event) => {
-    record(event.error ?? event);
-  });
-  globalThis.addEventListener("unhandledrejection", (event) => {
-    record(event.reason);
-  });
+  globalThis.addEventListener("error", (event) => record(event.error ?? event));
+  globalThis.addEventListener("unhandledrejection", (event) => record(event.reason));
 }
 
 export function consumeLastCapturedError(): unknown {

@@ -31,23 +31,8 @@ dist-ssr
 *.sln
 *.sw?
 
-# Repo-local (secrets, local agent settings). .env itself is committed: it holds only the
-# browser's public Supabase URL and publishable key, which Lovable's build needs.
-.env.*
-# Local Claude Code files.
-/.claude/settings.local.json
-/.claude/worktrees/
-/.claude/scheduled_tasks.lock
-
-# bun.lock is the lockfile Lovable builds from; npm's is local only.
-package-lock.json
-
-# Playwright
-/test-results/
-/playwright-report/
-
-# Only research is committed. The rest is client data, kept nowhere else.
-.scratch/*
-!.scratch/leads-dashboard/
-.scratch/leads-dashboard/*
-!.scratch/leads-dashboard/research/
+# The check's own: this checkout's database folder, and what the journeys leave
+.stack
+.proof
+test-results
+playwright-report

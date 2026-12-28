@@ -1,20 +1,66 @@
 {
   "ci": "check",
-  "test": ["node", "scripts/test.mjs", "{file}", "{junit}"],
-  "setupTests": ["strict/ci-jobs.test.ts"],
+  "check": "node scripts/check.ts",
+  "test": ["node", "scripts/test.ts", "{file}", "{junit}"],
+  "journeys": "tests/e2e",
+  "breaks": "tests/proof/breaks.json",
+  "proof": ".proof",
+  "show": "From a fresh checkout: start Docker, then `bun install`. A change someone could see is shown by a journey in tests/e2e/ that walks it the way a person would and calls shot(\"<name>\") at each step they'd look at (fixtures in tests/e2e/fixtures.ts). `node scripts/test.ts tests/e2e/<file>.spec.ts <junit report>` starts this checkout's own database, builds and serves the app on a free port, runs that file's journeys, leaves the screenshots in .proof/runs/, and stops and deletes everything it started; `node scripts/check.ts` does the same for every journey and the rest of the check. CI validates screenshots without uploading them. The review runner repeats the check locally at the checked commit. Take no screenshots by hand. To click through the app yourself: `node scripts/dev.ts`, which prints its address and deletes its database when stopped with Ctrl+C.",
+  "setupTests": ["tests/unit/entry.test.ts", "tests/db/signup.test.ts", "tests/unit/proof.test.ts"],
   "setupContracts": {
-    "checkCoverage": {
-      "value": "all-jobs-required",
-      "test": "strict/ci-jobs.test.ts"
+    "journeyEvidence": {
+      "value": "passed-journey-with-screenshot",
+      "test": "tests/unit/proof.test.ts"
+    },
+    "navigationReads": {
+      "value": "parallel-reads-allowed",
+      "test": "tests/unit/entry.test.ts"
+    },
+    "registration": {
+      "value": "isolated-invite-only",
+      "test": "tests/db/signup.test.ts"
     }
   },
   "owned": [
+    "tests/db/signup.test.ts",
     ".orchestrator.json",
     ".github/**",
-    "strict/**",
-    "scripts/test.mjs",
-    "scripts/checked-push.ts"
-  ],
-  "check": "npm run check",
-  "show": "Open the app only through the browser tests, with E2E_PORT set to a free port of your own: npx playwright test e2e/<screen>.spec.ts. Their dev server is built against a Supabase URL that never resolves, and signedInWith (e2e/fake-backend.ts) answers every request with the data the test gives it and refuses every other host, so nothing real is read, written, called, texted or emailed. Never use npm run dev or another browser: those reach the live project in .env. To show a change, add or extend the test of its screen: set up the data with signedInWith, assert what changed, and take shots with screenshots(<ticket>) from e2e/helpers.ts, which writes test-results/screens/<ticket>/. Then run npm run proof -- test-results/screens/<ticket> and paste the Markdown it prints into the PR."
+    "AGENTS.md",
+    "CLAUDE.md",
+    "eslint.config.js",
+    "eslint-rules/**",
+    "tsconfig.json",
+    "tsconfig.functions.json",
+    "generated/deno-2.1.4.d.ts",
+    "playwright.config.ts",
+    "vitest.config.ts",
+    ".prettierrc",
+    ".prettierignore",
+    ".gitattributes",
+    "scripts/**",
+    "tests/proof/**",
+    "**/*planted*",
+    "tests/unit/**",
+    "tests/e2e/fixtures.ts",
+    "tests/e2e/shot.spec.ts",
+    "tests/db/world.test.ts",
+    "tests/support/**",
+    "src/test/setup.ts",
+    "supabase/config.jsonc",
+    "supabase/supabase.lock",
+    "supabase/tests/tables.test.sql",
+    "src/server/env.ts",
+    "src/server/db.ts",
+    "src/server/db.test.ts",
+    "src/lib/clock.ts",
+    "src/lib/refreshed.ts",
+    "src/lib/refreshed.test.ts",
+    "src/ui/action.tsx",
+    "src/ui/use-action.ts",
+    "src/ui/action.test.tsx",
+    "src/lib/kept-reads.ts",
+    "src/lib/kept-reads.test.ts",
+    "src/lib/layout-reads.ts",
+    "tests/e2e/navigation.spec.ts"
+  ]
 }
