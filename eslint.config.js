@@ -259,5 +259,11 @@ export default tseslint.config(
       parserOptions: { projectService: false, project: "./tsconfig.functions.json" },
     },
   },
+  {
+    // Stored calls have untimed text only. The player describes transcript availability
+    // and the journey checks the adjacent text alternative. No synthetic timestamps.
+    files: ["src/ui/call-evidence.tsx"],
+    rules: { "jsx-a11y/media-has-caption": "off" },
+  },
   eslintPluginPrettier,
 );
