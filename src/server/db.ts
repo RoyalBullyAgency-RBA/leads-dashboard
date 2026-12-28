@@ -1,3 +1,4 @@
+import { inviteDelivery } from "./env";
 // The only connection to the database. Server functions (src/functions/) read and write through
 // the client and the helpers here, which throw when a call failed, so no error is dropped, and
 // read a list whole or by pages, never cut short where the data API stops without saying so.
@@ -148,4 +149,20 @@ export async function pageOf<Row>(
   const rows = data ?? [];
   if (rows.length > size) return { rows: rows.slice(0, size), next: from + size };
   return { rows, next: null };
+}
+
+export async function sendAuthInvitation(link: string, email: string) {
+  const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = serverEnv();
+  if (!maybe(await dbAs(SUPABASE_PUBLISHABLE_KEY).rpc("invite_role", { link }))) return false;
+  const { key, redirectTo } = inviteDelivery();
+  const db = createClient<Database>(SUPABASE_URL, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(link));
+  const digest = Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+  const result = await db.auth.admin.inviteUserByEmail(email, {
+    redirectTo,
+    data: { mail_invitation: digest },
+  });
+  return !result.error;
 }
