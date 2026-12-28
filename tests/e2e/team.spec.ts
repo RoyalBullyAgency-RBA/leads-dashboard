@@ -1,3 +1,6 @@
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/database.types";
+import { local } from "../support/database";
 // Who's on the team, how they join by an invite link, and what each role may do in Team.
 import type { Locator, Page } from "@playwright/test";
 
@@ -47,7 +50,7 @@ test("An owner or admin picks a role, creates an invite link, copies it and send
   await expect(pageHeading(page)).toHaveText("Settings");
   const invites = section(page, "Invite links");
   await expect(
-    invites.getByText("Anyone with a link can join with its role until you revoke it.", {
+    invites.getByText("Each link works once and expires after 24 hours unless revoked sooner.", {
       exact: false,
     }),
   ).toBeVisible();
@@ -327,6 +330,14 @@ test("An admin manages admins and members but cannot make, change or remove an o
   await priyasPage.goto("/settings/team");
   await signIn(priyasPage, priya);
   const ownerLink = await makeLink(priyasPage, "Owner");
+  await makeLink(priyasPage, "Member");
+  const issued = section(priyasPage, "Invite links")
+    .getByRole("listitem")
+    .filter({ hasText: "Member" });
+  await expect(issued).toHaveCount(1);
+  await expect.poll(() => pasted(priyasPage)).not.toBe(ownerLink);
+  const memberLink = await pasted(priyasPage);
+  await expect(issued.locator("code")).toHaveText(memberLink);
 
   await page.goto("/settings");
   await signIn(page, me);
@@ -340,6 +351,7 @@ test("An admin manages admins and members but cannot make, change or remove an o
   await expect(priyasRow.getByRole("combobox")).toHaveCount(0);
   await expect(priyasRow.getByRole("button", { name: "Remove" })).toHaveCount(0);
   await expect(section(page, "Invite links").getByRole("listitem")).toHaveCount(1);
+  await expect(inviteItem(page, memberLink)).toBeVisible();
   await expect(inviteItem(page, ownerLink)).toHaveCount(0);
   await shot("owners-locked");
 
@@ -429,4 +441,57 @@ test("When someone else changed a teammate first, a role change is refused and t
   await toasted(page, "Someone else changed this teammate first. Their role as saved is shown.");
   await expect(picker).toHaveText("Admin");
   await shot("teammate-changed-first");
+});
+
+test("An invitee joins once and the owner sees the used link disappear", async ({
+  page,
+  another,
+  shot,
+}) => {
+  const owner = await newTeammate("Stefan", "owner");
+  await page.goto("/settings/team");
+  await signIn(page, owner);
+  const link = await makeLink(page, "Member");
+  const invitee = await another();
+  await invitee.goto(link);
+  await invitee.getByRole("textbox", { name: "Name" }).fill("Jo Harris");
+  await invitee.getByRole("textbox", { name: "Email" }).fill("jo@test.local");
+  await invitee.getByLabel("Password").fill("jo-password-safe");
+  await invitee.getByRole("button", { name: "Make account and join" }).click();
+  await expect(pageHeading(invitee)).toHaveText("Overview");
+  await page.reload();
+  await expect(section(page, "Teammates")).toContainText("Jo Harris");
+  await expect(inviteItem(page, link)).toHaveCount(0);
+  await shot("redeemed");
+  const replay = await another();
+  await replay.goto(link);
+  await expect(pageHeading(replay)).toHaveText("This invite link doesn't work");
+  await shot("replay", replay);
+});
+test("An owner sees expired links disappear and invitees cannot use them", async ({
+  page,
+  another,
+  shot,
+}) => {
+  const owner = await newTeammate("Stefan", "owner");
+  await page.goto("/settings/team");
+  await signIn(page, owner);
+  const link = await makeLink(page, "Member");
+  const { url, secretKey } = local();
+  const db = createClient<Database>(url, secretKey);
+  await db
+    .from("invites")
+    .update({ made_at: "2020-01-01T00:00:00Z" })
+    .eq("token", link.split("/").at(-1) ?? "")
+    .select()
+    .single()
+    .throwOnError();
+  await page.reload();
+  await expect(section(page, "Invite links")).toBeVisible();
+  await expect(inviteItem(page, link)).toHaveCount(0);
+  await shot("expired-list");
+  const late = await another();
+  await late.goto(link);
+  await expect(pageHeading(late)).toHaveText("This invite link doesn't work");
+  await shot("expired", late);
 });

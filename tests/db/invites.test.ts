@@ -108,7 +108,7 @@ describe("invites", () => {
     expect((await visitor().rpc("invite_role", { link: link.token })).data).toBeNull();
   });
 
-  it("puts whoever joins by a link on the team with its role, until it's revoked", async () => {
+  it("grants the invited role once and rejects replay", async () => {
     const owner = await teammate("owner");
     const link = await linkFor(owner, "admin");
     const first = await newUser();
@@ -117,12 +117,16 @@ describe("invites", () => {
     const row = await first.db.from("teammates").select("name, role").eq("user_id", first.id);
     expect(row.data).toEqual([{ name: "Priya Nair", role: "admin" }]);
 
-    // The link stays open for the next person until it's revoked.
     const second = await newUser();
-    expect((await second.db.rpc("join_team", { link: link.token, name: "Sam" })).data).toBe(
-      "admin",
-    );
-    await owner.db.from("invites").delete().eq("id", link.id);
+    expect(
+      (await second.db.rpc("join_team", { link: link.token, name: "Sam" }).throwOnError()).data,
+    ).toBeNull();
+    expect(
+      (await visitor().rpc("invite_role", { link: link.token }).throwOnError()).data,
+    ).toBeNull();
+    expect(
+      (await owner.db.from("invites").select("id").eq("id", link.id).throwOnError()).data,
+    ).toEqual([]);
     const third = await newUser();
     expect((await third.db.rpc("join_team", { link: link.token, name: "Lee" })).data).toBeNull();
     const none = await third.db.from("teammates").select("user_id").eq("user_id", third.id);
@@ -144,4 +148,28 @@ describe("invites", () => {
     const { error } = await visitor().rpc("join_team", { link: link.token, name: "Nobody" });
     expect(error?.message).toMatch(/permission denied/);
   });
+});
+
+it("serializes simultaneous redemptions and preserves an invite after a failed write", async () => {
+  const owner = await teammate("owner");
+  const { token: link } = await linkFor(owner, "member");
+  const users = await Promise.all([newUser(), newUser()]);
+  expect((await users[0].db.rpc("join_team", { link, name: "   " })).error).not.toBeNull();
+  const results = await Promise.all(
+    users.map((user) => user.db.rpc("join_team", { link, name: "Test" }).throwOnError()),
+  );
+  expect(results.filter((x) => x.data === "member")).toHaveLength(1);
+  expect(results.filter((x) => x.data === null)).toHaveLength(1);
+});
+it("expires at the exact 24 hour boundary", async () => {
+  const created = "2026-12-01T00:00:00Z";
+  for (const checked_at of [
+    "2026-12-01T23:59:59.999Z",
+    "2026-12-02T00:00:00Z",
+    "2026-12-02T00:00:01Z",
+  ]) {
+    expect(
+      (await visitor().rpc("invite_active", { created, checked_at }).throwOnError()).data,
+    ).toBe(checked_at.startsWith("2026-12-01"));
+  }
 });

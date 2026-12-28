@@ -1,3 +1,4 @@
+import { useInviteRefresh } from "@/ui/use-invite-refresh";
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { Copy } from "lucide-react";
 import { useState } from "react";
@@ -60,6 +61,7 @@ function useGivable(): Choice<Role>[] {
 }
 
 function Team() {
+  useInviteRefresh();
   const { invites, teammates } = Route.useLoaderData();
   return (
     <>
@@ -94,7 +96,7 @@ function InviteLinks({ invites }: { invites: Invite[] }) {
   return (
     <Panel
       title="Invite links"
-      description="Anyone with a link can join with its role until you revoke it. Send it yourself; no email goes out."
+      description="Each link works once and expires after 24 hours unless revoked sooner. Send it yourself; no email goes out."
     >
       <SettingRow label="New invite link" htmlFor="invite-role" description={ROLE_HINT[role]}>
         <div className="flex flex-wrap items-center gap-2">

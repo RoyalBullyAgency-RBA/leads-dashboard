@@ -1,3 +1,5 @@
+import { requestAuthInvitation } from "@/functions/team";
+import { useInviteRefresh } from "@/ui/use-invite-refresh";
 import { createFileRoute, Link, redirect, useHydrated, useRouter } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
@@ -18,6 +20,9 @@ import { HELP } from "@/ui/page";
 // An invite link: whoever opens it joins the team with its role, with an account they make here or
 // the one they're signed in to. A revoked or mistyped link says so and lets nobody in.
 export const Route = createFileRoute("/join/$token")({
+  validateSearch: (search: Record<string, unknown>): { delivery?: "auth" | undefined } => ({
+    delivery: search["delivery"] === "auth" ? "auth" : undefined,
+  }),
   loader: async ({ params }) => {
     const found = await invitation({ data: { token: params.token } });
     // Someone already on the team has nothing to join.
@@ -29,8 +34,12 @@ export const Route = createFileRoute("/join/$token")({
 });
 
 function Join() {
+  useInviteRefresh();
   const found = Route.useLoaderData();
+  const { delivery } = Route.useSearch();
   if (!found.valid) return <LinkGone />;
+  if (found.signedInAs === null && (found.native || delivery === "auth"))
+    return <MailInvite role={found.role} />;
   if (found.signedInAs === null) return <NewAccount role={found.role} />;
   return <SignedIn role={found.role} email={found.signedInAs} />;
 }
@@ -39,7 +48,8 @@ function LinkGone() {
   return (
     <OutsidePage title="This invite link doesn't work">
       <p className={HELP}>
-        It was revoked, or it&apos;s mistyped. Ask an owner or admin of the team for a new link.
+        It may have expired, been used or been revoked. Ask an owner or admin of the team for a new
+        link.
       </p>
       <p className="mt-6 text-sm">
         <Link to="/sign-in" className="underline underline-offset-4">
@@ -219,6 +229,55 @@ function SignedIn({ role, email }: { role: Role; email: string }) {
       >
         Use another account
       </Button>
+    </OutsidePage>
+  );
+}
+
+function MailInvite({ role }: { role: Role }) {
+  const { token } = Route.useParams();
+  const [email, setEmail] = useState("");
+  const [sent, setSent] = useState<boolean | null>(null);
+  const send = async () => {
+    setSent(await requestAuthInvitation({ data: { token, email } }));
+  };
+  return (
+    <OutsidePage title="Join the team">
+      <p className={HELP}>
+        You&apos;re invited as {aRole(role)}. Use your email to set a password, then confirm your
+        name to join.
+      </p>
+      <ActionForm onSubmit={send} className="mt-6 space-y-4">
+        <Field id="invite-address" label="Email">
+          <Input
+            type="email"
+            id="invite-address"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setSent(null);
+            }}
+          />
+        </Field>
+        {sent === true && (
+          <p role="status">
+            Check your email for the invitation link. Open it to set your password.
+          </p>
+        )}
+        {sent === false && (
+          <p role="alert">
+            We couldn&apos;t send an invitation. If you already have an account, sign in. Otherwise
+            check the address or ask for a new link.
+          </p>
+        )}
+        <Button type="submit" className="w-full">
+          {sent ? "Resend invitation" : "Email me an invitation"}
+        </Button>
+      </ActionForm>
+      <Link className="mt-4 block underline" to="/sign-in" search={{ next: "/join/" + token }}>
+        Sign in with an existing account
+      </Link>
     </OutsidePage>
   );
 }
