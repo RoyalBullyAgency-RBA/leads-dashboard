@@ -37,6 +37,23 @@ function Overview() {
         >
           Leads
         </Link>
+        <Link
+          target="_blank"
+          rel="noopener noreferrer"
+          preload={false}
+          className="ml-4 underline"
+          to="/clients/$clientId/leads"
+          params={params}
+          search={{
+            ...search,
+            compare: undefined,
+            range:
+              search.range ?? (search.days || search.start || search.month ? undefined : "this"),
+            report: true,
+          }}
+        >
+          Generate report
+        </Link>
       </div>
       <div className="flex flex-wrap justify-between gap-2">
         <div>

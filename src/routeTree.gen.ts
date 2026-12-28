@@ -20,6 +20,7 @@ import { Route as TeamClientsIndexRouteImport } from './routes/_team/clients.ind
 import { Route as TeamSettingsIndexRouteImport } from './routes/_team/settings/index'
 import { Route as TeamSettingsAccountRouteImport } from './routes/_team/settings/account'
 import { Route as TeamSettingsTeamRouteImport } from './routes/_team/settings/team'
+import { Route as MediaWorkspaceCallRouteImport } from './routes/media.$workspace.$call'
 import { Route as TeamClientsClientIdLeadsRouteImport } from './routes/_team/clients.$clientId.leads'
 import { Route as TeamClientsClientIdOverviewRouteImport } from './routes/_team/clients.$clientId.overview'
 
@@ -77,6 +78,11 @@ const TeamSettingsTeamRoute = TeamSettingsTeamRouteImport.update({
   path: '/team',
   getParentRoute: () => TeamSettingsRouteRoute,
 } as any)
+const MediaWorkspaceCallRoute = MediaWorkspaceCallRouteImport.update({
+  id: '/media/$workspace/$call',
+  path: '/media/$workspace/$call',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TeamClientsClientIdLeadsRoute =
   TeamClientsClientIdLeadsRouteImport.update({
     id: '/clients/$clientId/leads',
@@ -99,6 +105,7 @@ export interface FileRoutesByFullPath {
   '/join/$token': typeof JoinTokenRoute
   '/settings/account': typeof TeamSettingsAccountRoute
   '/settings/team': typeof TeamSettingsTeamRoute
+  '/media/$workspace/$call': typeof MediaWorkspaceCallRoute
   '/clients/': typeof TeamClientsIndexRoute
   '/settings/': typeof TeamSettingsIndexRoute
   '/clients/$clientId/leads': typeof TeamClientsClientIdLeadsRoute
@@ -112,6 +119,7 @@ export interface FileRoutesByTo {
   '/join/$token': typeof JoinTokenRoute
   '/settings/account': typeof TeamSettingsAccountRoute
   '/settings/team': typeof TeamSettingsTeamRoute
+  '/media/$workspace/$call': typeof MediaWorkspaceCallRoute
   '/clients': typeof TeamClientsIndexRoute
   '/settings': typeof TeamSettingsIndexRoute
   '/clients/$clientId/leads': typeof TeamClientsClientIdLeadsRoute
@@ -128,6 +136,7 @@ export interface FileRoutesById {
   '/join/$token': typeof JoinTokenRoute
   '/_team/settings/account': typeof TeamSettingsAccountRoute
   '/_team/settings/team': typeof TeamSettingsTeamRoute
+  '/media/$workspace/$call': typeof MediaWorkspaceCallRoute
   '/_team/clients/': typeof TeamClientsIndexRoute
   '/_team/settings/': typeof TeamSettingsIndexRoute
   '/_team/clients/$clientId/leads': typeof TeamClientsClientIdLeadsRoute
@@ -144,6 +153,7 @@ export interface FileRouteTypes {
     | '/join/$token'
     | '/settings/account'
     | '/settings/team'
+    | '/media/$workspace/$call'
     | '/clients/'
     | '/settings/'
     | '/clients/$clientId/leads'
@@ -157,6 +167,7 @@ export interface FileRouteTypes {
     | '/join/$token'
     | '/settings/account'
     | '/settings/team'
+    | '/media/$workspace/$call'
     | '/clients'
     | '/settings'
     | '/clients/$clientId/leads'
@@ -172,6 +183,7 @@ export interface FileRouteTypes {
     | '/join/$token'
     | '/_team/settings/account'
     | '/_team/settings/team'
+    | '/media/$workspace/$call'
     | '/_team/clients/'
     | '/_team/settings/'
     | '/_team/clients/$clientId/leads'
@@ -184,6 +196,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignInRoute: typeof SignInRoute
   JoinTokenRoute: typeof JoinTokenRoute
+  MediaWorkspaceCallRoute: typeof MediaWorkspaceCallRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -265,6 +278,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TeamSettingsTeamRouteImport
       parentRoute: typeof TeamSettingsRouteRoute
     }
+    '/media/$workspace/$call': {
+      id: '/media/$workspace/$call'
+      path: '/media/$workspace/$call'
+      fullPath: '/media/$workspace/$call'
+      preLoaderRoute: typeof MediaWorkspaceCallRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_team/clients/$clientId/leads': {
       id: '/_team/clients/$clientId/leads'
       path: '/clients/$clientId/leads'
@@ -321,6 +341,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SignInRoute: SignInRoute,
   JoinTokenRoute: JoinTokenRoute,
+  MediaWorkspaceCallRoute: MediaWorkspaceCallRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

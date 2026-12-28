@@ -427,6 +427,7 @@ export type Database = {
       };
       bridge_staff: { Args: { approved: Json }; Returns: undefined };
       callsling_company_name: { Args: { company: string }; Returns: string };
+      can_play_call: { Args: { recording: string; workspace: string }; Returns: boolean };
       can_remove_staff: { Args: { target: string }; Returns: boolean };
       change_links: {
         Args: { additions: Json; removals: Json; workspace: string };

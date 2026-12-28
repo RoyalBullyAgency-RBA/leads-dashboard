@@ -1,3 +1,9 @@
+import { overview } from "@/functions/overview";
+import { z } from "zod";
+import { rangeSearch } from "@/lib/period";
+import { Brief } from "@/ui/brief";
+const reportSearch = periodSearch.extend({ report: z.boolean().optional().catch(undefined) });
+import { CallEvidence } from "@/ui/call-evidence";
 import { useQuery } from "@tanstack/react-query";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { contactHistory } from "@/functions/leads";
@@ -9,10 +15,27 @@ import { leads, periodSearch } from "@/functions/leads";
 import { PageHeader } from "@/ui/page";
 
 export const Route = createFileRoute("/_team/clients/$clientId/leads")({
-  validateSearch: periodSearch.extend({ person: periodSearch.shape.q }),
-  loaderDeps: ({ search }) => periodSearch.parse(search),
+  validateSearch: reportSearch.extend({ person: periodSearch.shape.q }),
+  loaderDeps: ({ search }) => reportSearch.parse(search),
   shouldReload: ({ cause }) => cause !== "stay",
-  loader: ({ params, deps }) => leads({ data: { ...deps, id: params.clientId } }),
+  loader: async ({ params, deps }) => {
+    const id = params.clientId;
+    const period = {
+      ...rangeSearch.parse(deps),
+      compare: undefined,
+      range: deps.range ?? (deps.days || deps.start || deps.month ? undefined : ("this" as const)),
+    };
+    const [data, report] = await Promise.all([
+      leads({
+        data: deps.report
+          ? { ...period, id, all: true, category: deps.category, page: deps.page }
+          : { ...deps, id },
+      }),
+      deps.report ? overview({ data: { ...period, id } }) : null,
+    ]);
+    if (!data || (deps.report && !report)) return null;
+    return { ...data, report, periodInput: period };
+  },
   component: Leads,
 });
 function Leads() {
@@ -46,7 +69,7 @@ function Leads() {
         </Link>
       </div>
       <PageHeader
-        title="Leads"
+        title={data.report ? "Client report" : "Leads"}
         description={
           <>
             {data.period} UTC ·{" "}
@@ -56,39 +79,71 @@ function Leads() {
           </>
         }
       />
-      <div className="mb-4 flex flex-wrap items-center gap-4 text-sm">
-        Last
-        {([7, 30, 60] as const).map((days) => (
+      {data.report ? (
+        <div className="mb-6 space-y-4">
+          <Brief id={clientId} summary={data.report} period={data.periodInput} />
+          <nav aria-label="Report categories" className="flex flex-wrap gap-4">
+            {([undefined, "Inquiry", "Spam", "Other", "Unclear"] as const).map((category) => (
+              <Link
+                key={category ?? "all"}
+                to="."
+                className="rounded-lg border px-3 py-2 aria-[current=true]:bg-teal-800 aria-[current=true]:text-white"
+                aria-current={search.category === category ? "true" : undefined}
+                search={{ ...data.periodInput, report: true, category }}
+              >
+                {category ?? "All"} ·{" "}
+                {
+                  data.report?.current[
+                    category === "Inquiry"
+                      ? "inquiries"
+                      : category === "Spam"
+                        ? "spam"
+                        : category === "Other"
+                          ? "other"
+                          : category === "Unclear"
+                            ? "unclear"
+                            : "total"
+                  ]
+                }
+              </Link>
+            ))}
+          </nav>
+        </div>
+      ) : (
+        <div className="mb-4 flex flex-wrap items-center gap-4 text-sm">
+          Last
+          {([7, 30, 60] as const).map((days) => (
+            <Link
+              key={days}
+              to="."
+              search={{
+                ...search,
+                days,
+                range: undefined,
+                month: undefined,
+                start: undefined,
+                page: 0,
+              }}
+              className={
+                (search.days ?? 60) === days ? "font-semibold underline" : "text-muted-foreground"
+              }
+            >
+              {days} days
+            </Link>
+          ))}
           <Link
-            key={days}
+            className="ml-auto underline"
             to="."
-            search={{
-              ...search,
-              days,
-              range: undefined,
-              month: undefined,
-              start: undefined,
-              page: 0,
-            }}
-            className={
-              (search.days ?? 60) === days ? "font-semibold underline" : "text-muted-foreground"
-            }
+            search={{ ...search, page: 0, all: !search.all }}
           >
-            {days} days
+            {search.all ? "Hide" : "Show"} Spam and Other
           </Link>
-        ))}
-        <Link
-          className="ml-auto underline"
-          to="."
-          search={{ ...search, page: 0, all: !search.all }}
-        >
-          {search.all ? "Hide" : "Show"} Spam and Other
-        </Link>
-      </div>
+        </div>
+      )}
       {person && !selected && <p role="status">Conversation unavailable.</p>}
       <div className="grid gap-4 min-[1400px]:h-[max(24rem,calc(100dvh-19rem))] min-[1400px]:grid-cols-[3fr_2fr]">
         <div className="flex min-h-0 min-w-0 flex-col">
-          <Filters sources={data.sources} />
+          {!data.report && <Filters sources={data.sources} />}
           {loading && <p role="status">Loading conversations…</p>}
           {!data.rows.length ? (
             <p role="status">
@@ -362,6 +417,7 @@ function History({
   restore: () => void;
 }) {
   const { clientId } = Route.useParams();
+  const active = useRef<HTMLAudioElement>(null);
   const data = { workspace: clientId, anchor: row.event_id, person: row.contact, until_at: until };
   const query = useQuery({
     queryKey: ["history", data],
@@ -427,6 +483,7 @@ function History({
                         {seconds === null
                           ? "Duration unknown"
                           : Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")}
+                        <CallEvidence event={event} workspace={clientId} active={active} />
                       </>
                     )}
                   </div>

@@ -73,6 +73,9 @@ const entry = z.object({
   message_body: z.string().nullable(),
   source: z.string(),
   duration: z.string().nullable(),
+  recording: z.enum(["saved", "pending", "gone"]).nullable(),
+  turns: z.array(z.object({ speaker: z.string().nullable(), text: z.string() })).nullable(),
+  classified: z.boolean(),
 });
 export const contactHistory = createServerFn({ method: "GET" })
   .validator(
