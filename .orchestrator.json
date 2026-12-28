@@ -49,6 +49,7 @@
     "supabase/config.jsonc",
     "supabase/supabase.lock",
     "supabase/tests/tables.test.sql",
+    "src/server/env.ts",
     "src/server/db.ts",
     "src/server/db.test.ts",
     "src/lib/clock.ts",
