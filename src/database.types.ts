@@ -449,6 +449,7 @@ export type Database = {
         Returns: Json;
       };
       create_client: { Args: { business: string; claims: Json }; Returns: string };
+      invite_active: { Args: { checked_at: string; created: string }; Returns: boolean };
       invite_role: { Args: { link: string }; Returns: Database["public"]["Enums"]["team_role"] };
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean };
       join_team: {

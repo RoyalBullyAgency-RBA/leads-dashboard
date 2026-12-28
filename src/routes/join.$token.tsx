@@ -1,3 +1,4 @@
+import { useInviteRefresh } from "@/ui/use-invite-refresh";
 import { createFileRoute, Link, redirect, useHydrated, useRouter } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
@@ -29,6 +30,7 @@ export const Route = createFileRoute("/join/$token")({
 });
 
 function Join() {
+  useInviteRefresh();
   const found = Route.useLoaderData();
   if (!found.valid) return <LinkGone />;
   if (found.signedInAs === null) return <NewAccount role={found.role} />;
@@ -39,7 +41,8 @@ function LinkGone() {
   return (
     <OutsidePage title="This invite link doesn't work">
       <p className={HELP}>
-        It was revoked, or it&apos;s mistyped. Ask an owner or admin of the team for a new link.
+        It may have expired, been used or been revoked. Ask an owner or admin of the team for a new
+        link.
       </p>
       <p className="mt-6 text-sm">
         <Link to="/sign-in" className="underline underline-offset-4">
