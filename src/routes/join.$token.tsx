@@ -238,6 +238,7 @@ function MailInvite({ role }: { role: Role }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState<boolean | null>(null);
   const send = async () => {
+    if (sent === true) return;
     setSent(await requestAuthInvitation({ data: { token, email } }));
   };
   return (
@@ -251,6 +252,7 @@ function MailInvite({ role }: { role: Role }) {
           <Input
             type="email"
             id="invite-address"
+            readOnly={sent === true}
             autoComplete="email"
             required
             value={email}
