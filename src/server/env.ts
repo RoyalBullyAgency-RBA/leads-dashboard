@@ -39,7 +39,10 @@ export function nativeInvites() {
 export function inviteDelivery() {
   if (new URL(serverEnv().SUPABASE_URL).protocol === "https:")
     return {
-      key: z.string().min(20).parse(process.env["SUPABASE_SECRET_KEY"]),
+      key: z
+        .string()
+        .min(20)
+        .parse(process.env["SUPABASE_SECRET_KEY"] ?? process.env["SUPABASE_SERVICE_ROLE_KEY"]),
       redirectTo: "https://royal-bully-lead-hub.lovable.app/reset-password",
     };
   return {
