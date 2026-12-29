@@ -450,7 +450,6 @@ export type Database = {
       };
       create_client: { Args: { business: string; claims: Json }; Returns: string };
       invite_active: { Args: { checked_at: string; created: string }; Returns: boolean };
-      pending_mail_invite: { Args: Record<PropertyKey, never>; Returns: string };
       invite_role: { Args: { link: string }; Returns: Database["public"]["Enums"]["team_role"] };
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean };
       join_team: {
@@ -471,11 +470,16 @@ export type Database = {
         };
         Returns: Json;
       };
+      mail_invite_role: {
+        Args: { link: string };
+        Returns: Database["public"]["Enums"]["team_role"];
+      };
       may_manage: { Args: { target: Database["public"]["Enums"]["team_role"] }; Returns: boolean };
       my_role: {
         Args: Record<PropertyKey, never>;
         Returns: Database["public"]["Enums"]["team_role"];
       };
+      pending_mail_invite: { Args: Record<PropertyKey, never>; Returns: string };
       remove_teammate: { Args: { teammate: string }; Returns: boolean };
       set_role: {
         Args: {

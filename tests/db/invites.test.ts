@@ -173,3 +173,13 @@ it("expires at the exact 24 hour boundary", async () => {
     ).toBe(checked_at.startsWith("2026-12-01"));
   }
 });
+
+it("advertises mail invitations only while the link is valid", async () => {
+  const owner = await teammate("owner");
+  const link = await linkFor(owner, "admin");
+  const available = async () =>
+    (await visitor().rpc("mail_invite_role", { link: link.token }).throwOnError()).data;
+  expect(await available()).toBe("admin");
+  await owner.db.from("invites").delete().eq("id", link.id).throwOnError();
+  expect(await available()).toBeNull();
+});
