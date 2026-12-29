@@ -153,7 +153,7 @@ export async function pageOf<Row>(
 
 export async function sendAuthInvitation(link: string, email: string) {
   const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = serverEnv();
-  if (!maybe(await dbAs(SUPABASE_PUBLISHABLE_KEY).rpc("invite_role", { link }))) return false;
+  if (!maybe(await dbAs(SUPABASE_PUBLISHABLE_KEY).rpc("mail_invite_role", { link }))) return false;
   const { key, redirectTo } = inviteDelivery();
   const db = createClient<Database>(SUPABASE_URL, key, {
     auth: { persistSession: false, autoRefreshToken: false },

@@ -123,7 +123,7 @@ const TOKEN = z.string();
 export const invitation = createServerFn({ method: "GET" })
   .validator(z.object({ token: TOKEN }))
   .handler(async ({ data }): Promise<Invitation> => {
-    const role = maybe(await nobody().rpc("invite_role", { link: data.token }));
+    const role = maybe(await nobody().rpc("mail_invite_role", { link: data.token }));
     if (!role) return { valid: false };
     const person = await signedIn();
     if (!person)
