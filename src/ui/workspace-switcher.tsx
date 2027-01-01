@@ -8,7 +8,9 @@ import { ActionButton } from "./action";
 
 export function WorkspaceSwitcher() {
   const match = useMatches().at(-1);
-  const pending = useRouterState({ select: (s) => s.isLoading });
+  const pending = useRouterState({
+    select: (s) => s.isLoading && s.location.pathname !== s.resolvedLocation?.pathname,
+  });
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const data = match?.loaderData;

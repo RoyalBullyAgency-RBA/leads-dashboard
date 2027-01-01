@@ -37,7 +37,7 @@ export const overview = createServerFn({ method: "GET" })
     const row = maybe(
       await db.rpc("client_overview", {
         workspace: data.id,
-        since_at: current.from.toISOString(),
+        since_at: data.range === "all" ? "-infinity" : current.from.toISOString(),
         until_at: current.to.toISOString(),
         ...(previous
           ? { prior_start: previous.from.toISOString(), prior_end: previous.to.toISOString() }
@@ -45,6 +45,10 @@ export const overview = createServerFn({ method: "GET" })
       }),
     );
     if (!row) return null;
+    const days = z
+      .object({ first_day: z.iso.date().nullable(), last_day: z.iso.date().nullable() })
+      .parse(row);
+    const all = data.range === "all";
     return {
       ...z
         .object({
@@ -56,10 +60,12 @@ export const overview = createServerFn({ method: "GET" })
         .parse(row),
       calendar,
       title,
-      period: label(current),
+      period: data.range === "all" ? "All time" : label(current),
       comparison: previous ? label(previous) : null,
-      from: current.from.toISOString().slice(0, 10),
-      through: new Date(current.to.getTime() - 1).toISOString().slice(0, 10),
+      from: all ? (days.first_day ?? "") : current.from.toISOString().slice(0, 10),
+      through: all
+        ? (days.last_day ?? "")
+        : new Date(current.to.getTime() - 1).toISOString().slice(0, 10),
     };
   });
 
@@ -77,7 +83,7 @@ export const agency = createServerFn({ method: "GET" })
     const cards = z.array(card).parse(
       must(
         await db.rpc("agency_overview", {
-          since_at: current.from.toISOString(),
+          since_at: data.range === "all" ? "-infinity" : current.from.toISOString(),
           until_at: current.to.toISOString(),
           ...(previous
             ? { prior_start: previous.from.toISOString(), prior_end: previous.to.toISOString() }
@@ -89,9 +95,9 @@ export const agency = createServerFn({ method: "GET" })
       cards,
       calendar,
       title,
-      period: label(current),
+      period: data.range === "all" ? "All time" : label(current),
       comparison: previous ? label(previous) : null,
-      from: current.from.toISOString().slice(0, 10),
+      from: data.range === "all" ? "" : current.from.toISOString().slice(0, 10),
       through: new Date(current.to.getTime() - 1).toISOString().slice(0, 10),
     };
   });

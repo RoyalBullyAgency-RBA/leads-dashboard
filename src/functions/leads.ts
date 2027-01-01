@@ -15,6 +15,8 @@ export const periodSearch = rangeSearch.extend({
   all: z.boolean().optional(),
 });
 const answer = z.object({
+  first_day: z.iso.date().nullable(),
+  last_day: z.iso.date().nullable(),
   name: z.string(),
   sources: z.array(z.string()),
   count: z.number(),
@@ -48,7 +50,7 @@ export const leads = createServerFn({ method: "GET" })
     const result = maybe(
       await db.rpc("lead_page", {
         workspace: data.id,
-        since_at: from.toISOString(),
+        since_at: data.range === "all" ? "-infinity" : from.toISOString(),
         until_at: to.toISOString(),
         page_index: data.page ?? 0,
         show_all: data.all ?? false,
@@ -63,11 +65,17 @@ export const leads = createServerFn({ method: "GET" })
     return {
       ...page,
       until: to.toISOString(),
-      from: from.toISOString().slice(0, 10),
-      through: new Date(to.getTime() - 1).toISOString().slice(0, 10),
+      from: data.range === "all" ? (page.first_day ?? "") : from.toISOString().slice(0, 10),
+      through:
+        data.range === "all"
+          ? (page.last_day ?? "")
+          : new Date(to.getTime() - 1).toISOString().slice(0, 10),
       title: label,
       calendar,
-      period: formatDay(from, "UTC") + " – " + formatDay(new Date(to.getTime() - 1), "UTC"),
+      period:
+        data.range === "all"
+          ? "All time"
+          : formatDay(from, "UTC") + " – " + formatDay(new Date(to.getTime() - 1), "UTC"),
       rows: page.rows.map((row) => ({
         ...row,
         time: formatMoment(new Date(row.occurred_at), "UTC"),
