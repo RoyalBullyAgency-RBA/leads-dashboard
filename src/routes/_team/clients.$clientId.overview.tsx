@@ -10,7 +10,9 @@ import { overview } from "@/functions/overview";
 import { rangeSearch } from "@/lib/period";
 import { ActionButton } from "@/ui/action";
 
+import { workspaceCache } from "@/lib/workspace-cache";
 export const Route = createFileRoute("/_team/clients/$clientId/overview")({
+  ...workspaceCache,
   validateSearch: rangeSearch,
   // Switching activity tabs only changes the fragment. The period is part of the loader key.
   shouldReload: ({ cause, location }) => (cause === "stay" && location.hash ? false : undefined),
@@ -25,7 +27,9 @@ function Overview() {
   const search = Route.useSearch();
   const me = useMe();
   const editor = useClientEditor();
-  const loading = useRouterState({ select: (s) => s.isLoading });
+  const loading = useRouterState({
+    select: (s) => s.isLoading && s.location.pathname === s.resolvedLocation?.pathname,
+  });
   if (!data) return <h1>Client unavailable</h1>;
   return (
     <section className="space-y-4 pb-6">

@@ -33,6 +33,20 @@ export const getRouter = () => {
   });
 
   forgetsWhenStale(router, reads);
+  const clearWorkspace = () => {
+    router.clearCache();
+    queryClient.removeQueries({ queryKey: ["history"], type: "inactive" });
+  };
+  globalThis.document?.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") clearWorkspace();
+  });
+  router.subscribe("onResolved", () => {
+    if (
+      !router.state.matches.some((m) => m.routeId === "/_team") ||
+      router.state.matches.some((m) => m.status === "error")
+    )
+      clearWorkspace();
+  });
   // A page the server rendered holds its layouts' answers already: the first click keeps them
   // rather than asking for them again (src/lib/shown-reads.ts).
   keepsFirst(reads, kept, () => keepShown(kept, router.state.matches));

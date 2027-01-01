@@ -145,7 +145,7 @@ test("I open a conversation and return to the same place in Leads", async ({ pag
   await page.goBack();
   await expect(dialog).toHaveCount(0);
   await expect(second).toBeFocused();
-  expect(reads).toBe(4);
+  expect(reads).toBe(2);
   expect(media).toEqual([]);
   await page.goto(path + "&person=text%3A999");
   await expect(page.getByText("Conversation unavailable.")).toBeVisible();

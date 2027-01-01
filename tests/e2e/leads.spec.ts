@@ -75,6 +75,7 @@ test("I open Leads and see one conversation per active contact", async ({ page, 
   await page.getByRole("link", { name: "All time" }).click();
   await expect(page.getByRole("button", { name: "All time" })).toBeVisible();
   await expect(page.getByText("We offer SEO services")).toBeVisible();
+  await expect(page.getByRole("main")).not.toContainText("1970");
   await shot("changed-period");
 });
 

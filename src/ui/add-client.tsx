@@ -90,7 +90,10 @@ export function Editor({
         close();
         return;
       }
-      await refreshed(cache, [["workspaceNames"]]);
+      await Promise.all([
+        refreshed(cache, [["workspaceNames"]]),
+        router.invalidate({ sync: true }),
+      ]);
       await navigate({
         to: "/clients/$clientId/overview",
         params: { clientId: result.value },

@@ -17,10 +17,11 @@ import { createFileRoute, Link, useHydrated, useRouterState } from "@tanstack/re
 import { leads, periodSearch } from "@/functions/leads";
 import { PageHeader } from "@/ui/page";
 
+import { workspaceCache } from "@/lib/workspace-cache";
 export const Route = createFileRoute("/_team/clients/$clientId/leads")({
+  ...workspaceCache,
   validateSearch: reportSearch.extend({ person: periodSearch.shape.q }),
   loaderDeps: ({ search }) => reportSearch.parse(search),
-  shouldReload: ({ cause }) => cause !== "stay",
   loader: async ({ params, deps }) => {
     const id = params.clientId;
     const period = {
@@ -52,7 +53,9 @@ function Leads() {
   useEffect(() => {
     if (!person) restore();
   }, [person]);
-  const loading = useRouterState({ select: (s) => s.isLoading });
+  const loading = useRouterState({
+    select: (s) => s.isLoading && s.location.pathname === s.resolvedLocation?.pathname,
+  });
   const page = search.page ?? 0;
   if (!data)
     return (
@@ -124,7 +127,7 @@ function Leads() {
         }
       >
         <div className="@container flex min-h-0 min-w-0 flex-col rounded-xl border bg-card">
-          {!data.report && <Filters sources={data.sources} />}
+          {!data.report && data.total > 0 && <Filters sources={data.sources} />}
           {loading && <p role="status">Loading conversations…</p>}
           {!data.rows.length ? (
             <p role="status">
@@ -423,7 +426,8 @@ function History({
     queryKey: ["history", data],
     queryFn: () => contactHistory({ data }),
     retry: false,
-    gcTime: 0,
+    gcTime: workspaceCache.staleTime,
+    staleTime: workspaceCache.staleTime,
     refetchOnWindowFocus: false,
   });
   const report = Route.useSearch().report;
