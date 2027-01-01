@@ -111,11 +111,21 @@ test("I generate a full report from a filtered Overview and review its evidence"
   await expect(report.getByRole("heading", { name: "Client report" })).toBeVisible();
   await expect(report.getByText(/Previous period/)).toBeVisible();
   await expect(report.locator("article")).toHaveCount(4);
+  await expect(report.getByRole("navigation", { name: "Main" })).toHaveCount(0);
+  await expect(report.getByRole("heading", { name: "Inquiry sources" })).toBeVisible();
+  await expect(
+    report.getByRole("heading", { name: "2 inquiries from 4 active contacts" }),
+  ).toBeVisible();
   await shot("report", report);
   await report.getByRole("link", { name: /^Inquiry ·/ }).click();
   await expect(report.locator("article")).toHaveCount(2);
   await report.locator("article a").filter({ hasText: /5800/ }).click();
   await expect(report.getByText("I need an AC repair", { exact: true }).last()).toBeVisible();
+  await expect(report.getByRole("link", { name: /^Inquiry ·/ })).toHaveAttribute(
+    "data-selected",
+    "true",
+  );
+  await expect(report.getByText(/1 contact · 1 inquiry/)).toBeVisible();
   await shot("evidence", report);
   await expect(page).toHaveURL(/compare=false/);
   await report.close();

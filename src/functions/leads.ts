@@ -24,6 +24,7 @@ const answer = z.object({
       contact: z.string(),
       source: z.string(),
       event_id: z.string(),
+      evidence_id: z.string().nullish(),
       occurred_at: z.string(),
       direction: z.string().nullable(),
       outgoing: z.boolean().nullable(),
@@ -39,7 +40,11 @@ export const leads = createServerFn({ method: "GET" })
     if (!z.guid().safeParse(data.id).success) return null;
     const { db } = await someone();
     const clock = now();
-    const { from, to } = resolvePeriod(leadsRange(data), clock).current;
+    const {
+      current: { from, to },
+      label,
+      calendar,
+    } = resolvePeriod(leadsRange(data), clock);
     const result = maybe(
       await db.rpc("lead_page", {
         workspace: data.id,
@@ -58,6 +63,10 @@ export const leads = createServerFn({ method: "GET" })
     return {
       ...page,
       until: to.toISOString(),
+      from: from.toISOString().slice(0, 10),
+      through: new Date(to.getTime() - 1).toISOString().slice(0, 10),
+      title: label,
+      calendar,
       period: formatDay(from, "UTC") + " – " + formatDay(new Date(to.getTime() - 1), "UTC"),
       rows: page.rows.map((row) => ({
         ...row,
@@ -74,8 +83,29 @@ const entry = z.object({
   source: z.string(),
   duration: z.string().nullable(),
   recording: z.enum(["saved", "pending", "gone"]).nullable(),
-  turns: z.array(z.object({ speaker: z.string().nullable(), text: z.string() })).nullable(),
+  turns: z
+    .array(
+      z.object({
+        speaker: z.string().nullable(),
+        text: z.string(),
+        start: z.number().optional(),
+        end: z.number().optional(),
+      }),
+    )
+    .nullable(),
+  segments: z
+    .array(
+      z.object({
+        text: z.string(),
+        start: z.number().nonnegative(),
+        end: z.number().nonnegative(),
+        group: z.number().int().optional(),
+      }),
+    )
+    .nullish(),
   classified: z.boolean(),
+  call_summary: z.string().nullish(),
+  passage: z.string().nullish(),
 });
 export const contactHistory = createServerFn({ method: "GET" })
   .validator(

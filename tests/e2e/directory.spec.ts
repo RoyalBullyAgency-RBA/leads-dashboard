@@ -93,6 +93,13 @@ test("I search Clients by business or company and see its links", async ({ page,
   await expect(page).toHaveURL(new RegExp(id + "/overview"));
   await expect(main.getByRole("heading", { name: /Overview|Bluebonnet/ }).first()).toBeVisible();
   await expect(main).toContainText("1 call including repeats");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const overview = nav.getByRole("link", { name: "Overview", exact: true });
+  await expect(overview).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "Leads", exact: true })).toHaveAttribute(
+    "href",
+    /leads.*month=2026-12/,
+  );
   await shot("overview");
   await db
     .from("callsling_companies")

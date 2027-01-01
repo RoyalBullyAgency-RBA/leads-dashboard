@@ -15,7 +15,7 @@ type Range = z.infer<typeof rangeSearch>;
 export function leadsRange(input: Range): Range {
   return {
     ...input,
-    days: input.range || input.month || input.start ? undefined : (input.days ?? 60),
+    days: input.range || input.month || input.start ? undefined : input.days,
   };
 }
 
@@ -52,7 +52,7 @@ export function resolvePeriod(input: Range, clock: Date) {
         : clock;
     const current = input.start
       ? { from: new Date(input.start), to }
-      : lastDays(to, input.days ?? 60);
+      : lastDays(to, input.days ?? 1);
     const previous = {
       from: new Date(2 * current.from.getTime() - to.getTime()),
       to: current.from,

@@ -68,6 +68,14 @@ test("I open Leads and see one conversation per active contact", async ({ page, 
   await page.getByRole("link", { name: "Hide Spam and Other" }).click();
   await expect(page.getByText("2 conversations", { exact: true })).toBeVisible();
   expect(requests).toBe(2);
+  await page.getByRole("link", { name: "Show Spam and Other" }).click();
+  await expect(page.getByText("We offer SEO services")).toBeVisible();
+  await page.getByRole("button", { name: "This month" }).click();
+  await expect(page.getByRole("link", { name: /Last \d+ days/ })).toHaveCount(0);
+  await page.getByRole("link", { name: "All time" }).click();
+  await expect(page.getByRole("button", { name: "All time" })).toBeVisible();
+  await expect(page.getByText("We offer SEO services")).toBeVisible();
+  await shot("changed-period");
 });
 
 test("I find a contact by number and narrow Leads to matching activity", async ({ page, shot }) => {

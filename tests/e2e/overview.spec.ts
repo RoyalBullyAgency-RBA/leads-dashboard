@@ -82,6 +82,11 @@ test("I compare client metrics across periods and tracking numbers", async ({ pa
     .filter({ has: page.getByText("5125550110", { exact: true }) })
     .locator("> strong");
   await expect(tracking).toHaveText("1 · 1 previous");
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+    "Lead activity",
+    "Call volume",
+    "Inquiries by tracking number",
+  ]);
   await shot("overview");
   await page.getByRole("button", { name: "This month" }).click();
   await expect(page.getByLabel("From", { exact: true })).toBeVisible();

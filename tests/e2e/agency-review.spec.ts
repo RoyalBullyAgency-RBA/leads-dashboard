@@ -15,7 +15,7 @@ test("Returning to Agency preserves the default Leads window", async ({ page, sh
     .throwOnError();
   await page.goto("/clients/" + id + "/leads?end=2026-12-15");
   await signIn(page, user);
-  const period = "Oct 17, 2026 – Dec 15, 2026";
+  const period = "Dec 1, 2026 – Dec 15, 2026";
   await expect(page.getByRole("main")).toContainText(period);
   await shot("leads");
   await page.getByRole("button", { name: /Switch workspace/ }).click();

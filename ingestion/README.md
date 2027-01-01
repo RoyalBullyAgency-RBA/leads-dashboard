@@ -48,3 +48,15 @@ A Git merge does not authorize a production migration or publication.
    deliveries, recordings and cursor progress with the verified recovery copy
    before any separately approved restore or forward fix. Never overwrite live
    ingestion with a stale snapshot.
+
+## Offline review import
+
+Run `node --test ingestion/reviews.test.mjs` with invented records. Keep all actual files outside Git. In a private Node process import `snapshot` from `ingestion/review.mjs`. Call `snapshot(root)` on the directory containing the seed-v1, mvp and verified folders to check file hashes, evidence and totals in memory. These rows still have private aliases. Never import them directly.
+
+For a separately approved import, supply `snapshot(root, bindings)` with one verified entry per reviewed event. Each entry contains id, at, the original aliases c and p, and the corresponding client UUID and normalized contact in client and contact. Check these against the original export and current company links. Do not guess missing identities. Held events carry no imported transcript or passage.
+
+In a privileged transaction pass the returned JSON array as a bound parameter to `select activity.apply_reviews($1::jsonb)`. Check counts before commit. Replaying identical rows is safe. A conflict aborts the batch. To undo an import delete only its rows from activity.reviewed_events by exact revision in a transaction and recheck the totals. Raw provider records remain unchanged.
+
+For simulations, pass a private state object, one event and an inference callback to `processEvent` in `ingestion/incremental.mjs`. The caller owns persistence and retries. Keep this disconnected from live ingestion pending approval of provider, retention, cost and data sharing.
+
+The optional third argument to `snapshot` supplies per-call voice groups keyed by call ID. Each entry has a recording `sha256` and one integer in `groups` per timed segment. Only matching recordings and lengths qualify. Speaker labels are estimates for display only. Keep voice files outside the repository.

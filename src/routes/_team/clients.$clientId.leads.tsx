@@ -1,3 +1,6 @@
+import { ChevronRight, Search, SlidersHorizontal } from "lucide-react";
+import { Verdict } from "@/ui/verdict";
+import { Picker } from "@/ui/period-picker";
 import { overview } from "@/functions/overview";
 import { z } from "zod";
 import { rangeSearch } from "@/lib/period";
@@ -56,38 +59,18 @@ function Leads() {
       <PageHeader title="Client unavailable" description="Check the link or contact your team." />
     );
   return (
-    <section>
-      <div className="mb-6 font-semibold">
-        {data.name}{" "}
-        <Link
-          className="ml-4 underline"
-          to="/clients/$clientId/overview"
-          params={{ clientId }}
-          search={{ end: search.end }}
-        >
-          Overview
-        </Link>
-      </div>
-      <PageHeader
-        title={data.report ? "Client report" : "Leads"}
-        description={
-          <>
-            {data.period} UTC ·{" "}
-            <span>
-              {data.count} {data.count === 1 ? "conversation" : "conversations"}
-            </span>
-          </>
-        }
-      />
+    <section className={data.report ? "mx-auto max-w-[1500px] space-y-4" : "space-y-4"}>
       {data.report ? (
         <div className="mb-6 space-y-4">
           <Brief id={clientId} summary={data.report} period={data.periodInput} />
-          <nav aria-label="Report categories" className="flex flex-wrap gap-4">
+          <nav aria-label="Report categories" className="flex flex-wrap gap-2 text-sm">
             {([undefined, "Inquiry", "Spam", "Other", "Unclear"] as const).map((category) => (
               <Link
                 key={category ?? "all"}
                 to="."
-                className="rounded-lg border px-3 py-2 aria-[current=true]:bg-teal-800 aria-[current=true]:text-white"
+                className="rounded-lg border px-3 py-2 data-[selected=true]:bg-teal-800 data-[selected=true]:text-white"
+                data-selected={search.category === category}
+                activeProps={{ "aria-current": search.category === category ? "true" : undefined }}
                 aria-current={search.category === category ? "true" : undefined}
                 search={{ ...data.periodInput, report: true, category }}
               >
@@ -110,39 +93,37 @@ function Leads() {
           </nav>
         </div>
       ) : (
-        <div className="mb-4 flex flex-wrap items-center gap-4 text-sm">
-          Last
-          {([7, 30, 60] as const).map((days) => (
+        <header>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-2xl font-semibold tracking-tight">Leads</h1>
+            <Picker leads key={data.period + data.title} data={data} />
+          </div>
+          <div className="mt-1 flex flex-wrap justify-between gap-2 text-sm text-muted-foreground">
+            <p>
+              {data.period} UTC ·{" "}
+              <span>
+                {data.count} {data.count === 1 ? "conversation" : "conversations"}
+              </span>
+            </p>
             <Link
-              key={days}
+              className="hover:underline"
               to="."
-              search={{
-                ...search,
-                days,
-                range: undefined,
-                month: undefined,
-                start: undefined,
-                page: 0,
-              }}
-              className={
-                (search.days ?? 60) === days ? "font-semibold underline" : "text-muted-foreground"
-              }
+              search={{ ...search, page: 0, all: !search.all, person: undefined }}
             >
-              {days} days
+              {search.all ? "Hide" : "Show"} Spam and Other
             </Link>
-          ))}
-          <Link
-            className="ml-auto underline"
-            to="."
-            search={{ ...search, page: 0, all: !search.all }}
-          >
-            {search.all ? "Hide" : "Show"} Spam and Other
-          </Link>
-        </div>
+          </div>
+        </header>
       )}
       {person && !selected && <p role="status">Conversation unavailable.</p>}
-      <div className="grid gap-4 min-[1400px]:h-[max(24rem,calc(100dvh-19rem))] min-[1400px]:grid-cols-[3fr_2fr]">
-        <div className="flex min-h-0 min-w-0 flex-col">
+      <div
+        className={
+          data.report
+            ? "grid gap-4 lg:h-[clamp(30rem,65dvh,54rem)] lg:grid-cols-[minmax(0,55fr)_minmax(0,45fr)]"
+            : "grid gap-4 min-[1400px]:h-[max(24rem,calc(100dvh-13rem))] min-[1400px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+        }
+      >
+        <div className="@container flex min-h-0 min-w-0 flex-col rounded-xl border bg-card">
           {!data.report && <Filters sources={data.sources} />}
           {loading && <p role="status">Loading conversations…</p>}
           {!data.rows.length ? (
@@ -156,8 +137,8 @@ function Leads() {
                     : "No more conversations."}
             </p>
           ) : (
-            <div className="overflow-y-auto rounded-xl border bg-card text-sm">
-              <div className="hidden grid-cols-[1fr_1.6fr_1fr] gap-4 p-4 text-xs text-muted-foreground md:grid">
+            <div className="min-h-0 flex-1 overflow-y-auto rounded-xl text-sm">
+              <div className="sticky top-0 z-10 hidden grid-cols-[minmax(10rem,1.15fr)_1.7fr_9rem_1rem] gap-3 border-b bg-card px-5 py-2 text-xs font-medium text-muted-foreground @xl:grid">
                 <span>Contact</span>
                 <span>Conversation summary</span>
                 <span>Latest activity</span>
@@ -182,38 +163,45 @@ function Leads() {
                       onClick={(event) => {
                         opener.current = event.currentTarget;
                       }}
+                      aria-expanded={selected === row}
                       data-selected={selected === row}
-                      className="grid hover:bg-muted data-[selected=true]:bg-teal-500/10 focus-visible:outline-offset-[-3px] gap-3 border-t p-4 wrap-anywhere md:grid-cols-[1fr_1.6fr_1fr] md:gap-4"
+                      className="grid grid-cols-[1fr_auto] items-start gap-1 border-t border-l-[3px] border-l-transparent py-3 pr-5 pl-[17px] wrap-anywhere hover:bg-muted/50 data-[selected=true]:border-l-teal-600 data-[selected=true]:bg-teal-500/10 focus-visible:outline-offset-[-3px] @xl:grid-cols-[minmax(10rem,1.15fr)_1.7fr_9rem_1rem] @xl:gap-3 @xl:h-[67px] @xl:py-[13px]"
                     >
-                      <div>
-                        <strong>
-                          {row.verdict === "Inquiry"
-                            ? "Service request"
-                            : known
-                              ? "Contact"
-                              : text
-                                ? "Unknown sender"
-                                : "Unknown caller"}
-                        </strong>{" "}
-                        <span className="rounded-full bg-muted px-2 py-1 text-xs">
-                          {row.verdict}
-                        </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1 @xl:flex-nowrap">
+                          <strong className="truncate font-medium">
+                            {row.verdict === "Inquiry"
+                              ? "Service request"
+                              : known
+                                ? "Contact"
+                                : text
+                                  ? "Unknown sender"
+                                  : "Unknown caller"}
+                          </strong>{" "}
+                          <Verdict value={row.verdict} />
+                        </div>
                         <p className="mt-1 text-xs text-foreground">{phone}</p>
                       </div>
-                      <p>{row.summary ?? "No conversation recorded."}</p>
-                      <div>
+                      <p className="col-span-2 line-clamp-2 @xl:col-span-1">
+                        {row.summary ?? "No conversation recorded."}
+                      </p>
+                      <div className="col-start-2 row-start-1 max-w-28 @xl:max-w-36 text-right text-xs @xl:col-start-3 @xl:text-left">
                         {way}
                         {text ? "text" : "call"}
                         {row.status && " · " + row.status}
                         <p className="mt-1 text-xs text-foreground">{row.time}</p>
                       </div>
+                      <ChevronRight
+                        aria-hidden
+                        className="hidden size-4 self-center text-muted-foreground @xl:block"
+                      />
                     </Link>
                   </article>
                 );
               })}
             </div>
           )}
-          <div className="mt-4 flex justify-between text-sm underline">
+          <div className="flex justify-between px-4 text-sm underline [&:has(a)]:py-3">
             {page > 0 && (
               <Link to="." search={{ ...search, page: page - 1 }}>
                 Previous
@@ -227,7 +215,12 @@ function Leads() {
           </div>
         </div>
         {!selected && data.rows.length > 0 && (
-          <p className="hidden place-items-center rounded-xl border bg-card text-sm text-muted-foreground min-[1400px]:grid">
+          <p
+            className={
+              "hidden place-items-center rounded-xl border bg-card text-sm text-muted-foreground " +
+              (data.report ? "lg:grid" : "min-[1400px]:grid")
+            }
+          >
             Select a conversation to see its history.
           </p>
         )}
@@ -293,8 +286,9 @@ function Filters({ sources }: { sources: string[] }) {
     change({ category: undefined, activity: undefined, source: undefined, all: undefined });
   const options = ["Calls", "Texts", "Missed calls", "Recordings"] as const;
   return (
-    <div className="relative mb-2 rounded-xl border bg-card p-3 text-sm">
+    <div className="relative rounded-t-xl border-b bg-card p-3 text-sm">
       <div className="flex gap-2">
+        <Search aria-hidden className="absolute top-6 left-6 size-4 text-muted-foreground" />
         <input
           ref={input}
           disabled={!ready}
@@ -303,7 +297,7 @@ function Filters({ sources }: { sources: string[] }) {
           placeholder="Search conversations"
           maxLength={200}
           defaultValue={search.q}
-          className="min-w-0 flex-1 rounded-lg border px-3 py-2"
+          className="min-w-0 flex-1 rounded-lg border py-2 pr-3 pl-9"
           onChange={(event) => {
             window.clearTimeout(timer.current);
             if (!event.currentTarget.value) void change({}).catch(showError);
@@ -314,9 +308,10 @@ function Filters({ sources }: { sources: string[] }) {
           type="button"
           ref={toggle}
           aria-expanded={open}
-          className="rounded-lg border px-3 font-medium"
+          className="flex items-center gap-2 rounded-lg border px-3 font-medium"
           onClick={() => setOpen(!open)}
         >
+          <SlidersHorizontal aria-hidden className="size-4" />
           Filters{chips.length > 0 && " " + chips.length}
         </ActionButton>
       </div>
@@ -339,7 +334,7 @@ function Filters({ sources }: { sources: string[] }) {
         </div>
       )}
       {open && (
-        <div className="absolute right-0 top-full z-10 grid w-96 max-w-full gap-4 rounded-xl border bg-card p-4 shadow-lg">
+        <div className="absolute right-0 top-full z-20 grid w-96 max-w-full gap-4 rounded-xl border bg-card p-4 shadow-lg">
           <fieldset>
             <legend className="mb-2 text-xs text-muted-foreground">Classification</legend>
             <div className="flex flex-wrap justify-between rounded-lg bg-muted p-1">
@@ -418,7 +413,12 @@ function History({
 }) {
   const { clientId } = Route.useParams();
   const active = useRef<HTMLAudioElement>(null);
-  const data = { workspace: clientId, anchor: row.event_id, person: row.contact, until_at: until };
+  const data = {
+    workspace: clientId,
+    anchor: row.evidence_id ?? row.event_id,
+    person: row.contact,
+    until_at: until,
+  };
   const query = useQuery({
     queryKey: ["history", data],
     queryFn: () => contactHistory({ data }),
@@ -426,17 +426,37 @@ function History({
     gcTime: 0,
     refetchOnWindowFocus: false,
   });
-  const narrow = useSyncExternalStore(subscribe, isNarrow, () => false);
+  const report = Route.useSearch().report;
+  const narrow = useSyncExternalStore(
+    report ? reportWidth.subscribe : leadWidth.subscribe,
+    report ? reportWidth.read : leadWidth.read,
+    () => false,
+  );
   const content = (
     <>
       <div className="border-b p-5">
         <div className="flex items-center justify-between pr-6">
           <h2 className="text-lg font-semibold">{phoneLabel(row.contact)}</h2>
-          <span>{row.verdict}</span>
+          <Verdict value={row.verdict} />
         </div>
         <p className="text-muted-foreground">{row.source}</p>
-        <p className="mt-3 text-xs text-muted-foreground">Conversation summary</p>
-        <p className="mt-1">{row.summary ?? "No conversation recorded."}</p>
+        <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
+          <p>Conversation summary</p>
+          {row.evidence_id && query.data?.some((e) => e.event_id === row.evidence_id) && (
+            <ActionButton
+              type="button"
+              className="underline"
+              onClick={() =>
+                document
+                  .getElementById("history-" + row.evidence_id)
+                  ?.scrollIntoView({ block: "center" })
+              }
+            >
+              View evidence
+            </ActionButton>
+          )}
+        </div>
+        <p className="mt-1 max-h-28 overflow-auto">{row.summary ?? "No conversation recorded."}</p>
       </div>
       <div
         className="min-h-0 overflow-y-auto overscroll-contain p-5"
@@ -468,7 +488,15 @@ function History({
               const seconds =
                 event.duration && /^\d{1,9}$/.test(event.duration) ? Number(event.duration) : null;
               return (
-                <li key={event.event_id} className={outgoing ? "text-right" : ""}>
+                <li
+                  key={event.event_id}
+                  id={"history-" + event.event_id}
+                  data-evidence={event.event_id === row.evidence_id}
+                  className={
+                    "rounded-xl data-[evidence=true]:ring-2 data-[evidence=true]:ring-teal-600 " +
+                    (outgoing ? "text-right" : "")
+                  }
+                >
                   <div
                     className={
                       "inline-block max-w-[90%] rounded-2xl border px-4 py-2 text-left whitespace-pre-wrap " +
@@ -483,6 +511,7 @@ function History({
                         {seconds === null
                           ? "Duration unknown"
                           : Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")}
+                        {event.call_summary && <p className="mt-2">{event.call_summary}</p>}
                         <CallEvidence event={event} workspace={clientId} active={active} />
                       </>
                     )}
@@ -535,14 +564,18 @@ function History({
     </aside>
   );
 }
-function isNarrow() {
-  return window.matchMedia("(width < 1400px)").matches;
+function width(query: string) {
+  return {
+    read: () => window.matchMedia(query).matches,
+    subscribe: (update: () => void) => {
+      const media = window.matchMedia(query);
+      media.addEventListener("change", update);
+      return () => media.removeEventListener("change", update);
+    },
+  };
 }
-function subscribe(update: () => void) {
-  const media = window.matchMedia("(width < 1400px)");
-  media.addEventListener("change", update);
-  return () => media.removeEventListener("change", update);
-}
+const reportWidth = width("(width < 1024px)");
+const leadWidth = width("(width < 1400px)");
 function phoneLabel(contact: string) {
   return contact.includes(":")
     ? "Number unavailable"

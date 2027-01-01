@@ -36,15 +36,12 @@ function Clients() {
   const current = Math.min(page, last);
   if (pool && me.role !== "member") return <Unlinked back={() => setPool(false)} />;
   return (
-    <section className="mx-auto max-w-4xl">
+    <section>
       {me.role !== "member" && editor.dialog}
       <PageHeader
         actions={
           me.role !== "member" && (
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => setPool(true)}>
-                Unlinked companies ({unlinked})
-              </Button>
               <Button aria-haspopup="dialog" onClick={(e) => editor.open(e.currentTarget)}>
                 <Plus />
                 Add client
@@ -55,32 +52,36 @@ function Clients() {
         title="Clients"
         description="Choose a business to open its workspace."
       />
-      <input
-        type="search"
-        aria-label="Search clients by business or company"
-        placeholder="Search by business or company"
-        className="mb-4 h-9 w-full max-w-sm rounded-lg border bg-card px-3 text-sm"
-        value={search}
-        onChange={(e) => {
-          setSearch(e.target.value);
-          setPage(0);
-        }}
-      />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <input
+          type="search"
+          aria-label="Search clients by business or company"
+          placeholder="Search by business or company"
+          className="h-9 w-full max-w-sm rounded-lg border bg-card px-3 text-sm"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(0);
+          }}
+        />
+        {me.role !== "member" && (
+          <Button variant="ghost" onClick={() => setPool(true)}>
+            Unlinked companies ({unlinked})<ChevronRight aria-hidden />
+          </Button>
+        )}
+      </div>
       {!matches.length && (
         <p role="status">{cards.length ? "No matching clients." : "No clients yet."}</p>
       )}
-      <div className="grid gap-3">
+      <div className={matches.length ? "divide-y rounded-xl border bg-card" : undefined}>
         {matches.slice(current * size, (current + 1) * size).map(({ id, name, companies }) => (
-          <div
-            key={id}
-            className="flex items-center gap-3 rounded-2xl border bg-card pr-4 hover:border-primary"
-          >
+          <div key={id} className="flex items-center gap-2 pr-4 hover:bg-muted/50">
             <Link
               preload={false}
               to="/clients/$clientId/overview"
               params={{ clientId: id }}
               search={period}
-              className="flex items-center min-w-0 flex-1 gap-4 p-5 text-sm"
+              className="flex items-center min-w-0 flex-1 gap-4 p-5"
             >
               <span
                 aria-hidden
@@ -90,7 +91,7 @@ function Clients() {
               </span>
               <div className="min-w-0 flex-1 break-words">
                 <strong>{name}</strong>
-                <p className="text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   {companies.length
                     ? companies.length + " linked · " + companies.join(", ")
                     : "No linked companies"}
@@ -100,6 +101,7 @@ function Clients() {
             </Link>
             {me.role !== "member" && (
               <Button
+                size="sm"
                 variant="outline"
                 aria-haspopup="dialog"
                 aria-label={"Manage " + name}

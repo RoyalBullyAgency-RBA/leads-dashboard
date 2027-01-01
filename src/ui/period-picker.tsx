@@ -1,34 +1,74 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Calendar, ChevronDown } from "lucide-react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ActionButton, ActionForm } from "./action";
 import { rangeSearch } from "@/lib/period";
 export function Picker({
   data,
   agency = false,
+  leads = false,
 }: {
   agency?: boolean;
+  leads?: boolean;
   data: { from: string; through: string; calendar: string; title: string };
 }) {
+  const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [start, setStart] = useState(data.from);
   const [end, setEnd] = useState(data.through);
   const [month, setMonth] = useState(data.calendar);
-  const search = rangeSearch.parse(useSearch({ strict: false }));
-  const navigate = useNavigate({ from: agency ? "/dashboard" : "/clients/$clientId/overview" });
-  const common = { compare: search.compare, end: search.start ? undefined : search.end };
+  const params = useSearch({ strict: false });
+  const search = rangeSearch.parse(params);
+  const filters = leads
+    ? {
+        q: params.q,
+        category: params.category,
+        source: params.source,
+        activity: params.activity,
+        all: params.all,
+      }
+    : {};
+  const navigate = useNavigate({
+    from: agency
+      ? "/dashboard"
+      : leads
+        ? "/clients/$clientId/leads"
+        : "/clients/$clientId/overview",
+  });
+  const common = {
+    ...filters,
+    compare: search.compare,
+    end: search.start ? undefined : search.end,
+  };
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    }
+    document.addEventListener("keydown", dismiss);
+    return () => document.removeEventListener("keydown", dismiss);
+  }, [open]);
   return (
     <div className="relative">
       <ActionButton
-        className="rounded-lg border px-4 py-2"
+        ref={trigger}
+        className="inline-flex h-9 items-center gap-1.5 rounded-lg border bg-card px-2 text-sm font-normal hover:border-ring sm:gap-2 sm:px-3"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
+        <Calendar className="size-4" aria-hidden />
         {data.title}
+        <ChevronDown className="size-4" aria-hidden />
       </ActionButton>
       {open && (
         <div
-          className="absolute z-10 grid w-72 gap-3 rounded-xl border bg-popover p-4 text-sm shadow-lg"
-          style={agency ? { left: 0 } : { right: 0 }}
+          className={
+            "fixed inset-x-3 top-28 z-30 mx-auto grid max-h-[65dvh] w-72 max-w-[calc(100vw-2rem)] gap-3 overflow-auto rounded-xl border bg-popover p-4 text-sm shadow-lg lg:absolute lg:top-full lg:mx-0 " +
+            (agency ? "lg:right-auto lg:left-0" : "lg:right-0 lg:left-auto")
+          }
         >
           {(
             [
@@ -43,7 +83,9 @@ export function Picker({
           ))}
           <ActionForm
             className="grid gap-2 border-y py-3"
-            onSubmit={() => navigate({ to: ".", search: { start, end, compare: search.compare } })}
+            onSubmit={() =>
+              navigate({ to: ".", search: { ...filters, start, end, compare: search.compare } })
+            }
           >
             Custom date range
             <label>
@@ -72,7 +114,9 @@ export function Picker({
           </ActionForm>
           <ActionForm
             className="grid gap-2"
-            onSubmit={() => navigate({ to: ".", search: { month, compare: search.compare } })}
+            onSubmit={() =>
+              navigate({ to: ".", search: { ...filters, month, compare: search.compare } })
+            }
           >
             <label>
               Custom month{" "}
@@ -85,9 +129,11 @@ export function Picker({
             </label>
             <ActionButton className="rounded border p-2">Show month</ActionButton>
           </ActionForm>
-          <Link to="." search={{ ...search, compare: search.compare === false }}>
-            {search.compare === false ? "Enable" : "Disable"} comparison
-          </Link>
+          {!leads && (
+            <Link to="." search={{ ...search, compare: search.compare === false }}>
+              {search.compare === false ? "Enable" : "Disable"} comparison
+            </Link>
+          )}
         </div>
       )}
     </div>
