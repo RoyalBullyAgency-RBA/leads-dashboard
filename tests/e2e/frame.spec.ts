@@ -127,5 +127,21 @@ test("A teammate lands on a placeholder Dashboard page inside the app frame", as
     "aria-current",
     "page",
   );
+  const body = page.locator("body");
+  await expect(body).toHaveCSS("font-family", /^"Inter Variable"/);
+  await expect(body).toHaveCSS("font-size", "14px");
+  await expect(body).toHaveCSS("line-height", "20px");
+  await expect(body).toHaveCSS("background-color", "oklch(0.178 0.004 285.9)");
+  await expect(sidebar).toHaveCSS("background-color", "oklch(0.155 0.003 286)");
+  await expect(pageHeading(page)).toHaveCSS("font-size", "24px");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Array.from(document.fonts).some(
+          (face) => face.family === "Inter Variable" && face.status === "loaded",
+        ),
+      ),
+    )
+    .toBe(true);
   await shot("dashboard");
 });

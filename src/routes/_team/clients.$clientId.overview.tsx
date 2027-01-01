@@ -1,3 +1,5 @@
+import { FileText, ChevronRight } from "lucide-react";
+import { Verdict } from "@/ui/verdict";
 import { Button } from "@/components/ui/button";
 import { useClientEditor } from "@/ui/use-client-editor";
 import { useMe } from "@/ui/me-context";
@@ -26,44 +28,36 @@ function Overview() {
   const loading = useRouterState({ select: (s) => s.isLoading });
   if (!data) return <h1>Client unavailable</h1>;
   return (
-    <section className="space-y-6">
-      <div className="font-semibold">
-        {data.name}{" "}
-        <Link
-          className="ml-4 underline"
-          to="/clients/$clientId/leads"
-          params={params}
-          search={{ ...search, range: search.range ?? (search.days ? undefined : "this") }}
-        >
-          Leads
-        </Link>
-        <Link
-          target="_blank"
-          rel="noopener noreferrer"
-          preload={false}
-          className="ml-4 underline"
-          to="/clients/$clientId/leads"
-          params={params}
-          search={{
-            ...search,
-            compare: undefined,
-            range:
-              search.range ?? (search.days || search.start || search.month ? undefined : "this"),
-            report: true,
-          }}
-        >
-          Generate report
-        </Link>
-      </div>
-      <div className="flex flex-wrap justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-semibold">Overview</h1>
-          <p className="text-sm text-muted-foreground">
-            {data.period} UTC {data.comparison && " · Compared with " + data.comparison}
-          </p>
+    <section className="space-y-4 pb-6">
+      <header>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <Picker key={data.period + data.title + data.comparison} data={data} />{" "}
+            <Link
+              target="_blank"
+              rel="noopener noreferrer"
+              preload={false}
+              className="inline-flex h-9 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"
+              to="/clients/$clientId/leads"
+              params={params}
+              search={{
+                ...search,
+                compare: undefined,
+                range:
+                  search.range ??
+                  (search.days || search.start || search.month ? undefined : "this"),
+                report: true,
+              }}
+            >
+              <FileText className="size-4" aria-hidden /> Generate report
+            </Link>
+          </div>
         </div>
-        <Picker key={data.period + data.title + data.comparison} data={data} />
-      </div>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {data.period} UTC {data.comparison && " · Compared with " + data.comparison}
+        </p>
+      </header>
       {loading && <p role="status">Loading overview…</p>}
       <Metrics data={data} />
       {me.role !== "member" && !data.linked && (
@@ -108,6 +102,23 @@ function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overvie
     return navigate({ hash, search, replace: true, resetScroll: false, hashScrollIntoView: false });
   }
   const prior = p?.coverage === "absent" ? undefined : p;
+  const changes = prior
+    ? (["inquiries", "unclear", "spam", "other"] as const)
+        .map((key) => ({
+          key,
+          before: prior[key],
+          after: c[key],
+          delta: Math.abs(c[key] - prior[key]),
+        }))
+        .sort((a, b) => b.delta - a.delta)
+    : [];
+  const biggest = changes[0];
+  const subjects = {
+    inquiries: "Inquiries",
+    unclear: "Unclear contacts",
+    spam: "Spam",
+    other: "Other contacts",
+  };
   const peak = Math.max(1, ...c.bars, ...(prior?.bars ?? []));
   const lines = [...c.lines];
   for (const row of prior?.lines ?? [])
@@ -122,8 +133,8 @@ function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overvie
       {p && p.coverage !== "full" && (
         <p>{prior ? "Partial history for comparison." : "No history for comparison."}</p>
       )}
-      <div className="rounded-xl border bg-card">
-        <dl className="grid grid-cols-2 divide-x sm:grid-cols-4">
+      <div className="overflow-hidden rounded-xl border bg-card">
+        <dl className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4">
           {(
             [
               ["total", "Total contacts"],
@@ -138,14 +149,26 @@ function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overvie
                 <dt className="sr-only">{name}</dt>
                 <dd className="h-full">
                   <ActionButton
-                    className="h-full w-full cursor-pointer p-5 text-left hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:inset-ring-2 aria-pressed:inset-ring-primary"
+                    className="h-full w-full cursor-pointer bg-card p-4 text-left hover:bg-muted focus-visible:outline-offset-[-3px] aria-pressed:bg-accent aria-pressed:shadow-[inset_0_-3px_0_#0d9488] sm:p-5"
                     aria-pressed={selected === key}
                     onClick={() => select(key)}
                   >
-                    <span className="font-medium">{name}</span>
-                    <span className="my-2 block text-3xl font-semibold">{c[key]}</span>
+                    <span className="text-sm font-medium">{name}</span>
+                    <span
+                      className={
+                        "my-1 block text-3xl font-semibold tracking-tight tabular-nums " +
+                        (key === "inquiries" ? "text-teal-400" : "")
+                      }
+                    >
+                      {c[key]}
+                    </span>
                     {prior && (
-                      <span className="block text-sm">
+                      <span
+                        className={
+                          "block text-xs " +
+                          (selected === key ? "text-foreground/70" : "text-muted-foreground")
+                        }
+                      >
                         {diff ? (diff > 0 ? "+" : "") + diff + " vs " + prior[key] : "Unchanged"}
                       </span>
                     )}
@@ -155,19 +178,127 @@ function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overvie
             );
           })}
         </dl>
-        <p className="border-t p-4 text-sm">
-          {c.inquiries} of {c.total} contacts were inquiries. Unclear contacts: {c.unclear}. The
-          total includes {c.other} classified as Other.
+        <p className="border-t px-4 py-3 text-sm leading-6 text-muted-foreground sm:px-5">
+          {biggest && biggest.delta !== changes[1]?.delta && (
+            <strong className="font-medium text-foreground">
+              {subjects[biggest.key]} {biggest.after > biggest.before ? "rose" : "fell"} from{" "}
+              {biggest.before} to {biggest.after}.{" "}
+            </strong>
+          )}
+          {c.inquiries} of {c.total} {c.total === 1 ? "contact" : "contacts"}{" "}
+          {c.inquiries === 1 ? "was an inquiry" : "were inquiries"}.
+          {c.unclear > 0 &&
+            " " +
+              c.unclear +
+              (c.unclear === 1 ? " contact remains" : " contacts remain") +
+              " unclear."}
+          {c.other > 0 && " The total includes " + c.other + " classified as Other."}
         </p>
       </div>
-      <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
+      <section className="overflow-hidden rounded-xl border bg-card">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-3 sm:px-5">
+          <h2 className="font-semibold">Lead activity</h2>
+          <div
+            role="tablist"
+            aria-label="Lead activity"
+            className="flex max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1"
+          >
+            {tabs.map(([key, label], i) => (
+              <ActionButton
+                key={key}
+                id={"activity-" + key}
+                role="tab"
+                aria-controls="recent"
+                aria-selected={selected === key}
+                tabIndex={selected === key ? 0 : -1}
+                className="rounded-md px-1.5 py-1 text-xs aria-selected:bg-card aria-selected:shadow-sm sm:px-3 sm:text-sm"
+                onClick={() => select(key)}
+                onKeyDown={(event) => {
+                  const next =
+                    event.key === "ArrowLeft"
+                      ? (i + 3) % 4
+                      : event.key === "ArrowRight"
+                        ? (i + 1) % 4
+                        : event.key === "Home"
+                          ? 0
+                          : event.key === "End"
+                            ? 3
+                            : null;
+                  if (next === null) return;
+                  event.preventDefault();
+                  const target = (tabs[next] ?? tabs[0])[0];
+                  document.getElementById("activity-" + target)?.focus();
+                  void select(target);
+                }}
+              >
+                {label} {c[key]}
+              </ActionButton>
+            ))}
+          </div>
+        </div>
+        <div role="tabpanel" id="recent" aria-labelledby={"activity-" + selected}>
+          <div className="hidden grid-cols-[32%_1fr_12rem_1rem] gap-3 border-t bg-muted/40 px-5 py-2 text-xs font-medium text-muted-foreground sm:grid">
+            <span>Contact</span>
+            <span>Conversation summary</span>
+            <span>Latest activity</span>
+          </div>
+          {!rows.length && <p className="border-t p-5 text-sm">No matching contacts.</p>}
+          {rows.map((row) => (
+            <Link
+              key={row.id}
+              preload={false}
+              to="/clients/$clientId/leads"
+              params={params}
+              search={{ ...filters, person: row.id }}
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-t px-3 py-3 text-sm hover:bg-muted/50 focus-visible:outline-offset-[-3px] sm:grid-cols-[32%_minmax(0,1fr)_12rem_1rem] sm:gap-3 sm:px-5"
+            >
+              <div className="flex flex-wrap items-center gap-1.5">
+                <strong className="font-medium">
+                  {row.contact.includes(":")
+                    ? "Number unavailable"
+                    : row.contact.replace(/^(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3")}
+                </strong>
+                {!category && <Verdict value={row.verdict} />}
+              </div>
+              <span className="col-span-2 line-clamp-2 wrap-anywhere sm:col-span-1">
+                {row.summary ?? "No conversation recorded."}
+              </span>
+              <span className="col-start-2 row-start-1 max-w-36 text-xs sm:col-start-3 sm:max-w-none">
+                {/^(outbound|outgoing|sent)$/i.test(row.direction ?? "")
+                  ? "Outgoing "
+                  : /^(incoming|inbound|received)$/i.test(row.direction ?? "")
+                    ? "Incoming "
+                    : ""}
+                {row.id.startsWith("text:") ? "text" : "call"}
+                {row.id.startsWith("call:") && row.status && ` · ${row.status}`}
+                <span className="block text-xs text-muted-foreground">
+                  {formatMoment(new Date(row.at), "UTC")} UTC
+                </span>
+              </span>
+              <ChevronRight aria-hidden className="hidden size-4 text-muted-foreground sm:block" />
+            </Link>
+          ))}
+        </div>
+        <div className="border-t px-5 py-3 text-sm font-medium">
+          <Link
+            preload={false}
+            className="underline"
+            to="/clients/$clientId/leads"
+            params={params}
+            search={filters}
+          >
+            View all
+          </Link>
+        </div>
+      </section>
+      <div className="grid gap-4 md:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
         <section className="rounded-xl border bg-card p-5">
           <h2 className="font-semibold">Call volume</h2>
           <p className="text-sm">
             {c.calls} {c.calls === 1 ? "call" : "calls"} including repeats{" "}
             {prior && " · " + prior.calls + " previous"}
           </p>
-          <div className="mt-6 flex justify-around">
+          <div className="mt-6 flex justify-around gap-1">
             {c.bars.map((value, i) => (
               <div key={i} className="flex h-44 items-end gap-1 text-xs">
                 {[value, prior?.bars[i]].map((v, j) =>
@@ -178,7 +309,11 @@ function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overvie
                       </span>
                       {v}
                       <div
-                        className={j ? "w-4 rounded-t bg-slate-400" : "w-4 rounded-t bg-teal-600"}
+                        className={
+                          j
+                            ? "w-2 sm:w-3 xl:w-4 rounded-t bg-slate-400"
+                            : "w-2 sm:w-3 xl:w-4 rounded-t bg-teal-600"
+                        }
                         style={{ height: (140 * v) / peak }}
                       />
                     </div>
@@ -195,7 +330,7 @@ function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overvie
             Current{prior ? " · Previous" : ""} across seven equal intervals
           </p>
         </section>
-        <section className="rounded-xl border bg-card p-5">
+        <section className="rounded-xl border bg-card p-5 wrap-anywhere">
           <h2 className="font-semibold">Inquiries by tracking number</h2>
           {!lines.length && <p>No inquiries.</p>}
           {lines.map((l) => (
@@ -222,93 +357,6 @@ function Metrics({ data }: { data: NonNullable<Awaited<ReturnType<typeof overvie
           ))}
         </section>
       </div>
-      <section className="rounded-xl border bg-card p-5">
-        <div className="flex justify-between">
-          <h2 className="font-semibold">Lead activity</h2>
-          <Link
-            preload={false}
-            className="underline"
-            to="/clients/$clientId/leads"
-            params={params}
-            search={filters}
-          >
-            View all
-          </Link>
-        </div>
-        <div role="tablist" aria-label="Lead activity" className="mt-3 flex flex-wrap gap-2">
-          {tabs.map(([key, label], i) => (
-            <ActionButton
-              key={key}
-              id={"activity-" + key}
-              role="tab"
-              aria-controls="recent"
-              aria-selected={selected === key}
-              tabIndex={selected === key ? 0 : -1}
-              className="rounded-lg px-3 py-2 text-sm aria-selected:bg-primary aria-selected:text-primary-foreground"
-              onClick={() => select(key)}
-              onKeyDown={(event) => {
-                const next =
-                  event.key === "ArrowLeft"
-                    ? (i + 3) % 4
-                    : event.key === "ArrowRight"
-                      ? (i + 1) % 4
-                      : event.key === "Home"
-                        ? 0
-                        : event.key === "End"
-                          ? 3
-                          : null;
-                if (next === null) return;
-                event.preventDefault();
-                const target = (tabs[next] ?? tabs[0])[0];
-                document.getElementById("activity-" + target)?.focus();
-                void select(target);
-              }}
-            >
-              {label} {c[key]}
-            </ActionButton>
-          ))}
-        </div>
-        <div
-          role="tabpanel"
-          id="recent"
-          aria-labelledby={"activity-" + selected}
-          className="mt-3 divide-y"
-        >
-          {!rows.length && <p>No matching contacts.</p>}
-          {rows.map((row) => (
-            <Link
-              key={row.id}
-              preload={false}
-              to="/clients/$clientId/leads"
-              params={params}
-              search={{ ...filters, person: row.id }}
-              className="flex flex-wrap items-center gap-3 py-4 hover:underline"
-            >
-              <strong>
-                {row.contact.includes(":")
-                  ? "Number unavailable"
-                  : row.contact.replace(/^(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3")}
-              </strong>
-              <span>{row.verdict}</span>
-              <span className="flex-1 basis-48 wrap-anywhere">
-                {row.summary ?? "No conversation recorded."}
-              </span>
-              <span>
-                {/^(outbound|outgoing|sent)$/i.test(row.direction ?? "")
-                  ? "Outgoing "
-                  : /^(incoming|inbound|received)$/i.test(row.direction ?? "")
-                    ? "Incoming "
-                    : ""}
-                {row.id.startsWith("text:") ? "text" : "call"}
-                {row.id.startsWith("call:") && row.status && ` · ${row.status}`}
-              </span>
-              <span className="ml-auto text-sm text-muted-foreground">
-                {formatMoment(new Date(row.at), "UTC")} UTC
-              </span>
-            </Link>
-          ))}
-        </div>
-      </section>
     </>
   );
 }

@@ -3,9 +3,10 @@
 // hides the sidebar. On a wide screen it slides away and stays as it was left, in a cookie the
 // server reads, so the page arrives as it was. Below 768 px it opens over the page instead, and
 // closes once a page is picked, even the page already open.
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useMatches, useRouterState } from "@tanstack/react-router";
 import {
   LayoutGrid,
+  ContactRound,
   Users,
   PanelLeft,
   PanelLeftClose,
@@ -20,7 +21,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SIDEBAR_COOKIE, type Me } from "@/functions/session";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { APP_NAME } from "@/lib/app-name";
-import { workspaceRange } from "@/lib/period";
+import { rangeSearch, workspaceRange } from "@/lib/period";
 import { initials, roleName } from "@/lib/people";
 import { cn } from "@/lib/utils";
 import type { FileRouteTypes } from "@/routeTree.gen";
@@ -36,7 +37,7 @@ const KEPT = 400 * 24 * 60 * 60;
 const RAIL = {
   className:
     "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-sidebar-ring",
-  activeProps: { className: "bg-primary text-primary-foreground shadow-sm" },
+  activeProps: { className: "bg-accent text-foreground" },
   inactiveProps: {
     className:
       "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
@@ -68,13 +69,46 @@ function RailLink({
 /** The app's pages. */
 function Pages({ onPick }: { onPick: OnPick }) {
   const location = useRouterState({ select: (s) => s.resolvedLocation ?? s.location });
-  const client = location.pathname.startsWith("/clients/") && location.pathname !== "/clients/";
+  const match = useMatches().at(-1);
+  const client = match && "clientId" in match.params ? match.params.clientId : undefined;
   const period =
     location.pathname.startsWith("/clients") || location.pathname === "/dashboard"
       ? workspaceRange(location.pathname, location.search)
       : {};
   return (
     <>
+      {client && (
+        <>
+          <Link
+            to="/clients/$clientId/overview"
+            params={{ clientId: client }}
+            search={rangeSearch.parse(location.search)}
+            preload={false}
+            activeOptions={{ includeSearch: false }}
+            onClick={onPick}
+            {...RAIL}
+          >
+            <LayoutGrid className="size-4" aria-hidden />
+            Overview
+          </Link>
+          <Link
+            to="/clients/$clientId/leads"
+            params={{ clientId: client }}
+            search={{
+              ...period,
+              range:
+                period.range ?? (period.days || period.month || period.start ? undefined : "this"),
+            }}
+            preload={false}
+            activeOptions={{ includeSearch: false }}
+            onClick={onPick}
+            {...RAIL}
+          >
+            <ContactRound className="size-4" aria-hidden />
+            Leads
+          </Link>
+        </>
+      )}
       <Link to="/dashboard" search={period} onClick={onPick} {...RAIL}>
         <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden />
         {client ? "Agency" : "Overview"}
@@ -194,6 +228,13 @@ export function Frame({
     return () => window.removeEventListener("keydown", onKey);
   }, [toggle]);
 
+  const report = useMatches().at(-1)?.loaderData;
+  if (report && "report" in report && report.report)
+    return (
+      <MeContext.Provider value={me}>
+        <main className="min-h-dvh bg-muted/40 px-3 pb-8 sm:px-6">{children}</main>
+      </MeContext.Provider>
+    );
   const wide = shown && !phone;
   return (
     <MeContext.Provider value={me}>
@@ -240,7 +281,14 @@ export function Frame({
           >
             <WorkspaceSwitcher key={path} />
           </header>
-          <main className="w-full max-w-[90rem] flex-1 px-4 pb-24 pt-6 md:px-8">{children}</main>
+          <main
+            className={cn(
+              "w-full max-w-[90rem] flex-1 px-4 pt-6 md:px-8",
+              path.endsWith("/leads") ? "pb-5" : "pb-24",
+            )}
+          >
+            {children}
+          </main>
         </div>
       </div>
     </MeContext.Provider>

@@ -18,7 +18,7 @@ function Dashboard() {
   const data = Route.useLoaderData();
   const search = Route.useSearch();
   return (
-    <section className="mx-auto max-w-4xl">
+    <section>
       <PageHeader
         title="Overview"
         description="Tracked activity by client. Select a business to inspect its conversations."
@@ -35,10 +35,13 @@ function Dashboard() {
             to="/clients/$clientId/overview"
             params={{ clientId: id }}
             search={search}
-            className="rounded-2xl border bg-card p-5 hover:border-primary"
+            className="rounded-xl border bg-card p-5 hover:border-teal-600/60 sm:p-6"
           >
             <div className="flex items-center gap-3 border-b pb-4">
-              <span aria-hidden className="rounded-lg bg-muted p-3 text-xs">
+              <span
+                aria-hidden
+                className="grid size-10 shrink-0 place-items-center rounded-lg border bg-muted text-xs"
+              >
                 {initials(name)}
               </span>
               <div className="min-w-0 flex-1">
@@ -53,7 +56,7 @@ function Dashboard() {
                   )}
                 </p>
               </div>
-              <ChevronRight aria-hidden />
+              <ChevronRight className="size-4" aria-hidden />
             </div>
             <div className="grid grid-cols-3 gap-2 pt-4">
               {(
@@ -65,7 +68,9 @@ function Dashboard() {
               ).map(([key, label]) => (
                 <div key={key} className="text-xs text-muted-foreground">
                   {label}
-                  <strong className="block text-2xl text-foreground">{current[key]}</strong>
+                  <strong className="block text-2xl font-semibold tabular-nums text-foreground">
+                    {current[key]}
+                  </strong>
                   {previous &&
                     (previous.coverage === "absent"
                       ? "No prior history"

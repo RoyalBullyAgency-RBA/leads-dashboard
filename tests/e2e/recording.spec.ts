@@ -31,8 +31,8 @@ test("I inspect a transcript and play a saved call", async ({ page, shot }) => {
     direction: "inbound",
     call_status: "answered",
     transcript: [
-      { speaker: "staff", text: "How can we help?" },
-      { speaker: "customer", text: "I need a quote for AC repair." },
+      { speaker: "staff", start: 0, end: 2, text: "How can we help?" },
+      { speaker: "customer", start: 2, end: 8, text: "I need a quote for AC repair." },
     ],
   };
   await db
@@ -80,6 +80,8 @@ test("I inspect a transcript and play a saved call", async ({ page, shot }) => {
   await button("Transcript").click();
   await expect(page.getByText("How can we help?")).toBeVisible();
   await expect(page.getByText("Evidence", { exact: true })).toBeVisible();
+  await expect(page.locator('[data-speaker="Business"]')).toContainText("How can we help?");
+  await expect(page.locator('[data-speaker="Contact"]')).toContainText("I need a quote");
   expect(ranges).toEqual([]);
   await button("Play").click();
   try {
@@ -103,6 +105,9 @@ test("I inspect a transcript and play a saved call", async ({ page, shot }) => {
     .toEqual([0, 8, "staff: How can we help?\ncustomer: I need a quote for AC repair."]);
   await button("Pause").click();
   await expect(audio).toHaveJSProperty("paused", true);
+  await button("Play from 0:02").click();
+  await expect(page.locator('[data-speaker="Contact"]')).toHaveAttribute("aria-current", "true");
+  await button("Pause").click();
   await shot("player");
   await page.getByRole("slider").press("End");
   await expect(audio).toHaveJSProperty("currentTime", 8);

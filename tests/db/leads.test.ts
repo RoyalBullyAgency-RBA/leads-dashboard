@@ -97,7 +97,7 @@ it("limits evidence to this client's active contacts through period end and chec
     total: 6,
     count: 6,
     rows: [
-      { contact: "2545550001", verdict: "Inquiry", outgoing: true, summary: inbound.text_body },
+      { contact: "2545550001", verdict: "Unclear", outgoing: true, evidence_id: null },
       { contact: "2545550002", verdict: "Unclear", summary: null },
       { verdict: "Unclear", status: "missed" },
       { verdict: "Unclear", status: "missed" },
@@ -133,20 +133,17 @@ it("limits evidence to this client's active contacts through period end and chec
     Array.isArray(cards) &&
       cards.find((row) => row && typeof row === "object" && "id" in row && row["id"] === workspace),
   ).toMatchObject({
-    metrics: { current: { total: 6, inquiries: 2, calls: 4 }, previous: { total: 1, calls: 0 } },
+    metrics: { current: { total: 6, inquiries: 1, calls: 4 }, previous: { total: 1, calls: 0 } },
   });
   expect(await metrics()).toMatchObject({
     current: {
       total: 6,
-      inquiries: 2,
-      unclear: 3,
+      inquiries: 1,
+      unclear: 4,
       other: 1,
       spam: 0,
       calls: 4,
-      lines: [
-        { line: "2545559999", count: 1 },
-        { line: "Unknown line", count: 1 },
-      ],
+      lines: [{ line: "2545559999", count: 1 }],
     },
     previous: { total: 1, calls: 0 },
   });
@@ -172,6 +169,33 @@ it("limits evidence to this client's active contacts through period end and chec
   expect(await snapshot(workspace, "2026-02-01", "2026-03-02")).toMatchObject({
     current: { coverage: "partial" },
   });
+  // Earlier activity and a later administrative message cannot change the dated request.
+  await event("text", "area", "2026-04-26", { ...inbound, text_body: "Do you work in my area?" });
+  await event("text", "next", "2026-04-27", { ...inbound, text_body: "Can you repair my sink?" });
+  await event("text", "invoice", "2026-04-28", {
+    ...inbound,
+    text_body: "Question about my invoice",
+  });
+  expect(await metrics()).toMatchObject({ current: { inquiries: 2 } });
+  const updated = await agency();
+  expect(
+    Array.isArray(updated) &&
+      updated.find(
+        (row) => row && typeof row === "object" && "id" in row && row["id"] === workspace,
+      ),
+  ).toMatchObject({ metrics: { current: { inquiries: 2 } } });
+  const page = await read();
+  const rows = page && typeof page === "object" && "rows" in page && page["rows"];
+  expect(
+    Array.isArray(rows) &&
+      rows.find(
+        (row) =>
+          row &&
+          typeof row === "object" &&
+          "event_id" in row &&
+          row["event_id"] === "text:" + user.id + "invoice",
+      ),
+  ).toMatchObject({ evidence_id: "text:" + user.id + "area", verdict: "Inquiry" });
   const anchor = "call:" + user.id + "b";
   const history = async (client = workspace, person = "2545550001") =>
     (
@@ -182,6 +206,9 @@ it("limits evidence to this client's active contacts through period end and chec
   expect(await history()).toMatchObject([
     { message_body: inbound.text_body },
     { event_id: anchor },
+    { message_body: "Do you work in my area?" },
+    { message_body: "Can you repair my sink?" },
+    { message_body: "Question about my invoice" },
   ]);
   expect(await history(other)).toBeNull();
   expect(await history(workspace, "2545550002")).toBeNull();

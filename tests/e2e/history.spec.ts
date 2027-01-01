@@ -127,6 +127,7 @@ test("I open a conversation and return to the same place in Leads", async ({ pag
   await expect(panel).toContainText("Google Ads");
   await expect(panel).not.toContainText("Future repair request");
   await expect(second).toBeInViewport();
+  await expect(page.locator("article a[aria-expanded=true]")).toHaveCount(1);
   await shot("history");
   await page.goBack();
   await expect(panel).toHaveCount(0);
