@@ -34,7 +34,7 @@ function Dashboard() {
       />
       <div className="mb-5">
         <p className="font-medium">
-          <strong className="mr-2 text-4xl tabular-nums">{active.length ? total : "—"}</strong>
+          <strong className="mr-2 text-4xl tabular-nums">{active.length ? total : "—"}</strong>{" "}
           {total === 1 ? "inquiring contact" : "inquiring contacts"}
         </p>
         <p className="mt-1 text-sm text-muted-foreground">

@@ -64,12 +64,7 @@ export function Picker({
         <ChevronDown className="size-4" aria-hidden />
       </ActionButton>
       {open && (
-        <div
-          className={
-            "fixed inset-x-3 top-28 z-30 mx-auto grid max-h-[65dvh] w-72 max-w-[calc(100vw-2rem)] gap-3 overflow-auto rounded-xl border bg-popover p-4 text-sm shadow-lg lg:absolute lg:top-full lg:mx-0 " +
-            (agency ? "lg:right-auto lg:left-0" : "lg:right-0 lg:left-auto")
-          }
-        >
+        <div className="fixed inset-x-3 top-28 z-30 mx-auto grid max-h-[65dvh] w-72 max-w-[calc(100vw-2rem)] gap-3 overflow-auto rounded-xl border bg-popover p-4 text-sm shadow-lg lg:absolute lg:top-full lg:mx-0 lg:right-0 lg:left-auto">
           {(
             [
               ["this", "This month"],

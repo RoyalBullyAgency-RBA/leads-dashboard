@@ -101,6 +101,9 @@ test("I compare clients and switch into the right workspace", async ({ page, sho
     await expect(populated).toContainText(metric);
   }
   await shot("agency");
+  await main.getByRole("button", { name: "2026-12" }).click();
+  await expect(main.getByRole("button", { name: "Show month" })).toBeInViewport({ ratio: 1 });
+  await main.getByRole("button", { name: "2026-12" }).click();
   const toggle = page.getByRole("button", { name: /Switch workspace/ });
   await toggle.click();
   const find = page.getByPlaceholder("Find a client");
