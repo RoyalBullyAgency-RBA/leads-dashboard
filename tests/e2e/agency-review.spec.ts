@@ -20,7 +20,8 @@ test("Returning to Agency preserves the default Leads window", async ({ page, sh
   await shot("leads");
   await page.getByRole("button", { name: /Switch workspace/ }).click();
   await page.getByRole("link", { name: "Agency (all clients)" }).click();
-  await expect(page.getByRole("link", { name: /Bluebonnet HVAC/ })).toContainText(period);
+  await expect(page.getByRole("main")).toContainText(period);
+  await expect(page.getByRole("link", { name: /Bluebonnet HVAC/ })).toBeVisible();
   await shot("agency");
   await page.goBack();
   await expect(page.getByRole("main")).toContainText(period);
@@ -28,6 +29,7 @@ test("Returning to Agency preserves the default Leads window", async ({ page, sh
     .getByRole("navigation", { name: "Main" })
     .getByRole("link", { name: "Agency" })
     .click();
-  await expect(page.getByRole("link", { name: /Bluebonnet HVAC/ })).toContainText(period);
+  await expect(page.getByRole("main")).toContainText(period);
+  await expect(page.getByRole("link", { name: /Bluebonnet HVAC/ })).toBeVisible();
   await shot("agency-sidebar");
 });

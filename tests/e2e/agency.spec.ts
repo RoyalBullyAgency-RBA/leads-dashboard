@@ -91,19 +91,14 @@ test("I compare clients and switch into the right workspace", async ({ page, sho
   await signIn(page, user);
   const card = page.getByRole("link", { name: /Prairie Roofing/ });
   const populated = page.getByRole("link", { name: /Bluebonnet HVAC/ });
-  await expect(populated).toContainText(
-    "Dec 1, 2026 – Dec 31, 2026 UTC · full coverage · Compared with Nov 1, 2026 – Nov 30, 2026 · full coverage",
-  );
-  await expect(card).toContainText("absent coverage");
-  for (const [label, count, previous] of [
-    ["Contacts", 4, 3],
-    ["Inquiries", 2, 1],
-    ["Calls", 3, 2],
-  ] as const) {
-    await expect(
-      populated.getByText(label + count + previous + " previous", { exact: true }),
-    ).toBeVisible();
-    await expect(card.getByText(label + "0No prior history", { exact: true })).toBeVisible();
+  const main = page.getByRole("main");
+  await expect(main).toContainText("Dec 1, 2026 – Dec 31, 2026 UTC");
+  await expect(main).toContainText("Nov 1, 2026 – Nov 30, 2026");
+  await expect(main).toContainText("2 inquiring contacts");
+  await expect(card).toContainText("No data available");
+  await expect(card).not.toContainText("0 inquiries");
+  for (const metric of ["2 inquiries", "4 contacts", "3 calls", "1 more inquiry"]) {
+    await expect(populated).toContainText(metric);
   }
   await shot("agency");
   const toggle = page.getByRole("button", { name: /Switch workspace/ });

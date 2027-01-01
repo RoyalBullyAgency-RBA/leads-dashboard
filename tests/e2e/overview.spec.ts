@@ -121,6 +121,9 @@ test("I compare client metrics across periods and tracking numbers", async ({ pa
   await expect(page.getByText("Google Ads")).toBeVisible();
   await expect(page.getByText(/3 calls including repeats/)).toBeVisible();
   await shot("charts");
+  // Start the delayed request test with a cold route cache.
+  await page.reload();
+  await expect(page.getByText(/3 calls including repeats/)).toBeVisible();
   await page.getByRole("button", { name: "This month" }).click();
   let resume = () => {};
   const delayed = new Promise<void>((resolve) => {
@@ -145,6 +148,8 @@ test("I compare client metrics across periods and tracking numbers", async ({ pa
   }
   await (await older).response();
   await expect(page.getByRole("button", { name: "All time" })).toBeVisible();
+  await expect(page.getByRole("main")).not.toContainText("1970");
+  await expect(page.getByText("2026-10-01", { exact: true })).toBeVisible();
 });
 test("I select a category and follow a recent contact into Leads", async ({ page, shot }) => {
   const user = await newTeammate("Stefan", "member");
